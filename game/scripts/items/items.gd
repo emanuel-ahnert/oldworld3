@@ -192,6 +192,18 @@ static func generate(ilvl: int, rarity: String, cls: String, rng: RandomNumberGe
 	return make(slot, ilvl, rarity, cls, rng)
 
 
+## Class headgear (after the title paintings): head items of the class's own armor type that only
+## drop for that class and only it can wear (CLASS_HEAD_CHANCE of its head drops). The look is
+## Player.CLASS_HEAD_LOOKS (gear/<class>_head.glb and its second piece).
+const CLASS_HEADS := {
+	"warrior": "Visored Helm", "paladin": "Crested Helm", "mage": "Pointed Hat", "priest": "Cowl",
+	"warlock": "Horned Hood", "rogue": "Shadow Cowl", "hunter": "Ranger's Hood", "shaman": "Spirit Band",
+	"druid": "Grove Cowl",
+}
+const CLASS_HEAD_CHANCE := 0.35
+const CLASS_HEAD_TIERS := ["", "Fine ", "Exalted "]
+
+
 ## Cloth headwear: mostly jelly bag caps (the rest hoods), each in its own colors: [cloth, hem]
 ## as hex. At a merchant in the buyer's class colors, found ones in any of DROP_CLOTH.
 const CLASS_CLOTH := {
@@ -281,6 +293,13 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			_add(stats, "crit", b * 0.3)
 		name += " " + suffix
 	var item := {"name": name, "slot": slot, "kind": kind, "ilvl": ilvl, "rarity": rarity, "stats": stats}
+	if slot == "head" and cls != "" and not shop and kind == CLASS_ARMOR.get(cls, "") and CLASS_HEADS.has(cls) \
+			and rng.randf() < CLASS_HEAD_CHANCE:
+		# The class's own headgear (found only: never at a merchant).
+		item["class"] = cls
+		var suffix_part := String(name).substr(String(name).find(" of ")) if " of " in name else ""
+		item.name = CLASS_HEAD_TIERS[tier] + String(CLASS_HEADS[cls]) + suffix_part
+		return item
 	if slot == "head" and kind == "cloth":
 		item["style"] = "jellycap" if rng.randf() < 0.75 else "hood"
 		if item.style == "jellycap":
@@ -303,6 +322,8 @@ static func problem(item: Dictionary, cls: String, level: int) -> String:
 	if level < required_level(item):
 		return "Requires level %d" % required_level(item)
 	var kind: String = item.kind
+	if item.has("class") and String(item["class"]) != cls:
+		return "%s only" % String(item["class"]).capitalize()
 	if ARMOR_RANK.has(kind) and int(ARMOR_RANK[kind]) > int(ARMOR_RANK[CLASS_ARMOR[cls]]):
 		return "%s can't wear %s" % [cls.capitalize(), kind]
 	if item.slot == "main" and WEAPONS.has(kind) and not (cls in WEAPONS[kind].classes):
@@ -360,6 +381,8 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		lines.append("x%d" % int(item.get("count", 1)))
 		return "\n".join(lines)
 	lines.append("%s  %s%s  (item level %d)" % [SLOT_NAMES[item.slot], String(item.kind).replace("offdagger", "dagger").capitalize(), "  (two-handed)" if two_handed(item.kind) else "", int(item.ilvl)])
+	if item.has("class") and String(item["class"]) == cls:
+		lines.append("%s only" % cls.capitalize())     # (another class: problem() says so)
 	if not item.stats.has("damage") and (item.slot == "main" and WEAPONS.has(item.kind) or item.kind in OFF_WEAPONS):
 		lines.append("%d Damage" % weapon_damage(item))
 	for k in STAT_NAMES:

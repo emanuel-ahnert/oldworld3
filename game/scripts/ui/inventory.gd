@@ -1,13 +1,23 @@
 class_name Inventory
 extends CanvasLayer
-## The bags window (B or I): equipped items on the left (click to take off), the hero's numbers,
+## The bags window (B or I): a paper doll on the left (the hero, live, the equipped items in
+## slots round it; click one to take it off), the hero's numbers,
 ## the bag (click: equip or drink, right-click at a merchant: sell, elsewhere: throw away, asked
 ## once) and, close to an inn, the
 ## merchant's goods (click to buy). Doesn't pause the game.
 
 var player: Player
 var _panel: PanelContainer
-var _equip_box: GridContainer
+var _slots := {}                ## slot -> its Button on the paper doll
+var _doll_vp: SubViewport
+var _doll_cam: Camera3D
+var _layer_at := 0.0
+## The hero on the paper doll: a second camera that sees only this render layer (the hero's
+## meshes get it too), lit by its own ambient light so it reads at night.
+const DOLL_LAYER := 20
+const DOLL_LEFT := ["head", "neck", "chest", "hands"]
+const DOLL_RIGHT := ["legs", "feet", "ring"]
+const DOLL_BOTTOM := ["main", "off"]
 var _bag_grid: GridContainer
 var _stats: Label
 var _money: Label
@@ -43,9 +53,7 @@ func _ready() -> void:
 	var left := VBoxContainer.new()
 	row.add_child(left)
 	left.add_child(_title("Equipment"))
-	_equip_box = GridContainer.new()
-	_equip_box.columns = 1
-	left.add_child(_equip_box)
+	left.add_child(_make_doll())
 	_stats = _text(15)
 	left.add_child(_stats)
 
@@ -68,6 +76,74 @@ func _ready() -> void:
 	_shop_list = VBoxContainer.new()
 	_shop_box.add_child(_shop_list)
 	visible = false
+
+
+func _make_doll() -> Control:
+	var doll := HBoxContainer.new()
+	doll.add_theme_constant_override("separation", 8)
+	var lcol := VBoxContainer.new()
+	var rcol := VBoxContainer.new()
+	for col in [lcol, rcol]:
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_theme_constant_override("separation", 8)
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 6)
+	var frame := PanelContainer.new()
+	var fs := StyleBoxFlat.new()
+	fs.bg_color = Color(0.12, 0.1, 0.08, 0.9)
+	fs.border_color = Color(0.35, 0.29, 0.2)
+	fs.set_border_width_all(1)
+	fs.set_corner_radius_all(4)
+	frame.add_theme_stylebox_override("panel", fs)
+	var svc := SubViewportContainer.new()
+	svc.custom_minimum_size = Vector2(190, 300)
+	svc.stretch = true
+	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_doll_vp = SubViewport.new()
+	_doll_vp.transparent_bg = true
+	_doll_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_doll_cam = Camera3D.new()
+	_doll_cam.cull_mask = 1 << (DOLL_LAYER - 1)
+	_doll_cam.fov = 30.0
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.85, 0.8, 0.72)
+	env.ambient_light_energy = 1.4
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_doll_cam.environment = env
+	_doll_vp.add_child(_doll_cam)
+	svc.add_child(_doll_vp)
+	frame.add_child(svc)
+	mid.add_child(frame)
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom.add_theme_constant_override("separation", 8)
+	mid.add_child(bottom)
+	for pair in [[lcol, DOLL_LEFT], [rcol, DOLL_RIGHT], [bottom, DOLL_BOTTOM]]:
+		for slot: String in pair[1]:
+			var b := _item_button({}, 70, "")
+			b.custom_minimum_size = Vector2(70, 70)
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.add_theme_font_size_override("font_size", 11)
+			b.pressed.connect(func(): player.unequip(slot))
+			pair[0].add_child(b)
+			_slots[slot] = b
+	doll.add_child(lcol)
+	doll.add_child(mid)
+	doll.add_child(rcol)
+	return doll
+
+
+## The paper doll's camera in front of the hero; the hero's meshes (weapons change) on its layer.
+func _doll_process() -> void:
+	var t := Combatant.now()
+	if t >= _layer_at:
+		_layer_at = t + 0.5
+		for v: VisualInstance3D in player.find_children("*", "VisualInstance3D", true, false):
+			v.set_layer_mask_value(DOLL_LAYER, true)
+	var at := player.global_transform * Vector3(0, 1.0, -3.9)
+	_doll_cam.global_transform = Transform3D(Basis(), at).looking_at(player.global_position + Vector3(0, 0.98, 0), Vector3.UP)
 
 
 func _title(text: String) -> Label:
@@ -136,6 +212,7 @@ func _process(_dt: float) -> void:
 		player.leveled_up.connect(func(_l): _mark())
 	if not visible:
 		return
+	_doll_process()
 	var shop_open := player.near_merchant()
 	if shop_open != _shop_box.visible:
 		_shop_box.visible = shop_open
@@ -171,18 +248,23 @@ func _restock() -> void:
 
 
 func _rebuild() -> void:
-	for c in _equip_box.get_children():
-		c.queue_free()
-	for slot in Items.SLOTS:
+	for slot: String in _slots:
+		# Each slot: the item's name in its rarity's colour, the slot's name when empty.
 		var it: Dictionary = player.equipped.get(slot, {})
-		var label := "%s:  %s" % [Items.SLOT_NAMES[slot], it.name if not it.is_empty() else "—"]
-		var b := _item_button(it, 300, label)
-		b.custom_minimum_size.y = 34
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var b: Button = _slots[slot]
+		var fresh := _item_button(it, 70, "")
+		for k in ["font_color", "font_hover_color"]:
+			if fresh.has_theme_color_override(k):
+				b.add_theme_color_override(k, fresh.get_theme_color(k))
+			else:
+				b.remove_theme_color_override(k)
+		for k in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(k, fresh.get_theme_stylebox(k))
+		fresh.free()
+		b.text = String(it.name) if not it.is_empty() else Items.SLOT_NAMES[slot]
+		b.tooltip_text = Items.describe(it, player.cls, player.stats.level) if not it.is_empty() else "%s: nothing" % Items.SLOT_NAMES[slot]
 		if it.is_empty():
-			b.add_theme_color_override("font_color", Color(0.55, 0.55, 0.5))
-		b.pressed.connect(player.unequip.bind(slot))
-		_equip_box.add_child(b)
+			b.add_theme_color_override("font_color", Color(0.45, 0.43, 0.4))
 	var s := player.stats
 	var first := "Health %d" % s.max_hp + ("   Mana %d" % roundi(s.max_mana) if s.uses_mana else "")
 	var off := Items.weapon_damage(player.equipped.get("off", {}))

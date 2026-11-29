@@ -736,6 +736,47 @@ static func bind_feet(body: Node3D, duration: float, kind: String, size := 1.0) 
 			tw.tween_property(sp, "scale", Vector3.ONE, 0.15).set_delay(i * 0.012)
 			tw.tween_interval(maxf(0.1, duration - 0.5))
 			tw.tween_property(sp, "scale", Vector3.ONE * 0.01, 0.3)
+	elif kind == "web":
+		# A web spread on the ground round the feet, silk drawn up round the legs.
+		var d := Decal.new()
+		d.texture_albedo = web_tex()
+		d.modulate = Color(1, 1, 1, 0.95)
+		d.size = Vector3(2.0, 1.2, 2.0) * size
+		d.upper_fade = 0.5
+		d.lower_fade = 0.3
+		n.add_child(d)
+		d.rotation.y = randf() * TAU
+		d.scale = Vector3(0.2, 1, 0.2)
+		var dt := d.create_tween()
+		dt.tween_property(d, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		dt.tween_interval(maxf(0.1, duration - 0.6))
+		dt.tween_property(d, "modulate:a", 0.0, 0.35)
+		var silk := _silk()
+		for i in 10:
+			var a := TAU * i / 10 + randf_range(-0.2, 0.2)
+			var foot := Vector3(cos(a), 0.02, sin(a)) * randf_range(0.55, 0.9) * size
+			var leg := Vector3(cos(a + 0.6), randf_range(0.25, 0.85), sin(a + 0.6)) * Vector3(0.14, 1, 0.14) * size
+			var th := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.008
+			cm.bottom_radius = 0.014
+			cm.height = 1.0
+			cm.radial_segments = 4
+			cm.rings = 1
+			th.mesh = cm
+			th.material_override = silk
+			th.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(th)
+			var len := foot.distance_to(leg)
+			th.position = (foot + leg) * 0.5
+			th.basis = Basis(Quaternion(Vector3.UP, (leg - foot).normalized())).scaled(Vector3(1, len, 1))
+			var full := th.basis
+			th.basis = full.scaled(Vector3(1, 0.01, 1))
+			var tt := th.create_tween()
+			tt.tween_property(th, "basis", full, 0.2).set_delay(0.05 + i * 0.02)
+		var st := n.create_tween()
+		st.tween_interval(maxf(0.1, duration - 0.5))
+		st.tween_property(silk, "albedo_color:a", 0.0, 0.35)       # torn free
 	else:
 		var bark := StandardMaterial3D.new()
 		bark.albedo_color = Color(0.24, 0.17, 0.1)
@@ -758,6 +799,106 @@ static func bind_feet(body: Node3D, duration: float, kind: String, size := 1.0) 
 	var t := n.create_tween()
 	t.tween_interval(duration + 0.5)
 	t.tween_callback(n.queue_free)
+
+
+## A spider's web, drawn once: radial threads and a spiral of catching silk (white, alpha).
+static var _web_tex: ImageTexture
+
+
+static func web_tex() -> ImageTexture:
+	if _web_tex:
+		return _web_tex
+	var n := 256
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var spokes := 14
+	for y in n:
+		for x in n:
+			var v := Vector2(x - n / 2.0 + 0.5, y - n / 2.0 + 0.5)
+			var r := v.length() / (n / 2.0)
+			if r > 1.0:
+				img.set_pixel(x, y, Color(1, 1, 1, 0))
+				continue
+			var th := fposmod(v.angle(), TAU)
+			# Radial threads (a little wavy), thinner toward the middle.
+			var sp := fposmod(th + sin(r * 9.0) * 0.03, TAU / spokes)
+			var dsp := minf(sp, TAU / spokes - sp) * r * n / 2.0
+			var a := 1.0 - smoothstep(0.4, 1.3, dsp)
+			# The spiral: rings every 0.085 of the radius, sagging between the spokes.
+			var sag := 0.012 * sin(sp / (TAU / spokes) * PI)
+			var rr := r + th / TAU * 0.085 - sag
+			var ds := absf(fposmod(rr, 0.085) - 0.0425) - 0.0425 + 0.004
+			if r > 0.12:
+				a = maxf(a, 1.0 - smoothstep(0.0, 0.006, absf(ds)))
+			a *= 1.0 - smoothstep(0.82, 1.0, r)        # the rim frays away
+			img.set_pixel(x, y, Color(1, 1, 1, a * 0.9))
+	img.generate_mipmaps()
+	_web_tex = ImageTexture.create_from_image(img)
+	return _web_tex
+
+
+static func _silk() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.95, 0.95, 0.92, 0.75)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.emission_enabled = true
+	m.emission = Color(0.5, 0.5, 0.48)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## A spider's web shot: a spinning ball of silk flies from `from` to `body`, a thread trailing
+## back to the spider; `on_land` when it arrives (the root starts then).
+static func web_shot(from: Vector3, body: Node3D, on_land: Callable) -> void:
+	var n := Node3D.new()
+	World.root.add_child(n)
+	var silk := _silk()
+	var ball := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	ball.mesh = q
+	var wm := StandardMaterial3D.new()
+	wm.albedo_texture = web_tex()
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ball.material_override = wm
+	n.add_child(ball)
+	var thread := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.012
+	c.bottom_radius = 0.012
+	c.height = 1.0
+	c.radial_segments = 4
+	c.rings = 1
+	thread.mesh = c
+	thread.material_override = silk
+	thread.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(thread)
+	var dist := from.distance_to(body.global_position)
+	var time := clampf(dist / 22.0, 0.15, 0.7)
+	var tw := n.create_tween()
+	tw.tween_method(func(k: float) -> void:
+		if not is_instance_valid(body):
+			return
+		var to := body.global_position + Vector3(0, 0.7, 0)
+		var p := from.lerp(to, k) + Vector3(0, sin(k * PI) * dist * 0.06, 0)
+		ball.global_position = p
+		var cam := body.get_viewport().get_camera_3d()
+		if cam:
+			ball.look_at(cam.global_position, Vector3.UP)
+			ball.rotate_object_local(Vector3.FORWARD, k * 9.0)        # spinning as it flies
+		ball.scale = Vector3.ONE * (0.4 + 0.6 * k)
+		var mid := (from + p) * 0.5
+		var len := maxf(from.distance_to(p), 0.01)
+		thread.global_position = mid
+		thread.global_basis = Basis(Quaternion(Vector3.UP, (p - from).normalized())).scaled(Vector3(1, len, 1)) if len > 0.02 else Basis(), 0.0, 1.0, time)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(body):
+			on_land.call()
+		ball.visible = false)
+	# The thread hangs on a moment, then is gone.
+	tw.tween_property(silk, "albedo_color:a", 0.0, 0.4)
+	tw.tween_callback(n.queue_free)
 
 
 ## One root: a tapering tube rising out of the ground beside the feet and curling in round them.

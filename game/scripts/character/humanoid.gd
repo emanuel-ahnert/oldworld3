@@ -25,6 +25,9 @@ var _neck := -1
 ## cfg: {outfit: "res://…/plate" (texture prefix for set B), pick: [5 floats], helmet: path,
 ##       weapon: path, tint_a: Color, tint_b: Color}
 func build(cfg: Dictionary) -> void:
+	if cfg.has("mh"):
+		_build_mh(cfg)
+		return
 	_body = load(BODY + ".glb").instantiate()
 	_body.rotation.y = PI      # the generated body faces +Z; units face -Z
 	add_child(_body)
@@ -112,6 +115,111 @@ func build(cfg: Dictionary) -> void:
 	add_child(trail)
 	_fit_trail()
 	anim.shot_started.connect(trail.swing)
+
+
+## A MakeHuman body (tools/pipeline/mh_body.py; townsfolk so far): its own skeleton with the
+## game's clips, its own skin and eyes, clothes as layers made from the body itself.
+## cfg: {mh: "male"|"female", dress: {shirt, trousers, shoes, hair: Color}, weapon...}
+const MH := "res://assets/characters/mh/%s/"
+## The cloth shader's detail textures (tools/pipeline/detail_textures.py).
+const MAIL_TEX := preload("res://assets/characters/mh/mail_rings.png")
+const HAIR_TEX := preload("res://assets/characters/mh/hair_strands.png")
+const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
+	# The class headgear (Player.CLASS_HEAD_LOOKS): helms as plate, the rest cloth and leather.
+	"gear/paladin_head": 4, "gear/priest_trim": 4, "gear/rogue_head": 1, "gear/warlock_horns": 1, "gear/shaman_band": 1}
+
+
+## The cloth shader's look for a part (its file name: "gear/plate_chest", "shirt").
+static func mh_kind(part: String) -> int:
+	if MH_KIND.has(part):
+		return int(MH_KIND[part])
+	for k in [["plate", 4], ["mail", 3], ["scale", 5], ["leather", 1], ["belt", 1], ["hair", 2], ["beard", 2]]:
+		if part.get_file().begins_with(String(k[0])):
+			return int(k[1])
+	return 0
+
+
+var mh := ""                       ## "male"/"female" on a MakeHuman body, "" on the shared base body
+var _dress := {}                   ## part -> colour (set_dress)
+
+
+func _build_mh(cfg: Dictionary) -> void:
+	mh = String(cfg.mh)
+	var dir := MH % mh
+	_body = load(dir + "body.glb").instantiate()
+	_body.rotation.y = PI
+	add_child(_body)
+	_mesh = _body.find_children("*", "MeshInstance3D", true, false)[0]
+	_skel = _body.find_children("*", "Skeleton3D", true, false)[0]
+	_head = _skel.find_bone("Head")
+	_neck = _skel.find_bone("Neck")
+	# Matte skin (the exported material shone pale in the sun); the eyes keep their gloss. On
+	# the mesh itself (a copy), so set_fade's see-through copies start from it.
+	var me := _mesh.mesh.duplicate() as Mesh
+	for i in me.get_surface_count():
+		var sm := me.surface_get_material(i) as StandardMaterial3D
+		if sm and sm.roughness > 0.4:
+			sm = sm.duplicate() as StandardMaterial3D
+			sm.roughness = 0.88
+			sm.metallic_specular = 0.2
+			me.surface_set_material(i, sm)
+	_mesh.mesh = me
+	_mesh.sorting_use_aabb_center = false       # (see-through: drawn before the parts, set_dress)
+	set_dress(cfg.get("dress", {}))
+	if cfg.has("weapon"):
+		equip_model("weapon", cfg.weapon, cfg.get("weapon_rot", Vector3(90, 0, 0)))
+	for key in ["shield", "bow", "offhand"]:
+		if cfg.has(key):
+			equip_model(key, cfg[key])
+	anim = CharAnimator.new(_body)
+	anim.keep_arms_in_air = String(cfg.get("weapon", "")).get_file().begins_with("staff")
+	trail = WeaponTrail.new()
+	add_child(trail)
+	_fit_trail()
+	anim.shot_started.connect(trail.swing)
+
+
+## What a MakeHuman body wears: part ("gear/plate_chest", "shirt", "hair") -> colour. Parts
+## no longer listed come off; headgear hides the hair.
+func set_dress(dress: Dictionary) -> void:
+	var dir := MH % mh
+	var covered := dress.keys().any(func(k): return "_head" in String(k) or String(k).ends_with("_cap"))
+	# A closed helm or the leather mask hides the beard too.
+	var face_hidden := ["gear/plate_head", "gear/leather_head", "gear/plate_head_visor", "gear/paladin_head", "gear/rogue_veil"].any(
+		func(k): return dress.has(k))
+	var hidden := func(part: String) -> bool:
+		return (part.begins_with("hair") and covered) or (part.begins_with("beard") and face_hidden)
+	for part: String in _dress.keys():
+		if not dress.has(part) or hidden.call(part):
+			set_layer(part, "")
+	_dress = {}
+	var order := 0
+	for part: String in dress:
+		if hidden.call(part):
+			continue                       # (headgear: the hair under it)
+		set_layer(part, dir + part + ".glb", true)
+		var mi := _layers.get(part) as MeshInstance3D
+		if mi == null:
+			continue
+		# See-through (stealth), the parts are drawn after the body and each after those under it
+		# (listed first): the body's skin showed over the trousers and boots.
+		order += 1
+		mi.sorting_offset = 0.02 * order
+		mi.sorting_use_aabb_center = false     # (all from the same origin: the offsets decide)
+		_dress[part] = dress[part]
+		var m := mi.material_override as ShaderMaterial
+		if m == null or not (m.shader in [preload("res://shaders/cloth.gdshader"), preload("res://shaders/cloth_fade.gdshader")]):
+			m = ShaderMaterial.new()
+			m.shader = preload("res://shaders/cloth.gdshader")
+			m.set_shader_parameter("mail_tex", MAIL_TEX)
+			m.set_shader_parameter("hair_tex", HAIR_TEX)
+			mi.material_override = m
+		m.set_shader_parameter("tint", dress[part])
+		m.set_shader_parameter("kind", mh_kind(part))
+		m.set_shader_parameter("front_seam", "robe" in part)
+		m.set_shader_parameter("lames", "skirt" in part)
+	if _fade > 0.0:
+		set_fade(_fade)                    # (new parts see-through too)
 
 
 ## Where held items sit: bone, offset, rotation (degrees), scale. The shield on the left forearm
@@ -627,8 +735,17 @@ var _fade_mats := {}               ## material -> its see-through copy (set_fade
 
 func set_fade(f: float) -> void:
 	_fade = f
+	for part in _dress:
+		# The MakeHuman body's parts: the see-through variant of their shader.
+		var pm := (_layers.get(part) as MeshInstance3D).material_override as ShaderMaterial if _layers.has(part) else null
+		if pm:
+			pm.shader = preload("res://shaders/cloth_fade.gdshader") if f > 0.0 else preload("res://shaders/cloth.gdshader")
+			pm.set_shader_parameter("fade_alpha", 1.0 - f)
 	for gi in find_children("*", "GeometryInstance3D", true, false):
 		var g := gi as GeometryInstance3D
+		if g.material_override is ShaderMaterial and (g.material_override as ShaderMaterial).shader == preload("res://shaders/cloth_fade.gdshader"):
+			g.transparency = 0.0
+			continue
 		g.transparency = f
 		var mi := g as MeshInstance3D
 		if mi == null or mi.mesh == null or mi.material_override != null:

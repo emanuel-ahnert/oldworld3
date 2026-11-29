@@ -15,6 +15,7 @@ var _text: RichTextLabel
 var _owner: Control
 var _source: Variant             ## the text or the Callable giving it (re-read while shown)
 var _last := ""
+var _title := Color(0, 0, 0, 0)       # the first line's colour (an enemy's hostility); none: gold
 
 
 func _ready() -> void:
@@ -72,11 +73,12 @@ static func attach(control: Control, text: Variant) -> void:
 var _free := false
 
 
-static func at_mouse(text: String) -> void:
+static func at_mouse(text: String, title := Color(0, 0, 0, 0)) -> void:
 	if instance == null or (instance._owner != null and is_instance_valid(instance._owner)):
 		return                        # a control's tooltip is showing
 	instance._free = true
 	instance._source = null
+	instance._title = title
 	if text != instance._last or not instance._panel.visible:
 		instance._show(null, text)
 	else:
@@ -94,9 +96,12 @@ func _show(control: Control, text: String) -> void:
 		_hide()
 		return
 	_owner = control
+	if control != null:
+		_title = Color(0, 0, 0, 0)
 	_last = text
 	var lines := text.split("\n")
-	var out := "[b][color=#f2cc73]%s[/color][/b]" % lines[0].replace("[", "[lb]")
+	var head := ("#" + _title.to_html(false)) if _title.a > 0.0 and control == null else "#f2cc73"
+	var out := "[b][color=%s]%s[/color][/b]" % [head, lines[0].replace("[", "[lb]")]
 	if lines.size() > 1 and lines[1] != "":
 		out += "\n[color=#a59d8e]%s[/color]" % lines[1].replace("[", "[lb]")
 	if lines.size() > 2:

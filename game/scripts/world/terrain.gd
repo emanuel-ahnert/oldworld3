@@ -707,6 +707,26 @@ func mountain(x: float, z: float) -> float:
 	return _mtn[_sample(x, z)]
 
 
+## The minimap's mountains: one pixel per 8 m, see-through dark rock where the ground rises
+## above the land around (stronger the higher), cached.
+var _map_tex: ImageTexture
+
+
+func minimap_texture() -> ImageTexture:
+	if _map_tex or _mtn.is_empty():
+		return _map_tex
+	var n := (N - 1) / 4 + 1
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var rock := Color(0.3, 0.33, 0.4) if frozen else Color(0.16, 0.14, 0.12)
+	for j in n:
+		for i in n:
+			var m: float = _mtn[(j * 4) * N + i * 4]
+			var a := clampf((m - 2.0) / 25.0, 0.0, 1.0)
+			img.set_pixel(i, j, Color(rock.r, rock.g, rock.b, 0.15 + a * 0.4) if m > 2.0 else Color(0, 0, 0, 0))
+	_map_tex = ImageTexture.create_from_image(img)
+	return _map_tex
+
+
 ## Whether a spot is low, flat land for `radius` m round it (a camp's tents, a group): no
 ## mountain, gentle slopes, no step in the ground.
 func open_ground(x: float, z: float, radius: float) -> bool:

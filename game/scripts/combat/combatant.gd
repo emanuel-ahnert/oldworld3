@@ -54,6 +54,8 @@ var dead := false
 var last_combat := -100.0
 var stun_until := 0.0
 var slow_until := 0.0
+var wading := false                  # knee-deep in water: half speed
+var _wade_check := 0.0
 var slow_factor := 1.0
 var slow_name := "Slowed"             ## shown on the HUD ("Dazed")
 var buffs := {}                       ## name -> {until, attack, damage, attack_speed}
@@ -108,7 +110,16 @@ func stunned() -> bool:
 func move_factor() -> float:
 	if now() < root_until:
 		return 0.0
-	return slow_factor if now() < slow_until else 1.0
+	return (slow_factor if now() < slow_until else 1.0) * (0.5 if wading else 1.0)
+
+
+## Wading (feet 0.25 m or more below a water surface) halves movement; checked 4× a second.
+func check_wading(feet: Vector3) -> void:
+	if now() < _wade_check:
+		return
+	_wade_check = now() + 0.25
+	var level: float = World.zones.water_level(feet.x, feet.z) if World.zones else NAN
+	wading = not is_nan(level) and feet.y < level - 0.25
 
 
 ## Slowed to `factor` of the speed for `duration` s (a later slow replaces it).
@@ -267,7 +278,8 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		if mana < 1.0:
 			buffs.erase("mana_shield")
 	hp = maxi(0, hp - amount)
-	mark_combat()
+	if not ticking or in_combat():
+		mark_combat()                  # (a lingering damage-over-time tick doesn't start a fight)
 	if uses_rage:
 		rage = minf(100.0, rage + 50.0 * amount / max_hp)   # 1 rage per 2% of max HP lost
 	if hp == 0 and cheat_death_cd > 0.0 and now() >= _cheat_ready:

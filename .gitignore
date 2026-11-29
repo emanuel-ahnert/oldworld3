@@ -28,3 +28,9 @@ dist/
 # Old generated tree models (in the history at v0.2.0), kept locally for comparison
 spike/trees_old/
 tools/icons/out/
+
+# MakeHuman build outputs (tools/pipeline/mh_body.py; the game's copies are in
+# game/assets/characters/mh), tree model backups, music set aside
+spike/mh/
+spike/trees/
+spike/music_old/

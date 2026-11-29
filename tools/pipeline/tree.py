@@ -3,7 +3,8 @@ branches, bark and leaf textures drawn here. Replaces generated tree models whos
 in the air (a generated tree is a cloud of leaf flakes without the twigs holding them).
 
 blender -b --python tools/pipeline/tree.py -- <species> <out.glb> [seed]
-species: beech, linden, birch, olive, cypress, bush (SPECIES below)
+species: beech, linden, birch, olive, cypress, bush, pine, snowpine, darkpine, deadtree, thicket
+(SPECIES below)
 
 - The skeleton: the trunk grows up (a leader into the crown for most species), limbs leave it
   in a spiral (137.5 degrees apart) at the species' angle, as long as the crown's outline
@@ -76,6 +77,46 @@ SPECIES = {
                     card=0.95, cards=5, limb_cards=4, column=True,
                     leaf="spray", leaf_rgb=(0.15, 0.27, 0.11), leaf_var=0.08,
                     bark="furrowed", bark_rgb=(0.36, 0.27, 0.21)),
+    # Conifers (the North's pines, replacing generated models with floating parts): a straight
+    # leader, many limbs nearly level in a cone (`cone`: the outline's power), sagging, twigs
+    # hanging off them, needle sprigs. The game's leaf shader lays snow on what faces up.
+    # `planar`: twigs and sprigs spread to the limb's sides in its (nearly level) plane, as on a
+    # real conifer, instead of all round it.
+    "pine": dict(planar=True, height=15.0, bare=0.1, leader=1.0, trunk_r=0.3, flare=1.35, wiggle=0.04,
+                 limbs=58, limb_angle=80, limb_spread=8, crown_r=3.4, profile=(1.0, 1.0), cone=0.95,
+                 up=0.02, droop=0.05, branches=8, branch_angle=55, branch_len=0.42,
+                 card=1.05, cards=11, limb_cards=12,
+                 leaf="needle", leaf_rgb=(0.13, 0.25, 0.12), leaf_var=0.08,
+                 bark="furrowed", bark_rgb=(0.36, 0.26, 0.2)),
+    "snowpine": dict(planar=True, height=11.0, bare=0.08, leader=1.0, trunk_r=0.24, flare=1.3, wiggle=0.05,
+                     limbs=48, limb_angle=84, limb_spread=8, crown_r=3.0, profile=(1.0, 1.0), cone=0.8,
+                     up=0.01, droop=0.07, branches=8, branch_angle=55, branch_len=0.45,
+                     card=1.0, cards=12, limb_cards=12,
+                     leaf="needle", leaf_rgb=(0.11, 0.22, 0.13), leaf_var=0.08,
+                     bark="furrowed", bark_rgb=(0.33, 0.25, 0.2)),
+    # The Unholy lands' pine: black-green, ragged, sagging heavily, a twisted trunk.
+    "darkpine": dict(planar=True, height=14.0, bare=0.12, leader=1.0, trunk_r=0.32, flare=1.6, wiggle=0.08,
+                     limbs=50, limb_angle=82, limb_spread=14, crown_r=3.8, profile=(1.0, 1.0), cone=0.75,
+                     up=0.0, droop=0.11, branches=7, branch_angle=60, branch_len=0.45,
+                     card=0.9, cards=8, limb_cards=8, leafy=0.8,
+                     leaf="needle", leaf_rgb=(0.1, 0.15, 0.09), leaf_var=0.12,
+                     bark="gnarled", bark_rgb=(0.21, 0.18, 0.16), gnarl=0.12),
+    # A dead tree: gnarled, leafless but for a few withered leaves, its branches ending in fine
+    # twiglets (`twiglets` per twig) against the sky.
+    "deadtree": dict(height=9.0, bare=0.28, leader=0.55, trunk_r=0.34, flare=1.8, wiggle=0.2,
+                     limbs=12, limb_angle=50, limb_spread=18, crown_r=4.2, profile=(0.6, 0.8),
+                     up=0.07, droop=0.03, branches=9, branch_angle=45, branch_len=0.5, twiglets=5,
+                     card=0.45, cards=1, limb_cards=0, leafy=0.15,
+                     leaf="oval", leaf_rgb=(0.34, 0.25, 0.14), leaf_var=0.2,
+                     bark="gnarled", bark_rgb=(0.24, 0.21, 0.19), gnarl=0.3),
+    # The Unholy thicket: a dense, sickly mound of leaves down to the ground.
+    "thicket": dict(height=1.6, bare=0.02, leader=0.0, trunk_r=0.05, flare=1.2, wiggle=0.22,
+                    leaders=11, leader_angle=(45, 75), leader_len=(0.42, 0.62), limbs=22, limb_angle=70,
+                    limb_spread=18, crown_r=1.5, profile=(0.25, 0.4),
+                    up=0.0, droop=0.14, branches=7, branch_angle=50, branch_len=0.6,
+                    card=0.45, cards=16, limb_cards=12, limb_t0=0.05, leader_cards=10,
+                    leaf="heart", leaf_rgb=(0.19, 0.27, 0.12), leaf_var=0.16,
+                    bark="smooth", bark_rgb=(0.22, 0.2, 0.18)),
 }
 S = SPECIES[SPECIES_NAME]
 rng = random.Random(SEED)
@@ -98,6 +139,21 @@ def turned(d, angle, azimuth):
     p = perp(d)
     p = Matrix.Rotation(azimuth, 3, d) @ p
     return (d * math.cos(angle) + p * math.sin(angle)).normalized()
+
+
+def flat_frame(d):
+    """A branch's level plane: its sideways direction and the plane's normal (pointing up)."""
+    side = d.cross(UP)
+    if side.length < 1e-3:
+        side = perp(d)
+    side.normalize()
+    return side, side.cross(d).normalized()
+
+
+def in_plane(d, angle, sgn, tilt=0.08):
+    """`d` turned by `angle` (rad) to one side (sgn) within its level plane, tilted a little."""
+    side, nrm = flat_frame(d)
+    return (d * math.cos(angle) + side * sgn * math.sin(angle) + nrm * rnd(-tilt, tilt)).normalized()
 
 
 # --- the skeleton -----------------------------------------------------------------------------
@@ -139,6 +195,8 @@ crown_mid = Vector((0, 0, (crown_base + crown_top) / 2))
 def outline(t):
     """The crown's radius share at height share t (0 at its base, 1 at the top)."""
     peak, fullness = S["profile"]
+    if S.get("cone"):
+        return max(0.05, (1 - min(max(t, 0.0), 1.0)) ** S["cone"])
     if S.get("column"):
         return max(0.08, (1 - t) ** 0.45 * min(1.0, 0.75 + t * 2.5)) * (0.9 + 0.1 * fullness)
     x = min(max(t, 0.0), 1.0) ** (1.0 / max(peak, 0.05) * 0.5)
@@ -196,19 +254,33 @@ for lb in limbs:
         t = 0.25 + 0.72 * (i + rnd(0.2, 0.8)) / n
         p, r, d = lb.at(t)
         baz += math.radians(137.5) + rnd(-0.4, 0.4)
-        dd = turned(d, math.radians(S["branch_angle"] + rnd(-12, 12)), baz)
-        dd = (dd + UP * 0.15).normalized()
+        if S.get("planar"):
+            dd = in_plane(d, math.radians(S["branch_angle"] + rnd(-12, 12)), 1 if i % 2 else -1)
+        else:
+            dd = turned(d, math.radians(S["branch_angle"] + rnd(-12, 12)), baz)
+            dd = (dd + UP * 0.15).normalized()
         tw = grow(p, dd, length * S["branch_len"] * (1.1 - 0.6 * t) * rnd(0.7, 1.1), max(r * 0.6, 0.015), 0.008, 2)
         branches.append(tw)
         twigs.append(tw)
 
+# Twiglets (the dead tree): fine forks off every twig.
+for tw in list(twigs) if S.get("twiglets") else []:
+    tl = sum((tw.pts[i + 1] - tw.pts[i]).length for i in range(len(tw.pts) - 1))
+    taz = rnd(0, 6.28)
+    for i in range(S["twiglets"]):
+        t = 0.3 + 0.65 * (i + rnd(0.2, 0.8)) / S["twiglets"]
+        p, r, d = tw.at(t)
+        taz += math.radians(137.5) + rnd(-0.4, 0.4)
+        dd = (turned(d, math.radians(rnd(30, 55)), taz) + UP * 0.2).normalized()
+        branches.append(grow(p, dd, tl * rnd(0.25, 0.4), max(r * 0.6, 0.006), 0.003, 3, droop=0.01))
+
 # --- tubes --------------------------------------------------------------------------------------
 V, N, UV, F, MAT = [], [], [], [], []      # positions, normals, uvs, faces (vertex index lists), material
-SIDES = {0: 9, 1: 5, 2: 3}
+SIDES = {0: 9, 1: 5, 2: 3, 3: 3}
 ## Every how many points of a branch's path its tube takes a ring: twigs (inside the crown,
 ## hardly seen) every other one. The path itself stays (the leaves sit on it): the same tree,
 ## a third of its branch triangles (they were half of the model's).
-RING_EVERY = {0: 1, 1: 1, 2: 2}
+RING_EVERY = {0: 1, 1: 1, 2: 2, 3: 2}
 
 
 def tube(b):
@@ -256,9 +328,10 @@ for b in branches:
 crown_r = S["crown_r"]
 
 
-def card(p, out, size, inner):
-    """A sprig card from p along `out`, two quads back to back; normals bent out of the crown."""
-    side = out.cross(Vector((rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))).normalized())
+def card(p, out, size, inner, plane=None):
+    """A sprig card from p along `out`, two quads back to back; normals bent out of the crown.
+    plane: the normal of the level plane it lies in (a conifer's spray), else turned at random."""
+    side = out.cross(plane if plane is not None else Vector((rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))).normalized())
     if side.length < 1e-3:
         side = perp(out)
     side.normalize()
@@ -295,20 +368,32 @@ def place_cards(b, count, t0):
     for i in range(count):
         t = t0 + (1 - t0) * (i + rnd(0.1, 0.9)) / count
         p, r, d = b.at(t)
-        out = turned(d, math.radians(rnd(25, 70)), rnd(0, 6.28))
         rel = p - crown_mid
         rel.z *= crown_r / max((crown_top - crown_base) / 2, 0.1)
         inner = 1.0 - min(rel.length / crown_r, 1.0)
+        if S.get("planar"):
+            # In the branch's level plane, to either side in turn, lying flat (facing up).
+            side, nrm = flat_frame(d)
+            out = in_plane(d, math.radians(rnd(30, 75)), 1 if i % 2 else -1, tilt=0.15)
+            tipped = (nrm + side * rnd(-0.35, 0.35) + d * rnd(-0.2, 0.2)).normalized()   # (not all dead flat: edge-on they vanished)
+            card(p, out, S["card"] * 1.15, inner, plane=tipped)
+            continue
+        out = turned(d, math.radians(rnd(25, 70)), rnd(0, 6.28))
         card(p, (out + rel.normalized() * 0.4 + UP * 0.15).normalized(), S["card"], inner)
     # The tip: a sprig continuing the branch.
     p, r, d = b.at(1.0)
-    card(p - d * S["card"] * 0.15, d, S["card"], 0.0)
+    card(p - d * S["card"] * 0.15, d, S["card"], 0.0, plane=flat_frame(d)[1] if S.get("planar") else None)
 
 
 for tw in twigs:
-    place_cards(tw, S["cards"], 0.2)
+    if rng.random() < S.get("leafy", 1.0):      # (the dead tree: a few twigs keep a leaf)
+        place_cards(tw, S["cards"], 0.2)
 for lb in limbs:
-    place_cards(lb, S["limb_cards"], 0.55)
+    if S["limb_cards"]:
+        place_cards(lb, S["limb_cards"], S.get("limb_t0", 0.55))
+for src, _, _ in sources:
+    if S.get("leader_cards") and src is not trunk:
+        place_cards(src, S["leader_cards"], 0.05)     # (the thicket: leafy down to the ground)
 if S["leader"] > 0.9:
     place_cards(trunk, S["limb_cards"] * 2, 0.85)
 
@@ -366,6 +451,8 @@ def leaf_mask(u, wv, shape):
     elif shape == "birch":
         half = 0.5 * u ** 0.35 * (1 - u) ** 0.9 * 1.4
         half *= 1 + 0.08 * np.sin(u * 60)          # serrated edge
+    elif shape == "needle":
+        half = 0.05 * np.sin(np.pi * u) ** 0.3
     elif shape == "lance":
         half = 0.14 * np.sin(np.pi * u) ** 0.6
     else:                                          # spray: scale foliage, a narrow frond
@@ -399,8 +486,8 @@ def leaf_atlas():
         on_twig = (np.abs(xx - stem_x(v)) < twig_w) & (v < 0.88)
         crgb[on_twig] = np.array(S["bark_rgb"]) * 0.7
         ca[on_twig] = 1
-        nleaves = {"oval": 9, "heart": 7, "birch": 11, "lance": 16, "spray": 22}[shape]
-        size = {"oval": 0.34, "heart": 0.4, "birch": 0.26, "lance": 0.36, "spray": 0.3}[shape]
+        nleaves = {"oval": 9, "heart": 7, "birch": 11, "lance": 16, "spray": 22, "needle": 44}[shape]
+        size = {"oval": 0.34, "heart": 0.4, "birch": 0.26, "lance": 0.36, "spray": 0.3, "needle": 0.2}[shape]
         order = list(range(nleaves))
         for li in order:
             tv = 0.08 + 0.8 * li / nleaves

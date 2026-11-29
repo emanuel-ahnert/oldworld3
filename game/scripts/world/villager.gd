@@ -44,11 +44,37 @@ func setup(p_outfit: String, p_home: Vector3, p_terrain: Terrain, p_wander: bool
 	_rng.seed = seed
 
 
+## Townsfolk on the MakeHuman bodies (Humanoid._build_mh), dressed in plain cloth: a man or a
+## woman, earthy shirts and trousers, leather boots, hair from black to fair.
+const TOWNSFOLK := ["villager", "villager2", "merchant"]
+const SHIRTS := [Color(0.45, 0.36, 0.24), Color(0.42, 0.18, 0.12), Color(0.26, 0.32, 0.2), Color(0.55, 0.48, 0.36),
+	Color(0.27, 0.29, 0.31), Color(0.46, 0.29, 0.16), Color(0.34, 0.31, 0.28)]
+const TROUSERS := [Color(0.25, 0.2, 0.14), Color(0.3, 0.28, 0.24), Color(0.2, 0.22, 0.26), Color(0.38, 0.3, 0.2)]
+const HAIR := [Color(0.08, 0.06, 0.05), Color(0.2, 0.12, 0.07), Color(0.35, 0.22, 0.12), Color(0.55, 0.4, 0.22),
+	Color(0.62, 0.5, 0.32), Color(0.45, 0.2, 0.1), Color(0.26, 0.16, 0.09)]      # no grey: young bodies, old hair looked odd
+
+
+const MERCHANT_LOOK := {"mh": "male", "dress": {"gear/cloth_robe": Color(0.36, 0.08, 0.1), "trousers": Color(0.28, 0.07, 0.08),
+	"gear/belt": Color(0.62, 0.48, 0.2), "shoes": Color(0.22, 0.13, 0.07), "gear/cloth_cap": Color(0.15, 0.3, 0.22),
+	"beard_full": Color(0.32, 0.2, 0.1)}}
+
+
+static func townsfolk_look(rng: RandomNumberGenerator) -> Dictionary:
+	return {"mh": "male" if rng.randf() < 0.55 else "female", "dress": {
+		"shirt": SHIRTS[rng.randi() % SHIRTS.size()], "trousers": TROUSERS[rng.randi() % TROUSERS.size()],
+		"shoes": Color(0.22, 0.13, 0.07).lerp(Color(0.32, 0.22, 0.12), rng.randf()),
+		"hair": HAIR[rng.randi() % HAIR.size()]}}
+
+
 func _ready() -> void:
 	BlobShadow.attach(self, 0.5)
 	_model = Humanoid.new()
 	add_child(_model)
 	var dir := "res://assets/characters/%s/" % outfit
+	if look.is_empty() and outfit == "merchant":
+		look = MERCHANT_LOOK                # (a rich robe and a cap: told apart from the villagers)
+	elif look.is_empty() and outfit in TOWNSFOLK:
+		look = townsfolk_look(_rng)
 	_model.build(look if not look.is_empty() else {"outfit": dir + outfit, "pick": [1, 1, 1, 1, 1]})
 	position = home
 	position.y = terrain.height_at(home.x, home.z)

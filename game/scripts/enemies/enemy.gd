@@ -151,6 +151,9 @@ func prepare() -> void:
 			path = rigged
 		_visual = load(path).instantiate()
 		_matte(_visual, path)
+		if GHOSTS.has(path.get_file().get_basename().trim_suffix("_rig")):
+			for mi: MeshInstance3D in _visual.find_children("*", "MeshInstance3D", true, false):
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF     # (light casts no shadow)
 		_visual.rotation.y = PI          # models face +Z; units face -Z
 		_model.add_child(_visual)
 		_canim = CreatureAnim.attach(_visual, path)
@@ -199,7 +202,7 @@ func prepare() -> void:
 	_plate_bar.material_override = _plate_mat
 	_plate_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_plate_bar.position.y = 0.0
-	_plate_bar.set_instance_shader_parameter("color", Color(0.85, 0.7, 0.1) if data.behavior == "defensive" else (Color(0.9, 0.42, 0.06) if champion != "" else Color(0.8, 0.1, 0.07)))
+	_plate_bar.set_instance_shader_parameter("color", plate_color())
 	nameplate.add_child(_plate_bar)
 	_debuff_row = Node3D.new()
 	_debuff_row.position.y = 0.28
@@ -220,11 +223,34 @@ const HAIRY := ["wolf", "direwolf", "snowwolf", "bear", "boar"]     ## shaders/f
 ## The generated models come with a metal map (metallic 1.0): fur and hide then shine like
 ## steel in the moonlight. Creatures are never metal; furred ones are fully rough (matte).
 ## Once per model (the materials are shared by all its instances).
+## Spirits: see-through bodies of light in their element's colour (shaders/ghost).
+## (The wisp a deeper blue and denser: pale blue on snow was hardly there.) Glow colour, core alpha.
+const GHOSTS := {"wisp": [Color(0.25, 0.5, 1.0), 0.55], "ember": [Color(1.0, 0.45, 0.12), 0.3], "windspirit": [Color(0.62, 0.95, 0.95), 0.3]}
+
+
 static func _matte(n: Node, path: String) -> void:
 	if _matted.has(path):
 		return
 	_matted[path] = true
 	var kind := path.get_file().get_basename().trim_suffix("_rig")
+	if GHOSTS.has(kind):
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null:
+				continue
+			var box := mi.mesh.get_aabb()
+			for i in mi.mesh.get_surface_count():
+				var old := mi.mesh.surface_get_material(i) as StandardMaterial3D
+				var g := ShaderMaterial.new()
+				g.shader = preload("res://shaders/ghost.gdshader")
+				g.set_shader_parameter("glow", GHOSTS[kind][0])
+				g.set_shader_parameter("core_alpha", GHOSTS[kind][1])
+				if old and old.albedo_texture:
+					g.set_shader_parameter("albedo_tex", old.albedo_texture)
+					g.set_shader_parameter("has_tex", true)
+				g.set_shader_parameter("bottom", box.position.y)
+				g.set_shader_parameter("height", maxf(box.size.y, 0.1))
+				mi.mesh.surface_set_material(i, g)
+		return
 	var furred := FURRED.has(kind)
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh == null:
@@ -373,11 +399,15 @@ func fear(seconds: float) -> void:
 	engage()
 
 
+var cc_at := 0.0                     ## when the last Gouge or Sap landed (swings begun before it don't break it)
+
+
 ## Gouge (rogue): out of the fight for `seconds` (held like a stun); any damage ends it.
 func gouge(seconds: float) -> void:
 	if stats.dead:
 		return
 	stats.add_buff("gouge", seconds, {"attack_speed": 0.0})
+	cc_at = Combatant.now()
 	stats.stun_until = maxf(stats.stun_until, Combatant.now() + seconds)
 	engage()
 
@@ -388,6 +418,7 @@ func sap(seconds: float) -> void:
 	if stats.dead:
 		return
 	stats.add_buff("sap", seconds, {"attack_speed": 0.0})
+	cc_at = Combatant.now()
 	stats.stun_until = maxf(stats.stun_until, Combatant.now() + seconds)
 
 
@@ -526,6 +557,7 @@ func _physics_process(dt: float) -> void:
 				want = w.normalized()
 				speed = 1.6
 		State.CHASE:
+			stats.check_wading(global_position)
 			if is_feared():
 				stats.mark_combat()
 				if not stats.stunned():
@@ -705,6 +737,8 @@ func _aggro_radius() -> float:
 		return 0.0
 	var diff := World.player.stats.level - stats.level
 	var r := maxf(4.0, base - diff)
+	if Combatant.now() < World.player.horn_until:
+		r *= Player.HORN_AGGRO                        # Battle Horn: heard further off
 	return 0.0 if World.player.stealthed else r          # a rogue in stealth: never noticed
 
 
@@ -826,8 +860,14 @@ func _use_abilities(t: float, dist: float) -> void:
 				# Giant Spider: a web from up to 15 m roots the hero for 3 s.
 				if dist > 4.0 and dist < 15.0:
 					_cooldowns[a] = t + 18.0
-					World.player.stats.root_until = t + 3.0
-					World.float_text(World.player.global_position + Vector3(0, 2.2, 0), "Webbed", Color(0.9, 0.9, 0.85), 38, World.player)
+					_strike()
+					var pl := World.player
+					SpellFx.web_shot(global_position + Vector3(0, 0.5, 0) - global_basis.z * 0.6, pl, func() -> void:
+						if pl.stats.dead:
+							return
+						pl.stats.root_until = Combatant.now() + 3.0
+						SpellFx.bind_feet(pl, 3.0, "web")
+						World.float_text(pl.global_position + Vector3(0, 2.2, 0), "Webbed", Color(0.9, 0.9, 0.85), 38, pl))
 			"wrap":
 				# Mummy: bandages slow the hero by 30% for 5 s.
 				if dist < float(data.reach) + 0.6:
@@ -1015,6 +1055,14 @@ func _swarm_count() -> void:
 var guard_hit := false
 
 
+## The nameplate bar's colour: yellow for creatures that only defend themselves, orange for
+## champions, red for the hostile; grey once the guards have struck it.
+func plate_color() -> Color:
+	if guard_hit:
+		return Color(0.5, 0.5, 0.5)
+	return Color(0.85, 0.7, 0.1) if data.behavior == "defensive" else (Color(0.9, 0.42, 0.06) if champion != "" else Color(0.8, 0.1, 0.07))
+
+
 func mark_guard_hit() -> void:
 	if guard_hit:
 		return
@@ -1027,7 +1075,7 @@ func _clear_guard_hit() -> void:
 	if guard_hit:
 		guard_hit = false
 		if _plate_bar:
-			_plate_bar.set_instance_shader_parameter("color", Color(0.85, 0.7, 0.1) if data.behavior == "defensive" else (Color(0.9, 0.42, 0.06) if champion != "" else Color(0.8, 0.1, 0.07)))
+			_plate_bar.set_instance_shader_parameter("color", plate_color())
 
 
 func _on_died(killer: Combatant) -> void:

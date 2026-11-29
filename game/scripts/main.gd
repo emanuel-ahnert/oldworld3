@@ -125,7 +125,8 @@ func _ready() -> void:
 		start = Vector3(sp[0], 0, sp[2])
 	# Our own loading screen first (world generation blocks for a second or two): the picture of
 	# the zone that is loading, and "Loading...".
-	var loading := _loading_screen(ZoneTypes.type_at(Vector2i(roundi(start.x / Terrain.SIZE), roundi(start.z / Terrain.SIZE)), seed))
+	var loading := _loading_screen(ZoneTypes.type_at(Vector2i(roundi(start.x / Terrain.SIZE), roundi(start.z / Terrain.SIZE)), seed),
+		String(args.get("class", Game.cls)))
 	add_child(loading)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -312,15 +313,18 @@ func _ready() -> void:
 		loading.queue_free()      # test: --loading keeps the loading screen up for a screenshot
 
 
-## Full-screen loading picture of the zone type (the title screen's), with "Loading..." on it.
-func _loading_screen(type: String) -> CanvasLayer:
+## Full-screen loading picture: the title screen's painting of the zone type and the hero's class
+## (the zone's screenshot where there is none), with "Loading..." on it.
+func _loading_screen(type: String, cls: String) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	var bg := ColorRect.new()
 	bg.color = Color(0.05, 0.05, 0.06)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(bg)
-	var path := "res://assets/ui/title_%s.jpg" % type
+	var path := "res://assets/ui/title/%s_%s.jpg" % [type, cls]
+	if not ResourceLoader.exists(path):
+		path = "res://assets/ui/title_%s.jpg" % type
 	if not ResourceLoader.exists(path):
 		path = "res://assets/ui/title_bg.jpg"
 	var pic := TextureRect.new()
@@ -934,6 +938,83 @@ func _process(_dt: float) -> void:
 				near = e
 		if near:
 			near.stats.take_damage(near.stats.hp + 1, false, player.stats)
+	if args.has("armor-lineup") and player and _frame == 30:
+		# Test: the MakeHuman bodies in the four armour types (cloth, leather, mail, plate), men
+		# on the left, women on the right.
+		player.rotation.y += deg_to_rad(float(args.get("lineup-turn", 0.0)))     # (the sun in front of them)
+		var steel := Color(0.52, 0.52, 0.51)
+		var rings := Color(0.42, 0.41, 0.4)
+		var hide := Color(0.36, 0.22, 0.12)
+		var belt := Color(0.2, 0.12, 0.06)
+		var robe := Color(0.2, 0.24, 0.38)
+		var leather := {"gear/leather_legs": Color(0.25, 0.17, 0.1), "gear/leather_hands": hide.darkened(0.2), "gear/leather_feet": hide.darkened(0.25), "gear/belt": belt}
+		var mail := {"gear/scale_chest": Color(0.58, 0.47, 0.3), "gear/mail_legs": rings, "gear/mail_hands": rings, "gear/mail_feet": Color(0.3, 0.2, 0.12), "gear/belt_outer": belt}
+		var plate := {"gear/mail_chest": rings, "gear/mail_legs": rings, "gear/plate_shoulders": steel, "gear/plate_arms": steel,
+			"gear/plate_legs": steel, "gear/plate_skirt": steel, "gear/plate_hands": steel, "gear/plate_feet": steel, "gear/belt_plate": belt}
+		# Men only (no female heroes for now): cloth, a robe, leather, mail, plate.
+		var sets := [
+			{"gear/cloth_chest": Color(0.42, 0.18, 0.12), "trousers": Color(0.25, 0.2, 0.14), "shoes": Color(0.25, 0.15, 0.08), "gear/belt": belt},
+			{"gear/cloth_robe": robe, "trousers": robe.darkened(0.15), "shoes": Color(0.25, 0.15, 0.08), "gear/belt": Color(0.55, 0.45, 0.2)}]
+		for kind in [["leather", leather, hide], ["mail", mail, rings], ["plate", plate, steel]]:
+			var d2: Dictionary = (kind[1] as Dictionary).duplicate()
+			d2["gear/" + String(kind[0]) + "_chest"] = kind[2]
+			sets.append(d2)
+		if args.has("lineup-helms"):
+			# The plate helmets: great helm, barbute, kettle hat, conical with a nasal.
+			sets = []
+			for hv in ["plate_head", "plate_head_barbute", "plate_head_kettle", "plate_head_nasal", "plate_head_visor"]:
+				var d3: Dictionary = plate.duplicate()
+				d3["gear/plate_chest"] = steel
+				d3["gear/" + hv] = steel
+				sets.append(d3)
+		elif args.has("lineup-heads"):
+			# With headgear: a hood, a jelly bag cap, a leather mask, a mail coif, a helmet.
+			var heads := [["gear/cloth_head", Color(0.42, 0.18, 0.12)], ["gear/cloth_cap", Color(0.55, 0.45, 0.2)],
+				["gear/leather_head", hide.darkened(0.45)], ["gear/mail_head", rings], ["gear/plate_head", steel]]
+			for k in sets.size():
+				sets[k][heads[k][0]] = heads[k][1]
+		var classes := args.has("lineup-class")
+		if classes:
+			# The nine classes in their starting gear and their class headgear (Items.CLASS_HEADS);
+			# --lineup-class N: from the Nth class on (five at a time fit the view).
+			sets = []
+			var names: Array = Player.CLASSES.keys()
+			var from := int(args["lineup-class"]) if str(args["lineup-class"]).is_valid_int() else 0
+			for cls: String in names.slice(from, from + 5):
+				var kit := Items.starter_kit(cls)
+				kit["head"] = {"name": "x", "slot": "head", "kind": Items.CLASS_ARMOR[cls], "class": cls, "ilvl": 1, "rarity": "common", "stats": {}}
+				sets.append(Player.mh_dress(cls, kit))
+		var fwd := -player.global_basis.z
+		var right := player.global_basis.x
+		for i in sets.size():
+			var h := Humanoid.new()
+			add_child(h)
+			var d: Dictionary = (sets[i] as Dictionary).duplicate()
+			if not classes:
+				d["hair"] = Color(0.2, 0.12, 0.07)
+			h.build({"mh": "male", "dress": d})
+			var p := player.global_position + fwd * float(args.get("townsfolk-dist", 3.0)) + right * (i - (sets.size() - 1) / 2.0) * 0.85
+			h.global_position = Vector3(p.x, World.height_at(p.x, p.z), p.z)
+			h.rotation.y = player.rotation.y + PI + 0.25
+			h.anim.set_move("walk" if args.has("lineup-walk") else "idle")
+		player.visible = false
+	if args.has("townsfolk") and player and _frame == 30:
+		# Test: six townsfolk (MakeHuman bodies) in a row before the hero, every other walking.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(args.get("townsfolk-seed", 3)) if str(args.get("townsfolk-seed", "")).is_valid_int() else 3
+		var fwd := -player.global_basis.z
+		var right := player.global_basis.x
+		for i in 6:
+			var h := Humanoid.new()
+			add_child(h)
+			var lk := Villager.townsfolk_look(rng)
+			lk.mh = "male" if i % 2 == 0 else "female"
+			h.build(lk)
+			var p := player.global_position + fwd * float(args.get("townsfolk-dist", 4.0)) + right * (i - 2.5) * 0.9
+			h.global_position = Vector3(p.x, World.height_at(p.x, p.z), p.z)
+			h.rotation.y = player.rotation.y + PI + 0.35
+			h.anim.set_move("walk" if i >= 3 else "idle")
+		player.visible = false
 	if args.has("models") and player and _frame == 30:
 		# Test: glb files (any path, comma separated) side by side in front of the hero, e.g. a
 		# model and its reduced version (tools/pipeline/reduce.py).
@@ -976,6 +1057,12 @@ func _process(_dt: float) -> void:
 		mm.global_position = mm.position
 		get_viewport().warp_mouse(mm.position)
 		get_viewport().push_input(mm)
+	if args.has("web-test") and player and _frame == 60:
+		# Test: a web shot at the hero from 9 m ahead-left, the root's web on landing.
+		var from := player.global_position - player.global_basis.z * 9.0 + player.global_basis.x * 3.0 + Vector3(0, 0.5, 0)
+		SpellFx.web_shot(from, player, func() -> void:
+			player.stats.root_until = Combatant.now() + 3.0
+			SpellFx.bind_feet(player, 3.0, "web"))
 	if args.has("gate-view") and player and _frame == 40:
 		# Test: the hero 9 m outside the start village's first gate, looking in.
 		var hz: Zone = zones.zone_at(player.global_position)

@@ -27,13 +27,13 @@ const KINDS := {
 	"olive": {"path": "res://assets/nature/olive.glb", "h": Vector2(5.0, 8.0), "sink": 0.2, "trunk": 0.4},
 	"cypress": {"path": "res://assets/nature/cypress.glb", "h": Vector2(9.0, 14.0), "sink": 0.1, "trunk": 0.3},
 	"lavender": {"path": "res://assets/nature/lavender.glb", "h": Vector2(0.6, 1.1), "sink": 0.05, "trunk": 0.0},
-	"deadtree": {"path": "res://assets/nature/deadtree.glb", "h": Vector2(6.0, 10.0), "sink": 0.2, "trunk": 0.35},
-	"darkpine": {"path": "res://assets/nature/darkpine.glb", "h": Vector2(11.0, 16.0), "sink": 0.2, "trunk": 0.35, "tint": Color(0.27, 0.34, 0.26)},
+	"deadtree": {"path": "res://assets/nature/deadtree.glb", "h": Vector2(7.0, 11.0), "sink": 0.2, "trunk": 0.35},
+	"darkpine": {"path": "res://assets/nature/darkpine.glb", "h": Vector2(11.0, 16.0), "sink": 0.2, "trunk": 0.35},
 	"gravestone": {"path": "res://assets/props/gravestone.glb", "h": Vector2(0.8, 1.3), "sink": 0.1, "trunk": 0.0},
-	"pine1": {"path": "res://assets/nature/pine1.glb", "h": Vector2(11.0, 17.0), "sink": 0.2, "trunk": 0.35},
-	"pine2": {"path": "res://assets/nature/pine2.glb", "h": Vector2(7.0, 11.0), "sink": 0.2, "trunk": 0.25},
+	"pine1": {"path": "res://assets/nature/pine.glb", "h": Vector2(11.0, 17.0), "sink": 0.2, "trunk": 0.35, "snow": 0.55},
+	"pine2": {"path": "res://assets/nature/snowpine.glb", "h": Vector2(8.0, 12.0), "sink": 0.2, "trunk": 0.3, "snow": 0.85},
 	"bush": {"path": "res://assets/nature/bush.glb", "h": Vector2(1.0, 1.8), "sink": 0.3, "trunk": 0.0},
-	"deadbush": {"path": "res://assets/nature/shrub.glb", "h": Vector2(0.9, 1.5), "sink": 0.08, "trunk": 0.0, "tint": Color(0.3, 0.42, 0.27)},
+	"deadbush": {"path": "res://assets/nature/thicket.glb", "h": Vector2(1.0, 1.7), "sink": 0.08, "trunk": 0.0},
 	"boulder": {"path": "res://assets/nature/boulder.glb", "h": Vector2(0.8, 2.6), "sink": 0.25, "trunk": 0.0},
 }
 
@@ -42,13 +42,13 @@ const KINDS := {
 ## the tree is sunk to the lowest point under it, or, when that is more than MAX_DROP m, a
 ## narrow-based tree of the zone grows there instead (or none).
 const BASE := {"beech": 0.04, "linden": 0.05, "birch": 0.02, "oak": 0.37, "palm": 0.2, "cactus": 0.35,
-	"olive": 0.1, "cypress": 0.02, "deadtree": 0.48, "darkpine": 0.06, "pine1": 0.34, "pine2": 0.4}
+	"olive": 0.1, "cypress": 0.02, "deadtree": 0.08, "darkpine": 0.06, "pine1": 0.06, "pine2": 0.08}
 const MAX_DROP := 0.45
 
 ## Vegetation within x m of the camera is invisible, from y m on solid (dithered between).
 const NEAR_FADE := Vector2(2.0, 5.5)
 ## The procedural trees (tools/pipeline/tree.py): their leaves get shaders/leaf.
-const CARD_TREES := ["beech", "linden", "birch", "olive", "cypress", "bush"]
+const CARD_TREES := ["beech", "linden", "birch", "olive", "cypress", "bush", "pine", "snowpine", "darkpine", "deadtree", "thicket"]
 
 ## Forest trees and how often each species is picked; the gnarled oak is the rare one.
 const TREES := {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1}
@@ -194,7 +194,7 @@ func build() -> void:
 		if not ResourceLoader.exists(spec.path):
 			push_warning("scatter: missing %s" % spec.path)
 			continue
-		var model := _load_mesh(spec.path, spec.get("tint", Color.WHITE))
+		var model := _load_mesh(spec.path, spec.get("tint", Color.WHITE), float(spec.get("snow", 0.0)))
 		if model.is_empty():
 			continue
 		var mesh: Mesh = model.mesh
@@ -231,7 +231,7 @@ func build() -> void:
 
 ## First mesh of a glTF scene and its bounds. Generated models are a single mesh on an
 ## untransformed node, so the node transform is ignored.
-func _load_mesh(path: String, tint := Color.WHITE) -> Dictionary:
+func _load_mesh(path: String, tint := Color.WHITE, snow := 0.0) -> Dictionary:
 	var scene: Node3D = load(path).instantiate()
 	var found := scene.find_children("*", "MeshInstance3D", true, false)
 	if found.is_empty():
@@ -256,6 +256,7 @@ func _load_mesh(path: String, tint := Color.WHITE) -> Dictionary:
 			lm.set_shader_parameter("tint", (m as BaseMaterial3D).albedo_color * tint)
 			lm.set_shader_parameter("roughness", (m as BaseMaterial3D).roughness)
 			lm.set_shader_parameter("near_fade", NEAR_FADE)
+			lm.set_shader_parameter("snow", snow)          # the North's pines: snow on what faces up
 			mesh.surface_set_material(i, lm)
 		elif m is BaseMaterial3D:
 			var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D

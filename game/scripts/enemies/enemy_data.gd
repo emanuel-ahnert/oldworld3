@@ -190,7 +190,7 @@ const WEST_EAST := {
 	"vampire": {
 		"name": "Vampire", "types": ["Dark"], "resistance": 11, "tier": "elite", "hp": 400, "attack": 14, "magic": 12,
 		"defense": 10, "behavior": "normal", "speed": 7.0, "swing": 1.8, "reach": 1.3, "radius": 0.4,
-		"model": "humanoid:vampire", "scale": 1.05, "group": Vector2i(1, 1), "abilities": ["life_drain", "mesmerize"],
+		"model": "humanoid:vampire", "scale": 1.05, "group": Vector2i(1, 2), "abilities": ["life_drain", "mesmerize"],
 	},
 }
 

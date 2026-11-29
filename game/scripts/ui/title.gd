@@ -85,10 +85,9 @@ func _build() -> void:
 	bg.color = Color(0.08, 0.09, 0.1)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	# A picture from the game itself (the pyramids at dusk, made with --nohud).
-	# The picture follows the chosen start zone on the new-game page (title_<type>.jpg, made
-	# with --nohud in each zone type); the main page shows the zone of the saved game, or the
-	# pyramids (title_bg.jpg) without one.
+	# The picture follows the chosen class and start zone on the new-game page (a painting per
+	# pair, title_<type>_<class>.jpg, else the zone's screenshot title_<type>.jpg); the main page
+	# shows the saved game's zone and class, or the pyramids (title_bg.jpg) without one.
 	_pic = TextureRect.new()
 	_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -172,10 +171,16 @@ func _main_background() -> String:
 		var p: Array = save.get("pos", [])
 		if p.size() == 3:
 			var cell := Vector2i(roundi(float(p[0]) / Terrain.SIZE), roundi(float(p[2]) / Terrain.SIZE))
-			var path := "res://assets/ui/title_%s.jpg" % ZoneTypes.type_at(cell, int(save.get("seed", 1)))
+			var path := _background(ZoneTypes.type_at(cell, int(save.get("seed", 1))), String(save.get("class", "warrior")))
 			if ResourceLoader.exists(path):
 				return path
 	return "res://assets/ui/title_bg.jpg"
+
+
+## The picture for a zone type and class: its painting, else the zone's screenshot.
+func _background(type: String, cls: String) -> String:
+	var painted := "res://assets/ui/title/%s_%s.jpg" % [type, cls]
+	return painted if ResourceLoader.exists(painted) else "res://assets/ui/title_%s.jpg" % type
 
 
 func _set_background(path: String) -> void:
@@ -236,7 +241,7 @@ func _refresh() -> void:
 			value = "%s, level %d" % [String(save.get("class", "warrior")).capitalize(), int(save.get("level", 1))]
 		_rows.add_child(_row(i, label, value))
 	_panel.custom_minimum_size = Vector2(520 if _page != Page.MAIN else 420, 0)
-	_set_background(_main_background() if _page == Page.MAIN else "res://assets/ui/title_%s.jpg" % ZoneTypes.START_TYPES[_zone])
+	_set_background(_main_background() if _page == Page.MAIN else _background(ZoneTypes.START_TYPES[_zone], CLASS_IDS[_class]))
 	var show_hero := _page != Page.MAIN
 	_preview.get_parent().visible = show_hero
 	if _page == Page.SETUP:

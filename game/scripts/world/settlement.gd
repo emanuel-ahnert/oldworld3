@@ -6,23 +6,37 @@ extends Node3D
 ## combat makes one the respawn point and heals fully.
 
 const CHECK_RADIUS := 6.0
-## The gate guards in each land's own dress: knights in plate in the green countryside,
-## a berserker's furs and axe in the north, a nomad's headwrap and sword in the desert, the
-## temple guardians' white robes by the pyramids, a hoplite's armor and shield by the
-## Mediterranean, a monster-hunter's dark leathers in the unholy lands.
+## The gate guards in each land's own dress, on the MakeHuman body (Humanoid._build_mh): knights
+## in plate and great helms in the green countryside, berserkers in leather and mail with wild
+## hair in the north, nomads in sand-coloured robes and hoods in the desert, the temple guardians'
+## white robes by the pyramids, hoplites in bronze with closed helmets by the Mediterranean,
+## monster-hunters in dark leathers and masks in the unholy lands.
+const STEEL := Color(0.52, 0.52, 0.51)
+const RINGS := Color(0.42, 0.41, 0.4)
+const BRONZE := Color(0.62, 0.45, 0.22)
+const HIDE := Color(0.36, 0.22, 0.12)
+const DARK := Color(0.12, 0.1, 0.09)
 const GUARD_LOOKS := {
-	"grassland": {"outfit": "res://assets/characters/warrior/plate", "pick": [0, 1, 1, 1, 1],
-		"helmet": "res://assets/characters/warrior/helmet.glb", "weapon": "res://assets/characters/warrior/sword.glb",
-		"shield": "res://assets/weapons/shield.glb"},
-	"north": {"outfit": "res://assets/characters/berserker/berserker", "pick": [1, 1, 1, 1, 1],
-		"weapon": "res://assets/weapons/axe.glb", "shield": "res://assets/weapons/shield.glb"},
-	"desert": {"outfit": "res://assets/characters/nomad/nomad", "pick": [1, 1, 1, 1, 1],
-		"weapon": "res://assets/characters/warrior/sword.glb"},
-	"ancient": {"outfit": "res://assets/characters/guardian/guardian", "pick": [1, 1, 1, 1, 1],
-		"weapon": "res://assets/weapons/mace.glb", "shield": "res://assets/weapons/shield.glb"},
-	"mediterranean": {"outfit": "res://assets/characters/hoplite/hoplite", "pick": [1, 1, 1, 1, 1],
+	"grassland": {"mh": "male", "dress": {"gear/mail_chest": RINGS, "gear/plate_chest": STEEL, "gear/plate_shoulders": STEEL,
+		"gear/plate_arms": STEEL, "gear/belt_plate": Color(0.2, 0.12, 0.06), "gear/mail_legs": RINGS, "gear/plate_legs": STEEL, "gear/plate_skirt": STEEL, "gear/plate_hands": STEEL,
+		"gear/plate_feet": STEEL, "gear/plate_head": STEEL},
 		"weapon": "res://assets/characters/warrior/sword.glb", "shield": "res://assets/weapons/shield.glb"},
-	"unholy": {"outfit": "res://assets/characters/hunter/hunter", "pick": [1, 1, 1, 1, 1],
+	"north": {"mh": "male", "dress": {"gear/leather_chest": HIDE, "gear/belt": Color(0.2, 0.12, 0.06), "gear/mail_legs": RINGS,
+		"gear/leather_hands": Color(0.29, 0.18, 0.1), "gear/leather_feet": Color(0.25, 0.15, 0.08), "hair_wild": Color(0.62, 0.42, 0.2),
+		"beard_full": Color(0.58, 0.38, 0.18)},
+		"weapon": "res://assets/weapons/axe.glb", "shield": "res://assets/weapons/shield.glb"},
+	"desert": {"mh": "male", "dress": {"gear/cloth_robe": Color(0.7, 0.6, 0.42), "trousers": Color(0.6, 0.5, 0.35),
+		"gear/belt": Color(0.45, 0.2, 0.1), "shoes": Color(0.3, 0.2, 0.1), "gear/cloth_head": Color(0.78, 0.72, 0.6)},
+		"weapon": "res://assets/characters/warrior/sword.glb"},
+	"ancient": {"mh": "male", "dress": {"gear/cloth_robe": Color(0.85, 0.83, 0.77), "trousers": Color(0.75, 0.72, 0.66),
+		"gear/belt": Color(0.6, 0.48, 0.2), "shoes": Color(0.35, 0.25, 0.12), "hair_crop": Color(0.06, 0.05, 0.05)},
+		"weapon": "res://assets/weapons/mace.glb", "shield": "res://assets/weapons/shield.glb"},
+	"mediterranean": {"mh": "male", "dress": {"shirt": Color(0.55, 0.16, 0.1), "gear/plate_chest": BRONZE,
+		"gear/plate_shoulders": BRONZE, "gear/belt_plate": Color(0.3, 0.16, 0.08), "gear/leather_legs": HIDE, "gear/plate_legs": BRONZE, "gear/plate_skirt": BRONZE, "gear/leather_feet": Color(0.25, 0.15, 0.08),
+		"gear/plate_head_barbute": BRONZE},
+		"weapon": "res://assets/characters/warrior/sword.glb", "shield": "res://assets/weapons/shield.glb"},
+	"unholy": {"mh": "male", "dress": {"gear/leather_chest": DARK, "gear/belt": Color(0.06, 0.05, 0.05), "gear/leather_legs": DARK,
+		"gear/leather_hands": DARK, "gear/leather_feet": DARK, "gear/leather_head": Color(0.08, 0.07, 0.07)},
 		"weapon": "res://assets/characters/warrior/sword.glb"},
 }
 

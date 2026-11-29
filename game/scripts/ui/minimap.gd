@@ -70,6 +70,10 @@ func _draw_map() -> void:
 		# The whole zone (it was a 400 m square from the first, smaller zones: the rest of a
 		# 1024 m zone showed as dark patches).
 		v.draw_rect(Rect2(_w(o - Vector2(Terrain.HALF, Terrain.HALF)), Vector2(Terrain.SIZE, Terrain.SIZE) * k), ground)
+		# The mountains, faint (the paths, rivers and dots stay what stands out).
+		var mt := z.terrain.minimap_texture()
+		if mt:
+			v.draw_texture_rect(mt, Rect2(_w(o - Vector2(Terrain.HALF, Terrain.HALF)), Vector2(Terrain.SIZE, Terrain.SIZE) * k), false)
 	for z: Zone in zones:
 		if z.terrain == null:
 			continue
@@ -123,7 +127,10 @@ func _draw_map() -> void:
 				v.draw_circle(_w(ew), 5.0, Color(0, 0, 0))
 				v.draw_circle(_w(ew), 3.5, Color(1, 0.55, 0.1))
 			elif ew.distance_to(_center) < 120.0:
-				v.draw_circle(_w(ew), 2.0, Color(1, 0.3, 0.25) if e.state == Enemy.State.CHASE else Color(0.95, 0.75, 0.3))
+				# A dark rim, and on the North's snow a deeper orange (yellow on white was hard to see).
+				var idle := Color(0.95, 0.5, 0.05) if z.type == "north" else Color(0.95, 0.75, 0.3)
+				v.draw_circle(_w(ew), 3.0, Color(0, 0, 0, 0.7))
+				v.draw_circle(_w(ew), 2.0, Color(1, 0.3, 0.25) if e.state == Enemy.State.CHASE else idle)
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
 	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))

@@ -1028,22 +1028,30 @@ def sfx():
                 parts.append((0, band(0.05, 3500, 10000, 0.01, r) * 0.5))
             return mix(*parts)
         if surf == "spirit":
-            # A body of light and mist: the blow sinks in with a soft breathy "fwoosh", a low glow
-            # swelling under it, a faint crackle of energy. (The first version stacked random
-            # high tones: harsh.)
-            dur = 0.55
+            # A hollow, whistling body of air: the blow goes through it like breath over a bottle
+            # (a hollow tube note, noise through a comb), with a ghostly whistle gliding down and a
+            # soft rush of air. (Before: a breathy "fwoosh" with a low glow, too much like a cloth
+            # hit; first of all: stacked random high tones, harsh.)
+            dur = 0.7
             n = int(dur * SR)
             tt = np.arange(n) / SR
-            breath = sweep_filter(noise(dur, r), np.linspace(700, 2600, n // 1024 + 1))
-            breath = fft_filter(breath, high=250) * np.sin(np.linspace(0, np.pi, n)) ** 1.5
-            glow_f = r.uniform(190, 240) * p
-            glow = (np.sin(2 * np.pi * glow_f * tt) + 0.4 * np.sin(2 * np.pi * glow_f * 1.5 * tt + 1)) \
-                * (1 + 0.15 * np.sin(2 * np.pi * 6 * tt)) * env(n, a=0.06, d=0.15, s=0.4, r=0.25)
-            crackle = np.zeros(n)
-            for _ in range(8):
-                place(crackle, r.uniform(0.02, 0.35), band(0.01, 1500, 5000, 0.003, r), r.uniform(0.1, 0.35))
-            parts = [(0, thud(120, 60, 0.18, 0.05, p) * 0.3 * m), (0, breath * 0.6), (0, glow * 0.18), (0, crackle * 0.5)]
-            return reverb(mix(*parts), 0.9, 0.22, seed=int(r.integers(1000)))
+            # Hollow: noise through a feedback comb tuned to a low tube note.
+            tube_f = r.uniform(260, 320) * p
+            d = int(SR / tube_f)
+            x = fft_filter(noise(dur, r), low=1800) * env(n, a=0.004, d=0.09, s=0.0, r=0.05)
+            y = np.zeros(n)
+            for i in range(n):
+                y[i] = x[i] + (0.93 * y[i - d] if i >= d else 0.0)
+            hollow = fft_filter(y, low=1400, high=150) * env(n, a=0.01, d=0.3, s=0.0, r=0.1)
+            # Whistle: a breathy sine gliding down, a slow wobble.
+            f0 = r.uniform(1050, 1250) * p
+            glide = f0 * (1.25 - 0.45 * (1 - np.exp(-tt / 0.18))) * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * tt))
+            ph = 2 * np.pi * np.cumsum(glide) / SR
+            airy = 1 + 0.35 * fft_filter(noise(dur, r), low=60)
+            whistle = (np.sin(ph) + 0.18 * np.sin(2 * ph + 0.5)) * airy * env(n, a=0.03, d=0.45, s=0.0, r=0.15)
+            rush = fft_filter(noise(dur, r), low=4000, high=900) * env(n, a=0.02, d=0.2, s=0.0, r=0.1)
+            parts = [(0, thud(140, 70, 0.12, 0.03, p) * 0.2 * m), (0, hollow * 0.9), (0.015, whistle * 0.35), (0, rush * 0.25)]
+            return reverb(mix(*parts), 1.3, 0.35, seed=int(r.integers(1000)))
         raise ValueError(surf)
 
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")

@@ -45,7 +45,7 @@ const ABILITIES_WARRIOR := [
 ## hitting every enemy within WHIRL_RADIUS once a second; the model turns WHIRL_SPIN times a second.
 const WHIRL_RAGE := 10.0
 const WHIRL_RADIUS := 4.0
-const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill by it
+const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill
 const WHIRL_SPIN := 3.4
 
 ## Mage spells (design/classes.md; Oldworld2's Mage in real time). cast: seconds (0 = instant),
@@ -206,6 +206,9 @@ const OFFHAND := 0.5
 var _off_swing_at := 0.0
 var _off_damage := 0.0               ## the off-hand weapon's Damage (Items.weapon_damage)
 var stealthed := false             ## rogue: enemies barely notice the hero; the next hit +50%
+var horn_until := 0.0               ## Battle Horn: enemies notice the hero from further off until then
+const HORN_AGGRO := 1.5
+const HORN_TIME := 5.0
 var bear := false                  ## druid in Bear Form
 var _bear_model: Node3D
 var _bear_phase := 0.0
@@ -330,9 +333,111 @@ func _ready() -> void:
 	add_child(_ring)
 
 
+## Heroes on the MakeHuman body (tools/pipeline/mh_body.py; gear made from the body itself).
+## false: the old shared base body with outfit textures.
+const MH_HEROES := true
+
+## The colours of each armour type on the MakeHuman body (cloth chests: the class's robe).
+const MH_LEATHER := Color(0.36, 0.22, 0.12)
+const MH_RINGS := Color(0.42, 0.41, 0.4)
+const MH_SCALES := Color(0.58, 0.47, 0.3)
+const MH_STEEL := Color(0.52, 0.52, 0.51)
+const MH_BELT := Color(0.2, 0.12, 0.06)
+const MH_PLAIN := [Color(0.62, 0.56, 0.45), Color(0.3, 0.25, 0.19), Color(0.22, 0.14, 0.08)]   ## shirt, trousers, shoes under nothing
+const MH_HELMS := ["plate_head", "plate_head_barbute", "plate_head_kettle", "plate_head_nasal"]
+
+
+## What the hero wears on the MakeHuman body (Humanoid.set_dress), from the equipped items:
+## each slot by its armour type; a cloth chest is the class's robe (trousers in its colour
+## under it), mail is scales over a mail shirt, plate goes over mail; nothing: a plain shirt,
+## trousers, shoes.
+static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
+	var d := {}
+	var kind := func(slot: String) -> String:
+		return String(equipped.get(slot, {}).get("kind", ""))
+	var robe: Array = ROBES.get(class_id, ROBE_PLAIN)
+	match kind.call("chest"):
+		"cloth":
+			d["gear/cloth_robe"] = robe[0]
+			d["gear/belt"] = robe[2].lerp(robe[1], 0.6)
+		"leather":
+			d["gear/leather_chest"] = MH_LEATHER
+			d["gear/belt"] = MH_BELT
+		"mail":
+			d["gear/mail_chest"] = MH_RINGS
+			d["gear/scale_chest"] = MH_SCALES
+			d["gear/belt_outer"] = MH_BELT
+		"plate":
+			d["gear/mail_chest"] = MH_RINGS
+			d["gear/plate_chest"] = MH_STEEL
+			d["gear/plate_shoulders"] = MH_STEEL
+			d["gear/plate_arms"] = MH_STEEL
+			d["gear/belt_plate"] = MH_BELT
+		_:
+			d["shirt"] = MH_PLAIN[0]
+			d["gear/belt"] = MH_BELT
+	var robed: bool = kind.call("chest") == "cloth"
+	match kind.call("legs"):
+		"leather":
+			d["gear/leather_legs"] = MH_LEATHER.darkened(0.25)
+		"mail":
+			d["gear/mail_legs"] = MH_RINGS
+		"plate":
+			d["gear/mail_legs"] = MH_RINGS
+			d["gear/plate_legs"] = MH_STEEL
+			d["gear/plate_skirt"] = MH_STEEL
+		_:
+			d["trousers"] = (robe[0] as Color).darkened(0.15) if robed else MH_PLAIN[1]
+	match kind.call("hands"):
+		"leather":
+			d["gear/leather_hands"] = MH_LEATHER.darkened(0.2)
+		"mail":
+			d["gear/mail_hands"] = MH_RINGS
+		"plate":
+			d["gear/plate_hands"] = MH_STEEL
+	match kind.call("feet"):
+		"leather":
+			d["gear/leather_feet"] = MH_LEATHER.darkened(0.3)
+		"mail":
+			d["gear/mail_feet"] = MH_LEATHER.darkened(0.35)
+		"plate":
+			d["gear/plate_feet"] = MH_STEEL
+		_:
+			d["shoes"] = MH_PLAIN[2]
+	var head: Dictionary = equipped.get("head", {})
+	var hc := Items.cloth_colors(head)
+	var class_head: Dictionary = CLASS_HEAD_LOOKS.get(String(head.get("class", "")), {})
+	for part: String in class_head:
+		d[part] = class_head[part] if class_head[part] != null else robe[0]
+	match "" if not class_head.is_empty() else String(head.get("kind", "")):
+		"cloth":
+			var part := "gear/cloth_cap" if Items.cloth_style(head) == "jellycap" else "gear/cloth_head"
+			d[part] = hc[0] if not hc.is_empty() else robe[0]
+		"leather":
+			d["gear/leather_head"] = hc[0] if not hc.is_empty() else MH_LEATHER.darkened(0.45)
+		"mail":
+			d["gear/mail_head"] = MH_RINGS
+		"plate":
+			# One of four helmets, by the item (a great helm, a barbute, a kettle hat, a conical).
+			d["gear/" + MH_HELMS[absi(hash(String(head.get("name", "")))) % MH_HELMS.size()]] = MH_STEEL
+	# The class's hairstyle and beard (HAIRSTYLES, HEADS), made for the MakeHuman head.
+	var hd: Array = HEADS.get(class_id, [])
+	var style := "wild" if d.has("gear/shaman_band") else String(HAIRSTYLES.get(class_id, "neat"))   # (the band over long wild hair, as painted)
+	d["hair_" + style] = hd[0] if not hd.is_empty() and hd[0] != null else Color(0.2, 0.12, 0.07)
+	if not hd.is_empty() and float(hd[1]) > 0.0:
+		d["beard_full" if float(hd[1]) >= 0.8 else "beard_chin"] = hd[2]
+	return d
+
+
 ## The class's look for Humanoid.build (also the title screen's hero preview).
 static func look_of(class_id: String) -> Dictionary:
 	var c: Dictionary = CLASSES[class_id]
+	if MH_HEROES:
+		var mlook := {"mh": "male", "dress": mh_dress(class_id, Items.starter_kit(class_id))}
+		for k in ["weapon", "offhand", "shield", "bow", "weapon_rot"]:
+			if c.has(k):
+				mlook[k] = c[k]
+		return mlook
 	var look := {"outfit": c.outfit, "pick": [0.0] + Array(c.pick).slice(1)}
 	for k in ["weapon", "offhand", "shield", "bow", "weapon_rot"]:
 		if c.has(k):
@@ -381,6 +486,19 @@ const HEADS := {
 
 
 ## A robe for anyone else in a cloth chest piece.
+## The class headgear's look (Items.CLASS_HEADS), after the title paintings: part -> colour; a
+## colour of null is the class robe's cloth (ROBES).
+const CLASS_HEAD_LOOKS := {
+	"warrior": {"gear/plate_head_visor": MH_STEEL},
+	"paladin": {"gear/paladin_mantle": Color(0.86, 0.84, 0.78), "gear/paladin_head": Color(0.78, 0.6, 0.24)},
+	"mage": {"gear/mage_head": null},
+	"priest": {"gear/priest_head": Color(0.86, 0.84, 0.78), "gear/priest_trim": Color(0.72, 0.56, 0.22)},
+	"warlock": {"gear/warlock_head": null, "gear/warlock_horns": Color(0.2, 0.17, 0.15)},
+	"rogue": {"gear/rogue_head": Color(0.1, 0.1, 0.1), "gear/rogue_veil": Color(0.015, 0.015, 0.018)},
+	"hunter": {"gear/hunter_head": Color(0.18, 0.3, 0.14)},
+	"shaman": {"gear/shaman_band": Color(0.55, 0.16, 0.1)},
+	"druid": {"gear/druid_head": Color(0.36, 0.25, 0.14), "gear/druid_leaves": Color(0.3, 0.45, 0.16)},
+}
 const ROBE_PLAIN := [Color(0.35, 0.3, 0.24), Color(0.6, 0.53, 0.4), Color(0.16, 0.13, 0.1)]
 ## The casters' robes (Humanoid.set_robe): [cloth, embroidery, accent (panel, belt, hem, cuffs)];
 ## muted, like dyed wool and linen; the warlock red with black.
@@ -421,7 +539,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				_lmb = mb.pressed
 				if mb.pressed:
-					_press_pos = mb.position
+					if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+						_press_pos = mb.position         # (a second button mid-drag: the first one's spot)
 					_drag = 0.0
 					_press_t = Time.get_ticks_msec()
 					_chord = _rmb
@@ -430,7 +549,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				_rmb = mb.pressed
 				if mb.pressed:
-					_press_pos = mb.position
+					if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+						_press_pos = mb.position         # (a second button mid-drag: the first one's spot)
 					_drag = 0.0
 					_press_t = Time.get_ticks_msec()
 					_chord = _lmb
@@ -448,10 +568,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				zoom = maxf(ZOOM_MIN, zoom * 0.9)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				zoom = minf(ZOOM_MAX, zoom * 1.1)
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if (_lmb or _rmb) else Input.MOUSE_MODE_VISIBLE
+		if not (_lmb or _rmb) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			# Released after a drag: the cursor back where the press began (leaving the captured
+			# mode put it in the middle of the screen).
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			get_viewport().warp_mouse(_press_pos)
 	elif event is InputEventMouseMotion and (_lmb or _rmb):
 		var mm := event as InputEventMouseMotion
 		_drag += mm.relative.length()
+		if _drag > 3.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # (only a drag hides the cursor; a click leaves it be)
 		if _rmb:
 			rotation.y -= mm.relative.x * MOUSE_SENS
 		else:
@@ -750,6 +876,26 @@ func slot_of(id: String) -> int:
 	return loadout.find(id)
 
 
+## A newly learned ability not on the bar goes into the first free slot (empty, or holding an
+## ability not learned yet), its default slot first.
+func _slot_ability(ab: Dictionary) -> void:
+	if slot_of(ab.id) >= 0:
+		return
+	var lv := {}
+	for a in abilities():
+		lv[a.id] = int(a.level)
+	var free := func(i: int) -> bool:
+		return String(loadout[i]) == "" or int(lv.get(String(loadout[i]), 0)) > stats.level
+	var k := int(ab.key) - 1
+	if k >= 0 and k < SLOTS and free.call(k):
+		loadout[k] = ab.id
+		return
+	for i in SLOTS:
+		if free.call(i):
+			loadout[i] = ab.id
+			return
+
+
 func ability_by_key(key: int) -> Dictionary:
 	return slot_ability(key - 1)
 
@@ -840,6 +986,7 @@ func use_ability(key: int) -> void:
 			set_target(e)
 	# Any attack on a live target starts auto-attack (like WoW), even when the ability itself
 	# can't be used yet (not enough rage, cooldown, out of range).
+	var was_auto := auto_attacking
 	if not a.get("self", false) and not a.id in NOT_ATTACKS and not a.id in NO_AUTO and target and not target.stats.dead and stats.level >= int(a.level):
 		auto_attacking = true
 	if a.id == "whirlwind" and whirling:
@@ -853,6 +1000,12 @@ func use_ability(key: int) -> void:
 		return
 	break_camp()
 	var t := Combatant.now()
+	if auto_attacking and not was_auto:
+		# Auto-attack switched on by this ability: the ability's blow lands first (on a gouged
+		# target it is the one that breaks the Gouge), the white swings follow.
+		var first := t + CharAnimator.impact("attack1") + 0.15
+		_swing_at = maxf(_swing_at, first)
+		_off_swing_at = maxf(_off_swing_at, first + stats.swing_time * 0.5)
 	_hold_swing(a, t)
 	if a.has("channel"):
 		# A channel: paid when it starts, then it works every tick while the hero stands still.
@@ -916,8 +1069,10 @@ func _execute(a: Dictionary) -> void:
 			overwhelm_until = 0.0
 			_melee_hit(float(a.power), "attack2", 1.0, true)
 		"battle_horn":
-			# Battle Horn: a blast on the war horn, 20 rage (no damage bonus any more).
+			# Battle Horn: a blast on the war horn, 20 rage (no damage bonus any more); for a few
+			# seconds enemies hear it from half again as far (Enemy._aggro_radius).
 			stats.rage = minf(100.0, stats.rage + float(a.gain))
+			horn_until = Combatant.now() + HORN_TIME
 			World.float_text(global_position + Vector3(0, 2.2, 0), "Battle Horn", Color(1, 0.8, 0.3), 40, self)
 			Audio.sfx("battle_cry")
 		"thunder_clap":
@@ -1145,7 +1300,8 @@ func _execute(a: Dictionary) -> void:
 				e.engage())
 		"stealth":
 			stealthed = not stealthed
-			model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
+			if model.mat:
+				model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
 			model.set_fade(0.5 if stealthed else 0.0)
 			model.set_sneak(stealthed)
 			message.emit("Stealth" if stealthed else "")
@@ -1415,8 +1571,11 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 	e.engage()
 	stats.mark_combat()
 	var auto := stats.auto_hit                  # an auto-attack swing (white numbers) or an ability
+	var swung := Combatant.now()
 	get_tree().create_timer(CharAnimator.impact(anim), false).timeout.connect(func():
-		if is_instance_valid(e) and not e.stats.dead and not stats.dead:
+		# (A white swing begun before a Gouge or Sap on its target is held back: it broke the
+		# Gouge the moment it landed.)
+		if is_instance_valid(e) and not e.stats.dead and not stats.dead and not (auto and e.cc_at >= swung):
 			stats.auto_hit = auto
 			_melee_land(e, power, anim, extra, no_miss, extra_crit, element, on_hit)
 			stats.auto_hit = false)
@@ -1445,15 +1604,12 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		Audio.sfx("miss", -4.0)              # it got away during the swing
 		return
 	stats.mark_combat()
-	if not no_miss and e.is_flying() and randf() < 0.5:
-		World.float_text(e.global_position + Vector3(0, 1.6, 0), "Miss", Color(0.8, 0.8, 0.8), 40, e)
-		Audio.sfx("miss")
-		overwhelm_until = Combatant.now() + 5.0
-		return
-	# Dodge: only facing the attacker (not from behind), like WoW; it opens Overwhelm too.
+	# Dodge: only facing the attacker (not from behind), like WoW; it opens Overwhelm too. Flyers
+	# (bat swarms) flit aside from half of all blows, from any side.
 	# (No dodging while stunned, gouged, sapped or a sheep: it can't move to.)
 	var helpless := e.stats.stunned() or e.is_sheep()
-	if not no_miss and not helpless and randf() < e.stats.dodge_chance and to_me.dot(-e.global_transform.basis.z) > 0.0:
+	var dodges := randf() < 0.5 if e.is_flying() else (randf() < e.stats.dodge_chance and to_me.dot(-e.global_transform.basis.z) > 0.0)
+	if not no_miss and not helpless and dodges:
 		World.float_text(e.global_position + Vector3(0, 1.6, 0), "Dodge", Color(0.8, 0.8, 0.8), 40, e)
 		Audio.sfx("miss")
 		overwhelm_until = Combatant.now() + 5.0
@@ -1581,7 +1737,8 @@ func _from_stealth() -> bool:
 func _break_stealth() -> void:
 	if stealthed:
 		stealthed = false
-		model.mat.set_shader_parameter("stealth", 0.0)
+		if model.mat:
+			model.mat.set_shader_parameter("stealth", 0.0)
 		model.set_fade(0.0)
 		model.set_sneak(false)
 		cooldowns["stealth"] = Combatant.now() + 6.0
@@ -1713,10 +1870,6 @@ func _whirl_hit() -> void:
 		e.engage()
 		Audio.hit(weapon_sound(), r.crit, -2.0, e.surface())
 		hit = true
-		if e.stats.dead and cooldowns.has("whirlwind"):
-			# Every kill by Whirlwind takes WHIRL_KILL_CD s off its own cooldown.
-			cooldowns["whirlwind"] = float(cooldowns["whirlwind"]) - WHIRL_KILL_CD
-			World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	Audio.sfx("miss", -6.0 if hit else -2.0)       # the blade's whoosh
 
 
@@ -1812,6 +1965,10 @@ var kills := 0
 
 
 func on_kill(e: Enemy) -> void:
+	if float(cooldowns.get("whirlwind", 0.0)) > Combatant.now():
+		# Every kill takes WHIRL_KILL_CD s off Whirlwind's cooldown.
+		cooldowns["whirlwind"] = float(cooldowns["whirlwind"]) - WHIRL_KILL_CD
+		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	kills += 1
 	_combat_spec(40.0)
 	var gained := Rules.enemy_xp(e.stats.level, stats.level, e.stats.tier)
@@ -1839,6 +1996,7 @@ func _gain_xp(gained: int) -> void:
 		var learned: Array = []
 		for ab in abilities():
 			if int(ab.level) == stats.level:
+				_slot_ability(ab)
 				var s := slot_of(ab.id)
 				learned.append(("New ability: %s  (key %d)" % [ab.name, s + 1]) if s >= 0 else "New ability: %s  (put it on the bar in the abilities menu, N)" % ab.name)
 		for ps: Array in passives():
@@ -2036,6 +2194,7 @@ func _physics_process(dt: float) -> void:
 	var local := Vector3(side, 0, -fwd)
 	if local.length() > 1.0:
 		local = local.normalized()
+	stats.check_wading(global_position)
 	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0)
 	# Sprint forward or sideways (strafing), not backward.
 	var moving := local.length() > 0.01 and fwd >= 0.0
@@ -2428,6 +2587,9 @@ func _show_weapons() -> void:
 	var off_kind := String(equipped.get("off", {}).get("kind", ""))
 	model.equip_model("shield", "res://assets/weapons/shield.glb" if off_kind == "shield" else "")
 	model.equip_model("offhand", "res://assets/weapons/dagger.glb" if off_kind == "offdagger" else "")
+	if model.mh != "":
+		model.set_dress(mh_dress(cls, equipped))      # the MakeHuman body: its own gear
+		return
 	var head: Dictionary = equipped.get("head", {})
 	var helm := String(HEADGEAR.get(head.get("kind", ""), "")) if not head.is_empty() else ""
 	if Items.cloth_style(head) == "jellycap":
@@ -2517,7 +2679,7 @@ func _hover_process(dt: float) -> void:
 	if e == null:
 		Tip.clear_mouse()
 		return
-	Tip.at_mouse(_enemy_tip(e))
+	Tip.at_mouse(_enemy_tip(e), e.plate_color().lerp(Color.WHITE, 0.3))
 
 
 const BEHAVIOR_TEXT := {

@@ -10,6 +10,7 @@ uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float roughness = 0.85;
 uniform vec2 near_fade = vec2(0.6, 2.4);     // gone within x m, solid from y m
+uniform float snow = 0.0;                    // snow lying on the upward-facing sprigs (0..1)
 
 void fragment() {
 	vec4 c = texture(albedo_tex, UV);
@@ -25,6 +26,12 @@ void fragment() {
 		NORMAL = -NORMAL;               // the card's own (bent) normal on its back as well
 	}
 	ALBEDO = c.rgb * tint.rgb;
+	if (snow > 0.0) {
+		vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		// Snow on the tops of the tiers; a little patchy by the sprig's own brightness.
+		float lie = smoothstep(-0.05, 0.5, wn.y + (c.g - 0.2) * 0.8) * snow;
+		ALBEDO = mix(ALBEDO, vec3(0.88, 0.92, 0.97), lie);
+	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = roughness;

@@ -1,0 +1,64 @@
+"""Small tiling detail textures for shaders/cloth.gdshaderinc, sampled with mipmaps (a pattern
+computed per pixel either shimmers at a distance or has to be faded out, which looked like
+plastic from a couple of metres): written as 8-bit grey PNGs through ImageMagick.
+
+  python3 tools/pipeline/detail_textures.py
+
+- mail_rings.png: mail, 4 rings x 4 rows, each row half a ring over; the height of the ring wire
+  (0 between rings). The shader tiles it at UV * (170, 250) / 4.
+- hair_strands.png: strands for hair, 128 cells around (x) by 8 down (y), periodic both ways,
+  most detail across the strands. The shader reads it at (theta, phi * 5 / 8) from UV2.
+"""
+import pathlib
+import subprocess
+
+import numpy as np
+
+OUT = pathlib.Path(__file__).resolve().parents[2] / "game/assets/characters/mh"
+
+
+def save(name, a):
+    """a: float array in 0..1, (h, w)."""
+    h, w = a.shape
+    raw = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8).tobytes()
+    subprocess.run(["magick", "-size", f"{w}x{h}", "-depth", "8", "gray:-", str(OUT / name)], input=raw, check=True)
+    print("wrote", OUT / name, w, h)
+
+
+def mail(size=256, cells=4):
+    y, x = np.mgrid[0:size, 0:size] + 0.5
+    rx, ry = x / size * cells, y / size * cells
+    rx = rx + 0.5 * (np.floor(ry) % 2)              # every other row half a ring over
+    d = np.hypot(rx % 1.0 - 0.5, ry % 1.0 - 0.5)
+    wire = np.clip(1 - ((d - 0.3) / 0.115) ** 2, 0, 1)   # round wire profile
+    return np.sqrt(wire)
+
+
+def periodic_noise(w, h, cx, cy, rng):
+    """Value noise on a cx x cy lattice, periodic, smooth (smoothstep), sampled at w x h."""
+    lat = rng.random((cy, cx))
+    y, x = np.mgrid[0:h, 0:w] + 0.5
+    fx, fy = x / w * cx, y / h * cy
+    ix, iy = np.floor(fx).astype(int), np.floor(fy).astype(int)
+    ux, uy = fx - ix, fy - iy
+    ux, uy = ux * ux * (3 - 2 * ux), uy * uy * (3 - 2 * uy)
+    x0, x1, y0, y1 = ix % cx, (ix + 1) % cx, iy % cy, (iy + 1) % cy
+    a, b, c, d = lat[y0, x0], lat[y0, x1], lat[y1, x0], lat[y1, x1]
+    return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy
+
+
+def strands(w=1024, h=64):
+    rng = np.random.default_rng(7)
+    s = np.zeros((h, w))
+    amp, tot = 0.5, 0.0
+    for o in range(4):                               # octaves, as the shader's fbm had
+        s += amp * periodic_noise(w, h, 128 * 2 ** o, 8 * 2 ** o, rng)
+        tot += amp
+        amp *= 0.5
+    s /= tot
+    return (s - s.min()) / (s.max() - s.min())
+
+
+if __name__ == "__main__":
+    save("mail_rings.png", mail())
+    save("hair_strands.png", strands())

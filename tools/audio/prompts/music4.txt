@@ -1,0 +1,5 @@
+# Oldworld3 music, fourth batch: the North without drums. The user liked the second half of the
+# calm take 1 (strings and nyckelharpa, no beat) and found the beat-driven ones too modern.
+# name | caption | seconds | takes [| bpm]
+north | traditional nordic folk, acoustic, solo nyckelharpa melody over low cello drone, wooden flute, soft wordless choir, slow and cold, no percussion, no drums, no synthesizer, medieval, organic, game ambient soundtrack, instrumental | 150 | 4 | 60
+northb | ancient scandinavian folk ballad, acoustic, nyckelharpa and hardanger fiddle, frame harp, deep string drone, distant horn, slow and melancholic, no percussion, no drums, no electronic sounds, medieval fantasy wilderness, instrumental | 150 | 4 | 58

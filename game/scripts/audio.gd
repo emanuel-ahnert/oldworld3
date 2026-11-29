@@ -160,11 +160,14 @@ func update_music(p: Player) -> void:
 		if e.state == Enemy.State.CHASE and e.global_position.distance_to(p.global_position) < 40.0:
 			fight = "fight_elite" if e.stats.tier == "elite" else ("fight" if fight == "" else fight)
 	if fight != "":
+		# A land's own combat music when it has one (fight_north), for ordinary fights.
+		if fight == "fight" and not _takes("fight_" + zone_music).is_empty():
+			fight = "fight_" + zone_music
 		_play_music(fight)
 	else:
 		var z := World.zones.zone_at(p.global_position) if World.zones else null
 		var near_village := z != null and z.to_local2(p.global_position).length() < 70.0
 		if near_village:
 			_play_music(village_music)
-		elif not (_track in ["fight", "fight_elite"]) or not p.stats.in_combat():
+		elif not _track.begins_with("fight") or not p.stats.in_combat():
 			_play_music(zone_music)

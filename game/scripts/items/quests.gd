@@ -15,6 +15,7 @@ var active: Array = []            ## {zone: "x,z", zone_name, kind, name, title,
 var rounds := {}                  ## "x,z" -> number of rounds handed in
 var posted := false               ## the last visit_inn posted new quests
 var champions := {}               ## "x,z" -> the last round a champion's bounty was posted in
+var finished := {}                ## "x,z" -> the kinds whose hunt was handed in there (never posted again)
 
 
 static func key_of(cell: Vector2i) -> String:
@@ -29,12 +30,18 @@ func visit_inn(z: Zone) -> Array:
 	var done := active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need))
 	for q in done:
 		active.erase(q)
+		if not q.has("champion"):
+			var f: Array = finished.get(key, [])
+			if not f.has(q.kind):
+				f.append(q.kind)
+			finished[key] = f
 	var left := active.filter(func(q): return q.zone == key and not q.has("champion"))     # (the hunts' rounds don't wait for the champion)
 	if left.is_empty() and (not done.is_empty() or not _offered(key)):
 		if not done.is_empty():
 			rounds[key] = int(rounds.get(key, 0)) + 1
+		var n := active.size()
 		_post(z)
-		posted = true
+		posted = active.size() > n
 	elif _post_champion(z, int(rounds.get(key, 0))):
 		posted = true
 	return done
@@ -51,7 +58,8 @@ func _post(z: Zone) -> void:
 	var round := int(rounds[key])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([key, round, 31])
-	var kinds: Array = z.info.enemies.keys()
+	# A hunt handed in here is not posted again (only the champion's bounty comes back).
+	var kinds: Array = z.info.enemies.keys().filter(func(k): return not finished.get(key, []).has(k))
 	# Shuffle deterministically, then take the first three.
 	for i in range(kinds.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
@@ -130,7 +138,7 @@ static func reward_money(q: Dictionary) -> int:
 
 
 func to_save() -> Dictionary:
-	return {"active": active, "rounds": rounds, "champions": champions}
+	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished}
 
 
 func load_save(d: Dictionary) -> void:
@@ -140,3 +148,5 @@ func load_save(d: Dictionary) -> void:
 	rounds = r if r is Dictionary else {}
 	var c = d.get("champions", {})
 	champions = c if c is Dictionary else {}
+	var f = d.get("finished", {})
+	finished = f if f is Dictionary else {}
