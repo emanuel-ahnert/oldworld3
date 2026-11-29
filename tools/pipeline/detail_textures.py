@@ -6,6 +6,7 @@ plastic from a couple of metres): written as 8-bit grey PNGs through ImageMagick
 
 - mail_rings.png: mail, 4 rings x 4 rows, each row half a ring over; the height of the ring wire
   (0 between rings). The shader tiles it at UV * (170, 250) / 4.
+- metal_grit.png: worn steel for plate: R brushed streaks, G pits and scratches, B wear blotches.
 - hair_strands.png: strands for hair, 128 cells around (x) by 8 down (y), periodic both ways,
   most detail across the strands. The shader reads it at (theta, phi * 5 / 8) from UV2.
 """
@@ -15,6 +16,14 @@ import subprocess
 import numpy as np
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "game/assets/characters/mh"
+
+
+def save_rgb(name, rgb):
+    """rgb: float array in 0..1, (h, w, 3)."""
+    h, w, _ = rgb.shape
+    raw = (np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8).tobytes()
+    subprocess.run(["magick", "-size", f"{w}x{h}", "-depth", "8", "rgb:-", str(OUT / name)], input=raw, check=True)
+    print("wrote", OUT / name, w, h)
 
 
 def save(name, a):
@@ -59,6 +68,40 @@ def strands(w=1024, h=64):
     return (s - s.min()) / (s.max() - s.min())
 
 
+def grit(size=512):
+    """Worn steel: R brushed streaks (fine, long along x), G pits and scratches (dark, rough), B
+    larger blotches of wear. Periodic both ways."""
+    rng = np.random.default_rng(11)
+    streak = np.zeros((size, size))
+    amp = 0.5
+    for o in range(4):
+        streak += amp * periodic_noise(size, size, 4 * 2 ** o, 96 * 2 ** o, rng)
+        amp *= 0.5
+    streak = (streak - streak.min()) / (streak.max() - streak.min())
+    pits = np.zeros((size, size))
+    y, x = np.mgrid[0:size, 0:size]
+    for _ in range(900):                                  # pits: small round dents
+        cx, cy, r = rng.integers(0, size), rng.integers(0, size), rng.uniform(0.8, 2.6)
+        dx = (x - cx + size // 2) % size - size // 2
+        dy = (y - cy + size // 2) % size - size // 2
+        pits = np.maximum(pits, np.clip(1 - np.hypot(dx, dy) / r, 0, 1) * rng.uniform(0.4, 1.0))
+    for _ in range(70):                                   # scratches: thin straight lines
+        cx, cy = rng.uniform(0, size, 2)
+        a = rng.uniform(-0.5, 0.5) + (0 if rng.random() < 0.7 else np.pi / 2)
+        ln = rng.uniform(15, 70)
+        for t in np.linspace(0, ln, int(ln * 2)):
+            px, py = int(cx + np.cos(a) * t) % size, int(cy + np.sin(a) * t) % size
+            pits[py, px] = max(pits[py, px], rng.uniform(0.5, 0.9))
+    wear = np.zeros((size, size))
+    amp = 0.5
+    for o in range(3):
+        wear += amp * periodic_noise(size, size, 3 * 2 ** o, 3 * 2 ** o, rng)
+        amp *= 0.5
+    wear = (wear - wear.min()) / (wear.max() - wear.min())
+    return np.stack([streak, pits, wear], axis=-1)
+
+
 if __name__ == "__main__":
+    save_rgb("metal_grit.png", grit())
     save("mail_rings.png", mail())
     save("hair_strands.png", strands())

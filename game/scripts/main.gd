@@ -189,6 +189,16 @@ func _ready() -> void:
 			if Items.problem(it, player.cls, player.stats.level) == "":
 				player.add_item(it)
 				player.equip(player.bag.size() - 1)
+	if args.has("wear"):
+		# Test: wear an item of this armour type in a slot, e.g. --wear legs:leather,feet:plate.
+		var wr := RandomNumberGenerator.new()
+		for spec in String(args.wear).split(","):
+			var sk := spec.split(":")
+			var it := Items.make(sk[0], player.stats.level, "common", player.cls, wr, true)
+			it.kind = sk[1]
+			it.erase("class")
+			player.add_item(it)
+			player.equip(player.bag.size() - 1)
 	player.global_position = Vector3(start.x, World.height_at(start.x, start.z) + 0.2, start.z)
 	player.checkpoint = player.global_position
 	player.rotation.y = face          # facing the plaza (south)

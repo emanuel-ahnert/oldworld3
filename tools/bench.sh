@@ -19,4 +19,7 @@ hyprctl eval 'hl.window_rule({ name = "oldworld3-test", match = { class = "^Oldw
 # A run from the source defaults to Low (GameMenu.default_quality); tests render at Medium
 # unless they ask for a quality (--quality Low|Medium|High).
 case " $* " in *" --quality "*) ;; *) set -- "$@" --quality Medium ;; esac
-timeout $((secs + 60)) godot --path "$game" -- --bench "$secs" "$@" 2>&1 | grep -E "BENCH|ERROR" || true
+# Silent (the dummy audio driver); SHOT_AUDIO=1 keeps the sound.
+audio=(--audio-driver Dummy)
+[ "${SHOT_AUDIO:-0}" = 1 ] && audio=()
+timeout $((secs + 60)) godot "${audio[@]}" --path "$game" -- --bench "$secs" "$@" 2>&1 | grep -E "BENCH|ERROR" || true

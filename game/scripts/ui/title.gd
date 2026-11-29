@@ -162,6 +162,19 @@ func _build() -> void:
 	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0))
 	_hint.add_theme_constant_override("outline_size", 6)
 	add_child(_hint)
+	# The build's version (project.godot config/version, what tools/release.sh names the build by).
+	var ver := Label.new()
+	ver.text = "v" + String(ProjectSettings.get_setting("application/config/version", "?"))
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver.offset_right = -16
+	ver.offset_bottom = -12
+	ver.add_theme_font_size_override("font_size", 15)
+	ver.add_theme_color_override("font_color", Color(INK, 0.75))
+	ver.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	ver.add_theme_constant_override("outline_size", 5)
+	add_child(ver)
 
 
 ## Main page: the zone the saved game continues in (its type's picture), else the pyramids.

@@ -587,12 +587,13 @@ def clumps(p, amp):
     return amp * (0.5 + 0.25 * math.sin(th * 9 + ph * 7) + 0.25 * math.sin(th * 14 - ph * 11 + 1.3))
 
 
-def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55):
+def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55, wt=(0.0, 1.0)):
     """A skirt round both legs from top_z down to bottom_z: at each height the body's slice (no
     arms) as a radius per angle, never narrower than the ring above (it hangs over the gap
     between the legs instead of hugging each leg), off m out, flaring by `flare` m at the hem.
-    Weighted to the hips, more to the nearer thigh further down (it swings with the stride).
-    Returns an object with the body's vertex group names."""
+    Weighted to the hips, more to the nearer thigh further down (it swings with the stride); wt:
+    the part of a longer skirt this is (bands), for the weights. Returns an object with the
+    body's vertex group names."""
     keep = np.array([DOM[i] not in ARMS | HANDS | UPPER_ARMS for i in range(len(V))])
     P = V[keep]
     cx = float(np.mean(P[np.abs(P[:, 2] - top_z) < 0.03][:, 0]))
@@ -648,6 +649,7 @@ def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55):
     for vi, v in enumerate(me.vertices):
         k = vi // n_around
         t = (top_z - zs[k]) / max(top_z - bottom_z, 1e-3)
+        t = wt[0] + (wt[1] - wt[0]) * t          # (a band of a longer skirt: weighted by its place in the whole)
         side = "Left" if v.co.x > 0 else "Right"
         mid = min(abs(v.co.x) / 0.08, 1.0)          # front and back middle: both thighs a little
         leg = follow * min(1.0, t * 2.5)        # (the thigh poked through high up when it only grew with t)
@@ -1045,7 +1047,8 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     shell(G + "leather_chest", lambda i: DOM[i] in TORSO | {"Neck", "Hips", "LeftUpperLeg", "RightUpperLeg"},
           [plane((0, 0, HEM), DOWN), plane((0, 0, NECK_Z - 0.01), UP)] + elbows(), 0.016, loose(0.012, WAIST), smooth=CHEST_SMOOTH)
     shell(G + "leather_legs", lambda i: DOM[i] in LEGS | FEET or (DOM[i] == "Spine" and V[i][2] < WAIST + 0.03),
-          [plane((0, 0, WAIST + 0.02), UP), plane((0, 0, ANKLE + 0.07), DOWN)], 0.008)
+          [plane((0, 0, WAIST + 0.02), UP), plane((0, 0, ANKLE + 0.07), DOWN)], 0.008,
+          lambda p: -0.0075 * np.clip((ANKLE + 0.19 - p[2]) / 0.12, 0, 1))     # (tucked in at the ankle: they came out over the sabatons)
     shell(G + "leather_hands", lambda i: DOM[i] in HANDS or (DOM[i] in FORE and near_wrist(i, 0.1)), gloves_cut(0.07), 0.004)
     boot(G + "leather_feet", ANKLE + 0.24, 0.008, shaft=0.018)
     # Mail: a hauberk to mid-thigh with full sleeves, chausses, mittens, boots.
@@ -1154,7 +1157,24 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     bpy.context.view_layer.objects.active = greaves
     bpy.ops.object.join()
     export_piece(G + "plate_legs", greaves)
-    skirt_ob = skirt_mesh(HEM + 0.03, HEM - 0.17, 0.036, 0.055, follow=0.85)
+    # The skirt: four overlapping steel bands (lames), each flaring a little and hanging over
+    # the top of the one below (one surface with grooves drawn on: the sun seemed to shine
+    # through the grooves).
+    top_, bot_ = HEM + 0.03, HEM - 0.17
+    nb = 4
+    bh = (top_ - bot_) / nb
+    bands = []
+    for b_ in range(nb):
+        z0 = top_ - b_ * bh + (0.012 if b_ else 0.0)            # (each tucked up under the one above)
+        z1 = top_ - (b_ + 1) * bh
+        bands.append(skirt_mesh(z0, z1, 0.034 + 0.011 * b_, 0.022, follow=0.85,
+                                wt=((top_ - z0) / (top_ - bot_), (top_ - z1) / (top_ - bot_))))
+    bpy.ops.object.select_all(action="DESELECT")
+    for o_ in bands:
+        o_.select_set(True)
+    bpy.context.view_layer.objects.active = bands[0]
+    bpy.ops.object.join()
+    skirt_ob = bands[0]
     skirt_ob.data.materials.append(bpy.data.materials.new("plate_skirt"))
     md = skirt_ob.modifiers.new("Armature", "ARMATURE")
     md.object = rig
@@ -1351,18 +1371,32 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     rings = []
     for t in np.linspace(0.0, 1.0, 44):
         k = max((1 - t) ** 0.55, 0.02)          # (fuller: with ** 0.8 the skull came through near the top)
-        rings.append(ring(zc + t * (TOP_Z + 0.11 - zc), (HRX + 0.028) * k, (HRF + 0.03) * k, (HRB + 0.028) * k,
-                          dip=0.075 * max(0.0, 1 - t / 0.45)))       # (the dip spread out: it folded over)
+        rings.append(ring(zc + t * (TOP_Z + 0.075 - zc), (HRX + 0.028) * k, (HRF + 0.03) * k, (HRB + 0.028) * k,
+                          dip=0.075 * max(0.0, 1 - t / 0.45)))       # (the dip spread out: it folded over; the point lower)
     v_, f_ = loft(rings, cap_top=True)
-    nasal_top = len(v_)
-    zs_ = np.arange(zc + 0.004, EYE_Z - 0.048, -0.004)
-    for z in zs_:
+    # The nasal: a solid bar riveted to the rim's front, straight down and standing clear of the
+    # nose (it followed the nose's surface: it looked stuck on the nose, not part of the helm).
+    def nose_y(z):
         band = HD[(np.abs(HD[:, 2] - z) < 0.006) & (np.abs(HD[:, 0]) < 0.015)]
-        y = (band[:, 1].min() if len(band) else HCY - FACE_F) - 0.012
-        v_ += [(-0.011, y, z), (0.011, y, z)]
-    for k in range(len(zs_) - 1):
-        a0 = nasal_top + 2 * k
-        f_.append((a0, a0 + 1, a0 + 3, a0 + 2))
+        return float(band[:, 1].min()) if len(band) else HCY - FACE_F
+    z_top, z_bot = zc + 0.016, EYE_Z - 0.05
+    y_top = HCY - (HRF + 0.03) + 0.003                           # (just inside the rim's front)
+    y_bot = min(nose_y(z) for z in np.arange(z_bot, zc, 0.004)) - 0.014
+    rows = []
+    for z in np.linspace(z_top, z_bot, 14):
+        t = (z_top - z) / (z_top - z_bot)
+        yf = min(y_top + (y_bot - y_top) * t, nose_y(z) - 0.012)
+        w = 0.012 - 0.003 * t
+        rows.append([(-w, yf, z), (w, yf, z), (w, yf + 0.007, z), (-w, yf + 0.007, z)])
+    o = len(v_)
+    for r_ in rows:
+        v_ += r_
+    for k in range(len(rows) - 1):
+        a0, a1 = o + 4 * k, o + 4 * (k + 1)
+        for j in range(4):
+            f_.append((a0 + j, a1 + j, a1 + (j + 1) % 4, a0 + (j + 1) % 4))
+    e = o + 4 * (len(rows) - 1)
+    f_.append((e, e + 1, e + 2, e + 3))                          # (the bar's lower end)
     export_piece(G + "plate_head_nasal", mesh_obj(G + "plate_head_nasal", v_, f_, helm_uv, rigid="Head"))
     # Visored helm (after the North warrior's painting): the barbute's round body rising to a
     # low point, a ridge down the middle front and back, one wide eye slit right across and a

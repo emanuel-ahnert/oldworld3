@@ -13,11 +13,12 @@ uniform vec4 tint : source_color = vec4(0.5, 0.4, 0.3, 1.0);
 uniform int kind = 0;
 uniform bool front_seam = false;
 uniform float fade_alpha = 1.0;          // cloth_fade: see-through (stealth)
-uniform bool lames = false;              // plate: banded (the plate skirt), else plain with a rim
+uniform bool lames = false;              // plate: bands drawn on (unused: the plate skirt has real bands)
 // Detail textures (tools/pipeline/detail_textures.py), mipmapped: the fine patterns stay right at
 // every distance (computed per pixel they shimmered, or, faded out, looked like plastic).
 uniform sampler2D mail_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D hair_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grit_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -109,10 +110,16 @@ void fragment() {
 		float rim = 1.0 - smoothstep(0.03, 0.07, edge);
 		float inner = (1.0 - smoothstep(0.08, 0.12, edge)) * (1.0 - rim);
 		float mott = fbm(vec2(hgt * 30.0, edge * 8.0 + COLOR.g * 5.0), 1e6);
-		c *= 0.82 + 0.16 * mott + 0.3 * rim - 0.4 * inner - 0.45 * groove;
-		METALLIC = 0.55;
-		ROUGHNESS = 0.52 + 0.12 * mott - 0.1 * rim;
-		NORMAL = bump(n, VERTEX, rim - inner - groove, 0.35);
+		// Worn steel (grit_tex): brushed streaks, pits and scratches with dirt in them, patches
+		// of wear; polished where nothing collects, so it shines (it was dull, like plastic).
+		vec3 g = texture(grit_tex, UV * vec2(2.5, 3.5)).rgb;
+		float dirt = g.g * 0.8 + 0.25 * smoothstep(0.55, 0.9, g.b) + 0.2 * inner + 0.3 * groove;
+		c *= 0.86 + 0.12 * mott + 0.3 * rim - 0.4 * inner - 0.45 * groove + 0.14 * (g.r - 0.5);
+		c *= 1.0 - 0.45 * clamp(dirt, 0.0, 1.0);
+		c *= vec3(1.06, 1.0, 0.9);                    // (a little warm: the sky's reflection turned it blue)
+		METALLIC = 0.7;
+		ROUGHNESS = clamp(0.33 + 0.12 * (g.r - 0.5) + 0.35 * dirt + 0.08 * mott - 0.08 * rim, 0.2, 0.85);
+		NORMAL = bump(n, VERTEX, rim - inner - groove, 0.35);      // (the pits not in the relief: they glittered)
 	} else if (kind == 5) {
 		// Scale armour: rows of domed scales hanging down, each row half a scale over, a dark
 		// outline round each (from the height and the angle round the torso).

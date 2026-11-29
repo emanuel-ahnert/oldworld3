@@ -24,5 +24,9 @@ rm -f "$out"
 # A run from the source defaults to Low (GameMenu.default_quality); tests render at Medium
 # unless they ask for a quality (--quality Low|Medium|High).
 case " $* " in *" --quality "*) ;; *) set -- "$@" --quality Medium ;; esac
-timeout ${SHOT_TIMEOUT:-180} godot --path "$game" -- --shot "$out" --frame "$frame" "$@" 2>&1 | grep -vE '^(Godot Engine|Vulkan|$)' || true
+# Silent: no music or sound from a background run (the dummy audio driver opens no device);
+# SHOT_AUDIO=1 tools/shot.sh ... keeps it, for a test that needs the sound.
+audio=(--audio-driver Dummy)
+[ "${SHOT_AUDIO:-0}" = 1 ] && audio=()
+timeout ${SHOT_TIMEOUT:-180} godot "${audio[@]}" --path "$game" -- --shot "$out" --frame "$frame" "$@" 2>&1 | grep -vE '^(Godot Engine|Vulkan|$)' || true
 [ -f "$out" ] && echo "ok: $out"

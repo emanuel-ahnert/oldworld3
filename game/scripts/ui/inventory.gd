@@ -11,12 +11,13 @@ var _panel: PanelContainer
 var _slots := {}                ## slot -> its Button on the paper doll
 var _doll_vp: SubViewport
 var _doll_cam: Camera3D
+var _doll_light: DirectionalLight3D
 var _layer_at := 0.0
 ## The hero on the paper doll: a second camera that sees only this render layer (the hero's
 ## meshes get it too), lit by its own ambient light so it reads at night.
 const DOLL_LAYER := 20
-const DOLL_LEFT := ["head", "neck", "chest", "hands"]
-const DOLL_RIGHT := ["legs", "feet", "ring"]
+const DOLL_LEFT := ["head", "neck", "chest"]
+const DOLL_RIGHT := ["hands", "legs", "feet", "ring"]
 const DOLL_BOTTOM := ["main", "off"]
 var _bag_grid: GridContainer
 var _stats: Label
@@ -109,10 +110,22 @@ func _make_doll() -> Control:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.85, 0.8, 0.72)
-	env.ambient_light_energy = 1.4
+	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_doll_cam.environment = env
 	_doll_vp.add_child(_doll_cam)
+	# A key light for the doll (only while the bags are open, only the hero's layer): the doll's
+	# camera draws only the hero's layer, and a camera uses only the lights on its layers, so the
+	# sun never reached it: lit by the ambient light alone, cloth and leather looked flat.
+	_doll_light = DirectionalLight3D.new()
+	_doll_light.light_cull_mask = 1 << (DOLL_LAYER - 1)
+	_doll_light.layers = 1 << (DOLL_LAYER - 1)       # (a camera only uses the lights on layers it draws: the doll's only its own)
+	_doll_light.light_energy = 1.6
+	_doll_light.light_color = Color(1.0, 0.95, 0.88)
+	_doll_light.shadow_enabled = false
+	_doll_light.visible = false
+	_doll_light.rotation_degrees = Vector3(-20, 25, 0)      # (from above and the side, for some modelling)
+	_doll_cam.add_child(_doll_light)
 	svc.add_child(_doll_vp)
 	frame.add_child(svc)
 	mid.add_child(frame)
@@ -210,6 +223,8 @@ func _process(_dt: float) -> void:
 	if not player.inventory_changed.is_connected(_mark):
 		player.inventory_changed.connect(_mark)
 		player.leveled_up.connect(func(_l): _mark())
+	if _doll_light:
+		_doll_light.visible = visible
 	if not visible:
 		return
 	_doll_process()

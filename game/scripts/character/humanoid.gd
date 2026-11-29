@@ -124,6 +124,7 @@ const MH := "res://assets/characters/mh/%s/"
 ## The cloth shader's detail textures (tools/pipeline/detail_textures.py).
 const MAIL_TEX := preload("res://assets/characters/mh/mail_rings.png")
 const HAIR_TEX := preload("res://assets/characters/mh/hair_strands.png")
+const GRIT_TEX := preload("res://assets/characters/mh/metal_grit.png")
 const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
 	# The class headgear (Player.CLASS_HEAD_LOOKS): helms as plate, the rest cloth and leather.
 	"gear/paladin_head": 4, "gear/priest_trim": 4, "gear/rogue_head": 1, "gear/warlock_horns": 1, "gear/shaman_band": 1}
@@ -213,11 +214,11 @@ func set_dress(dress: Dictionary) -> void:
 			m.shader = preload("res://shaders/cloth.gdshader")
 			m.set_shader_parameter("mail_tex", MAIL_TEX)
 			m.set_shader_parameter("hair_tex", HAIR_TEX)
+			m.set_shader_parameter("grit_tex", GRIT_TEX)
 			mi.material_override = m
 		m.set_shader_parameter("tint", dress[part])
 		m.set_shader_parameter("kind", mh_kind(part))
 		m.set_shader_parameter("front_seam", "robe" in part)
-		m.set_shader_parameter("lames", "skirt" in part)
 	if _fade > 0.0:
 		set_fade(_fade)                    # (new parts see-through too)
 
@@ -458,8 +459,34 @@ func _attach(bone: String, path: String, offset: Vector3, rot_deg: Vector3, scal
 	_skel.add_child(att)
 	var m: Node3D = load(path).instantiate()
 	m.transform = _hold_xf(idx, offset, rot_deg, scale_f)
+	if "sword" in path or "dagger" in path:
+		_worn_steel(m)
 	att.add_child(m)
 	return att
+
+
+static var _steel_mats := {}            ## a weapon's imported steel material -> its worn-steel one
+
+
+## The blade's steel (the imported "steel"/"dark_steel" materials) as worn steel (metal.gdshader,
+## the plate armour's look), keeping its colour and texture.
+static func _worn_steel(model: Node) -> void:
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var sm := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if sm == null or not (sm.resource_name.begins_with("steel") or sm.resource_name.begins_with("dark_steel")):
+				continue
+			if not _steel_mats.has(sm):
+				var w := ShaderMaterial.new()
+				w.shader = preload("res://shaders/metal.gdshader")
+				w.set_shader_parameter("tint", sm.albedo_color)
+				if sm.albedo_texture:
+					w.set_shader_parameter("albedo_tex", sm.albedo_texture)
+				w.set_shader_parameter("grit_tex", GRIT_TEX)
+				_steel_mats[sm] = w
+			mi.set_surface_override_material(i, _steel_mats[sm])
 
 
 ## Long pointed ears (goblins): a cupped leaf each side of the head on the head bone, pointing

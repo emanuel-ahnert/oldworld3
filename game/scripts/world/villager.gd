@@ -24,12 +24,12 @@ var face := NAN
 ## no XP, no loot, no quest credit. Monsters don't strike back at guards. Past LEASH m from the
 ## post, or when the monster dies or turns back, the guard walks back to the gate.
 var guard := false
-const SIGHT := 24.0
+const SIGHT := 19.2                ## m (was 24)
 const LEASH := 34.0
 const REACH := 2.0
 const RUN := 5.5                  ## m/s
 const SWING := 1.6
-const STRIKE := 0.12              ## of the monster's max health per blow
+const STRIKE := 0.24              ## of the monster's max health per blow (doubled from 0.12)
 var _foe: Enemy
 var _scan_at := 0.0
 var _swing_at := 0.0
