@@ -161,6 +161,24 @@ const STAT_SCALE := {"attack": 1.0, "defense": 1.0, "magic": 1.0, "resistance": 
 const STAT_NAMES := {"damage": "Damage", "attack": "Attack", "defense": "Defense", "magic": "Magic", "resistance": "Resistance",
 	"hp": "Health", "mana": "Mana", "crit": "% Crit"}
 
+## Enchantments (design/items.md, 8): orbs from dungeon bosses' chests. Used from the bags, an
+## orb enchants the main-hand weapon (for good, until another orb replaces it; item.enchant):
+## its hits may set the foe ablaze, strike it with lightning or poison it.
+const ENCHANTS := {
+	"flame": {"orb": "Flame Orb", "name": "Flaming", "color": Color(1.0, 0.55, 0.15),
+		"text": "Hits have a 25% chance to set the foe ablaze (Fire Brand: Fire damage every 3 s for 9 s)."},
+	"lightning": {"orb": "Lightning Orb", "name": "Thundering", "color": Color(0.6, 0.85, 1.0),
+		"text": "Hits have a 20% chance to call down lightning (Nature damage)."},
+	"poison": {"orb": "Poison Orb", "name": "Venomous", "color": Color(0.45, 0.95, 0.3),
+		"text": "Hits have a 40% chance to add a stack of Venom (Nature damage every 3 s for 12 s, up to 5 stacks)."},
+}
+const ORB_CHANCE := 0.15         ## of a dungeon boss's chest
+
+
+static func orb(kind: String, ilvl: int) -> Dictionary:
+	return {"name": String(ENCHANTS[kind].orb), "slot": "orb", "kind": kind, "ilvl": ilvl, "rarity": "epic", "stats": {}}
+
+
 const POTION := {"name": "Healing Potion", "slot": "potion", "kind": "potion", "ilvl": 1, "rarity": "common", "stats": {}, "count": 1}
 const POTION_HEAL := 0.35      ## of max HP
 const POTION_CD := 60.0
@@ -317,7 +335,7 @@ static func _add(stats: Dictionary, stat: String, points: float) -> void:
 
 ## Can this class use the item? Returns "" or the reason.
 static func problem(item: Dictionary, cls: String, level: int) -> String:
-	if item.slot == "potion":
+	if item.slot == "potion" or item.slot == "orb":
 		return ""
 	if level < required_level(item):
 		return "Requires level %d" % required_level(item)
@@ -346,6 +364,8 @@ static func totals(equipped: Dictionary) -> Dictionary:
 static func sell_price(item: Dictionary) -> int:
 	if item.slot == "potion":
 		return 2
+	if item.slot == "orb":
+		return int(item.ilvl) * 60
 	return maxi(1, roundi(int(item.ilvl) * int(RARITY[item.rarity].price) * float(SLOT_MOD.get(item.slot, 0.5))))
 
 
@@ -380,6 +400,12 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		lines.append("Restores %d%% health (cooldown %d s). Key G." % [roundi(POTION_HEAL * 100), roundi(POTION_CD)])
 		lines.append("x%d" % int(item.get("count", 1)))
 		return "\n".join(lines)
+	if item.slot == "orb":
+		lines.append("Enchantment")
+		lines.append("Use: enchants your main-hand weapon (replacing its enchantment).")
+		lines.append(String(ENCHANTS[item.kind].text))
+		lines.append("Sells for %s" % money_text(sell_price(item)))
+		return "\n".join(lines)
 	lines.append("%s  %s%s  (item level %d)" % [SLOT_NAMES[item.slot], String(item.kind).replace("offdagger", "dagger").capitalize(), "  (two-handed)" if two_handed(item.kind) else "", int(item.ilvl)])
 	if item.has("class") and String(item["class"]) == cls:
 		lines.append("%s only" % cls.capitalize())     # (another class: problem() says so)
@@ -390,6 +416,9 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 			lines.append("%d Damage" % int(item.stats[k]))
 		elif item.stats.has(k):
 			lines.append("+%d %s" % [int(item.stats[k]), STAT_NAMES[k]] if k != "crit" else "+%d%s" % [int(item.stats[k]), STAT_NAMES[k]])
+	if ENCHANTS.has(String(item.get("enchant", ""))):
+		var en: Dictionary = ENCHANTS[item.enchant]
+		lines.append("Enchanted: %s. %s" % [String(en.orb).trim_suffix(" Orb"), en.text])
 	var p := problem(item, cls, level)
 	if p != "":
 		lines.append(p)

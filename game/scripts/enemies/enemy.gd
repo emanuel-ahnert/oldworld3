@@ -50,6 +50,8 @@ var _last_hurt := 0.0
 var _sleep := 0
 var silenced_until := 0.0    ## Stone Shock: no special abilities until then
 var champion := ""           ## the name of a champion, "" for ordinary enemies
+var rank := ""               ## dungeons (design/dungeons.md): "champion" (unnamed, champion strength) or "boss"
+var no_respawn := false      ## dungeon monsters stay dead (the dungeon is built anew on the next visit)
 var modifier := ""           ## champions: Burning, Swift, Shielded, Thorned or Winged
 var _aura_at := 0.0
 var _steer_dir := Vector3.ZERO   ## the way around an obstacle chosen last (Vector3.ZERO: none)
@@ -64,8 +66,9 @@ var _shield_at := 0.0
 
 ## champion_name: a named champion of this kind (design/world.md, 7): 2.5× health, +15%
 ## Attack and Defense, bigger, always drops gear.
-func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modifier := "") -> void:
+func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modifier := "", p_rank := "") -> void:
 	kind = p_kind
+	rank = p_rank
 	data = EnemyData.get_kind(kind)
 	home = pos
 	champion = champion_name
@@ -73,13 +76,15 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	stats = Combatant.new()
 	stats.name = "Stats"
 	stats.display_name = data.name if champion == "" else champion
-	stats.tier = data.tier if champion == "" else "champion"
+	stats.tier = rank if rank != "" else (data.tier if champion == "" else "champion")
 	stats.swing_time = data.swing
 	stats.base_crit = data.get("crit", 0.05)
 	stats.crit_chance = stats.base_crit
 	stats.dodge_chance = data.get("dodge", 0.05)    # slow or bodiless kinds: 0 (enemy_data)
-	var m := 1.0 if champion == "" else 1.15
-	stats.setup(level, {"hp": float(data.hp) * (1.0 if champion == "" else 2.5), "attack": float(data.attack) * m, "defense": float(data.defense) * m, "resistance": float(data.get("resistance", 8)) * m, "magic": float(data.get("magic", 4)) * m})
+	var strong := champion != "" or rank != ""
+	var m := (1.25 if rank == "boss" else 1.15) if strong else 1.0
+	var hp_k := (5.0 if rank == "boss" else 2.5) if strong else 1.0
+	stats.setup(level, {"hp": float(data.hp) * hp_k, "attack": float(data.attack) * m, "defense": float(data.defense) * m, "resistance": float(data.get("resistance", 8)) * m, "magic": float(data.get("magic", 4)) * m})
 	if modifier == "Swift":
 		stats.swing_time *= 0.75
 	stats.types = data.get("types", ["Physical"])
@@ -174,9 +179,10 @@ func prepare() -> void:
 	_plate_name.render_priority = 2
 	_plate_name.outline_render_priority = 1
 	_plate_name.text = plate_name()
-	if champion != "":
-		nameplate.position.y *= 1.2
-		_model.scale *= 1.2
+	if champion != "" or rank != "":
+		var big := 1.45 if rank == "boss" else (1.2 if champion != "" else 1.1)
+		nameplate.position.y *= big
+		_model.scale *= big
 		if modifier == "Burning":
 			var glow := OmniLight3D.new()
 			glow.light_color = Color(1, 0.5, 0.15)
@@ -488,6 +494,10 @@ func _sheep_process(dt: float, t: float) -> void:
 
 
 func plate_name() -> String:
+	if rank == "boss":
+		return "%s  (%s Boss)" % [champion, modifier] if modifier != "" else "%s  (Boss)" % champion
+	if rank == "champion":
+		return data.name + "  (Champion)"
 	if champion != "":
 		return "%s  (%s Champion)" % [champion, modifier] if modifier != "" else "%s  (Champion)" % champion
 	return data.name + ("  (Elite)" if data.tier == "elite" else "")
@@ -1060,7 +1070,9 @@ var guard_hit := false
 func plate_color() -> Color:
 	if guard_hit:
 		return Color(0.5, 0.5, 0.5)
-	return Color(0.85, 0.7, 0.1) if data.behavior == "defensive" else (Color(0.9, 0.42, 0.06) if champion != "" else Color(0.8, 0.1, 0.07))
+	if rank == "boss":
+		return Color(0.62, 0.12, 0.42)
+	return Color(0.85, 0.7, 0.1) if data.behavior == "defensive" else (Color(0.9, 0.42, 0.06) if champion != "" or rank != "" else Color(0.8, 0.1, 0.07))
 
 
 func mark_guard_hit() -> void:
@@ -1099,6 +1111,13 @@ func _on_died(killer: Combatant) -> void:
 
 func _dead_process(t: float) -> void:
 	var since := t - _died_at
+	# Lying on a hill: the body tilted with the slope (upright, its downhill side hung in the air).
+	if since < 2.0 and data.get("float", 0.0) == 0.0:
+		var r: float = clampf(float(data.radius) * 1.6, 0.6, 1.4)
+		var want := World.tilt_to(World.ground_normal(global_position.x, global_position.z, r), rotation.y)
+		var k := clampf(since / 0.6, 0.0, 1.0)
+		rotation.x = want.x * k
+		rotation.z = want.y * k
 	var fl: float = data.get("float", 0.0)
 	if _visual is BatSwarm:
 		pass                                   # the bats fall one by one (BatSwarm)
@@ -1126,7 +1145,7 @@ func _dead_process(t: float) -> void:
 	# Corpses lie until the hero looks away (never vanishing in sight), then go.
 	if visible and since > CORPSE and not _in_view(global_position):
 		visible = false
-	if since > RESPAWN and World.player.global_position.distance_to(home) > 60.0 and not _in_view(home):
+	if since > RESPAWN and not no_respawn and World.player.global_position.distance_to(home) > 60.0 and not _in_view(home):
 		_respawn()
 
 
@@ -1150,6 +1169,8 @@ func _process(dt: float) -> void:
 
 func _respawn() -> void:
 	stats.revive()
+	rotation.x = 0.0
+	rotation.z = 0.0
 	_clear_guard_hit()
 	state = State.IDLE
 	visible = true

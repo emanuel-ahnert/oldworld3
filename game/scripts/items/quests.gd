@@ -16,6 +16,11 @@ var rounds := {}                  ## "x,z" -> number of rounds handed in
 var posted := false               ## the last visit_inn posted new quests
 var champions := {}               ## "x,z" -> the last round a champion's bounty was posted in
 var finished := {}                ## "x,z" -> the kinds whose hunt was handed in there (never posted again)
+## Dungeons (design/dungeons.md), per zone "x,z": the round its lair is in (its layout, the
+## bosses killed in it, its chests), the round its quest was offered for, the last one handed in.
+var lairs := {}                   ## "x,z" -> {round, dead: [boss indices]}
+var lair_offered := {}            ## "x,z" -> round
+var lairs_done := {}              ## "x,z" -> round
 
 
 static func key_of(cell: Vector2i) -> String:
@@ -27,10 +32,16 @@ static func key_of(cell: Vector2i) -> String:
 func visit_inn(z: Zone) -> Array:
 	var key := key_of(z.cell)
 	posted = false
+	sync_lairs(z)
 	var done := active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need))
+	var champion_done := false
 	for q in done:
 		active.erase(q)
-		if not q.has("champion"):
+		if q.has("champion"):
+			champion_done = true
+		if q.has("lair"):
+			lairs_done[key] = int(q.round)
+		if not q.has("champion") and not q.has("lair"):
 			var f: Array = finished.get(key, [])
 			if not f.has(q.kind):
 				f.append(q.kind)
@@ -44,7 +55,89 @@ func visit_inn(z: Zone) -> Array:
 		posted = active.size() > n
 	elif _post_champion(z, int(rounds.get(key, 0))):
 		posted = true
+	# The champion's bounty handed in: the lair's quest (a new round once the last is done);
+	# posted again on a later visit while it is still open (leaving the zone drops it).
+	if not z.dungeons.is_empty():
+		if champion_done:
+			if int(lairs_done.get(key, -1)) >= lair_round(key):
+				lairs[key] = {"round": lair_round(key) + 1, "dead": []}
+			lair_offered[key] = lair_round(key)
+		if int(lair_offered.get(key, -1)) == lair_round(key) and int(lairs_done.get(key, -1)) < lair_round(key) \
+				and not active.any(func(q): return q.zone == key and q.has("lair")):
+			_post_lair(z)
+			posted = true
 	return done
+
+
+## The lair quest's count of bosses set to the lair as it is built (`total`): a quest posted
+## under an older layout kept its old count (3 bosses where the lair now had 2). Returns the
+## quests that became complete by it.
+func sync_lair(z: Zone, index: int, total: int) -> Array:
+	var key := key_of(z.cell)
+	var out := []
+	for q in active:
+		if q.zone == key and q.has("lair") and int(q.lair) == index and int(q.round) == lair_round(key):
+			var was_done := int(q.have) >= int(q.need)
+			q.need = total
+			q.have = mini(lair_dead(key, int(q.round)).size(), total)
+			if not was_done and int(q.have) >= int(q.need):
+				out.append(q)
+	return out
+
+
+## The lair quests of zone z checked against its lairs' layouts (on entering the zone, at the inn).
+func sync_lairs(z: Zone) -> Array:
+	var out := []
+	for i in z.dungeons.size():
+		var total: int = Dungeon.plan_of(Dungeon.seed_of(z, i, lair_round(key_of(z.cell)))).bosses.size()
+		out += sync_lair(z, i, total)
+	return out
+
+
+## The round of a zone's lair (0 until a quest round is done).
+func lair_round(key: String) -> int:
+	return int(lairs.get(key, {}).get("round", 0))
+
+
+## The bosses killed in this round of the lair.
+func lair_dead(key: String, round: int) -> Array:
+	var l: Dictionary = lairs.get(key, {})
+	return l.get("dead", []) if int(l.get("round", 0)) == round else []
+
+
+func _post_lair(z: Zone) -> void:
+	var key := key_of(z.cell)
+	var r := lair_round(key)
+	var plan := Dungeon.plan_of(Dungeon.seed_of(z, 0, r))
+	var spot: Dictionary = z.dungeons[0]
+	active.append({
+		"zone": key, "zone_name": z.zone_name, "kind": "lair", "lair": 0, "dungeon": String(spot.kind),
+		"title": "Clear the %s" % Dungeon.title(String(spot.kind)),
+		"need": plan.bosses.size(), "have": lair_dead(key, r).size(), "level": 5 * z.difficulty + 2, "round": r,
+		"plural": "bosses",
+	})
+
+
+## A lair's boss died (Dungeon.boss_killed): remembered for the round, counted for its quest.
+## Returns the quests that just became complete.
+func lair_boss(z: Zone, boss: int, round: int, total: int) -> Array:
+	var key := key_of(z.cell)
+	if lair_round(key) != round:
+		return []
+	var l: Dictionary = lairs.get(key, {"round": round, "dead": []})
+	var dead: Array = l.get("dead", [])
+	if not dead.has(boss):
+		dead.append(boss)
+	l.dead = dead
+	lairs[key] = l
+	var out := []
+	for q in active:
+		if q.zone == key and q.has("lair") and int(q.round) == round:
+			var was := int(q.have)
+			q.have = mini(dead.size(), total)
+			if was < int(q.need) and int(q.have) >= int(q.need):
+				out.append(q)
+	return out
 
 
 func _offered(key: String) -> bool:
@@ -127,18 +220,19 @@ func on_kill(kind: String, champion := "") -> Array:
 ## and an uncommon (15%: rare) item.
 static func reward_xp(q: Dictionary, hero_level: int) -> int:
 	var by_level := Rules.enemy_xp(int(q.level), hero_level, "trash") * 5
-	if q.has("champion"):
+	if q.has("champion") or q.has("lair"):
 		# A champion's bounty: three times as much, at most four fifths of a level.
 		return maxi(15, mini(by_level * 3, Rules.xp_to_next(hero_level) * 4 / 5))
 	return maxi(5, mini(by_level, Rules.xp_to_next(hero_level) / 2))
 
 
 static func reward_money(q: Dictionary) -> int:
-	return int(q.level) * (100 if q.has("champion") else 25)
+	return int(q.level) * (100 if q.has("champion") or q.has("lair") else 25)
 
 
 func to_save() -> Dictionary:
-	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished}
+	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished,
+		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done}
 
 
 func load_save(d: Dictionary) -> void:
@@ -150,3 +244,9 @@ func load_save(d: Dictionary) -> void:
 	champions = c if c is Dictionary else {}
 	var f = d.get("finished", {})
 	finished = f if f is Dictionary else {}
+	var l = d.get("lairs", {})
+	lairs = l if l is Dictionary else {}
+	var lo = d.get("lair_offered", {})
+	lair_offered = lo if lo is Dictionary else {}
+	var ld = d.get("lairs_done", {})
+	lairs_done = ld if ld is Dictionary else {}

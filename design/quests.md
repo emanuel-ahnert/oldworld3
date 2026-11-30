@@ -13,6 +13,8 @@
   (quest level +1 per round).
 - Quest level = the zone's lowest enemy level + 2 + round. Elites: 3–5 kills, others 6–10.
 - Saved with the hero (`quests`: active quests and rounds per zone).
+- Handing in a champion's bounty in a zone with a dungeon posts its **dungeon quest** (clear
+  the Goblin Lair's bosses; the minimap points the way): see dungeons.md, 4.
 
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
 quest markers on the minimap.

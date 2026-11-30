@@ -86,7 +86,9 @@ var _stuck := -1.0               ## when it stuck in the target
 
 
 ## An arrow from `from` to the target's chest: a wooden shaft, a steel head, red fletching.
-static func arrow(from: Vector3, p_target: Node3D, p_on_hit: Callable) -> Projectile:
+## enchant: the bow's enchantment (Items.ENCHANTS): its look on the arrow in flight (EnchantFx
+## along the shaft; the flames trail behind it) instead of on the bow.
+static func arrow(from: Vector3, p_target: Node3D, p_on_hit: Callable, enchant := "") -> Projectile:
 	var p := Projectile.new()
 	p.target = p_target
 	p.on_hit = p_on_hit
@@ -103,6 +105,8 @@ static func arrow(from: Vector3, p_target: Node3D, p_on_hit: Callable) -> Projec
 		mi.transform = part[2]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		p.add_child(mi)
+	if enchant != "":
+		p.add_child(EnchantFx.make(enchant, Vector3(0, 0, 0.7), Vector3(0, 0, 0.04)))
 	World.root.add_child(p)
 	p.global_position = from
 	p._flat = from

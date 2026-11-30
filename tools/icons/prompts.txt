@@ -86,6 +86,7 @@ immune | a shining silver shield deflecting sparks, light grey-blue background
 absorb | a glowing cyan hexagonal energy barrier with a blow cracking against it, no one behind it, dark cyan background
 poison | a dripping green skull poison drop, dark green background
 burn | flames licking up from burning embers, dark orange background
+venom | three glossy bright green venom drops stacked one above another on a sticky green strand, dark green background
 life_drain | a red heart being drained into dark purple smoke, dark crimson background
 healing_stream | a flowing stream of glowing blue healing water, teal background
 berserk | a roaring red rage face mask with glowing eyes, blood red background

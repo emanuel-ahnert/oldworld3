@@ -7,7 +7,8 @@ static var zones: ZoneManager
 static var view_range := 160.0
 static var fog_end := 0.0     ## > 0: the world ends in thick fog at this distance (Low quality)
 static var root: Node3D
-static var enemies: Array[Enemy] = []
+static var enemies: Array[Enemy] = []     ## the monsters around the hero (a dungeon's while he is in one)
+static var dungeon: Dungeon                ## the dungeon the hero is in (design/dungeons.md), or null
 static var smokes: Array[Dictionary] = []    ## {pos: Vector3, radius: float, until: float, node}
 
 
@@ -63,8 +64,29 @@ static func set_view(view: float, far: float) -> void:
 				z.scatter.set_view(minf(view, float(z.info.get("view_range", 1000.0))))
 
 
+## The ground's slope under a body `r` m across (from the heights round it, so a bump under one
+## spot doesn't tip it): for bodies lying or sitting on a hill.
+static func ground_normal(x: float, z: float, r := 0.6) -> Vector3:
+	var dx := height_at(x + r, z) - height_at(x - r, z)
+	var dz := height_at(x, z + r) - height_at(x, z - r)
+	return Vector3(-dx, 2.0 * r, -dz).normalized()
+
+
+## Euler x and z (YXZ order, after the yaw `yaw`) that tilt a node's up onto `n` (world), at
+## most `limit` radians.
+static func tilt_to(n: Vector3, yaw: float, limit := 0.6) -> Vector2:
+	var l := Basis(Vector3.UP, -yaw) * n
+	var tilt := acos(clampf(l.y, -1.0, 1.0))
+	if tilt > limit:
+		var h := Vector2(l.x, l.z).normalized() * sin(limit)
+		l = Vector3(h.x, cos(limit), h.y)
+	return Vector2(atan2(l.z, l.y), -asin(clampf(l.x, -1.0, 1.0)))
+
+
 ## Terrain height at a world position (whichever zone it is in).
 static func height_at(x: float, z: float) -> float:
+	if dungeon:
+		return dungeon.global_position.y          # the dungeon's floor (it is flat)
 	return zones.height_at(x, z) if zones else 0.0
 
 

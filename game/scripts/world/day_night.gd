@@ -82,7 +82,26 @@ func moon_rotation() -> Vector3:
 var _applied_at := -1.0
 
 
+## In a dungeon: no sun, moon or clouds (the time of day goes on).
+var indoor := false
+
+
+func set_indoor(on: bool) -> void:
+	indoor = on
+	if sun:
+		sun.visible = not on
+	if _clouds:
+		_clouds.visible = not on and float(_day.get("clouds", 0.0)) > 0.001
+	if _moon:
+		_moon.visible = false
+	if not on:
+		apply()
+
+
 func _process(dt: float) -> void:
+	if indoor:
+		time = fmod(time + (dt / PERIOD if enabled else 0.0), 1.0)
+		return
 	_moon_process()
 	if not enabled:
 		return

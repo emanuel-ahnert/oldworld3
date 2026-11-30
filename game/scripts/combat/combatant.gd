@@ -158,7 +158,8 @@ func auras() -> Array:
 		out.append({"name": k.capitalize(), "id": k, "left": left if left < 600.0 else -1.0, "debuff": debuff})
 	for k: String in dots:
 		var d: Dictionary = dots[k]
-		out.append({"name": k.capitalize(), "id": k, "left": float(d.until) - t, "debuff": not d.heal})
+		var st := int(d.get("stacks", 0))
+		out.append({"name": k.capitalize() + (" (%d)" % st if st > 1 else ""), "id": k, "left": float(d.until) - t, "debuff": not d.heal, "stacks": st})
 	if t < stun_until and not buffs.has("gouge") and not buffs.has("sap"):    # (they show as themselves)
 		out.append({"name": "Stunned", "id": "stunned", "left": stun_until - t, "debuff": true})
 	if t < root_until:
@@ -201,6 +202,17 @@ func has_buff(name: String) -> bool:
 ## drain: the source heals by the damage dealt (Drain Life).
 func add_dot(name: String, duration: float, fraction: float, source: Combatant, heal := false, drain := false) -> void:
 	dots[name] = {"until": now() + duration, "next": now() + TICK, "amount": maxi(1, roundi(max_hp * fraction)), "source": source, "heal": heal, "drain": drain}
+
+
+## A stacking damage over time (the Poison Orb's venom): each application adds a stack (up to
+## `max_stacks`, `fraction` of max health per tick each) and renews the duration; the ticks
+## keep their rhythm.
+func add_stack_dot(name: String, duration: float, fraction: float, source: Combatant, max_stacks: int) -> int:
+	var old: Dictionary = dots.get(name, {})
+	var stacks := mini(max_stacks, int(old.get("stacks", 0)) + 1)
+	dots[name] = {"until": now() + duration, "next": float(old.get("next", now() + TICK)), "amount": maxi(1, roundi(max_hp * fraction * stacks)),
+		"source": source, "heal": false, "drain": false, "stacks": stacks}
+	return stacks
 
 
 ## A physical hit with an element (Paladin's Righteous Strike): Attack vs. Defense, but the

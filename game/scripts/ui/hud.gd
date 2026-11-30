@@ -435,8 +435,14 @@ func _rebuild_bar() -> void:
 
 
 ## The zone's name in large letters when entering it, fading out after a few seconds.
+var _zone_box: Control
+
+
 func show_zone(name: String, subtitle: String) -> void:
+	if is_instance_valid(_zone_box):
+		_zone_box.queue_free()            # one at a time (into a dungeon right after a zone's)
 	var box := VBoxContainer.new()
+	_zone_box = box
 	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	box.offset_left = -500
 	box.offset_right = 500
@@ -584,7 +590,7 @@ func _process(_dt: float) -> void:
 	_target.root.visible = e != null
 	if e:
 		var es := e.stats
-		_target.name.text = "%s   level %d%s" % [es.display_name, es.level, "   Elite" if es.tier == "elite" else ("   Champion" if es.tier == "champion" else "")]
+		_target.name.text = "%s   level %d%s" % [es.display_name, es.level, "   Elite" if es.tier == "elite" else ("   Champion" if es.tier == "champion" else ("   Boss" if es.tier == "boss" else ""))]
 		_target.hp.value = float(es.hp) / es.max_hp
 		_target.hp_text.text = "%d / %d" % [es.hp, es.max_hp]
 	for sl in _slots:
@@ -631,6 +637,8 @@ func _update_quests() -> void:
 		var title := String(q.title).replace("[", "[lb]")
 		if int(q.have) >= int(q.need):
 			lines.append("[color=#7fe06a]%s  — done, return to the inn[/color]" % title)
+		elif q.has("lair"):
+			lines.append("[color=#f0b060]%s[/color]  bosses %d/%d" % [title, int(q.have), int(q.need)])
 		else:
 			lines.append("%s  %d/%d" % [title, int(q.have), int(q.need)])
 	_quests.text = ("Quests\n" + "\n".join(lines)) if not lines.is_empty() else ""

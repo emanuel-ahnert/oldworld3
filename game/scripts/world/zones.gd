@@ -158,6 +158,8 @@ func height_at(x: float, z: float) -> float:
 
 ## Whether a world point is in or right next to lava (a volcano's).
 func lava_at(p: Vector3) -> bool:
+	if World.dungeon:
+		return false
 	var zn: Zone = zones.get(cell_of(p))
 	if zn == null or zn.terrain == null:
 		return false
@@ -166,6 +168,8 @@ func lava_at(p: Vector3) -> bool:
 
 ## The water surface over a world point (NAN on dry land).
 func water_level(x: float, z: float) -> float:
+	if World.dungeon:
+		return NAN                 # (the lakes far above a dungeon)
 	var zn: Zone = zones.get(cell_of(Vector3(x, 0, z)))
 	if zn == null:
 		return NAN
@@ -174,6 +178,8 @@ func water_level(x: float, z: float) -> float:
 
 ## Called every second or so with the hero's position.
 func update(p: Vector3) -> void:
+	if World.dungeon:
+		return                     # the open world waits while the hero is in a dungeon
 	var c := cell_of(p)
 	if not zones.has(c) and _pending.has(c):
 		return                     # still building on the worker: never wait for it here (ensure_here)

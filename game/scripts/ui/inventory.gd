@@ -67,7 +67,7 @@ func _ready() -> void:
 	_money = _text(17)
 	mid.add_child(_money)
 	var hint := _text(13)
-	hint.text = "Click: equip / drink    Right-click: sell at a merchant, else throw away\nHover for details    B or I closes"
+	hint.text = "Click: equip / drink / use    Right-click: sell at a merchant, else throw away\nHover for details    B or I closes"
 	hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
 	mid.add_child(hint)
 
@@ -297,7 +297,7 @@ func _rebuild() -> void:
 		if not it.is_empty():
 			text = it.name if it.slot != "potion" else "%s x%d" % [it.name, int(it.count)]
 		var b := _item_button(it, 130, text)
-		if not it.is_empty() and it.slot != "potion":
+		if not it.is_empty() and it.slot != "potion" and it.slot != "orb":
 			var cur: Dictionary = player.equipped.get(it.slot, {})
 			b.tooltip_text += "\n\nInstead of %s: %s" % [cur.name if not cur.is_empty() else "nothing", Items.compare(it, cur)]
 		if not it.is_empty():

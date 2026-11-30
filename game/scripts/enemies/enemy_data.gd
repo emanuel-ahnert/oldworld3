@@ -29,6 +29,24 @@ const KINDS := {
 		"head_tint": Color(0.44, 0.7, 0.3), "fur": 1.0, "fur_color": Color(0.48, 0.34, 0.2), "skin_hands": true,
 		"abilities": ["sling_stone"], "weapon": "club",
 	},
+	# The Goblin Lair's own (design/dungeons.md): a big axe goblin and a hexer throwing dark
+	# bolts, besides the ordinary goblins (all champion strength in there).
+	"goblin_brute": {
+		"name": "Goblin Brute", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 230, "attack": 11, "defense": 10,
+		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 1.4, "radius": 0.42,
+		"model": "humanoid:goblin", "scale": 0.86, "build": Vector3(1.5, 1.0, 1.4), "group": Vector2i(1, 2),
+		"legs": 0.72, "head_size": 1.25, "head_egg": 1.0, "ears": 0.22, "tatter": 0.6, "skin": Color(0.26, 0.38, 0.15),
+		"head_tint": Color(0.38, 0.6, 0.26), "fur": 1.0, "fur_color": Color(0.3, 0.22, 0.14), "skin_hands": true,
+		"abilities": ["berserk"], "weapon": "axe",
+	},
+	"goblin_hexer": {
+		"name": "Goblin Hexer", "types": ["Dark"], "resistance": 10, "tier": "trash", "hp": 150, "attack": 6, "magic": 11, "defense": 7,
+		"behavior": "normal", "speed": 6.8, "swing": 2.4, "reach": 1.2, "radius": 0.35, "ranged": 13.0, "element": "Dark",
+		"model": "humanoid:goblin", "scale": 0.66, "build": Vector3(1.3, 1.0, 1.25), "group": Vector2i(1, 1),
+		"legs": 0.7, "head_size": 1.35, "head_egg": 1.1, "ears": 0.27, "tatter": 0.7, "skin": Color(0.32, 0.42, 0.24),
+		"head_tint": Color(0.5, 0.66, 0.4), "fur": 1.0, "fur_color": Color(0.22, 0.2, 0.24), "skin_hands": true,
+		"abilities": ["dark_pact"], "weapon": "staff",
+	},
 	"bear": {
 		"name": "Brown Bear", "types": ["Physical", "Nature"], "resistance": 7, "tier": "trash", "hp": 320, "attack": 11, "defense": 12,
 		"behavior": "normal", "speed": 6.5, "swing": 2.6, "reach": 1.7, "radius": 0.8,

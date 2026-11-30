@@ -12,6 +12,7 @@ const TYPES := {
 		"trees": {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1},
 		"bushes": true,
 		"enemies": {"wolf": 12, "boar": 10, "spider": 6, "bear": 5, "goblin": 6, "bandit": 6},
+		"dungeons": ["goblin_lair"],     # design/dungeons.md
 		"inn": "res://assets/buildings/inn.glb", "houses": ["res://assets/buildings/house1.glb", "res://assets/buildings/house2.glb"],
 		"music": "grassland", "village_music": "village", "names": "grassland",
 		"fog": Color(0.66, 0.77, 0.9), "sun": Color(1.0, 0.95, 0.85), "frozen_lakes": false,

@@ -153,6 +153,8 @@ func build(zone: Zone, seed: int) -> void:
 		checkpoints.append({"name": "the shrine", "pos": s + origin, "spawn": s + Vector3(2.5, 0, 0) + origin})
 	for i in zone.graveyards.size():
 		Graveyard.build(self, terrain, zone.graveyards[i], seed + 300 + i)
+	for i in zone.dungeons.size():
+		DungeonEntrance.build(self, terrain, zone, i)
 	if zone.info.get("landmarks", false):
 		# Two obelisks in front of the temple (inn); each pyramid group: a big pyramid facing the
 		# settlement, two small ones beside it, a pharaoh statue or a sphinx in front.

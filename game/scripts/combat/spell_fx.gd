@@ -386,6 +386,38 @@ static func beam(pos: Vector3, element := "Holy") -> void:
 	tw.tween_callback(n.queue_free)
 
 
+## The Lightning Orb's strike: a jagged bolt (and a branch) from the sky onto the foe, a flash,
+## gone in a quarter second.
+static func lightning_strike(pos: Vector3) -> void:
+	var n := Node3D.new()
+	World.root.add_child(n)
+	n.global_position = pos
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := Vector3(randf_range(-1.0, 1.0), 9.0, randf_range(-1.0, 1.0))
+	var hit := Vector3(0, 1.0, 0)
+	EnchantFx.add_bolt(st, top, hit, 0.35, 0.05, 12)
+	var mid := top.lerp(hit, 0.45)
+	EnchantFx.add_bolt(st, mid, mid + Vector3(randf_range(-1.6, 1.6), -2.2, randf_range(-1.6, 1.6)), 0.2, 0.03, 6)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := EnchantFx.arc_material().duplicate() as StandardMaterial3D
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(mi)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.7, 0.85, 1.0)
+	l.light_energy = 4.0
+	l.omni_range = 9.0
+	l.position = Vector3(0, 2.0, 0)
+	n.add_child(l)
+	impact(pos + hit, "Air", 0.7)
+	var tw := n.create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.25)
+	tw.parallel().tween_property(l, "light_energy", 0.0, 0.25)
+	tw.tween_callback(n.queue_free)
+
+
 ## Hellfire Rain's marker while it is cast: a burning circle the size of the area, glowing in,
 ## following `follow` (the target) until the spell goes off. Returns it (free it when done).
 static func area_marker(radius: float, c := Color(1.0, 0.35, 0.05)) -> Node3D:

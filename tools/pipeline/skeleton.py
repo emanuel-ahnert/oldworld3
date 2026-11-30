@@ -517,8 +517,10 @@ def make_sit(armature):
              "LeftUpperArm": [(Y, 6), (X, -26 * t)], "RightUpperArm": [(Y, -6), (X, -26 * t)],
              "LeftLowerArm": [(X, -12 - 30 * t)], "RightLowerArm": [(X, -12 - 30 * t)],
              "RightHand": [(X, 35 + 45 * t)]}
-        p.update(_leg_pose("Left", 120 * t, 3 + 40 * t, -15 * t, adduct=9 - 16 * t, shin_out=-1))
-        p.update(_leg_pose("Right", 116 * t, 3 + 34 * t, -15 * t, adduct=9 - 14 * t, shin_out=-1))
+        # (The thighs were at 120 degrees, knees 40: the feet hung 0.2 m in the air. Now nearly
+        # flat in front, the knees a little up: the heels on the ground.)
+        p.update(_leg_pose("Left", 104 * t, 3 + 26 * t, -15 * t, adduct=9 - 16 * t, shin_out=-1))
+        p.update(_leg_pose("Right", 100 * t, 3 + 18 * t, -15 * t, adduct=9 - 14 * t, shin_out=-1))
         return p
     # Halfway the knees bend more (lowering the body), then the legs slide out in front.
     mid = pose(0.55, 20)
@@ -528,7 +530,7 @@ def make_sit(armature):
                                         (13, pose(1.0, -6), SIT_DROP)])]
 
 
-SIT_DROP = 0.8
+SIT_DROP = 0.88          # (0.8 left the MakeHuman hero's seat 0.1 m above the ground)
 
 
 def make_run(armature, name="run", frames=17, keys=34):

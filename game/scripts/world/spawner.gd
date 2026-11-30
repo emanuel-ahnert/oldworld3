@@ -79,6 +79,8 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 						continue
 			if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 50.0):
 				continue
+			if _near_dungeon(x, z):
+				continue
 			var pos := Vector3(x, terrain.height_at(x, z), z)
 			var ok := true
 			for sh in Settlement.shrine_spots(terrain):
@@ -148,6 +150,8 @@ func _place_chests(rng: RandomNumberGenerator, terrain: Terrain) -> void:
 			continue
 		if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 50.0):
 			continue
+		if _near_dungeon(x, z):
+			continue
 		spots.append(Vector3(x, 0, z))
 	for i in spots.size():
 		var sp := spots[i]
@@ -178,6 +182,8 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 		if not terrain.open_ground(x, z, CAMP_R):
 			continue
 		if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 55.0):
+			continue
+		if _near_dungeon(x, z):
 			continue
 		var pos := Vector3(x, terrain.height_at(x, z), z)
 		if placed.any(func(p): return p.distance_to(pos) < MIN_GAP):
@@ -222,6 +228,11 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 	if kind in ["bandit", "goblin", "berserker", "nomad", "corsair", "cultist", "cultist_zealot"]:
 		_camp(center, rng, terrain, kind != "goblin")
 	groups.append({"kind": kind, "pos": center, "members": members})
+
+
+## Nobody camps right in front of a dungeon's entrance.
+func _near_dungeon(x: float, z: float) -> bool:
+	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < 35.0)
 
 
 ## A small camp: a fire ring, and for bandits a tent and crates.

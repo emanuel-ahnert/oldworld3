@@ -429,6 +429,46 @@ func attach_to_bone(bone: String, node: Node3D, offset := Vector3.ZERO) -> BoneA
 	return att
 
 
+## The main weapon's enchantment (Items.ENCHANTS: "flame", "lightning", "poison", "" none): its
+## look on the blade (EnchantFx). Not on a bow: there its arrows carry it (Projectile.arrow).
+var enchant := ""
+
+
+func set_enchant(kind: String) -> void:
+	enchant = kind
+	var old: Node = _held["weapon"].get_node_or_null("Enchant") if _held.has("weapon") else null
+	if old:
+		old.queue_free()
+	if kind == "" or not _held.has("weapon"):
+		return
+	var key := "weapon"
+	var att := _held[key] as Node3D
+	var m := att.get_child(0) as Node3D
+	# The blade from the model's bounds (as WeaponTrail.fit): the far end from the grip is the
+	# tip; the blade starts a fifth of the way out (on a bow: its whole length).
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		var xf := m.global_transform.affine_inverse() * mi.global_transform if mi.is_inside_tree() else mi.transform
+		var b: AABB = xf * mi.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if first:
+		return
+	var ax := box.get_longest_axis_index()
+	var c := box.get_center()
+	var lo := c
+	var hi := c
+	lo[ax] = box.position[ax]
+	hi[ax] = box.end[ax]
+	if absf(box.position[ax]) > absf(box.end[ax]):
+		var t := lo
+		lo = hi
+		hi = t
+	var from := lo.lerp(hi, 0.22)
+	att.add_child(EnchantFx.make(kind, m.transform * from, m.transform * hi))
+
+
 ## Weapons and shield put away (sitting at a camp fire): hidden until drawn again.
 const STOWABLE := ["weapon", "shield", "bow", "offhand"]
 var stowed := false
@@ -791,8 +831,13 @@ func set_fade(f: float) -> void:
 			if m2 == null:
 				m2 = m.duplicate() as BaseMaterial3D
 				m2.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+				# Outer sides only: drawn from both, the face showed through the back of the head.
+				m2.cull_mode = BaseMaterial3D.CULL_BACK
 				_fade_mats[m] = m2
-			m2.albedo_color.a = m.albedo_color.a * (1.0 - f)
+			# The eyes go with it: the depth pre-pass only writes fully opaque pixels, so through a
+			# half see-through head they shone out of the back of it (a rogue in stealth).
+			var eyes := m.resource_name.to_lower().begins_with("eye")
+			m2.albedo_color.a = 0.0 if eyes else m.albedo_color.a * (1.0 - f)
 			mi.set_surface_override_material(k, m2)
 
 

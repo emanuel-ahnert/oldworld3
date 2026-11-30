@@ -11,6 +11,10 @@ var level := 1
 var opened := false
 var _model: Node3D
 var terrain: Terrain
+var rich := false              ## a dungeon boss's: an item always, rare or better a third of the time
+var locked_by: Enemy           ## a dungeon boss's: locked until he is dead
+var _lock: MeshInstance3D
+var _lock_hint := 0.0
 
 
 func setup(p_key: String, p_level: int, p_terrain: Terrain) -> void:
@@ -22,6 +26,19 @@ func setup(p_key: String, p_level: int, p_terrain: Terrain) -> void:
 func _ready() -> void:
 	opened = World.player != null and World.player.opened_chests.has(key)
 	_show()
+	if locked_by and not opened:
+		# A padlock on its front.
+		_lock = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.16, 0.2, 0.06)
+		_lock.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.22, 0.2, 0.18)
+		m.metallic = 0.7
+		m.roughness = 0.45
+		_lock.material_override = m
+		_lock.position = Vector3(0, 0.42, 0.36)
+		add_child(_lock)
 
 
 func _show() -> void:
@@ -60,6 +77,11 @@ func _process(_dt: float) -> void:
 	if p.stats.dead or p.stats.in_combat():
 		return
 	if p.global_position.distance_to(global_position) < OPEN_DIST:
+		if is_instance_valid(locked_by) and not locked_by.stats.dead:
+			if Combatant.now() > _lock_hint:
+				_lock_hint = Combatant.now() + 4.0
+				p.message.emit("Locked: slay %s first" % locked_by.champion)
+			return
 		_open(p)
 
 
@@ -73,8 +95,23 @@ func _open(p: Player) -> void:
 	var got := [Items.money_text(cash)]
 	if rng.randf() < 0.5 and p.add_item(Items.POTION.duplicate(true)):
 		got.append("Healing Potion")
-	if rng.randf() < 0.7:
-		var item := Items.generate(level, Items.roll_rarity("elite", rng), p.cls if rng.randf() < 0.6 else "", rng)
+	if _lock:
+		_lock.queue_free()
+		_lock = null
+	if rich:
+		cash *= 3
+		p.money += cash - cash / 3
+		got[0] = Items.money_text(cash)
+	if rich or rng.randf() < 0.7:
+		var rarity := Items.roll_rarity("elite", rng)
+		if rich:
+			rarity = ("epic" if rng.randf() < 0.15 else "rare") if rng.randf() < 0.34 else "uncommon"
+		var item := Items.generate(level, rarity, p.cls if rng.randf() < 0.6 else "", rng)
+		if rich and rng.randf() < Items.ORB_CHANCE:
+			# A dungeon boss's chest: sometimes an enchantment orb as well (design/items.md, 8).
+			var orb := Items.orb(Items.ENCHANTS.keys()[rng.randi() % Items.ENCHANTS.size()], level)
+			if p.add_item(orb):
+				got.append(orb.name)
 		if p.add_item(item):
 			got.append(item.name)
 	p.message.emit("Treasure! " + ", ".join(got))

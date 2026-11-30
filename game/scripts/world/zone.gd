@@ -16,6 +16,7 @@ var enemies: Array[Enemy] = []
 var chests: Array[Chest] = []
 var landmarks: Array[Vector3] = []   ## pyramid groups (Ancient Desert), zone-local
 var graveyards: Array[Vector3] = []  ## graveyards (Unholy lands), zone-local
+var dungeons: Array[Dictionary] = []  ## {kind, pos, yaw}: dungeon entrances (design/dungeons.md), zone-local
 
 
 var _seed := 0
@@ -53,7 +54,11 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	scatter.name = "Scatter"
 	scatter.view_range = minf(World.view_range, float(info.get("view_range", 1000.0)))
 	graveyards = Graveyard.spots(terrain, int(info.get("graveyards", 0)), seed)
-	scatter.compute(terrain, seed, Settlement.shrine_spots(terrain), info, landmarks, graveyards)
+	dungeons = Dungeon.spots(terrain, info, seed, landmarks + graveyards)
+	var clearings: Array[Vector3] = graveyards.duplicate()
+	for dg in dungeons:
+		clearings.append(dg.pos)
+	scatter.compute(terrain, seed, Settlement.shrine_spots(terrain), info, landmarks, clearings)
 
 
 ## The node part, one step per frame on the main thread (ZoneManager): 0 terrain meshes,

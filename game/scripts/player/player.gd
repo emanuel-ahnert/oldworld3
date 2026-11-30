@@ -998,7 +998,8 @@ func use_ability(key: int) -> void:
 	if why != "":
 		message.emit(why)
 		return
-	break_camp()
+	if a.id != "stealth":
+		break_camp()                      # (going into stealth at the fire keeps the rest)
 	var t := Combatant.now()
 	if auto_attacking and not was_auto:
 		# Auto-attack switched on by this ability: the ability's blow lands first (on a gouged
@@ -1303,7 +1304,7 @@ func _execute(a: Dictionary) -> void:
 			if model.mat:
 				model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
 			model.set_fade(0.5 if stealthed else 0.0)
-			model.set_sneak(stealthed)
+			model.set_sneak(stealthed and camp == null)      # sitting at the fire: the crouch when he gets up
 			message.emit("Stealth" if stealthed else "")
 		"frost_ring":
 			model.anim.play_shot("release")
@@ -1624,6 +1625,8 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		e.stats.take_damage(hs.amount, hs.crit, stats)
 	e.stats.take_damage(r.amount, r.crit, stats)
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
+	if anim != "offhand":
+		_enchant_hit(e)                   # the main-hand weapon's enchantment
 	if power >= 40.0:
 		Audio.sfx("slash", -6.0)          # strong blows: the blade's swish over the impact
 	stats.rage = minf(100.0, stats.rage + (16.0 if r.crit else 8.0) * (1.0 if power < 40.0 else 0.0))
@@ -1639,6 +1642,7 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 	model.anim.play_shot("release")
 	Audio.sfx("bow_shot%d" % (randi() % 3 + 1), -3.0)
 	stats.mark_combat()
+	var en := String(equipped.get("main", {}).get("enchant", "")) if String(equipped.get("main", {}).get("kind", "")) == "bow" else ""
 	Projectile.arrow(global_position + Vector3(0, 1.4, 0) - global_transform.basis.z * 0.5, e, func():
 		if e.stats.dead or _smoke_miss(e):
 			return
@@ -1647,12 +1651,13 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		e.stats.take_damage(r.amount, r.crit, stats)
 		stats.auto_hit = false
 		Audio.hit("arrow", r.crit, 0.0, e.surface())
+		_enchant_hit(e)                   # the bow's enchantment
 		if kind == "venom_arrow":
 			e.stats.add_dot("poison", 15.0, 0.04, stats)
 		if has_passive("Concussive Shots"):
 			# Every arrow slows its target by 60% for 4 s (refreshed by the next one).
 			e.stats.slow(CONCUSSIVE_TIME, 0.4, "Concussed")
-		e.engage())
+		e.engage(), en)
 
 
 ## Shaman (level 4): entering combat puts down a Wrath Totem (Magic +25% nearby) and a Healing
@@ -1951,6 +1956,8 @@ func _respawn() -> void:
 	lines.append("Lost %d XP (the progress toward level %d)" % [lost_xp, stats.level + 1] if lost_xp > 0 else "No XP lost")
 	death_banner.emit.call_deferred(lines)
 	stats.revive()
+	if World.dungeon:
+		World.dungeon.leave_now()          # out of the dungeon: he wakes at his checkpoint
 	if World.zones:
 		World.zones.ensure(World.zones.cell_of(checkpoint))   # the checkpoint's zone may be unloaded
 	global_position = checkpoint
@@ -1972,9 +1979,13 @@ func on_kill(e: Enemy) -> void:
 	kills += 1
 	_combat_spec(40.0)
 	var gained := Rules.enemy_xp(e.stats.level, stats.level, e.stats.tier)
-	money += e.stats.level * ({"elite": 8, "champion": 40}.get(e.stats.tier, 3) as int)
+	money += e.stats.level * ({"elite": 8, "champion": 40 if e.champion != "" else 12, "boss": 60}.get(e.stats.tier, 3) as int)
 	_loot(e)
-	for q in quests.on_kill(e.kind, e.champion):
+	if e.rank == "boss" and World.dungeon:
+		for q in World.dungeon.boss_killed(e):
+			message.emit("%s: complete! Return to the inn." % q.title)
+			Audio.sfx("stat_up")
+	for q in quests.on_kill(e.kind, e.champion if e.rank == "" else ""):
 		message.emit("%s: complete! Return to the inn." % q.title)
 		Audio.sfx("stat_up")
 	if not quests.active.is_empty():
@@ -2044,7 +2055,7 @@ func toggle_camp() -> void:
 	camp = Node3D.new()
 	get_parent().add_child(camp)
 	var fwd := -global_transform.basis.z
-	var p := global_position + fwd * 1.8      # past the outstretched feet
+	var p := global_position + fwd * 2.1      # past the outstretched feet
 	p.y = World.height_at(p.x, p.z)
 	camp.global_position = p
 	var path := "res://assets/props/campfire.glb"
@@ -2121,6 +2132,8 @@ func break_camp() -> void:
 	var c := camp
 	camp = null
 	model.stow(false)
+	if stealthed:
+		model.set_sneak(true)
 	var light: OmniLight3D = c.get_meta("light")
 	var tw := c.create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 0.4)
@@ -2305,6 +2318,7 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_hover_process(dt)
+	_ground_tilt(dt)
 	model.anim.set_cast(not casting.is_empty(), dt)
 	_cast_fx_process()
 	if cls == "hunter":
@@ -2333,6 +2347,7 @@ func _process(dt: float) -> void:
 	_pivot.rotation.y = rotation.y + cam_yaw
 	_pitch.rotation.x = cam_pitch
 	_arm.spring_length = lerpf(_arm.spring_length, zoom, 0.25)
+	_arm.spring_length = minf(_arm.spring_length, _camera_room())
 
 
 # --- items (scripts/items/items.gd) ------------------------------------------------------
@@ -2344,11 +2359,12 @@ signal inventory_changed
 ## the bag (auto loot). 60% of the gear fits the hero's class.
 func _loot(e: Enemy) -> void:
 	var elite := e.stats.tier != "trash"
-	var champ := e.stats.tier == "champion"
+	# Named champions and bosses always drop gear; a dungeon's unnamed champions like elites.
+	var champ := (e.stats.tier == "champion" and e.champion != "") or e.stats.tier == "boss"
 	if champ or randf() < (0.6 if elite else 0.07):
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
-		var rarity := Items.roll_rarity(e.stats.tier if elite else "trash", rng)
+		var rarity := Items.roll_rarity(("champion" if champ else "elite") if elite else "trash", rng)
 		var item := Items.generate(e.stats.level, rarity, cls if randf() < 0.6 else "", rng)
 		if add_item(item):
 			message.emit("You receive: %s" % item.name)
@@ -2411,6 +2427,9 @@ func equip(i: int) -> void:
 	if it.slot == "potion":
 		use_potion()
 		return
+	if it.slot == "orb":
+		use_orb(i)
+		return
 	var p := Items.problem(it, cls, stats.level)
 	if p != "":
 		message.emit(p)
@@ -2434,6 +2453,59 @@ func equip(i: int) -> void:
 	equipped[it.slot] = it
 	Audio.sfx("stat_up", -6.0)
 	apply_gear()
+
+
+## An enchantment orb (Items.ENCHANTS) used from the bags: the main-hand weapon takes it (an
+## earlier one is replaced), the orb is used up. The weapon keeps it, also when put away.
+func use_orb(i: int) -> void:
+	var it: Dictionary = bag[i]
+	var main: Dictionary = equipped.get("main", {})
+	if main.is_empty():
+		message.emit("Equip a main-hand weapon to enchant first")
+		return
+	var en: Dictionary = Items.ENCHANTS[it.kind]
+	var was := String(main.get("enchant", ""))
+	main["enchant"] = String(it.kind)
+	bag.remove_at(i)
+	message.emit("%s is enchanted: %s%s" % [main.name, String(en.orb).trim_suffix(" Orb"), "" if was == "" or was == it.kind else " (instead of %s)" % String(Items.ENCHANTS[was].orb).trim_suffix(" Orb")])
+	World.float_text(global_position + Vector3(0, 2.4, 0), String(en.name) + "!", en.color, 44, self)
+	Audio.sfx("level_up", -6.0)
+	apply_gear()
+	inventory_changed.emit()
+	saved_point.emit()
+
+
+## The main-hand weapon's enchantment on a hit (melee or arrow) that landed on e.
+func _enchant_hit(e: Enemy) -> void:
+	var en := String(equipped.get("main", {}).get("enchant", ""))
+	if en == "" or e.stats.dead:
+		return
+	var at := e.global_position + Vector3(0, 1.8, 0)
+	var log := OS.get_cmdline_user_args().has("--dmg-log")
+	match en:
+		"flame":
+			if randf() < 0.25:
+				var fresh := not e.stats.dots.has("burn")
+				e.stats.add_dot("burn", 9.0, 0.03, stats)
+				if fresh:
+					World.float_text(at, "Fire Brand", Color(1, 0.55, 0.2), 32, e)
+				if log:
+					print("PROC flame")
+				Audio.sfx("fire_crackle1", -6.0)
+		"lightning":
+			if randf() < 0.2:
+				var r := stats.roll_damage_elem(e.stats, 40.0, "Nature")
+				e.stats.take_damage(r.amount, r.crit, stats)
+				SpellFx.lightning_strike(e.global_position)
+				World.float_text(at + Vector3(0, 0.3, 0), "Lightning", Color(0.65, 0.88, 1.0), 32, e)
+				if log:
+					print("PROC lightning %d" % r.amount)
+		"poison":
+			if randf() < 0.4:
+				var n := e.stats.add_stack_dot("venom", 12.0, 0.012, stats, 5)
+				World.float_text(at, "Venom x%d" % n if n > 1 else "Venom", Color(0.5, 1.0, 0.35), 28, e)
+				if log:
+					print("PROC venom %d stacks, %d per tick" % [n, int(e.stats.dots.venom.amount)])
 
 
 func unequip(slot: String) -> void:
@@ -2584,6 +2656,7 @@ func _show_weapons() -> void:
 		model.equip_model("weapon", "")
 		model.set_two_handed(false)
 	model.equip_model("bow", "res://assets/weapons/bow.glb" if kind == "bow" else "")
+	model.set_enchant(String(main.get("enchant", "")))
 	var off_kind := String(equipped.get("off", {}).get("kind", ""))
 	model.equip_model("shield", "res://assets/weapons/shield.glb" if off_kind == "shield" else "")
 	model.equip_model("offhand", "res://assets/weapons/dagger.glb" if off_kind == "offdagger" else "")
@@ -2632,15 +2705,49 @@ func visit_inn(z: Zone) -> void:
 		rng.randomize()
 		# A champion's bounty: a rare item (a quarter of the time epic); a hunt: uncommon (15% rare).
 		var rarity := ("epic" if rng.randf() < 0.25 else "rare") if q.has("champion") else ("rare" if rng.randf() < 0.15 else "uncommon")
+		if q.has("lair"):
+			rarity = "epic" if rng.randf() < 0.34 else "rare"
 		var item := Items.generate(int(q.level), rarity, cls, rng)
 		add_item(item)
 		message.emit("%s done: %d XP, %s, %s" % [q.title, gained, Items.money_text(cash), item.name])
 		Audio.sfx("level_up", -4.0)
 		_gain_xp(gained)
 	if quests.posted:
-		message.emit("New quests on the notice board of %s" % z.zone_name)
+		var lair: Array = quests.active.filter(func(q): return q.has("lair") and q.zone == Quests.key_of(z.cell))
+		if not lair.is_empty():
+			message.emit("New quest: %s (the minimap points the way)" % lair[0].title)
+		else:
+			message.emit("New quests on the notice board of %s" % z.zone_name)
 	quests_changed.emit()
 	saved_point.emit()
+
+
+## How far the camera may go back: a ray along the arm, short of the first rock or wall. The
+## arm's sphere cast alone missed walls it started inside of: the hero (0.35 m) can stand
+## closer to a wall than the sphere's 0.4 m, and then the camera went through the lair's rock.
+func _camera_room() -> float:
+	var dir := _arm.global_transform.basis.z.normalized()
+	var from := _arm.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * (zoom + 0.5), _arm.collision_mask, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return zoom
+	return maxf(0.3, from.distance_to(hit.position) - 0.35)
+
+
+## Sitting at a camp fire or lying dead on a hill: the body tilted with the slope and down onto
+## the ground under it (upright, the downhill side hung in the air). Standing, it is upright.
+func _ground_tilt(dt: float) -> void:
+	var want := Vector2.ZERO
+	var drop := 0.0
+	if camp or stats.dead:
+		var yaw := global_rotation.y + model.rotation.y
+		want = World.tilt_to(World.ground_normal(global_position.x, global_position.z, 0.7), yaw)
+		drop = clampf(World.height_at(global_position.x, global_position.z) - global_position.y, -0.3, 0.1)
+	var k := 1.0 - exp(-6.0 * dt)
+	model.rotation.x = lerpf(model.rotation.x, want.x, k)
+	model.rotation.z = lerpf(model.rotation.z, want.y, k)
+	model.position.y = lerpf(model.position.y, drop, k)
 
 
 ## Lava (a volcano's crater, flows and lake): in it or right next to it the hero burns,

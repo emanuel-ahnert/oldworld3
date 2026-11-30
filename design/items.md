@@ -75,7 +75,28 @@ every visit). Click to buy; right-click a bag item to sell.
 - Buy price: 4× the sell price; potions 4 + 2 × level bronze.
 - Death costs 10% of the money (game-design.md, section 7).
 
-## 5. Later
+## 5. Enchantments
+
+Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; the look in
+`character/enchant_fx.gd`).
+
+- **Drop only from dungeon boss chests**, 15% each (dungeons.md, 3), as an epic item of the
+  chest's level; never sold by merchants (sell price 60 × item level).
+- **Use** (click in the bags): the main-hand weapon is enchanted for good (`item.enchant`), an
+  earlier enchantment replaced; the orb is used up. Needs a main-hand weapon. The tooltip of an
+  enchanted weapon says what it does.
+- Works on the main hand's melee hits and on bow shots (not the off hand). On a bow the look
+  is on the arrows in flight (`Projectile.arrow`), not on the bow.
+
+| Orb | On a hit | Look on the weapon |
+|---|---|---|
+| Flame Orb | 25%: Fire Brand (the "burn" debuff: 3% of max health every 3 s for 9 s) | small flames licking up the blade, left behind as it swings; a warm glow |
+| Lightning Orb | 20%: a lightning strike from above, a Nature hit (power 40) | jagged pale-blue sparks crawling along the blade, flickering; a cold light |
+| Poison Orb | 40%: a stack of Venom (1.2% of max health per stack every 3 s for 12 s, up to 5 stacks; each stack renews it) | now and then a green drop runs off the blade and falls (subtle) |
+
+Venom has its own icon (tools/icons, `venom`); its stacks show in the aura name ("Venom (3)").
+
+## 6. Later
 
 Visible armor, more slots (shoulders, back, wrist, waist, trinkets, ranged/relic), food,
 cures, named rare and epic items, item comparison in the tooltip.

@@ -37,6 +37,9 @@ func _w(world: Vector2) -> Vector2:
 func _draw() -> void:
 	if player == null or World.zones == null:
 		return
+	if World.dungeon:
+		draw_string(get_theme_default_font(), Vector2(4, SIZE_PX + 16), Dungeon.title(World.dungeon.kind), HORIZONTAL_ALIGNMENT_LEFT, SIZE_PX, 14, Color(1, 0.75, 0.45))
+		return
 	var z := World.zones.zone_at(player.global_position)
 	if z == null:
 		return
@@ -50,7 +53,11 @@ func _draw_map() -> void:
 	var v := _view
 	var k := SIZE_PX / SPAN
 	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.1, 0.1, 0.1, 0.8))
+	if World.dungeon:
+		_draw_dungeon(v)
+		return
 	var zones: Array = World.zones.zones.values()
+	var need := _needed()
 	for z: Zone in zones:
 		if z.terrain == null:
 			continue
@@ -123,7 +130,10 @@ func _draw_map() -> void:
 			if not e.is_inside_tree() or e.stats.dead or not e.visible:
 				continue
 			var ew := Vector2(e.global_position.x, e.global_position.z)
-			if e.champion != "":
+			if _wanted(e, need):
+				if ew.distance_to(_center) < QUEST_SEEN or e.champion != "":
+					_quest_dot(v, _w(ew), e)
+			elif e.champion != "":
 				v.draw_circle(_w(ew), 5.0, Color(0, 0, 0))
 				v.draw_circle(_w(ew), 3.5, Color(1, 0.55, 0.1))
 			elif ew.distance_to(_center) < 120.0:
@@ -131,9 +141,125 @@ func _draw_map() -> void:
 				var idle := Color(0.95, 0.5, 0.05) if z.type == "north" else Color(0.95, 0.75, 0.3)
 				v.draw_circle(_w(ew), 3.0, Color(0, 0, 0, 0.7))
 				v.draw_circle(_w(ew), 2.0, Color(1, 0.3, 0.25) if e.state == Enemy.State.CHASE else idle)
+	# Dungeon entrances near by; on a lair quest the way to it (an arrow at the rim when it is
+	# off the map).
+	var quest_to := Vector2.INF
+	for q in player.quests.active:
+		if q.has("lair") and int(q.have) < int(q.need):
+			var qz: Zone = null
+			for z: Zone in zones:
+				if Quests.key_of(z.cell) == q.zone:
+					qz = z
+			if qz and int(q.lair) < qz.dungeons.size():
+				var dp: Vector3 = qz.dungeons[int(q.lair)].pos
+				quest_to = Vector2(qz.position.x + dp.x, qz.position.z + dp.z)
+	for z: Zone in zones:
+		for dg in z.dungeons:
+			var dw := Vector2(z.position.x + dg.pos.x, z.position.z + dg.pos.z)
+			if dw.distance_to(_center) < 150.0 or dw == quest_to:
+				_cave_mark(v, _w(dw), dw == quest_to)
+	if quest_to != Vector2.INF:
+		var rel := _w(quest_to) - Vector2(SIZE_PX, SIZE_PX) / 2
+		var edge := SIZE_PX / 2 - 12.0
+		if maxf(absf(rel.x), absf(rel.y)) > edge:
+			var dir := rel.normalized()
+			var at := Vector2(SIZE_PX, SIZE_PX) / 2 + rel * (edge / maxf(absf(rel.x), absf(rel.y)))
+			var side := Vector2(-dir.y, dir.x)
+			var tri := PackedVector2Array([at + dir * 9.0, at - dir * 6.0 + side * 7.0, at - dir * 6.0 - side * 7.0])
+			v.draw_colored_polygon(tri, Color(1, 0.62, 0.15))
+			v.draw_polyline(tri + PackedVector2Array([tri[0]]), Color(0, 0, 0, 0.8), 1.5)
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
 	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
 	var r := Vector2(-f.y, f.x)
 	v.draw_colored_polygon(PackedVector2Array([p + f * 8.0, p - f * 5.0 + r * 5.0, p - f * 5.0 - r * 5.0]), Color(1, 1, 1))
 	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.55, 0.45, 0.3), false, 2.0)
+
+
+## A dungeon entrance: a dark arch on a stone mound (orange-rimmed when it is the quest's).
+func _cave_mark(v: Control, m: Vector2, quest: bool) -> void:
+	v.draw_circle(m, 7.5 if quest else 6.0, Color(1, 0.62, 0.15) if quest else Color(0.55, 0.5, 0.45))
+	v.draw_circle(m, 5.0 if quest else 4.2, Color(0.35, 0.3, 0.26))
+	v.draw_colored_polygon(PackedVector2Array([m + Vector2(-2.5, 3), m + Vector2(-2.5, -0.5), m + Vector2(0, -3), m + Vector2(2.5, -0.5), m + Vector2(2.5, 3)]), Color(0.03, 0.03, 0.03))
+
+
+## Inside a dungeon: its tunnels and caves (north up, the hero in the middle), the daylight at
+## the start, unopened chests, monsters and bosses.
+func _draw_dungeon(v: Control) -> void:
+	var dg := World.dungeon
+	var o := Vector2(dg.global_position.x, dg.global_position.z)
+	var k := SIZE_PX / SPAN * 2.0                 # twice as close as outside (the lair is small)
+	var w := func(q: Vector2) -> Vector2: return (o + q - _center) * k + Vector2(SIZE_PX, SIZE_PX) / 2
+	var rock := Color(0.42, 0.33, 0.24)
+	for t in dg.plan.tunnels:
+		var pts := PackedVector2Array()
+		for q: Vector2 in t.pts:
+			pts.append(w.call(q))
+		v.draw_polyline(pts, rock, Dungeon.TUNNEL_R * 2.0 * k)
+		for q in pts:
+			v.draw_circle(q, Dungeon.TUNNEL_R * k, rock)
+	for c in dg.plan.caves:
+		v.draw_circle(w.call(c.c), float(c.r) * k, rock)
+	v.draw_circle(w.call(Vector2(0, 2.0)), 5.0, Color(0.8, 0.88, 1.0))
+	for ch in dg.chests:
+		if not ch.opened:
+			var cm: Vector2 = w.call(Vector2(ch.position.x, ch.position.z))
+			v.draw_rect(Rect2(cm - Vector2(3.5, 3.5), Vector2(7, 7)), Color(1, 0.8, 0.2))
+	var need := _needed()
+	for e in dg.enemies:
+		if not is_instance_valid(e) or e.stats.dead:
+			continue
+		var em: Vector2 = w.call(Vector2(e.position.x, e.position.z))
+		if _wanted(e, need):
+			_quest_dot(v, em, e)
+		elif e.rank == "boss":
+			v.draw_circle(em, 5.5, Color(0, 0, 0))
+			v.draw_circle(em, 4.0, Color(0.85, 0.25, 0.6))
+		else:
+			v.draw_circle(em, 3.0, Color(0, 0, 0, 0.7))
+			v.draw_circle(em, 2.0, Color(1, 0.3, 0.25) if e.state == Enemy.State.CHASE else Color(0.95, 0.55, 0.15))
+	var p := Vector2(SIZE_PX, SIZE_PX) / 2
+	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
+	var r := Vector2(-f.y, f.x)
+	v.draw_colored_polygon(PackedVector2Array([p + f * 8.0, p - f * 5.0 + r * 5.0, p - f * 5.0 - r * 5.0]), Color(1, 1, 1))
+	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.55, 0.45, 0.3), false, 2.0)
+
+
+## Quest targets (enemies a quest still needs) are cyan on the map, and seen from further off.
+const QUEST_SEEN := 180.0
+const QUEST_COLOR := Color(0.3, 0.92, 1.0)
+
+
+## What the active quests still need: {kinds, champions, lair} (lair: its bosses count).
+func _needed() -> Dictionary:
+	var kinds := {}
+	var champs := {}
+	var lair := false
+	for q in player.quests.active:
+		if int(q.have) >= int(q.need):
+			continue
+		if q.has("champion"):
+			champs[String(q.champion)] = true
+		elif q.has("lair"):
+			lair = true
+		else:
+			kinds[String(q.kind)] = true
+	return {"kinds": kinds, "champions": champs, "lair": lair}
+
+
+func _wanted(e: Enemy, need: Dictionary) -> bool:
+	if e.rank == "boss":
+		return need.lair
+	if e.champion != "":
+		return need.champions.has(e.champion)
+	return need.kinds.has(e.kind)
+
+
+## A quest target: cyan with a dark rim, bigger for champions and bosses; red inside while it
+## fights the hero.
+func _quest_dot(v: Control, m: Vector2, e: Enemy) -> void:
+	var big := e.champion != "" or e.rank == "boss"
+	v.draw_circle(m, 5.5 if big else 3.6, Color(0, 0, 0, 0.8))
+	v.draw_circle(m, 4.2 if big else 2.6, QUEST_COLOR)
+	if e.state == Enemy.State.CHASE:
+		v.draw_circle(m, 2.2 if big else 1.3, Color(1, 0.25, 0.2))

@@ -1,0 +1,91 @@
+# Dungeons
+
+> The next big feature after 0.14. Implemented so far: the Grassland's **Goblin Lair**
+> (`game/scripts/world/dungeon.gd`, the entrance in `dungeon_entrance.gd`, the quest in
+> `items/quests.gd`).
+
+## 1. What a dungeon is
+
+- A place of its own beside the open world: tunnels, caves and halls, entered through an
+  entrance somewhere in a zone (a cave mouth, a crypt door, a ruin's stairs).
+- **Each zone has one or two dungeons.** Zone types have their own dungeon types; the first is
+  the Goblin Lair of the Grassland. Later ideas: an ice cave with trolls (North), a bandit or
+  smugglers' hideout, tombs under the pyramids (Ancient Desert), sea caves (Mediterranean), a
+  cultists' crypt (Unholy lands).
+- **Larger on the inside than on the outside.** The inside is not under the entrance: walking
+  into the entrance teleports the hero (a short fade to black) into the dungeon's own space,
+  built far below the zone, and walking out of the daylight at its start brings him back in
+  front of the entrance (8 m out, facing away). While inside, the open world is paused and hidden (its enemies,
+  villagers, grass and sky); the dungeon has its own enemies, light and minimap.
+- The inside is built when the hero enters and freed when he leaves (nothing of it costs
+  anything outside).
+
+## 2. Monsters
+
+- **All champion level**: champion strength (2.5× health, +15% attack and defence), shown with
+  "(Champion)" and the orange health bar, but no names or modifiers of their own.
+- **About two levels above the zone**: the zone's enemies are levels 5d−4 … 5d (d = the zone's
+  difficulty), its champion 5d+1; dungeon monsters are 5d … 5d+1.
+- **Smaller groups** because of that: 1–2 monsters, rarely 3. Monsters of a group help each
+  other; a group pulls nobody else along.
+- Killed monsters stay dead until the hero leaves the dungeon (no respawns behind him); a new
+  visit brings them back (the dungeon is built anew).
+- **Bosses**: a named boss (5× health, +25%, a champion modifier, bigger) waits at the end of
+  each tunnel, level 5d+2. A killed boss stays dead for the round of the dungeon quest (saved).
+
+## 3. Treasure
+
+- Every boss guards a **treasure chest** in his chamber. The chest is locked (a padlock, and
+  "Locked: slay <boss>" when the hero comes near) until its boss is dead; then it opens like any
+  chest, with better loot (an item always, rare or better a third of the time).
+- Opened chests stay open for the round of the dungeon quest (a new round fills them again).
+- A boss's chest holds an enchantment orb 15% of the time (items.md, 5).
+
+## 4. Quest
+
+- Killing a zone's champion and handing in its bounty at the inn posts the **dungeon quest**:
+  "Clear the Goblin Lair: slay its bosses 0/N" (N = the lair's tunnels).
+- While on the quest, the **minimap points to the entrance**: an arrow at the minimap's rim
+  toward it, or the entrance's mark when it is on the map. Entrances are always marked on the
+  minimap once close.
+- Handing in (at the inn, like the other quests) gives a champion bounty's XP, money and an
+  epic item a third of the time (else rare). The next champion round posts the next lair round
+  (a new layout, bosses and chests back).
+- Leaving the zone drops the quest like the other quests; the board posts it again on return
+  (with the bosses already killed still counted).
+
+## 5. The Goblin Lair (Grassland)
+
+- One of the **smaller dungeons: about 100 m of tunnels in all.**
+- Outside: a pile of big boulders on open ground 150–350 m from the settlement, away from roads
+  and lakes, with a black opening between them under a flat stone and a tall torch stuck into
+  the ground on each side; nobody camps right in front of it.
+- Inside: an entry tunnel from the daylight to a cave with a campfire; from there the lair
+  **splits at random into 2–4 tunnels** (a new layout every round of the quest), each winding
+  20–35 m to a **boss chamber with the boss and his chest**.
+- Earth and stone: rough, lumpy walls of packed dirt and rock, a vaulted ceiling, a dirt floor.
+  **Torches** on the walls light it (flickering, warm), with darkness between them; crates and
+  boulders lie about.
+- Monsters: goblins (55%), Goblin Brutes (25%: big, an axe, berserk when hurt) and Goblin
+  Hexers (20%: small, throwing dark bolts), in groups of 1–2 (rarely 3): one in the cave, then
+  every 10–13 m along the tunnels, the first about 10 m in. The bosses are goblins or brutes.
+
+## 6. Technical notes
+
+- Layout: a plan (Dungeon.plan: tunnels as polylines, caves as circles), deterministic from the
+  zone's seed (world seed and cell), the dungeon's index and the quest round. The open space is a 2D distance field (capsules
+  round the tunnels' segments, circles for the caves, noise on the walls); the walls come from
+  its zero contour (marching squares), extruded upward with a lumpy displacement and leaning in
+  toward the top; floor and ceiling are height fields over the same grid (the ceiling vaulted
+  by the distance to the walls). Walls and ceiling have trimesh colliders (they also stop the
+  camera: besides the spring arm's sphere, a ray along the arm, since the sphere missed rock it
+  started inside of when the hero stood against a wall); the floor is a plane.
+- World.dungeon is the dungeon the hero is in; while it is set, World.height_at returns its
+  floor, water and lava are absent, World.enemies holds the dungeon's monsters, the zones are
+  disabled and hidden, and DayNight leaves the sun, the moon and the clouds off. The camera
+  gets the dungeon's own environment (dark, warm ambient, a little fog).
+- Saving inside saves the position in front of the entrance. Dying inside wakes the hero at
+  his checkpoint outside, like anywhere.
+- Test options (main.gd): `--at-lair` starts in front of the start zone's entrance,
+  `--dungeon` goes in (`--dungeon-at X,Z` to a spot inside, `--dungeon-boss N` in front of a
+  boss chamber, `--dungeon-bosses` with only the bosses), `--lair-quest` gives the quest.

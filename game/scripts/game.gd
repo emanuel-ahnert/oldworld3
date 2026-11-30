@@ -51,8 +51,8 @@ static func write_save(p: Player) -> void:
 		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(),
 		"time": DayNight.instance.time if DayNight.instance else 0.3,
 		"hp": p.stats.hp, "loadout": p.loadout, "passives": p.passive_loadout,
-		"pos": [p.global_position.x, p.global_position.y, p.global_position.z],
-		"yaw": p.rotation.y,
+		"pos": [p.global_position.x, p.global_position.y, p.global_position.z] if World.dungeon == null else [World.dungeon.outside.x, World.dungeon.outside.y, World.dungeon.outside.z],
+		"yaw": p.rotation.y if World.dungeon == null else World.dungeon.outside_yaw,
 		"checkpoint": [p.checkpoint.x, p.checkpoint.y, p.checkpoint.z],
 	}
 	var tmp := SAVE_FILE + ".tmp"

@@ -36,6 +36,10 @@ extends Node3D
 ##   --to-north        test: run through the start zone's north crossing
 ##   --zone X,Z        start in that zone of the grid (e.g. 0,-1: north of the start)
 ##   --bench SECONDS   run forward with vsync off and print the average FPS, then quit
+##   --at-lair         test: start 14 m in front of the start zone's dungeon entrance, facing it
+##   --dungeon         test: go into the start zone's first dungeon (--dungeon-at X,Z: then to
+##                     that spot inside; --dungeon-boss N: in front of boss N's chamber)
+##   --lair-quest      test: the start zone's lair quest is on
 ## Quality (defaults tuned for the Vega 8 laptop, see design/tech-stack.md):
 ##   --scale F         3D render scale with FSR upscaling (default 0.75; 1.0 = native)
 ##   --shadow-dist M   sun shadow distance (default 45)
@@ -161,6 +165,12 @@ func _ready() -> void:
 				start = Vector3(bx + first.position.x, 0, c.y + 60.0 + first.position.z)
 				face = 0.0
 				args["autowalk"] = true
+	if args.has("at-lair") and not first.dungeons.is_empty():
+		var dg: Dictionary = first.dungeons[0]
+		var fwd := Basis(Vector3.UP, float(dg.yaw)) * Vector3(0, 0, 1)
+		var at: Vector3 = Vector3(dg.pos) + fwd * float(args.get("lair-dist", 14.0))
+		start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
+		face = float(dg.yaw)                 # facing the entrance (units face -Z)
 	if args.has("to-north"):
 		# Test: 40 m in front of the start zone's north crossing, running north through it.
 		for c in first.terrain.crossings:
@@ -239,6 +249,8 @@ func _ready() -> void:
 	if args.has("class-heads"):
 		_class_heads()
 	player.message.connect(hud.show_message)
+	if args.has("dungeon") or args.has("lair-quest") or args.has("quests-done") or args.has("continue"):
+		player.message.connect(func(t): print("MSG ", t))          # test: what the hero is told
 	player.hint.connect(hud.show_hint)
 	if args.has("nohud"):
 		hud.visible = false            # test: clean pictures (title background)
@@ -277,6 +289,13 @@ func _ready() -> void:
 				player.add_item(w)
 				player.equip(player.bag.size() - 1)
 				break
+	if args.has("enchant"):
+		# Test: an enchantment orb of this kind (flame, lightning, poison) used on the main weapon;
+		# --orbs: all three in the bags instead.
+		for k in (Items.ENCHANTS.keys() if args.has("orbs") else [String(args.enchant)]):
+			player.add_item(Items.orb(k, player.stats.level))
+		if not args.has("orbs"):
+			player.equip(player.bag.size() - 1)
 	if args.has("bags"):
 		_bags.toggle()
 	var book := SpellBook.new()
@@ -301,6 +320,11 @@ func _ready() -> void:
 				player.visited[Quests.key_of(Vector2i(dx, dz))] = true
 	if args.has("merchant"):
 		player.merchant_until = 1e9
+	if args.has("lair-quest"):
+		var lz := zones.zone_at(player.global_position)
+		if lz and not lz.dungeons.is_empty():
+			player.quests.lair_offered[Quests.key_of(lz.cell)] = 0
+			player.quests.visit_inn(lz)
 	if args.has("quests-done"):
 		# Test: take on the start inn's quests and finish them; the inn visit hands them in.
 		player.quests.visit_inn(zones.zone_at(Vector3.ZERO))
@@ -580,6 +604,9 @@ func _on_entered_zone(z: Zone) -> void:
 			player.quests.active.erase(q)
 		player.message.emit("Left %s: %d quest%s dropped." % [String(gone[0].get("zone_name", "the zone")), gone.size(), "" if gone.size() == 1 else "s"])
 		player.quests_changed.emit()
+	for q in player.quests.sync_lairs(z):
+		player.message.emit("%s: complete! Return to the inn." % q.title)
+	player.quests_changed.emit()
 	hud.show_zone(z.zone_name, "%s — difficulty %d" % [z.info.name, z.difficulty])
 	_daynight.set_zone(z.info)
 	if Audio.instance:
@@ -800,6 +827,102 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(_dt: float) -> void:
 	_frame += 1
+	if args.has("dungeon") and _frame == 8:
+		var dz := zones.zone_at(player.global_position)
+		if dz and not dz.dungeons.is_empty():
+			Dungeon.enter(dz, 0)
+	if args.has("dungeon") and _frame == 40 and World.dungeon and (args.has("dungeon-at") or args.has("dungeon-boss")):
+		var dl := Vector3(0, 0.1, 0)
+		if args.has("dungeon-boss"):
+			var bc: Dictionary = World.dungeon.plan.bosses[clampi(int(args["dungeon-boss"]), 0, World.dungeon.plan.bosses.size() - 1)]
+			var q: Vector2 = bc.c - bc.dir * (Dungeon.BOSS_R + 2.5)
+			dl = Vector3(q.x, 0.1, q.y)
+			player.rotation.y = atan2(-bc.dir.x, -bc.dir.y)
+		else:
+			var xz: PackedStringArray = String(args["dungeon-at"]).split(",")
+			dl = Vector3(float(xz[0]), 0.1, float(xz[1]))
+		player.global_position = World.dungeon.to_global(dl)
+		if args.has("dungeon-face"):
+			player.rotation.y = deg_to_rad(float(args["dungeon-face"]))     # test: 180 faces the daylight
+	if args.has("ray-test") and World.dungeon and _frame == 60:
+		var sp := player.get_world_3d().direct_space_state
+		var from := player.global_position + Vector3(0, 1.6, 0)
+		for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(0, 0.17, 0.98).normalized()]:
+			var q := PhysicsRayQueryParameters3D.create(from, from + d * 20.0, 1)
+			var hit := sp.intersect_ray(q)
+			print("RAY ", d, " -> ", (hit.position - from).length() if hit else -1.0, " ", hit.get("collider"))
+			var sh := PhysicsShapeQueryParameters3D.new()
+			var ball := SphereShape3D.new()
+			ball.radius = 0.4
+			sh.shape = ball
+			sh.transform = Transform3D(Basis(), from)
+			sh.motion = d * 20.0
+			sh.collision_mask = 1
+			print("CAST ", d, " -> ", sp.cast_motion(sh))
+	if args.has("cam-sweep") and World.dungeon and _frame == 60:
+		# Test: from points along the tunnels (middle and near the walls), the camera's spring arm
+		# cast like SpringArm3D at many angles; counts cameras that end up outside the rock.
+		var dg: Dungeon = World.dungeon
+		var sp := player.get_world_3d().direct_space_state
+		var ball := SphereShape3D.new()
+		ball.radius = 0.4
+		var total := 0
+		var bad := 0
+		var worst := {}
+		for t in dg.plan.tunnels + [{"pts": dg.plan.caves.map(func(c): return c.c)}]:
+			for q: Vector2 in Dungeon._densify(t.pts).slice(0, -1, 2):
+				for off in [Vector2.ZERO, Vector2(1.4, 0), Vector2(-1.4, 0), Vector2(0, 1.4), Vector2(0, -1.4), Vector2(1.9, 0), Vector2(-1.9, 0), Vector2(0, 1.9), Vector2(0, -1.9)]:
+					var at: Vector2 = q + off
+					if dg.sdf(at) > 0.0:
+						continue
+					# Only where the hero fits (his capsule, 0.35 m, free of rock up to his head).
+					var fits := true
+					for hy in [0.5, 1.0, 1.45]:
+						var cap := PhysicsShapeQueryParameters3D.new()
+						var cs := SphereShape3D.new()
+						cs.radius = 0.35
+						cap.shape = cs
+						cap.transform = Transform3D(Basis(), dg.to_global(Vector3(at.x, hy, at.y)))
+						cap.collision_mask = 1
+						if not sp.intersect_shape(cap, 1).is_empty():
+							fits = false
+					if not fits:
+						continue
+					var pivot := dg.to_global(Vector3(at.x, 1.6, at.y))
+					for yaw in range(0, 360, 30):
+						for pitch in [-10.0, -30.0, -55.0]:
+							for zoom in [4.0, 8.0, 15.0]:
+								var dir := Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0)) * Vector3(0, 0, 1)
+								var sh := PhysicsShapeQueryParameters3D.new()
+								sh.shape = ball
+								sh.transform = Transform3D(Basis(), pivot)
+								sh.motion = dir * zoom
+								sh.collision_mask = 1 | 8
+								var f: float = sp.cast_motion(sh)[0]
+								var length: float = f * zoom
+								if not args.has("old-cam"):
+									var rq := PhysicsRayQueryParameters3D.create(pivot, pivot + dir * (zoom + 0.5), 1 | 8)
+									var rh := sp.intersect_ray(rq)
+									if not rh.is_empty():
+										length = minf(length, maxf(0.3, pivot.distance_to(rh.position) - 0.35))
+								var cam := pivot + dir * maxf(0.0, length - 0.1)
+								var l := dg.to_local(cam)
+								var d := dg.sdf(Vector2(l.x, l.z))
+								var out := d > 0.05 or l.y > dg._ceil_y(Vector2(l.x, l.z), d) + 0.05 or l.y < -0.1
+								total += 1
+								if out:
+									if bad < 6:
+										print("CAMOUT at %s yaw %d pitch %d zoom %d frac %.2f cam %s d %.2f ceil %.2f" % [at, yaw, pitch, zoom, f, l.snapped(Vector3.ONE * 0.01), d, dg._ceil_y(Vector2(l.x, l.z), d)])
+									bad += 1
+									var key := "%s" % at.snapped(Vector2.ONE)
+									worst[key] = int(worst.get(key, 0)) + 1
+		print("CAMSWEEP %d of %d cameras outside the rock; spots %s" % [bad, total, worst])
+	if args.has("dungeon") and args.has("cam-yaw") and _frame == 45 and World.dungeon:
+		player.cam_yaw = deg_to_rad(float(args["cam-yaw"]))     # (going in turned the camera behind the hero)
+	if args.has("hold-combat") and player and _frame > 40:
+		player.stats.mark_combat()                    # test: stays in combat (leaving is refused)
+	if args.has("dungeon") and _frame % 60 == 0 and World.dungeon:
+		print("INSIDE z %.2f" % World.dungeon.to_local(player.global_position).z)
 	if args.has("jump") and _frame == 30 and player.is_on_floor():
 		player.velocity.y = Player.JUMP_VELOCITY      # test: a jump (screenshot it mid-air)
 	BushEyes.test = args.has("eyes")
@@ -1234,7 +1357,72 @@ func _process(_dt: float) -> void:
 				print("PRESS %s -> stealthed %s target %s" % [fk[1], player.stealthed, player.target.stats.auras().map(func(x): return x.id) if player.target else []])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
-	if args.has("camp") and _frame == 30:
+	if args.has("reenter") and _frame == 220:
+		# Test: after leaving the lair, back to its opening (going in a second time).
+		var rz := zones.zone_at(player.global_position)
+		var dg: Dictionary = rz.dungeons[0]
+		var mouth: Vector3 = rz.position + Vector3(dg.pos) + Basis(Vector3.UP, float(dg.yaw)) * Vector3(0, 0, 3.0)
+		player.global_position = Vector3(mouth.x, World.height_at(mouth.x, mouth.z) + 0.2, mouth.z)
+		player.rotation.y = float(dg.yaw)
+		player.auto_forward = true
+		print("REENTER walking in, dungeon now ", World.dungeon != null)
+	if args.has("reenter") and _frame == 330:
+		print("REENTER inside again: ", World.dungeon != null)
+	if args.has("lair-plan") and _frame == 20:
+		var lz := zones.zone_at(player.global_position)
+		var now := Dungeon.plan_of(Dungeon.seed_of(lz, 0, 0))
+		var old := Dungeon.plan_of(hash([lz.cell.x, lz.cell.y, 0, 0, 911]))
+		print("LAIRPLAN now %d bosses, old seeding %d bosses" % [now.bosses.size(), old.bosses.size()])
+	if args.has("slope") and _frame == 25:
+		# Test: to the nearest hillside (25-35 degrees), facing across the slope; with --slope-kill
+		# the nearest enemy is brought along and dies there (corpses on hills).
+		var best := Vector3.INF
+		for r in range(10, 200, 3):
+			for k in 24:
+				var q := player.global_position + Vector3(cos(TAU * k / 24), 0, sin(TAU * k / 24)) * r
+				var nq := World.ground_normal(q.x, q.z, 0.7)
+				if nq.y > cos(deg_to_rad(35.0)) and nq.y < cos(deg_to_rad(25.0)):
+					best = q
+					break
+			if best != Vector3.INF:
+				break
+		if best != Vector3.INF:
+			var nb := World.ground_normal(best.x, best.z, 0.7)
+			player.global_position = Vector3(best.x, World.height_at(best.x, best.z) + 0.2, best.z)
+			var across := Vector3(nb.x, 0, nb.z).normalized().cross(Vector3.UP)
+			player.rotation.y = atan2(-across.x, -across.z)
+			print("SLOPE at %s, %.0f degrees" % [best.snapped(Vector3.ONE), rad_to_deg(acos(nb.y))])
+			if args.has("slope-kill"):
+				var near: Enemy = null
+				for e in World.enemies:
+					if near == null or e.global_position.distance_to(player.global_position) < near.global_position.distance_to(player.global_position):
+						near = e
+				var at := best - across * 2.5
+				near.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.1, at.z)
+				near.home = near.global_position
+				if not near._prepared:
+					near.prepare()
+					near.visible = true
+				near.stats.take_damage(near.stats.hp + 1, false, null)
+				print("SLOPE killed ", near.kind)
+	if args.has("camp") and _frame == 180:
+		# Test: how high the sitting body is above the ground (its lowest bones).
+		var g := World.height_at(player.global_position.x, player.global_position.z)
+		for sk: Skeleton3D in player.model.find_children("*", "Skeleton3D", true, false):
+			var low := 1e9
+			var lows := ""
+			for b in sk.get_bone_count():
+				var y := (sk.global_transform * sk.get_bone_global_pose(b)).origin.y - g
+				if y < low:
+					low = y
+					lows = sk.get_bone_name(b)
+			var hips := sk.find_bone("Hips")
+			for bn in ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase", "LeftLowerLeg", "RightLowerLeg"]:
+				var bi := sk.find_bone(bn)
+				if bi >= 0:
+					print("SIT bone %s %.3f" % [bn, (sk.global_transform * sk.get_bone_global_pose(bi)).origin.y - g])
+			print("SIT %s: lowest %s %.3f m above ground, hips %.3f, hero %.3f" % [sk.name, lows, low, (sk.global_transform * sk.get_bone_global_pose(hips)).origin.y - g if hips >= 0 else -1.0, player.global_position.y - g])
+	if args.has("camp") and _frame == (40 if args.has("slope") else 30):
 		player.stats.hp = player.stats.max_hp / 4                 # test: rest at a fire
 		player.toggle_camp()
 		player.stats.energy = 0.0                                   # test: energy refilling at camp
@@ -1277,6 +1465,12 @@ func _process(_dt: float) -> void:
 		if args.has("save-on-exit"):
 			Game.write_save(player)      # test: leave a save behind (test runs use their own user dir)
 		print("screenshot: %s  fps: %d" % [args.shot, Engine.get_frames_per_second()])
+		if args.has("lair-quest") or args.has("quests-done") or args.has("continue"):
+			for q in player.quests.active:
+				print("QUEST %s %d/%d" % [q.title, int(q.have), int(q.need)])
+			print("LAIRS ", player.quests.lairs, " dungeon ", World.dungeon != null, " enemies ", World.enemies.size())
+		if args.has("enchant") and player.target:
+			print("ENCHANT %s on %s: target auras %s" % [player.equipped.get("main", {}).get("enchant", ""), player.equipped.get("main", {}).get("name", ""), player.target.stats.auras().map(func(x): return x.name)])
 		print("STATE time %.0fs hero %s level %d hp %d/%d xp %d kills %d dead %s deaths %d pos %s target %s auto %s camp %s minhp %d%%" % [Time.get_ticks_msec() / 1000.0, player.cls, player.stats.level, player.stats.hp, player.stats.max_hp, player.xp, player.kills, player.stats.dead, player.deaths, player.global_position.snapped(Vector3.ONE), player.target.kind if player.target else "none", player.auto_attacking, player.camp != null, roundi(_min_hp * 100.0)])
 		if not _taken.is_empty():
 			print("TAKEN %s" % _taken)
