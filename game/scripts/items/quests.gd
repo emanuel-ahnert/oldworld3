@@ -14,6 +14,7 @@ const TITLES := [
 var active: Array = []            ## {zone: "x,z", zone_name, kind, name, title, need, have, level, round}
 var rounds := {}                  ## "x,z" -> number of rounds handed in
 var posted := false               ## the last visit_inn posted new quests
+var closed := false               ## the last visit_inn's board had nothing (the hero outgrew the zone)
 var champions := {}               ## "x,z" -> the last round a champion's bounty was posted in
 var finished := {}                ## "x,z" -> the kinds whose hunt was handed in there (never posted again)
 ## Dungeons (design/dungeons.md), per zone "x,z": the round its lair is in (its layout, the
@@ -29,9 +30,10 @@ static func key_of(cell: Vector2i) -> String:
 
 ## The hero reached the inn of zone z: hand in finished quests, then take on the board's quests.
 ## Returns the finished quests (the caller gives the rewards).
-func visit_inn(z: Zone) -> Array:
+func visit_inn(z: Zone, hero_level := 0) -> Array:
 	var key := key_of(z.cell)
 	posted = false
+	closed = hero_level > 0 and ZoneTypes.outgrown(z.difficulty, hero_level)
 	sync_lairs(z)
 	var done := active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need))
 	var champion_done := false
@@ -46,6 +48,8 @@ func visit_inn(z: Zone) -> Array:
 			if not f.has(q.kind):
 				f.append(q.kind)
 			finished[key] = f
+	if closed:
+		return done                    # finished quests handed in, nothing new for an outgrown zone
 	var left := active.filter(func(q): return q.zone == key and not q.has("champion"))     # (the hunts' rounds don't wait for the champion)
 	if left.is_empty() and (not done.is_empty() or not _offered(key)):
 		if not done.is_empty():
@@ -89,7 +93,7 @@ func sync_lair(z: Zone, index: int, total: int) -> Array:
 func sync_lairs(z: Zone) -> Array:
 	var out := []
 	for i in z.dungeons.size():
-		var total: int = Dungeon.plan_of(Dungeon.seed_of(z, i, lair_round(key_of(z.cell)))).bosses.size()
+		var total: int = Dungeon.plan_of(Dungeon.seed_of(z, i, lair_round(key_of(z.cell))), String(z.dungeons[i].kind)).bosses.size()
 		out += sync_lair(z, i, total)
 	return out
 
@@ -108,8 +112,8 @@ func lair_dead(key: String, round: int) -> Array:
 func _post_lair(z: Zone) -> void:
 	var key := key_of(z.cell)
 	var r := lair_round(key)
-	var plan := Dungeon.plan_of(Dungeon.seed_of(z, 0, r))
 	var spot: Dictionary = z.dungeons[0]
+	var plan := Dungeon.plan_of(Dungeon.seed_of(z, 0, r), String(spot.kind))
 	active.append({
 		"zone": key, "zone_name": z.zone_name, "kind": "lair", "lair": 0, "dungeon": String(spot.kind),
 		"title": "Clear the %s" % Dungeon.title(String(spot.kind)),

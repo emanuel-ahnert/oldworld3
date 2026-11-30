@@ -532,6 +532,13 @@ func _physics_process(dt: float) -> void:
 			_queued = true
 			_wait.append(self)
 		return
+	# Far off and idle (or dead): the model is parked, its animation, skeleton and bone scripts
+	# stop (they ran on for every enemy the hero had ever come near: the frame rate sank the
+	# longer one played). Checked every 15 frames.
+	if Engine.get_physics_frames() % 15 == get_instance_id() % 15:
+		_park_check()
+	if _parked and state != State.DEAD:
+		return
 	var t := Combatant.now()
 	if state == State.DEAD:
 		_dead_process(t)
@@ -839,13 +846,16 @@ func _use_abilities(t: float, dist: float) -> void:
 					_cooldowns[a] = t + 25.0
 					World.player.stats.stun_until = t + 2.0
 					World.float_text(World.player.global_position + Vector3(0, 2.2, 0), "Mesmerized", Color(0.8, 0.3, 0.9), 40, World.player)
-			"venom_bite", "fire_brand", "savage_bite":
+			"venom_bite", "fire_brand", "savage_bite", "infected_bite":
 				if dist < float(data.reach) + 0.6:
-					_cooldowns[a] = t + 10.0
+					_cooldowns[a] = t + (16.0 if a == "infected_bite" else 10.0)
 					var p := World.player
-					var dot: String = {"venom_bite": "poison", "fire_brand": "burn", "savage_bite": "bleed"}[a]
-					p.stats.add_dot(dot, 15.0, 0.04, stats)
-					World.float_text(global_position + Vector3(0, 1.6, 0), String(a).replace("_", " ").capitalize(), Color(0.6, 1, 0.4) if a == "venom_bite" else Color(1, 0.55, 0.2), 32, self)
+					var dot: String = {"venom_bite": "poison", "fire_brand": "burn", "savage_bite": "bleed", "infected_bite": "disease"}[a]
+					if a == "infected_bite":
+						p.stats.add_dot(dot, Combatant.DISEASE_TIME, 0.025, stats)     # longer, weaker; halves healing
+					else:
+						p.stats.add_dot(dot, 15.0, 0.04, stats)
+					World.float_text(global_position + Vector3(0, 1.6, 0), String(a).replace("_", " ").capitalize(), Color(0.6, 1, 0.4) if a == "venom_bite" else Color(0.7, 0.8, 0.35) if a == "infected_bite" else Color(1, 0.55, 0.2), 32, self)
 					var delay := _strike()
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
@@ -1044,7 +1054,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		# Thorns: 15% of melee damage goes back to the attacker.
 		source.take_damage(maxi(1, amount * 15 / 100), false, stats)
 	_flinch = 1.0
-	World.float_text(global_position + Vector3(0, 1.8 * float(data.get("scale", 1.0)) if humanoid else 1.3, 0), str(amount) + ("!" if crit else ""), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 64 if crit else 48, self, crit)
+	World.float_text(global_position + Vector3(0, 1.8 * float(data.get("scale", 1.0)) if humanoid else 1.3, 0), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
 	if state == State.IDLE:
 		engage()
 	if humanoid and randf() < 0.35:
@@ -1107,6 +1117,24 @@ func _on_died(killer: Combatant) -> void:
 		(killer.body as Player).on_kill(self)
 	elif guard_hit:
 		World.float_text(global_position + Vector3(0, 2.0, 0), "Guards' kill", Color(0.7, 0.7, 0.7), 32, self)
+
+
+const PARK_DIST := 155.0          ## m: beyond this an idle or dead enemy's model is parked
+var _parked := false
+
+
+func _park_check() -> void:
+	var pl := World.player
+	if pl == null or _model == null:
+		return
+	var d := Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length()
+	var park := d > PARK_DIST + (0.0 if _parked else 10.0) and state in [State.IDLE, State.DEAD] \
+			and (state != State.DEAD or Combatant.now() - _died_at > 3.0)
+	if park == _parked:
+		return
+	_parked = park
+	_model.process_mode = Node.PROCESS_MODE_DISABLED if park else Node.PROCESS_MODE_INHERIT
+	_model.visible = not park
 
 
 func _dead_process(t: float) -> void:
@@ -1194,6 +1222,15 @@ func _respawn() -> void:
 func _animate(dt: float, speed: float) -> void:
 	_lunge = maxf(0.0, _lunge - dt * 3.0)
 	_flinch = maxf(0.0, _flinch - dt * 5.0)
+	# Sapped: knocked senseless, swaying slowly from side to side (each in its own time), the
+	# arms hanging in the idle pose; upright again when it wears off.
+	var sapped := stats.buffs.has("sap") and not stats.dead
+	if sapped or absf(_model.rotation.z) > 0.002:
+		var sway := sin(Combatant.now() * 1.7 + float(get_instance_id() % 97)) * 0.1 if sapped else 0.0
+		_model.rotation.z = lerpf(_model.rotation.z, sway, 1.0 - exp(-5.0 * dt))
+		if humanoid and sapped:
+			humanoid.anim.set_move("idle", 0.6)
+			return
 	if humanoid:
 		var st := "idle"
 		var rate := 1.0

@@ -82,6 +82,8 @@ static func starter_kit(cls: String) -> Dictionary:
 			if e[3] == "magic":
 				st["magic"] = 1
 		out[e[0]] = {"name": e[2], "slot": e[0], "kind": e[1], "ilvl": 1, "rarity": "common", "stats": st}
+		if e[1] == "leather" and CLASS_LEATHER.has(cls):
+			out[e[0]]["dye"] = CLASS_LEATHER[cls]          # the rogue starts in black
 	return out
 
 
@@ -172,7 +174,7 @@ const ENCHANTS := {
 	"poison": {"orb": "Poison Orb", "name": "Venomous", "color": Color(0.45, 0.95, 0.3),
 		"text": "Hits have a 40% chance to add a stack of Venom (Nature damage every 3 s for 12 s, up to 5 stacks)."},
 }
-const ORB_CHANCE := 0.15         ## of a dungeon boss's chest
+const ORB_CHANCE := 0.3          ## of a dungeon boss's chest
 
 
 static func orb(kind: String, ilvl: int) -> Dictionary:
@@ -232,6 +234,35 @@ const CLASS_CLOTH := {
 const DROP_CLOTH := [["#7a1f17", "#3d2b1c"], ["#23386e", "#a89970"], ["#2f5222", "#5c4a30"], ["#a3842a", "#5c4021"],
 	["#4f2a63", "#2a1a33"], ["#5c4330", "#33261b"], ["#6b6b66", "#33312e"], ["#1c1b1b", "#57452f"],
 	["#1f5552", "#c7b58a"], ["#5e1f33", "#a89970"]]
+
+
+## Leather dyes (item.dye on leather chest, legs, hands and feet; the head has its two colours):
+## found ones any, a merchant's and the starting gear in the class's own (CLASS_LEATHER), black
+## for the rogue. Leather without a dye (older items) shows in its wearer's class dye.
+const LEATHER_DYES := {
+	"brown": Color(0.36, 0.22, 0.12), "black": Color(0.075, 0.068, 0.062), "tan": Color(0.56, 0.4, 0.24),
+	"oxblood": Color(0.24, 0.065, 0.055), "forest": Color(0.19, 0.24, 0.13), "slate": Color(0.25, 0.25, 0.24),
+	"midnight": Color(0.07, 0.09, 0.17),
+}
+const CLASS_LEATHER := {"rogue": "black", "hunter": "forest", "shaman": "brown", "druid": "brown"}
+const LEATHER_SLOTS := ["chest", "legs", "hands", "feet"]
+
+
+## A leather item's colour on its wearer (class `cls`): its dye, else the class's.
+static func leather_color(item: Dictionary, cls: String) -> Color:
+	var dye := String(item.get("dye", CLASS_LEATHER.get(cls, "brown")))
+	return LEATHER_DYES.get(dye, LEATHER_DYES.brown)
+
+
+## A dye for a new leather item: the class's at a merchant; found, any (the rogue: black more
+## often, his own colour).
+static func roll_dye(cls: String, shop: bool, rng: RandomNumberGenerator) -> String:
+	if shop and CLASS_LEATHER.has(cls):
+		return String(CLASS_LEATHER[cls])
+	if cls == "rogue" and rng.randf() < 0.35:
+		return "black"
+	var keys := LEATHER_DYES.keys()
+	return String(keys[rng.randi() % keys.size()])
 
 
 ## A cloth head item's look: "jellycap" or "hood" ("" for anything else; old items by name).
@@ -322,6 +353,8 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 		item["style"] = "jellycap" if rng.randf() < 0.75 else "hood"
 		if item.style == "jellycap":
 			item.name = String(item.name).replace("Hood", "Cap")
+	if kind == "leather" and slot in LEATHER_SLOTS:
+		item["dye"] = roll_dye(cls, shop, rng)
 	if slot == "head" and (kind == "cloth" or kind == "leather"):
 		# Dyed: in the buyer's class colors at a merchant, any colors when found.
 		item["color"] = CLASS_CLOTH[cls] if shop and CLASS_CLOTH.has(cls) else DROP_CLOTH[rng.randi() % DROP_CLOTH.size()]
@@ -416,6 +449,8 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 			lines.append("%d Damage" % int(item.stats[k]))
 		elif item.stats.has(k):
 			lines.append("+%d %s" % [int(item.stats[k]), STAT_NAMES[k]] if k != "crit" else "+%d%s" % [int(item.stats[k]), STAT_NAMES[k]])
+	if item.has("dye"):
+		lines.append("Dyed %s" % {"oxblood": "oxblood red", "forest": "forest green", "slate": "slate grey", "midnight": "midnight blue"}.get(String(item.dye), String(item.dye)))
 	if ENCHANTS.has(String(item.get("enchant", ""))):
 		var en: Dictionary = ENCHANTS[item.enchant]
 		lines.append("Enchanted: %s. %s" % [String(en.orb).trim_suffix(" Orb"), en.text])

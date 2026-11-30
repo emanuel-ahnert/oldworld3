@@ -64,6 +64,8 @@ var _sun: DirectionalLight3D
 var _last_save := 0.0
 var _saved_pos := Vector3.ZERO
 var _bench_start := -1.0
+var _tour_i := 0
+var _tour_next := 150
 var _bench_frames := 0
 
 
@@ -296,6 +298,12 @@ func _ready() -> void:
 			player.add_item(Items.orb(k, player.stats.level))
 		if not args.has("orbs"):
 			player.equip(player.bag.size() - 1)
+	if args.has("dye"):
+		# Test: the leather worn in this dye (Items.LEATHER_DYES).
+		for slot in Items.LEATHER_SLOTS:
+			if String(player.equipped.get(slot, {}).get("kind", "")) == "leather":
+				player.equipped[slot]["dye"] = String(args.dye)
+		player.apply_gear()
 	if args.has("bags"):
 		_bags.toggle()
 	var book := SpellBook.new()
@@ -1357,6 +1365,36 @@ func _process(_dt: float) -> void:
 				print("PRESS %s -> stealthed %s target %s" % [fk[1], player.stealthed, player.target.stats.auras().map(func(x): return x.id) if player.target else []])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
+	if args.has("enemy-lineup") and player and _frame == 20:
+		# Test: these enemy kinds in a row in front of the hero, facing him, held still.
+		var kinds := String(args["enemy-lineup"]).split(",")
+		var fwd := -player.global_transform.basis.z
+		var right := player.global_transform.basis.x
+		for i in kinds.size():
+			var e := Enemy.new()
+			var at := player.global_position + fwd * 4.5 + right * (i - (kinds.size() - 1) / 2.0) * 1.6
+			at.y = World.height_at(at.x, at.z)
+			e.setup(kinds[i], 5, at)
+			e.prepare()
+			add_child(e)
+			e.global_position = at
+			e.look_at(Vector3(player.global_position.x, at.y, player.global_position.z))
+			e.stats.stun_until = 1e9
+			if args.has("lineup-sap"):
+				e.sap(60.0)                          # test: sapped (swaying)
+	if args.has("stealth-test") and player:
+		# Test: a target and auto-attack on, then Stealth (key 2): auto-attack must go off and stay off.
+		if _frame == 100:
+			var near: Enemy = null
+			for e in World.enemies:
+				if near == null or e.global_position.distance_to(player.global_position) < near.global_position.distance_to(player.global_position):
+					near = e
+			player.set_target(near)
+			player.auto_attacking = true
+		if _frame == 110:
+			player.use_ability(2)
+		if _frame == 140:
+			print("STEALTHTEST stealthed %s auto %s target %s" % [player.stealthed, player.auto_attacking, player.target != null])
 	if args.has("reenter") and _frame == 220:
 		# Test: after leaving the lair, back to its opening (going in a second time).
 		var rz := zones.zone_at(player.global_position)
@@ -1442,6 +1480,31 @@ func _process(_dt: float) -> void:
 			Game.write_save(player)
 	if args.has("trace") and player and _frame % 10 == 0:
 		print("trace f%d pos %s vel %s floor %s" % [_frame, player.global_position.snapped(Vector3(0.1, 0.1, 0.1)), player.velocity.snapped(Vector3(0.1, 0.1, 0.1)), player.is_on_floor()])
+	# Test: --tour X,Z;X,Z;... puts the hero at each point in turn, 150 frames apart (with --perf:
+	# zones loading and unloading, enemies coming near and going far behind).
+	if args.has("tour") and player and _frame >= _tour_next:
+		var pts: PackedStringArray = String(args.tour).split(";")
+		if _tour_i < pts.size():
+			var xz := pts[_tour_i].split(",")
+			var at := Vector3(float(xz[0]), 0, float(xz[1]))
+			if zones.ensure_here(at):          # (else still building: again next frame)
+				_tour_next = _frame + 150
+				at.y = World.height_at(at.x, at.z) + 0.5
+				player.global_position = at
+				player.velocity = Vector3.ZERO
+				print("TOUR %d -> %s" % [_tour_i, at.snapped(Vector3.ONE)])
+				_tour_i += 1
+	# Test: --perf prints the frame rate and what's alive every 60 frames (leak hunting).
+	if args.has("perf") and _frame % 60 == 0 and player:
+		var cnt := {}
+		for n in get_tree().root.find_children("*", "", true, false):
+			var k := n.get_class() if n.get_script() == null else String(n.get_script().resource_path.get_file())
+			cnt[k] = int(cnt.get(k, 0)) + 1
+		var top := cnt.keys()
+		top.sort_custom(func(a, b): return cnt[a] > cnt[b])
+		var prep := World.enemies.filter(func(e): return e._prepared)
+		var awake := prep.filter(func(e): return not e._parked)
+		print("PERF f%d fps %d nodes %d objects %d enemies %d (models %d, awake %d) zones %s draws %d prims %dk pos %s | %s" % [_frame, Engine.get_frames_per_second(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), World.enemies.size(), prep.size(), awake.size(), zones.zones.keys() if zones else [], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000), player.global_position.snapped(Vector3.ONE), ", ".join(top.slice(0, 8).map(func(k): return "%s %d" % [k, cnt[k]]))])
 	if args.has("bench") and player != null:
 		var now := Time.get_ticks_msec() / 1000.0
 		if _bench_start < 0.0 and _frame > 30:
@@ -1471,7 +1534,7 @@ func _process(_dt: float) -> void:
 			print("LAIRS ", player.quests.lairs, " dungeon ", World.dungeon != null, " enemies ", World.enemies.size())
 		if args.has("enchant") and player.target:
 			print("ENCHANT %s on %s: target auras %s" % [player.equipped.get("main", {}).get("enchant", ""), player.equipped.get("main", {}).get("name", ""), player.target.stats.auras().map(func(x): return x.name)])
-		print("STATE time %.0fs hero %s level %d hp %d/%d xp %d kills %d dead %s deaths %d pos %s target %s auto %s camp %s minhp %d%%" % [Time.get_ticks_msec() / 1000.0, player.cls, player.stats.level, player.stats.hp, player.stats.max_hp, player.xp, player.kills, player.stats.dead, player.deaths, player.global_position.snapped(Vector3.ONE), player.target.kind if player.target else "none", player.auto_attacking, player.camp != null, roundi(_min_hp * 100.0)])
+		print("STATE time %.0fs hero %s level %d hp %d/%d xp %d kills %d dead %s deaths %d pos %s target %s auto %s camp %s minhp %d%% auras %s" % [Time.get_ticks_msec() / 1000.0, player.cls, player.stats.level, player.stats.hp, player.stats.max_hp, player.xp, player.kills, player.stats.dead, player.deaths, player.global_position.snapped(Vector3.ONE), player.target.kind if player.target else "none", player.auto_attacking, player.camp != null, roundi(_min_hp * 100.0), player.stats.auras().map(func(x): return x.id)])
 		if not _taken.is_empty():
 			print("TAKEN %s" % _taken)
 		var under := World.enemies.filter(func(e): return e.global_position.y < World.height_at(e.global_position.x, e.global_position.z) - 3.0)

@@ -108,18 +108,30 @@ func build(zone: Zone, seed: int) -> void:
 	_place(zone.info.inn, terrain, inn_pos, 13.0 if zone.type == "grassland" else 18.0, 0.0)
 	checkpoints.append({"name": "the inn", "pos": inn_pos + origin, "spawn": Vector3(0, 0, -16) + origin})
 	# Houses on a ring around the plaza, not on roads and not in front of the inn.
+	# The whole footprint clear of the road (the middle 11 m off it let a big house reach onto
+	# it); a second, wider ring when the first has too few free places.
 	var houses: Array = zone.info.houses
 	var placed := 0
-	for i in 12:
-		var a := TAU * i / 12.0 + 0.2
-		var p := Vector3(sin(a) * 31.0, 0, -cos(a) * 31.0)
-		if terrain.road_distance(p.x, p.z) < 11.0 or p.distance_to(inn_pos) < 15.0:
-			continue
-		var yaw := atan2(p.x, p.z) + PI        # face the plaza
-		_place(houses[placed % houses.size()], terrain, p, rng.randf_range(8.5, 10.0) * (1.4 if zone.type == "north" else 1.0), yaw)
-		placed += 1
-		if placed >= 5:
-			break
+	var spots: Array[Vector3] = []
+	for ring in [[31.0, 12, 0.2], [37.0, 16, 0.0]]:
+		for i in int(ring[1]):
+			if placed >= 5:
+				break
+			var a := TAU * i / float(ring[1]) + float(ring[2])
+			var p := Vector3(sin(a) * float(ring[0]), 0, -cos(a) * float(ring[0]))
+			var size := rng.randf_range(8.5, 10.0) * (1.4 if zone.type == "north" else 1.0)
+			if terrain.road_distance(p.x, p.z) < size * 0.71 + Terrain.ROAD_WIDTH + 1.5 or p.distance_to(inn_pos) < 15.0 + size * 0.5:
+				continue
+			if float(ring[0]) + size * 0.71 > Palisade.RADIUS - 1.5:
+				continue                           # (inside the palisade)
+			if spots.any(func(q): return q.distance_to(p) < size * 1.25):
+				continue
+			var yaw := atan2(p.x, p.z) + PI        # face the plaza
+			_place(houses[placed % houses.size()], terrain, p, size, yaw)
+			if OS.get_cmdline_user_args().has("--town-report"):
+				print("HOUSE %s at %s: %.1f m clear of the road's edge" % [zone.type, p.snapped(Vector3.ONE), terrain.road_distance(p.x, p.z) - size * 0.71 - Terrain.ROAD_WIDTH])   # test
+			spots.append(p)
+			placed += 1
 	# The inn's notice board (quests) and the merchant's stall, on the plaza in front of the inn.
 	_place("res://assets/props/noticeboard.glb", terrain, Vector3(-9, 0, -19), 2.6, PI / 2, true)
 	_place("res://assets/props/stall.glb", terrain, Vector3(11, 0, -17), 4.0, -0.4)
@@ -154,6 +166,8 @@ func build(zone: Zone, seed: int) -> void:
 	for i in zone.graveyards.size():
 		Graveyard.build(self, terrain, zone.graveyards[i], seed + 300 + i)
 	for i in zone.dungeons.size():
+		if zone.dungeons[i].kind == "mausoleum":
+			Graveyard.build_big(self, terrain, zone.dungeons[i].pos, seed + 360 + i)
 		DungeonEntrance.build(self, terrain, zone, i)
 	if zone.info.get("landmarks", false):
 		# Two obelisks in front of the temple (inn); each pyramid group: a big pyramid facing the

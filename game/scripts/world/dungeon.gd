@@ -29,6 +29,21 @@ const KINDS := {
 		"bosses": ["goblin_brute", "goblin"],
 		"boss_names": ["Grubnak", "Skarza", "Murkmaw", "Gnashtooth", "Snaggle", "Rikkit", "Bograt", "Vilegut", "Nargh", "Sputz"],
 		"boss_titles": ["the Fat", "Bonechewer", "the Sly", "Skullsplitter", "the Rat King", "Mudfang", "One-Eye", "the Greedy"],
+		"front": 8.0,            # m in front of the entrance where the hero comes out
+	},
+	# The Unholy lands' (design/dungeons.md): under the mausoleum of a big graveyard, a built
+	# crypt: straight corridors of cut stone, flagstones, cold green flames; the walking dead,
+	# vampires and in every tomb chamber a vampire lord.
+	"mausoleum": {
+		"name": "Mausoleum", "type": "unholy",
+		"mobs": {"zombie": 0.4, "ghoul": 0.35, "vampire": 0.25},
+		"bosses": ["vampire_lord"],
+		"boss_names": ["Varek", "Morvane", "Vladislav", "Casimir", "Lucan", "Corvin", "Draven", "Malachai", "Lothar", "Ambrose"],
+		"boss_titles": ["the Pale", "the Bloodless", "of the Night", "the Undying", "Nightborn", "the Hungering", "Crimsonhand", "the Elder"],
+		"straight": true, "stone": true,
+		"flame": [Color(0.75, 1.0, 0.55), Color(0.15, 0.6, 0.25)], "light": Color(0.74, 0.92, 0.76),
+		"ambient": Color(0.42, 0.48, 0.58), "fog": Color(0.015, 0.025, 0.03),
+		"front": Graveyard.DOOR_Z + 4.0,
 	},
 }
 const MODIFIERS := ["Burning", "Swift", "Shielded", "Thorned", "Winged"]
@@ -54,6 +69,10 @@ var _prims := PackedFloat32Array()    ## [ax, az, bx, bz, ra, rb] per tunnel seg
 var _noise: FastNoiseLite
 var _bumps: FastNoiseLite
 var _leaving := false
+var _stone := false              ## a built crypt (cut stone, flagstones) instead of a dug cave
+var _lean := LEAN
+var _wall_noise := 0.5
+var _bump_amp := 0.55
 var _exit_hint := 0.0
 
 
@@ -65,16 +84,18 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed + 170
 	for k: String in info.get("dungeons", []):
+		# The Mausoleum's big graveyard (40 m) further out, on more open ground.
+		var big := k == "mausoleum"
 		for tries in 1500:
 			var a := rng.randf() * TAU
-			var d := rng.randf_range(150.0, 350.0)
+			var d := rng.randf_range(230.0, 380.0) if big else rng.randf_range(150.0, 350.0)
 			var x := sin(a) * d
 			var z := cos(a) * d
-			if terrain.road_distance(x, z) < 25.0 or terrain.lake_distance(x, z) < 20.0:
+			if terrain.road_distance(x, z) < (36.0 if big else 25.0) or terrain.lake_distance(x, z) < (34.0 if big else 20.0):
 				continue
-			if terrain.normal_at(x, z).y < 0.93 or not terrain.open_ground(x, z, 14.0):
+			if terrain.normal_at(x, z).y < 0.93 or not terrain.open_ground(x, z, 24.0 if big else 14.0):
 				continue
-			if avoid.any(func(q): return Vector2(q.x - x, q.z - z).length() < 70.0):
+			if avoid.any(func(q): return Vector2(q.x - x, q.z - z).length() < (85.0 if big else 70.0)):
 				continue
 			if Settlement.shrine_spots(terrain).any(func(s): return Vector2(s.x - x, s.z - z).length() < 40.0):
 				continue
@@ -93,23 +114,25 @@ static func seed_of(z: Zone, i: int, p_round: int) -> int:
 
 ## The layout, from the seed: tunnels as polylines with a radius per point (the entry first),
 ## caves as circles (the hub first, then the boss chambers in tunnel order).
-static func plan_of(seed: int) -> Dictionary:
+static func plan_of(seed: int, p_kind := "goblin_lair") -> Dictionary:
+	var straight := bool(KINDS.get(p_kind, {}).get("straight", false))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var r := rng.randf()
 	var n := 2 if r < 0.35 else (3 if r < 0.8 else 4)
 	for attempt in 80:
-		var p := _try_plan(rng, n if attempt < 60 else 2)
+		var p := _try_plan(rng, n if attempt < 60 else 2, false, straight)
 		if not p.is_empty():
 			return p
-	return _try_plan(rng, 2, true)
+	return _try_plan(rng, 2, true, straight)
 
 
 static func _dir(h: float) -> Vector2:
 	return Vector2(sin(h), -cos(h))        # h = 0: -Z (into the lair)
 
 
-static func _try_plan(rng: RandomNumberGenerator, n: int, force := false) -> Dictionary:
+## straight: a built crypt's corridors (the Mausoleum): little turning, one width.
+static func _try_plan(rng: RandomNumberGenerator, n: int, force := false, straight := false) -> Dictionary:
 	var entry: Array[Vector2] = [Vector2(0, 2.0)]
 	var h := 0.0
 	var done := 0.0
@@ -134,9 +157,10 @@ static func _try_plan(rng: RandomNumberGenerator, n: int, force := false) -> Dic
 		var walked := 0.0
 		while walked < length - 0.1:
 			var step := minf(rng.randf_range(4.5, 6.5), length - walked)
-			hd = lerp_angle(hd + rng.randf_range(-0.45, 0.45), base, 0.3)
+			var bend := 0.12 if straight else 0.45
+			hd = lerp_angle(hd + rng.randf_range(-bend, bend), base, 0.3)
 			pts.append(pts.back() + _dir(hd) * step)
-			rads.append(TUNNEL_R * rng.randf_range(0.85, 1.2))
+			rads.append(TUNNEL_R * (0.95 if straight else rng.randf_range(0.85, 1.2)))
 			walked += step
 		var boss: Vector2 = pts.back() + _dir(hd) * (BOSS_R - 1.2)
 		if not force:
@@ -182,10 +206,15 @@ func setup(p_zone: Zone, p_index: int) -> void:
 	var spot: Dictionary = zone.dungeons[index]
 	kind = String(spot.kind)
 	round = World.player.quests.lair_round(Quests.key_of(zone.cell)) if World.player else 0
-	plan = plan_of(seed_of(zone, index, round))
+	plan = plan_of(seed_of(zone, index, round), kind)
+	var k: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
+	_stone = bool(k.get("stone", false))
+	_lean = 0.35 if _stone else LEAN
+	_wall_noise = 0.16 if _stone else 0.5
+	_bump_amp = 0.1 if _stone else 0.55
 	level = 5 * zone.difficulty
 	var basis := Basis(Vector3.UP, float(spot.yaw))
-	var front: Vector3 = zone.position + Vector3(spot.pos) + basis * Vector3(0, 0, 8.0)
+	var front: Vector3 = zone.position + Vector3(spot.pos) + basis * Vector3(0, 0, float(KINDS.get(kind, KINDS.goblin_lair).front))
 	outside = Vector3(front.x, World.height_at(front.x, front.z) + 0.3, front.z)
 	outside_yaw = float(spot.yaw) + PI     # facing away from the entrance (units face -Z)
 	name = "Dungeon"
@@ -253,7 +282,7 @@ func sdf(q: Vector2) -> float:
 		var m := maxf(k - absf(d - di), 0.0) / k
 		d = minf(d, di) - m * m * k * 0.25
 		i += 6
-	return d + _noise.get_noise_2d(q.x, q.y) * 0.5
+	return d + _noise.get_noise_2d(q.x, q.y) * _wall_noise
 
 
 func _grad(q: Vector2) -> Vector2:
@@ -266,8 +295,8 @@ func _grad(q: Vector2) -> Vector2:
 ## between (nothing at the floor and the top, where it meets the floor and the vault).
 func _wall_point(p: Vector2, g: Vector2, y: float) -> Vector3:
 	var t := clampf(y / WALL_H, 0.0, 1.0)
-	var bump := _bumps.get_noise_3d(p.x, y * 0.8, p.y) * 0.55 * sin(PI * t)
-	var q := p + g * (-LEAN * t * t + bump)
+	var bump := _bumps.get_noise_3d(p.x, y * 0.8, p.y) * _bump_amp * sin(PI * t)
+	var q := p + g * (-_lean * t * t + bump)
 	return Vector3(q.x, y, q.y)
 
 
@@ -278,7 +307,7 @@ func _floor_y(q: Vector2, d: float) -> float:
 ## The vault: a round arch over the tunnels (flat at its top, so no ridge along the middle) and
 ## a higher dome over the caves, lumpy.
 func _ceil_y(q: Vector2, d: float) -> float:
-	var x := maxf(0.0, -d - LEAN)
+	var x := maxf(0.0, -d - _lean)
 	var a := minf(x / 1.7, 1.0)
 	var arch := 1.3 * (1.0 - (1.0 - a) * (1.0 - a))
 	var dome := 2.2 * smoothstep(1.7, 6.0, x)
@@ -420,19 +449,21 @@ static func _quad(st: SurfaceTool, v: Array, facing: Vector3) -> void:
 func _finish(st: SurfaceTool, part: String) -> ArrayMesh:
 	st.index()
 	st.generate_normals()
-	st.set_material(_material(part))
+	st.set_material(_material(part, _stone))
 	return st.commit()
 
 
-static func _material(part: String) -> ShaderMaterial:
-	if _mats.has(part):
-		return _mats[part]
+static func _material(part: String, stone := false) -> ShaderMaterial:
+	var key := part + ("_stone" if stone else "")
+	if _mats.has(key):
+		return _mats[key]
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/cave.gdshader")
 	m.set_shader_parameter("rock_tex", load("res://assets/terrain/cliff.png"))
 	m.set_shader_parameter("dirt_tex", load("res://assets/terrain/dirt.png"))
 	m.set_shader_parameter("part", {"floor": 0, "wall": 1, "ceiling": 2}[part])
-	_mats[part] = m
+	m.set_shader_parameter("crypt", stone)
+	_mats[key] = m
 	return m
 
 
@@ -443,13 +474,14 @@ func _build_light() -> void:
 	_env.background_mode = Environment.BG_COLOR
 	_env.background_color = Color(0.0, 0.0, 0.0)
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(0.5, 0.42, 0.36)
+	var kd: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
+	_env.ambient_light_color = kd.get("ambient", Color(0.5, 0.42, 0.36))
 	_env.ambient_light_energy = 0.1
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.fog_enabled = true
 	_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	_env.fog_light_color = Color(0.03, 0.022, 0.016)
+	_env.fog_light_color = kd.get("fog", Color(0.03, 0.022, 0.016))
 	_env.fog_density = 0.045
 	_env.fog_sky_affect = 0.0
 	_env.glow_enabled = true
@@ -539,7 +571,8 @@ func _wall_torch(c: Vector2, dir: Vector2, reach := 5.0) -> void:
 		return
 	var g := _grad(p)
 	var w := _wall_point(p, g, 2.0)
-	var t := DungeonEntrance.torch(9.5)
+	var kd: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
+	var t := DungeonEntrance.torch(9.5, kd.get("light", Color(1.0, 0.72, 0.45)), kd.get("flame", []))
 	add_child(t)
 	t.position = w - Vector3(g.x, 0, g.y) * 0.12
 	t.rotation.y = atan2(-g.x, -g.y)       # +Z of the torch out of the wall, into the cave
@@ -551,6 +584,9 @@ func _build_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_of(zone, index, round), "props"])
 	var hub: Vector2 = plan.caves[0].c
+	if _stone:
+		_build_crypt_props(rng)
+		return
 	var fire := _prop("campfire", Vector3(hub.x, 0, hub.y), 1.3, rng.randf() * TAU)
 	if fire:
 		var f := DungeonEntrance.flames(1.2)
@@ -584,6 +620,58 @@ func _build_props() -> void:
 			at += rng.randf_range(6.0, 11.0)
 
 
+## The crypt's: a green fire in a stone brazier in the hall, gravestones along the walls of the
+## corridors and round the tomb chambers.
+func _build_crypt_props(rng: RandomNumberGenerator) -> void:
+	var kd: Dictionary = KINDS[kind]
+	var hub: Vector2 = plan.caves[0].c
+	var block := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.2, 0.7, 1.2)
+	block.mesh = bm
+	block.material_override = _material("wall", true)
+	block.position = Vector3(hub.x, 0.35, hub.y)
+	add_child(block)
+	var f := DungeonEntrance.flames(1.1, kd.flame)
+	f.position = Vector3(hub.x, 0.75, hub.y)
+	add_child(f)
+	var fl := OmniLight3D.new()
+	fl.light_color = kd.light
+	fl.light_energy = 2.2
+	fl.omni_range = 12.0
+	fl.position = Vector3(hub.x, 1.6, hub.y)
+	add_child(fl)
+	torches.append(fl)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = bm.size
+	cs.shape = bs
+	body.add_child(cs)
+	body.position = block.position
+	add_child(body)
+	for ci in plan.caves.size():
+		var c: Dictionary = plan.caves[ci]
+		for k in (5 if ci == 0 else 4):
+			var a := TAU * (k + rng.randf_range(0.2, 0.8)) / (5 if ci == 0 else 4)
+			var p := _near_wall(c.c, Vector2(cos(a), sin(a)), 0.5)
+			var g := _prop("gravestone", Vector3(p.x, 0, p.y), rng.randf_range(0.9, 1.3), atan2(c.c.x - p.x, c.c.y - p.y) + PI, false, true)
+			if g:
+				Placement.add_box_collision(g)
+	for ti in range(1, plan.tunnels.size()):
+		var pts: Array = _densify(plan.tunnels[ti].pts)
+		var at := rng.randf_range(3.0, 6.0)
+		while at < pts.size() - 1:
+			var q: Vector2 = pts[int(at)]
+			var ahead: Vector2 = pts[mini(int(at) + 1, pts.size() - 1)] - q
+			var sd := Vector2(-ahead.y, ahead.x).normalized() * (1.0 if rng.randf() < 0.5 else -1.0)
+			var p := _near_wall(q, sd, 0.4)
+			var g := _prop("gravestone", Vector3(p.x, 0, p.y), rng.randf_range(0.8, 1.2), atan2(-sd.x, -sd.y), false, true)
+			if g:
+				Placement.add_box_collision(g)
+			at += rng.randf_range(5.0, 9.0)
+
+
 ## From c along dir up to `keep` m short of the wall.
 func _near_wall(c: Vector2, dir: Vector2, keep: float) -> Vector2:
 	var p := c
@@ -594,14 +682,14 @@ func _near_wall(c: Vector2, dir: Vector2, keep: float) -> Vector2:
 	return p
 
 
-func _prop(name: String, pos: Vector3, size: float, yaw: float, nature := false) -> Node3D:
+func _prop(name: String, pos: Vector3, size: float, yaw: float, nature := false, by_height := false) -> Node3D:
 	var path := ("res://assets/nature/%s.glb" if nature else "res://assets/props/%s.glb") % name
 	if not ResourceLoader.exists(path):
 		return null
 	var n: Node3D = load(path).instantiate()
 	add_child(n)
 	var box := Placement._aabb(n)
-	var s := size / maxf(maxf(box.size.x, box.size.z), 0.001)
+	var s := size / maxf(box.size.y if by_height else maxf(box.size.x, box.size.z), 0.001)
 	n.scale = Vector3.ONE * s
 	n.rotation.y = yaw
 	var c := box.get_center()

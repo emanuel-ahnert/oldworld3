@@ -1721,6 +1721,22 @@ if SEX == "male":
     over_lip = plane((0, 0, LIP_TOP + 0.017), UP, (0.0, EYE_Y, LIP_TOP + 0.03), 0.05)
     shell("beard_full", front_face, [cheek_line(1), cheek_line(-1), over_lip, mouth_box, plane((0, 0, CHIN_Z - 0.045), DOWN)],
           0.004, lambda p: 0.006 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
+    # The rogue's: kept to the jaw (the full beard ran down the front of the neck), its
+    # sideburns up in front of the ears into the hair (under it), so the two meet.
+    def short_face(i):
+        p = V[i]
+        return DOM[i] == "Head" and i not in FLAGS["ears"] and i not in EYE_SET and p[1] < EYE_Y + 0.1 and p[2] < EYE_Z + 0.035
+
+    def sideburn_line(side):
+        A = np.array((side * 0.074, EYE_Y + 0.08, EYE_Z + 0.03))
+        B = np.array((side * (LIP_W + 0.014), EYE_Y - 0.005, LIP_TOP + 0.012))
+        nrm = np.cross(B - A, (0.0, 1.0, 0.0))
+        nrm = nrm if nrm[2] > 0 else -nrm
+        return plane(A, nrm, (side * 0.055, EYE_Y + 0.02, (EYE_Z + LIP_TOP) / 2 + 0.01), 0.085)
+
+    under_jaw = plane((0, EYE_Y, CHIN_Z + 0.004), (0, 0.5, -1.0))     # the underside back to the neck goes
+    shell("beard_short", short_face, [sideburn_line(1), sideburn_line(-1), over_lip, mouth_box, plane((0, 0, CHIN_Z - 0.012), DOWN), under_jaw],
+          0.004, lambda p: 0.005 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
     gw = LIP_W + 0.008
     shell("beard_chin", front_face, [plane((gw, 0, 0), (1, 0, 0)), plane((-gw, 0, 0), (-1, 0, 0)), over_lip, mouth_box,
           plane((0, 0, CHIN_Z - 0.022), DOWN)], 0.004, lambda p: 0.008 * np.clip((LIP_BOT - p[2]) / 0.04, 0, 1))

@@ -85,6 +85,7 @@ const TYPES := {
 		"bushes": true, "bush_kind": "deadbush", "bush_density": 2.5, "eyes": true,
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
 		"enemies": {"dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2, "vampire": 10},
+		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
 		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb"],
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
 		"fog": Color(0.34, 0.37, 0.33), "fog_density": 0.011, "fog_end": 170.0, "sun": Color(0.8, 0.88, 0.66), "sun_energy": 0.68, "frozen_lakes": false,
@@ -125,6 +126,16 @@ static func type_at(cell: Vector2i, seed: int) -> String:
 static var home := Vector2i.ZERO
 
 const START_TYPES := ["grassland", "north", "desert", "ancient", "mediterranean", "unholy"]
+
+
+## A zone the hero has outgrown: OUTGROWN levels or more above its normal monsters' range
+## (5d-4 .. 5d). There XP comes at OUTGROWN_XP and the inn posts no new quests.
+const OUTGROWN := 8
+const OUTGROWN_XP := 0.01
+
+
+static func outgrown(zone_difficulty: int, hero_level: int) -> bool:
+	return hero_level >= 5 * zone_difficulty + OUTGROWN
 
 
 static func difficulty(cell: Vector2i) -> int:

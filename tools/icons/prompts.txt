@@ -100,3 +100,10 @@ master_of_subtlety | a hooded rogue's dark silhouette fading into shadow mist wi
 sap | a short wooden cudgel wrapped in leather, big sleepy blue Z letters floating above it, a crescent moon, dark night blue background
 combat_specialization | two crossed daggers in a fighting stance with a golden lightning burst of energy between them, dark orange background
 ambush | a dagger striking down out of deep black shadow with a bright yellow critical-hit burst at its point, dark night blue background
+disease | a sickly rotting green-brown skull oozing pale yellow pus, flies buzzing round it, murky olive background
+bleed | a single large glossy bright red blood drop splashing, with three jagged red claw slash marks behind it, black and dark red background
+hard_shell | a thick armored beetle carapace shell plated like a shield, glinting, dark teal background
+shield_wall | a large round bronze hoplite shield raised edge to edge with a second shield behind it, steel blue background
+dark_pact | a black chalice of blood glowing crimson with a purple bat-winged sigil above it, deep purple background
+ancient_curse | an old mummy bandage unravelling around a glowing sickly green eye hieroglyph, dusty sand background
+sacred_ward | a golden sun disc with radiant rays forming a protective dome ward, warm gold background

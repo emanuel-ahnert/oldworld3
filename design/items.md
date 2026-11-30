@@ -75,12 +75,19 @@ every visit). Click to buy; right-click a bag item to sell.
 - Buy price: 4× the sell price; potions 4 + 2 × level bronze.
 - Death costs 10% of the money (game-design.md, section 7).
 
+**Leather dyes** (`Items.LEATHER_DYES`): leather chest, legs, gloves and boots come in brown,
+black, tan, oxblood, forest green, slate grey or midnight blue (`item.dye`, named in the
+tooltip). Found leather has any dye (the rogue's black a third of the time), a merchant sells
+the class's own (`CLASS_LEATHER`: rogue black, hunter forest green, shaman brown), and the
+starting leather is in it: the rogue starts in black. Leather without a dye shows in its
+wearer's class dye.
+
 ## 5. Enchantments
 
 Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; the look in
 `character/enchant_fx.gd`).
 
-- **Drop only from dungeon boss chests**, 15% each (dungeons.md, 3), as an epic item of the
+- **Drop only from dungeon boss chests**, 30% each (dungeons.md, 3), as an epic item of the
   chest's level; never sold by merchants (sell price 60 × item level).
 - **Use** (click in the bags): the main-hand weapon is enchanted for good (`item.enchant`), an
   earlier enchantment replaced; the orb is used up. Needs a main-hand weapon. The tooltip of an

@@ -324,9 +324,16 @@ func clear_debuffs() -> void:
 	slow_until = 0.0
 
 
+## Disease (a zombie's Infected Bite): a slow rot over DISEASE_TIME; while it lasts all healing
+## and health coming back by itself do half.
+const DISEASE_TIME := 30.0
+
+
 func heal(amount: int) -> void:
 	if dead or amount <= 0:
 		return
+	if dots.has("disease"):
+		amount = maxi(1, amount / 2)
 	var before := hp
 	hp = mini(max_hp, hp + amount)
 	if hp > before:
@@ -373,7 +380,7 @@ func _process(dt: float) -> void:
 	if not in_combat():
 		# Out of combat: health regenerates 2% per second (warriors 4%), rage decays.
 		if hp < max_hp:
-			_regen += max_hp * 0.02 * regen_mult * dt
+			_regen += max_hp * 0.02 * regen_mult * (0.5 if dots.has("disease") else 1.0) * dt
 			if _regen >= 1.0:
 				hp = mini(max_hp, hp + int(_regen))
 				_regen -= int(_regen)

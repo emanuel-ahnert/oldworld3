@@ -4,6 +4,7 @@ extends Node3D
 ## soon as the hero comes within LOAD_DIST of its border. Zones two cells away are unloaded.
 
 const LOAD_DIST := 300.0       ## m from a border: the neighbor starts building (in the background)
+const UNLOAD_DIST := 450.0     ## m beyond a loaded zone's border: it is unloaded
 
 var world_seed := 1
 var zones := {}              ## Vector2i -> Zone
@@ -194,9 +195,15 @@ func update(p: Vector3) -> void:
 		var dist := half - (l.x * d.x + l.y * d.y)
 		if dist < LOAD_DIST and streaming:
 			request(c + d)
-	# Unload zones far away.
+	# Unload the zones left behind: once the hero is UNLOAD_DIST from one's border (the zone
+	# just left stayed loaded, all its enemies and nodes, until the hero was two zones away).
 	for k in zones.keys():
 		var kc: Vector2i = k
-		if maxi(absi(kc.x - c.x), absi(kc.y - c.y)) > 1:
+		if kc == c:
+			continue
+		var centre := Vector2(kc) * Terrain.SIZE
+		var off := (Vector2(p.x, p.z) - centre).abs() - Vector2(half, half)
+		if Vector2(maxf(off.x, 0.0), maxf(off.y, 0.0)).length() > UNLOAD_DIST:
+			print("zone %s unloaded" % kc)
 			zones[kc].free_zone()
 			zones.erase(kc)

@@ -62,6 +62,71 @@ static func build(parent: Node3D, terrain: Terrain, center: Vector3, seed: int) 
 	return g
 
 
+var _w := W
+var _d := D
+
+## The big graveyard far out in the Unholy lands (design/dungeons.md, the Mausoleum): BIG m
+## square, the mausoleum (the dungeon's entrance, DungeonEntrance) at the back facing the gate,
+## three crypts round it, rows of graves, dead trees, a cold green glow; zombies and ghouls
+## roam it (Spawner). Local +Z (the gate) toward the settlement, as the small ones.
+const BIG := 40.0
+const MAUSOLEUM := "res://assets/buildings/mausoleum.glb"
+const MAUSOLEUM_Z := -11.0           ## its middle, local
+const MAUSOLEUM_SIZE := 12.0         ## its depth (the widest side); 11 m wide, 16 m tall
+const TORCH_X := 2.9                 ## the entrance torches, left and right of the door
+const DOOR_Z := MAUSOLEUM_Z + MAUSOLEUM_SIZE * 0.5 + 0.6    ## in front of its door, local
+
+
+static func build_big(parent: Node3D, terrain: Terrain, center: Vector3, seed: int) -> Graveyard:
+	var g := Graveyard.new()
+	g.name = "BigGraveyard"
+	g._w = BIG
+	g._d = BIG
+	parent.add_child(g)
+	g._make_big(terrain, center, seed)
+	return g
+
+
+func _make_big(terrain: Terrain, center: Vector3, seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var yaw := atan2(-center.x, -center.z)
+	var basis := Basis(Vector3.UP, yaw)
+	var at := func(lx: float, lz: float) -> Vector3:
+		return center + basis * Vector3(lx, 0, lz)
+	var mpath := MAUSOLEUM if ResourceLoader.exists(MAUSOLEUM) else CRYPT
+	_put(mpath, terrain, at.call(0.0, MAUSOLEUM_Z), MAUSOLEUM_SIZE, yaw, false, true)
+	for c: Vector2 in [Vector2(-13.5, -11.0), Vector2(13.5, -11.0), Vector2(-13.5, 7.0)]:
+		_put(CRYPT, terrain, at.call(c.x, c.y), 7.5, yaw + (PI / 2 if c.x < 0 else -PI / 2) * (0.0 if c.y < 0 else 1.0), false, true)
+	for gl in [Vector2(0.0, DOOR_Z + 1.0), Vector2(-10.0, 4.0), Vector2(10.0, -2.0)]:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.45, 1.0, 0.55)
+		glow.light_energy = 0.7
+		glow.omni_range = 10.0
+		add_child(glow)
+		var gp: Vector3 = at.call(gl.x, gl.y)
+		glow.position = Vector3(gp.x, terrain.height_at(gp.x, gp.z) + 1.8, gp.z)
+	# Graves in rows across the yard, clear of the path, the buildings and the gate.
+	for z in range(-2, 18, 3):
+		for x in range(-17, 18, 3):
+			if absi(x) < 3 or (x < -8 and z > 3 and z < 11) or rng.randf() < 0.22:
+				continue
+			var p: Vector3 = at.call(float(x) + rng.randf_range(-0.35, 0.35), float(z) + rng.randf_range(-0.3, 0.3))
+			var n := _put(STONE, terrain, p, rng.randf_range(0.85, 1.35), yaw + rng.randf_range(-0.2, 0.2), true, true)
+			if n and rng.randf() < 0.3:
+				n.rotate_object_local(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
+				n.rotate_object_local(Vector3.FORWARD, rng.randf_range(-0.15, 0.15))
+	if ResourceLoader.exists(TREE):
+		for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1)]:
+			_put(TREE, terrain, at.call(c.x * (BIG / 2 - 2.0), c.y * (BIG / 2 - 2.0)), rng.randf_range(7.0, 10.0), rng.randf() * TAU, true, false)
+	_fence(terrain, center, basis)
+
+
+## Where zombies and ghouls stand in a big graveyard (local): between the graves.
+static func big_haunts() -> Array[Vector2]:
+	return [Vector2(-7.0, 1.5), Vector2(8.0, 4.5), Vector2(-5.0, 13.0), Vector2(9.5, 14.0), Vector2(0.0, 8.0)]
+
+
 func _make(terrain: Terrain, center: Vector3, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -99,7 +164,7 @@ func _make(terrain: Terrain, center: Vector3, seed: int) -> void:
 	# Dead trees in the back corners.
 	if ResourceLoader.exists(TREE):
 		for x in [-1.0, 1.0]:
-			_put(TREE, terrain, at.call(x * (W / 2 - 1.5), -D / 2 + 1.5), rng.randf_range(6.5, 9.0), rng.randf() * TAU, true, false)
+			_put(TREE, terrain, at.call(x * (_w / 2 - 1.5), -_d / 2 + 1.5), rng.randf_range(6.5, 9.0), rng.randf() * TAU, true, false)
 	_fence(terrain, center, basis)
 
 
@@ -127,8 +192,8 @@ func _fence(terrain: Terrain, center: Vector3, basis: Basis) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var body := StaticBody3D.new()
 	add_child(body)
-	var hw := W / 2.0
-	var hd := D / 2.0
+	var hw := _w / 2.0
+	var hd := _d / 2.0
 	var corners := [Vector2(-hw, hd), Vector2(-hw, -hd), Vector2(hw, -hd), Vector2(hw, hd), Vector2(-hw, hd)]
 	for side in 4:
 		var a: Vector2 = corners[side]

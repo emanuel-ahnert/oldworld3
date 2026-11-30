@@ -210,6 +210,25 @@ const WEST_EAST := {
 		"defense": 10, "behavior": "normal", "speed": 7.0, "swing": 1.8, "reach": 1.3, "radius": 0.4,
 		"model": "humanoid:vampire", "scale": 1.05, "group": Vector2i(1, 2), "abilities": ["life_drain", "mesmerize"],
 	},
+	# The Mausoleum (design/dungeons.md) and its big graveyard: the walking dead, and the
+	# vampire lords in the tombs below.
+	"zombie": {
+		"name": "Zombie", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 300, "attack": 11, "defense": 10,
+		"behavior": "normal", "speed": 4.6, "swing": 2.6, "reach": 1.3, "radius": 0.42, "dodge": 0.0,
+		"model": "humanoid:zombie", "scale": 1.0, "group": Vector2i(1, 3), "tatter": 0.6, "skin": Color(0.42, 0.48, 0.36),
+		"abilities": ["infected_bite"],
+	},
+	"ghoul": {
+		"name": "Ghoul", "types": ["Physical", "Dark"], "resistance": 8, "tier": "trash", "hp": 230, "attack": 12, "defense": 8,
+		"behavior": "aggressive", "speed": 7.6, "swing": 1.6, "reach": 1.2, "radius": 0.38,
+		"model": "humanoid:ghoul", "scale": 0.96, "build": Vector3(0.88, 1.0, 0.9), "group": Vector2i(1, 2), "tatter": 0.8,
+		"skin": Color(0.5, 0.54, 0.46), "abilities": ["savage_bite"],
+	},
+	"vampire_lord": {
+		"name": "Vampire Lord", "types": ["Dark"], "resistance": 13, "tier": "elite", "hp": 440, "attack": 15, "magic": 15,
+		"defense": 12, "behavior": "normal", "speed": 7.2, "swing": 1.8, "reach": 1.4, "radius": 0.45,
+		"model": "humanoid:vampirelord", "scale": 1.12, "group": Vector2i(1, 1), "abilities": ["life_drain", "mesmerize", "dark_pact"],
+	},
 }
 
 

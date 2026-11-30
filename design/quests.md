@@ -13,6 +13,10 @@
   (quest level +1 per round).
 - Quest level = the zone's lowest enemy level + 2 + round. Elites: 3–5 kills, others 6–10.
 - Saved with the hero (`quests`: active quests and rounds per zone).
+- **Outgrown zones** (`ZoneTypes.outgrown`): a hero 8 or more levels above a zone's normal
+  monsters (level ≥ 5d + 8, d the zone's difficulty) gets 1% of the XP there (kills, its lair,
+  quests handed in at its inn; fractions add up), and its inn posts no new quests (no hunts,
+  bounties or lair quest); finished ones can still be handed in. The board says so once.
 - Handing in a champion's bounty in a zone with a dungeon posts its **dungeon quest** (clear
   the Goblin Lair's bosses; the minimap points the way): see dungeons.md, 4.
 

@@ -1347,6 +1347,113 @@
           "server_dir": "2026-11-13/133713-e29381d5e6-medieval-dark-blue-cloth-hood-with-a-sho"
         }
       ]
+    },
+    "raw/unholy/ghoul.glb": {
+      "batch": "batch15.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "full body ghoul, a gaunt emaciated undead with grey-green skin, long clawed fingers, a tattered dark loincloth and rags, bald head, sunken yellow eyes, no weapon, front view, stylized fantasy game character, hand-painted texture style",
+          "control": "spike/control/depth.png",
+          "control_scale": 0.6,
+          "control_end": 0.75,
+          "seed": 1501
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/unholy/ghoul.png",
+          "seed": 7,
+          "faces": 60000,
+          "texture": 2048,
+          "job": "faa79333c3",
+          "server_dir": "2026-11-30/022623-faa79333c3-ghoul"
+        }
+      ],
+      "post": "tools/pipeline/outfit.py (baked onto the base body)"
+    },
+    "raw/unholy/zombie.glb": {
+      "batch": "batch15.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "full body rotting zombie peasant in a torn dirty linen shirt and ragged brown trousers, grey-green decaying skin, messy dark hair, bare feet, no weapon, front view, stylized fantasy game character, hand-painted texture style",
+          "control": "spike/control/depth.png",
+          "control_scale": 0.6,
+          "control_end": 0.75,
+          "seed": 1502
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/unholy/zombie.png",
+          "seed": 7,
+          "faces": 60000,
+          "texture": 2048,
+          "job": "7e2cc8aa72",
+          "server_dir": "2026-11-30/023004-7e2cc8aa72-zombie"
+        }
+      ],
+      "post": "tools/pipeline/outfit.py (baked onto the base body)"
+    },
+    "raw/unholy/vampirelord.glb": {
+      "batch": "batch15.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "full body vampire lord in ornate black armor with crimson trim and a long cape with a high red-lined collar, pale skin, long white hair, no weapon, front view, stylized fantasy game character, hand-painted texture style",
+          "control": "spike/control/depth.png",
+          "control_scale": 0.6,
+          "control_end": 0.75,
+          "seed": 1503
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/unholy/vampirelord.png",
+          "seed": 7,
+          "faces": 60000,
+          "texture": 2048,
+          "job": "ddf5a3005e",
+          "server_dir": "2026-11-30/023144-ddf5a3005e-vampirelord"
+        }
+      ],
+      "post": "tools/pipeline/outfit.py (baked onto the base body)"
+    },
+    "raw/unholy/mausoleum.glb": {
+      "batch": "batch15.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a large gothic stone mausoleum with columns, a steep pointed slate roof and heavy dark iron double doors, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, cropped",
+          "seed": 1511,
+          "faces": 14000,
+          "texture": 1024,
+          "job": "d130419296",
+          "server_dir": "2026-11-30/023239-d130419296-3d-render-of-a-large-gothic-stone-mausol"
+        }
+      ],
+      "post": "replaced by raw/unholy/mausoleum2.glb (the doorway came out torn)"
+    },
+    "raw/unholy/mausoleum2.glb": {
+      "batch": "batch15.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "3D render of a gothic stone mausoleum, symmetrical front view, a tall pointed stone archway in the centre of the front wall with large closed black iron double doors, two thick stone pillars flanking the doorway, three stone steps up to the doors, steep gabled slate roof, solid weathered grey stone block walls, no windows, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, landscape, trees, grass, people, cropped, ruined, broken, open doorway, windows",
+          "seed": 1521,
+          "object": true
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/unholy/mausoleum2.image.png",
+          "seed": 7,
+          "faces": 16000,
+          "texture": 2048,
+          "job": "150963d664",
+          "server_dir": "2026-11-30/104534-150963d664-mausoleum2"
+        }
+      ],
+      "post": "copied to game/assets/buildings/mausoleum.glb"
     }
   }
 }

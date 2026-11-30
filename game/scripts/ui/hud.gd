@@ -100,17 +100,16 @@ right-click enemy attack   F1 hide help   Esc clear target / menu"""
 func _ready() -> void:
 	if Tip.instance == null:
 		add_child(Tip.new())
-	_info = _label(Vector2(16, 0), 16)
-	_info.anchor_top = 1.0
-	_info.offset_top = -154
-	_help = _label(Vector2(16, 0), 15)
+	# The frame rate and the controls in the top left (the unit frames went down beside the
+	# action bar, where the help ran under the hero's frame).
+	_info = _label(Vector2(16, 10), 16)
+	_help = _label(Vector2(16, 34), 15)
 	_help.text = HELP
-	_help.anchor_top = 1.0
-	_help.offset_top = -130
-	_hero = _frame(Vector2(16, 14), Color(0.25, 0.75, 0.3), true)
-	_target = _frame(Vector2(330, 14), Color(0.8, 0.25, 0.2), false)
-	_hero_auras = _aura_row(Vector2(16, 82))
-	_target_auras = _aura_row(Vector2(0, 54), _target.root)
+	_hero = _frame(Vector2.ZERO, Color(0.25, 0.75, 0.3), true)
+	_target = _frame(Vector2.ZERO, Color(0.8, 0.25, 0.2), false)
+	_hero_auras = _aura_row(Vector2.ZERO, _hero.root)
+	_target_auras = _aura_row(Vector2.ZERO, _target.root)
+	_dock_frames()
 	_msg = _label(Vector2(0, 0), 26)
 	_msg.anchor_left = 0.5
 	_msg.anchor_right = 0.5
@@ -194,6 +193,30 @@ func _bar(color: Color) -> ProgressBar:
 	return b
 
 
+## The unit frames beside the action bar, like the old MMOs' bottom bars: the hero's left of it,
+## its bottom level with the bar's, the target's right of it, its top level with the hero's (the
+## target frame is lower: no energy bar); their buff rows sit on top.
+const FRAME_W := 300
+const FRAME_GAP := 16
+const BAR_HALF := 3 * 74
+const BAR_BOTTOM := -46
+
+
+func _dock_frames() -> void:
+	var top := BAR_BOTTOM - (_hero.root.get_child(0) as ColorRect).size.y
+	for fx: Array in [[_hero, -BAR_HALF - FRAME_GAP - FRAME_W], [_target, BAR_HALF + FRAME_GAP]]:
+		var root: Control = fx[0].root
+		var h := (root.get_child(0) as ColorRect).size.y
+		root.anchor_left = 0.5
+		root.anchor_right = 0.5
+		root.anchor_top = 1.0
+		root.anchor_bottom = 1.0
+		root.offset_left = float(fx[1])
+		root.offset_right = float(fx[1]) + FRAME_W
+		root.offset_top = top
+		root.offset_bottom = top + h
+
+
 ## A unit frame: name/level line, health bar with numbers, optional rage bar.
 ## In stealth: the Stealth icon large in the top middle of the screen (framed, breathing).
 var _stealth: Control
@@ -237,7 +260,7 @@ var _combo: Array[Panel] = []
 func _build_combo() -> void:
 	var bg := _hero.root.get_child(0) as ColorRect
 	bg.size.y = 82
-	_hero_auras.position.y = 100
+	_dock_frames()
 	for i in Player.COMBO_MAX:
 		var p := Panel.new()
 		var sb := StyleBoxFlat.new()
@@ -587,6 +610,8 @@ func _process(_dt: float) -> void:
 		_auras_at = t + 0.1
 		_show_auras(_hero_auras, s)
 		_show_auras(_target_auras, e.stats if e else null)
+		for row: HFlowContainer in [_hero_auras, _target_auras]:
+			row.position.y = -row.get_combined_minimum_size().y - 4      # on top of the frame, growing up
 	_target.root.visible = e != null
 	if e:
 		var es := e.stats

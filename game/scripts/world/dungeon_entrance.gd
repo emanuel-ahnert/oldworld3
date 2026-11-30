@@ -10,6 +10,7 @@ const BOULDER := "res://assets/nature/boulder.glb"
 
 var zone: Zone
 var index := 0
+var mouth := Vector3(0, 0, 0.4)  ## local: walking within ENTER_DIST of it goes in
 var _hint_at := 0.0
 
 
@@ -27,6 +28,20 @@ static func build(parent: Node3D, terrain: Terrain, p_zone: Zone, i: int) -> Dun
 func _make(terrain: Terrain, center: Vector3, yaw: float, seed: int) -> void:
 	position = center
 	rotation.y = yaw
+	if String(zone.dungeons[index].kind) == "mausoleum":
+		# The mausoleum in its big graveyard (Graveyard.build_big, built by the settlement):
+		# the way in is its door.
+		mouth = Vector3(0, 0, Graveyard.DOOR_Z)
+		# Tall torches with the crypt's green fire left and right of the steps.
+		var kd: Dictionary = Dungeon.KINDS.mausoleum
+		var basis0 := Basis(Vector3.UP, yaw)
+		for x in [-Graveyard.TORCH_X, Graveyard.TORCH_X]:
+			var lp := Vector3(x, 0, Graveyard.DOOR_Z + 0.3)
+			var w := center + basis0 * lp
+			var t := torch_post(2.6, kd.flame, kd.light)
+			t.position = lp + Vector3(0, terrain.height_at(w.x, w.z) - center.y - 0.25, 0)
+			add_child(t)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var basis := Basis(Vector3.UP, yaw)
@@ -77,9 +92,9 @@ func _physics_process(_dt: float) -> void:
 	var p := World.player
 	if p == null or World.dungeon != null or p.stats.dead:
 		return
-	var mouth := to_global(Vector3(0, 0, 0.4))
-	var d := Vector2(p.global_position.x - mouth.x, p.global_position.z - mouth.z).length()
-	if d > ENTER_DIST or absf(p.global_position.y - mouth.y) > 3.0:
+	var m := to_global(mouth)
+	var d := Vector2(p.global_position.x - m.x, p.global_position.z - m.z).length()
+	if d > ENTER_DIST or absf(p.global_position.y - m.y) > 3.0:
 		return
 	if p.stats.in_combat():
 		if Combatant.now() > _hint_at:
@@ -91,7 +106,7 @@ func _physics_process(_dt: float) -> void:
 
 ## A wall torch: a stick, a pitch-soaked head, flames and a flickering warm light. Its +Z
 ## points away from the wall (it leans out a little).
-static func torch(light_range: float) -> Node3D:
+static func torch(light_range: float, light_color := Color(1.0, 0.72, 0.45), flame_colors := []) -> Node3D:
 	var t := Torch.new()
 	var stick := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -123,11 +138,11 @@ static func torch(light_range: float) -> Node3D:
 	head.position = top
 	head.rotation.x = 0.35
 	t.add_child(head)
-	var f := flames(0.6)
+	var f := flames(0.6, flame_colors)
 	f.position = top + Vector3(0, 0.06, 0)
 	t.add_child(f)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.72, 0.45)
+	l.light_color = light_color
 	l.light_energy = 2.0
 	l.omni_range = light_range
 	l.omni_attenuation = 1.2
@@ -139,7 +154,8 @@ static func torch(light_range: float) -> Node3D:
 
 ## A tall torch on a pole stuck into the ground (`height` m out of it): a thick pitch-soaked
 ## head, big flames, a strong flickering light.
-static func torch_post(height: float) -> Node3D:
+## flame_colors, light_color: a crypt's green fire ([] and a default: the ordinary fire).
+static func torch_post(height: float, flame_colors := [], light_color := Color(1.0, 0.72, 0.45)) -> Node3D:
 	var t := Torch.new()
 	var pole := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -169,11 +185,11 @@ static func torch_post(height: float) -> Node3D:
 	head.material_override = pitch
 	head.position.y = height + 0.3 + 0.1
 	t.add_child(head)
-	var f := flames(1.4)
+	var f := flames(1.4, flame_colors)
 	f.position.y = height + 0.3 + 0.28
 	t.add_child(f)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.72, 0.45)
+	l.light_color = light_color
 	l.light_energy = 2.6
 	l.omni_range = 11.0
 	l.omni_attenuation = 1.2
@@ -184,7 +200,8 @@ static func torch_post(height: float) -> Node3D:
 
 
 ## Flames (as the camp fire's, Player._flames), `size` times as big.
-static func flames(size: float) -> CPUParticles3D:
+## colors: [core, fading] (a crypt's green fire); [] the ordinary fire's.
+static func flames(size: float, colors := []) -> CPUParticles3D:
 	var f := CPUParticles3D.new()
 	f.amount = int(14 + 12 * size)
 	f.lifetime = 0.55 + 0.15 * size
@@ -202,8 +219,10 @@ static func flames(size: float) -> CPUParticles3D:
 	curve.add_point(Vector2(1, 0.1))
 	f.scale_amount_curve = curve
 	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.85, 0.35, 1.0))
-	grad.set_color(1, Color(0.9, 0.2, 0.05, 0.0))
+	var c0: Color = colors[0] if colors.size() > 0 else Color(1.0, 0.85, 0.35, 1.0)
+	var c1: Color = colors[1] if colors.size() > 1 else Color(0.9, 0.2, 0.05, 0.0)
+	grad.set_color(0, Color(c0, 1.0))
+	grad.set_color(1, Color(c1, 0.0))
 	f.color_ramp = grad
 	var q := QuadMesh.new()
 	q.size = Vector2(0.22, 0.3) * size

@@ -65,7 +65,7 @@ const ABILITIES_MAGE := [
 const POLYMORPH_TIME := 20.0
 const FEAR_TIME := 8.0
 const GOUGE_TIME := 6.0
-const SAP_TIME := 15.0
+const SAP_TIME := 25.0
 var _sheeped: Enemy                 ## the enemy this hero's Polymorph holds (one at a time)
 ## Blizzard: channelled over a circle of BLIZZARD_RADIUS m at the target (fixed when it starts).
 const BLIZZARD_RADIUS := 8.0
@@ -361,7 +361,7 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["gear/cloth_robe"] = robe[0]
 			d["gear/belt"] = robe[2].lerp(robe[1], 0.6)
 		"leather":
-			d["gear/leather_chest"] = MH_LEATHER
+			d["gear/leather_chest"] = Items.leather_color(equipped.chest, class_id)
 			d["gear/belt"] = MH_BELT
 		"mail":
 			d["gear/mail_chest"] = MH_RINGS
@@ -379,7 +379,7 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 	var robed: bool = kind.call("chest") == "cloth"
 	match kind.call("legs"):
 		"leather":
-			d["gear/leather_legs"] = MH_LEATHER.darkened(0.25)
+			d["gear/leather_legs"] = Items.leather_color(equipped.legs, class_id).darkened(0.25)
 		"mail":
 			d["gear/mail_legs"] = MH_RINGS
 		"plate":
@@ -390,14 +390,14 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["trousers"] = (robe[0] as Color).darkened(0.15) if robed else MH_PLAIN[1]
 	match kind.call("hands"):
 		"leather":
-			d["gear/leather_hands"] = MH_LEATHER.darkened(0.2)
+			d["gear/leather_hands"] = Items.leather_color(equipped.hands, class_id).darkened(0.2)
 		"mail":
 			d["gear/mail_hands"] = MH_RINGS
 		"plate":
 			d["gear/plate_hands"] = MH_STEEL
 	match kind.call("feet"):
 		"leather":
-			d["gear/leather_feet"] = MH_LEATHER.darkened(0.3)
+			d["gear/leather_feet"] = Items.leather_color(equipped.feet, class_id).darkened(0.3)
 		"mail":
 			d["gear/mail_feet"] = MH_LEATHER.darkened(0.35)
 		"plate":
@@ -425,7 +425,8 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 	var style := "wild" if d.has("gear/shaman_band") else String(HAIRSTYLES.get(class_id, "neat"))   # (the band over long wild hair, as painted)
 	d["hair_" + style] = hd[0] if not hd.is_empty() and hd[0] != null else Color(0.2, 0.12, 0.07)
 	if not hd.is_empty() and float(hd[1]) > 0.0:
-		d["beard_full" if float(hd[1]) >= 0.8 else "beard_chin"] = hd[2]
+		# (The rogue: a short full beard, kept to the jaw and meeting his hair.)
+		d[("beard_short" if class_id == "rogue" else "beard_full") if float(hd[1]) >= 0.8 else "beard_chin"] = hd[2]
 	return d
 
 
@@ -1046,7 +1047,7 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 		_break_stealth()
 	if stats.uses_mana and float(a.get("mana", 0)) > 0.0:
 		stats.last_cast = t
-	if float(a.cd) > 0.0 and not (a.id == "charge" and has_passive("Juggernaut")):
+	if float(a.cd) > 0.0 and not (a.id == "charge" and has_passive("Juggernaut")) and not (a.id == "stealth" and has_passive("Master of Subtlety")):
 		cooldowns[a.id] = t + float(a.cd)
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
@@ -1301,6 +1302,8 @@ func _execute(a: Dictionary) -> void:
 				e.engage())
 		"stealth":
 			stealthed = not stealthed
+			if stealthed:
+				auto_attacking = false            # (left on, the next swing broke the stealth again)
 			if model.mat:
 				model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
 			model.set_fade(0.5 if stealthed else 0.0)
@@ -1746,7 +1749,8 @@ func _break_stealth() -> void:
 			model.mat.set_shader_parameter("stealth", 0.0)
 		model.set_fade(0.0)
 		model.set_sneak(false)
-		cooldowns["stealth"] = Combatant.now() + 6.0
+		if not has_passive("Master of Subtlety"):          # (it takes the cooldown away)
+			cooldowns["stealth"] = Combatant.now() + 6.0
 
 
 func _enrage() -> float:
@@ -1903,7 +1907,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		var e := source.body as Enemy
 		if not e.data.has("ranged") and e.global_position.distance_to(global_position) < 5.0:
 			source.take_damage(maxi(1, ceili(stats.max_hp * 0.07)), false, stats)
-	World.float_text(global_position + Vector3(0, 2.0, 0), "-%d" % amount + ("!" if crit else ""), Color(1, 0.3, 0.25), 56 if crit else 44, self, crit)
+	World.float_text(global_position + Vector3(0, 2.0, 0), "-%d" % amount, Color(1, 0.3, 0.25), 60 if crit else 44, self, crit)
 	# Enrage (level 3): a crit taken, or 30% on any hit, gives +25% damage for 12 s.
 	if has_passive("Enrage") and (crit or randf() < 0.3):
 		stats.add_buff("enrage", 12.0, {})
@@ -1995,7 +1999,20 @@ func on_kill(e: Enemy) -> void:
 	_gain_xp(gained)
 
 
+var _board_closed_told := {}         ## zones whose closed board was mentioned (once a session)
+var _xp_bits := 0.0                   ## the fractions of XP left over in outgrown zones
+
+
 func _gain_xp(gained: int) -> void:
+	# An outgrown zone (ZoneTypes.outgrown) gives a hundredth of the XP: its kills, its lair,
+	# its quests (fractions are kept, so it adds up).
+	var z := World.zones.zone_at(global_position) if World.zones else null
+	if z and ZoneTypes.outgrown(z.difficulty, stats.level):
+		_xp_bits += gained * ZoneTypes.OUTGROWN_XP
+		gained = int(_xp_bits)
+		_xp_bits -= gained
+		if gained <= 0:
+			return
 	xp += gained
 	World.float_text(global_position + Vector3(0, 2.4, 0), "+%d XP" % gained, Color(0.7, 0.5, 1.0), 40, self)
 	while xp >= Rules.xp_to_next(stats.level):
@@ -2697,7 +2714,7 @@ signal quests_changed
 
 ## Reached the inn of zone z: hand in finished quests (rewards), take on new ones.
 func visit_inn(z: Zone) -> void:
-	for q in quests.visit_inn(z):
+	for q in quests.visit_inn(z, stats.level):
 		var gained := Quests.reward_xp(q, stats.level)
 		var cash := Quests.reward_money(q)
 		money += cash
@@ -2709,9 +2726,13 @@ func visit_inn(z: Zone) -> void:
 			rarity = "epic" if rng.randf() < 0.34 else "rare"
 		var item := Items.generate(int(q.level), rarity, cls, rng)
 		add_item(item)
-		message.emit("%s done: %d XP, %s, %s" % [q.title, gained, Items.money_text(cash), item.name])
+		var shown := maxi(0, int(gained * ZoneTypes.OUTGROWN_XP)) if ZoneTypes.outgrown(z.difficulty, stats.level) else gained
+		message.emit("%s done: %d XP, %s, %s" % [q.title, shown, Items.money_text(cash), item.name])
 		Audio.sfx("level_up", -4.0)
 		_gain_xp(gained)
+	if quests.closed and not _board_closed_told.has(Quests.key_of(z.cell)):
+		_board_closed_told[Quests.key_of(z.cell)] = true
+		message.emit("The notice board of %s has nothing left for a hero of your level" % z.zone_name)
 	if quests.posted:
 		var lair: Array = quests.active.filter(func(q): return q.has("lair") and q.zone == Quests.key_of(z.cell))
 		if not lair.is_empty():

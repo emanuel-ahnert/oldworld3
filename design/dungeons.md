@@ -1,6 +1,7 @@
 # Dungeons
 
-> The next big feature after 0.14. Implemented so far: the Grassland's **Goblin Lair**
+> The next big feature after 0.14. Implemented so far: the Grassland's **Goblin Lair** and the
+> Unholy lands' **Mausoleum**
 > (`game/scripts/world/dungeon.gd`, the entrance in `dungeon_entrance.gd`, the quest in
 > `items/quests.gd`).
 
@@ -39,7 +40,7 @@
   "Locked: slay <boss>" when the hero comes near) until its boss is dead; then it opens like any
   chest, with better loot (an item always, rare or better a third of the time).
 - Opened chests stay open for the round of the dungeon quest (a new round fills them again).
-- A boss's chest holds an enchantment orb 15% of the time (items.md, 5).
+- A boss's chest holds an enchantment orb 30% of the time (items.md, 5).
 
 ## 4. Quest
 
@@ -70,7 +71,29 @@
   Hexers (20%: small, throwing dark bolts), in groups of 1–2 (rarely 3): one in the cave, then
   every 10–13 m along the tunnels, the first about 10 m in. The bosses are goblins or brutes.
 
-## 6. Technical notes
+## 6. The Mausoleum (Unholy lands)
+
+- **Outside: a big graveyard** far out (230–380 m from the settlement, on open ground away from
+  roads and lakes): 40 × 40 m behind an iron fence (the small graveyards are 20 m), its gate
+  toward the settlement. At the back the **mausoleum, the entrance**: a spired gothic tomb, 16 m tall, its
+  black iron double doors in a pointed arch up three steps, a tall torch with green fire on
+  each side (walk into the doors),
+  three crypts round it, rows of graves, dead trees, a cold green glow. **Zombies and ghouls**
+  roam between the graves (five groups).
+- **Inside: a built crypt** from the same generator as the Goblin Lair, about 100 m: straight
+  corridors of one width, upright walls of cut stone blocks, flagstones, a vaulted ceiling,
+  damp green moss low on the walls; torches with cold green flames, a green fire in a stone
+  brazier in the hall; gravestones along the walls. 2–4 corridors from the hall, each ending
+  in a tomb chamber.
+- Monsters: **zombies** (slow, tough; Infected Bite gives **Disease**: 2.5% of max health
+  every 3 s for 30 s, and while it lasts all healing and health regeneration do half), **ghouls** (fast, aggressive, clawing)
+  and **vampires**, all of champion strength. **Bosses: vampire lords** (life drain, mesmerize,
+  dark pact), one per tomb chamber, his chest behind him.
+- The quest: "Clear the Mausoleum", posted with the champion's bounty like the lair's.
+- Models: ghoul, zombie and vampire lord outfits and the mausoleum building generated in
+  game_src/batch15.sh (the outfits baked onto the base body by tools/pipeline/outfit.py).
+
+## 7. Technical notes
 
 - Layout: a plan (Dungeon.plan: tunnels as polylines, caves as circles), deterministic from the
   zone's seed (world seed and cell), the dungeon's index and the quest round. The open space is a 2D distance field (capsules

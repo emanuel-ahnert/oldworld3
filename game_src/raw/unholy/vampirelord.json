@@ -1,0 +1,15 @@
+{
+  "job": "ddf5a3005e",
+  "files": [
+    "unholy/vampirelord.glb",
+    "unholy/vampirelord.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 44.2,
+    "preview": 0.9,
+    "export-glb": 8.1,
+    "total": 53.3
+  },
+  "server_dir": "2026-11-30/023144-ddf5a3005e-vampirelord"
+}

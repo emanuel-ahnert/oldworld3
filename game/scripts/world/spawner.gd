@@ -96,6 +96,15 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 			_spawn_group(kind, pos, d, rng, terrain)
 			made += 1
 	_spawn_champion(rng, terrain, placed)
+	# Zombies and ghouls among the graves of the Mausoleum's big graveyard.
+	for dg in zone.dungeons:
+		if dg.kind != "mausoleum":
+			continue
+		var gb := Basis(Vector3.UP, float(dg.yaw))
+		for h: Vector2 in Graveyard.big_haunts():
+			var hp: Vector3 = Vector3(dg.pos) + gb * Vector3(h.x, 0, h.y)
+			hp.y = terrain.height_at(hp.x, hp.z)
+			_spawn_group("ghoul" if rng.randf() < 0.4 else "zombie", hp, Vector2(hp.x, hp.z).length(), rng, terrain)
 	if OS.get_cmdline_user_args().has("--spawn-report"):
 		var near := 0
 		var elite_d := 1e9
@@ -232,7 +241,7 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 
 ## Nobody camps right in front of a dungeon's entrance.
 func _near_dungeon(x: float, z: float) -> bool:
-	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < 35.0)
+	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < (45.0 if dg.kind == "mausoleum" else 35.0))
 
 
 ## A small camp: a fire ring, and for bandits a tent and crates.

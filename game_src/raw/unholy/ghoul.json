@@ -1,0 +1,15 @@
+{
+  "job": "faa79333c3",
+  "files": [
+    "unholy/ghoul.glb",
+    "unholy/ghoul.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 158.9,
+    "preview": 5.7,
+    "export-glb": 8.7,
+    "total": 173.8
+  },
+  "server_dir": "2026-11-30/022623-faa79333c3-ghoul"
+}

@@ -9,5 +9,7 @@ uniform float strength = 0.16;
 void fragment() {
 	float across = sin(UV.x * PI);
 	float along = pow(1.0 - UV.y, 1.4);
-	ALBEDO = color * strength * across * across * along;
+	// Gone near the camera: it starts right among them, where they showed as pale panes.
+	float near = smoothstep(2.0, 5.0, length(VERTEX));
+	ALBEDO = color * strength * across * across * along * near;
 }

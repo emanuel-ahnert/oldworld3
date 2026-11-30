@@ -58,6 +58,11 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	var clearings: Array[Vector3] = graveyards.duplicate()
 	for dg in dungeons:
 		clearings.append(dg.pos)
+		if dg.kind == "mausoleum":
+			# The big graveyard: four more clearings round the middle (each Graveyard.CLEARING m).
+			for k in 4:
+				var a := TAU * (k + 0.5) / 4.0
+				clearings.append(Vector3(dg.pos) + Vector3(cos(a), 0, sin(a)) * 15.0)
 	scatter.compute(terrain, seed, Settlement.shrine_spots(terrain), info, landmarks, clearings)
 
 

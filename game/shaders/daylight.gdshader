@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
+render_mode unshaded, cull_back, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;   // (from behind, the camera at the start, it filled the screen)
 // The way out of a dungeon (Dungeon): the tunnel's mouth seen from inside, an arch full of
 // daylight: pale sky at the top, the sunlit land lower down, brighter than white (it blooms),
 // its rim soft where the rock takes over.

@@ -10,6 +10,8 @@ static var root: Node3D
 static var enemies: Array[Enemy] = []     ## the monsters around the hero (a dungeon's while he is in one)
 static var dungeon: Dungeon                ## the dungeon the hero is in (design/dungeons.md), or null
 static var smokes: Array[Dictionary] = []    ## {pos: Vector3, radius: float, until: float, node}
+static var _live: Array = []         ## float_text's labels still on screen (for _free_spot)
+const STACK_TIME := 1.2              ## s: a text this young still claims its spot (its whole life)
 
 
 ## Floating combat text above a position (damage numbers, "Miss", XP). With `follow` it rises
@@ -31,9 +33,12 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 	l.fixed_size = true                 # the same size near or far (far ranged hits stay readable)
 	l.pixel_size = 0.0012               # (= the old 0.0072 at the default 6 m camera distance)
 	root.add_child(l)
-	var start := pos + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
+	var start := pos + Vector3(randf_range(-0.1, 0.1), 0, randf_range(-0.1, 0.1))
+	l.offset = _free_spot(start, text, size, follow == player and player != null)
+	_live.append(l)
 	var offset := start - follow.global_position if follow else Vector3.ZERO
 	l.global_position = start
+	l.set_meta("born", Time.get_ticks_msec() / 1000.0)
 	var hold := 0.7 if sticky else 0.0
 	var tw := l.create_tween()
 	tw.set_parallel(true)
@@ -49,6 +54,43 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 		l.global_position = base + Vector3(0, 1.4 * rise, 0), 0.0, 1.0, 1.1 + hold)
 	tw.tween_property(l, "modulate:a", 0.0, 1.1).set_delay(0.4 + hold)
 	tw.chain().tween_callback(l.queue_free)
+
+
+## Where a new combat text goes (its Label3D offset, label pixels, y up): the first spot on
+## the screen not taken by the texts of the last STACK_TIME s where they are now (risen), going
+## up and to alternate sides. Hits on different units overlapped as much as on one (the camera
+## behind the hero, his target ahead): the hero's own get a lane to his left.
+static func _free_spot(at: Vector3, text: String, size: int, own: bool) -> Vector2:
+	var cam := root.get_viewport().get_camera_3d() if root.is_inside_tree() else null
+	_live = _live.filter(func(x): return is_instance_valid(x) and x.is_inside_tree())
+	var lane := Vector2(-size * 2.2, 0.0) if own else Vector2.ZERO
+	if cam == null or cam.is_position_behind(at):
+		return lane
+	var vh := root.get_viewport().get_visible_rect().size.y
+	var k := 0.0012 * vh / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))      # screen px per label px
+	var now := Time.get_ticks_msec() / 1000.0
+	var taken: Array = []                                                   # [center, half size] on screen
+	for o: Label3D in _live:
+		if now - float(o.get_meta("born", 0.0)) > STACK_TIME or cam.is_position_behind(o.global_position):
+			continue
+		var c := cam.unproject_position(o.global_position) + Vector2(o.offset.x, -o.offset.y) * k
+		taken.append([c, Vector2(o.text.length() * o.font_size * 0.33 + 8.0, o.font_size * 0.47) * k * o.scale.x])
+	var base := cam.unproject_position(at)
+	var half := Vector2(text.length() * size * 0.33 + 8.0, size * 0.47) * k
+	var pick := lane
+	for j in 13:
+		var off := lane + Vector2(0.0 if j == 0 else (size * 0.8 if j % 2 == 1 else -size * 0.8), ceili(j / 2.0) * size * 0.95)
+		var c := base + Vector2(off.x, -off.y) * k
+		var free := true
+		for t: Array in taken:
+			var d: Vector2 = (c - t[0]).abs()
+			if d.x < half.x + (t[1] as Vector2).x and d.y < half.y + (t[1] as Vector2).y:
+				free = false
+				break
+		if free:
+			pick = off
+			break
+	return pick
 
 
 ## How far the world is drawn: vegetation and rocks to `view`, everything to `far`. Below 500 m
