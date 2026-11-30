@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://clirsjer6emye"
-path="res://.godot/imported/domehouse_0.png-e83e961aaa751bfbb4a7df0628f07f49.ctex"
+path.s3tc="res://.godot/imported/domehouse_0.png-e83e961aaa751bfbb4a7df0628f07f49.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d2efb4c7a06890031ee4ca2ee49f846e"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/domehouse_0.png"
-dest_files=["res://.godot/imported/domehouse_0.png-e83e961aaa751bfbb4a7df0628f07f49.ctex"]
+dest_files=["res://.godot/imported/domehouse_0.png-e83e961aaa751bfbb4a7df0628f07f49.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

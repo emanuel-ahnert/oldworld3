@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ddan1gno7kd6c"
-path="res://.godot/imported/darkpine_Model_color.png-7b96ac1ad5cb4ca502603a0608319a51.ctex"
+path.s3tc="res://.godot/imported/darkpine_Model_color.png-7b96ac1ad5cb4ca502603a0608319a51.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f2e0ef5a0e52359a40f80f4432153e3a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/darkpine_Model_color.png"
-dest_files=["res://.godot/imported/darkpine_Model_color.png-7b96ac1ad5cb4ca502603a0608319a51.ctex"]
+dest_files=["res://.godot/imported/darkpine_Model_color.png-7b96ac1ad5cb4ca502603a0608319a51.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

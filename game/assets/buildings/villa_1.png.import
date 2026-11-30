@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://drdoorusqg8eo"
-path="res://.godot/imported/villa_1.png-4c72844a07ac41e97b864eaaf7440785.ctex"
+path.s3tc="res://.godot/imported/villa_1.png-4c72844a07ac41e97b864eaaf7440785.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2e82e939cf59da40f19079cd8907023a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/villa_1.png"
-dest_files=["res://.godot/imported/villa_1.png-4c72844a07ac41e97b864eaaf7440785.ctex"]
+dest_files=["res://.godot/imported/villa_1.png-4c72844a07ac41e97b864eaaf7440785.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

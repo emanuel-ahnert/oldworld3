@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4t6ahaqh2gbf"
-path="res://.godot/imported/drybush_1.png-308a73c7b19b97b81356c3727ae77950.ctex"
+path.s3tc="res://.godot/imported/drybush_1.png-308a73c7b19b97b81356c3727ae77950.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1d5170944fe291b8ec06d8d5167555cf"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/drybush_1.png"
-dest_files=["res://.godot/imported/drybush_1.png-308a73c7b19b97b81356c3727ae77950.ctex"]
+dest_files=["res://.godot/imported/drybush_1.png-308a73c7b19b97b81356c3727ae77950.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

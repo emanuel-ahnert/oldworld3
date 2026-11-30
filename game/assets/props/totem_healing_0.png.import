@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b135cnudv8cp0"
-path="res://.godot/imported/totem_healing_0.png-8c8a91d1f86b71eb01adaca9d62dd729.ctex"
+path.s3tc="res://.godot/imported/totem_healing_0.png-8c8a91d1f86b71eb01adaca9d62dd729.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "36a4c3401d177a4e3ac89da48b4a7985"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/totem_healing_0.png"
-dest_files=["res://.godot/imported/totem_healing_0.png-8c8a91d1f86b71eb01adaca9d62dd729.ctex"]
+dest_files=["res://.godot/imported/totem_healing_0.png-8c8a91d1f86b71eb01adaca9d62dd729.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

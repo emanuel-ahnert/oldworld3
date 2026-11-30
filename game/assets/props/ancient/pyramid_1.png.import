@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c47mvp42ujoef"
-path="res://.godot/imported/pyramid_1.png-28de6816feefe80171c7c080f8fc2acb.ctex"
+path.s3tc="res://.godot/imported/pyramid_1.png-28de6816feefe80171c7c080f8fc2acb.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "03513e70a206e87b581add87a9128ef0"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/ancient/pyramid_1.png"
-dest_files=["res://.godot/imported/pyramid_1.png-28de6816feefe80171c7c080f8fc2acb.ctex"]
+dest_files=["res://.godot/imported/pyramid_1.png-28de6816feefe80171c7c080f8fc2acb.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

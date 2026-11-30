@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bm3ws0iltotoo"
-path="res://.godot/imported/obelisk_0.png-ddf07c2196f0c0f3db4b95c79b808b0f.ctex"
+path.s3tc="res://.godot/imported/obelisk_0.png-ddf07c2196f0c0f3db4b95c79b808b0f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "592bf57b0ac92c3462aefe8db934a811"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/ancient/obelisk_0.png"
-dest_files=["res://.godot/imported/obelisk_0.png-ddf07c2196f0c0f3db4b95c79b808b0f.ctex"]
+dest_files=["res://.godot/imported/obelisk_0.png-ddf07c2196f0c0f3db4b95c79b808b0f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

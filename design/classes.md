@@ -102,8 +102,13 @@ leather, Physical/Dark affinities. Resource: **energy** (0–100, +5 per second)
 | 6 | Cheap Shot | Power 10, stuns 3 s | 40 | 20 s |
 | 8 | Gut Slash | Power 75 | 30 | GCD |
 
-Passives: **Improved Sprint** (6): Sprint stamina lasts five times as long. **Cheat Death** (8):
-Once every 2 minutes, a lethal hit leaves 10% health instead.
+Passives (the levels and texts in `AbilityText.PASSIVES`): **Improved Sprint**, **Poison
+Resistance**, **Master of Subtlety**, **Combat Specialization**, **Prey on the Weak**, and:
+- **Cheat Death** (10): once every 2 minutes, a lethal hit leaves 10% health instead and
+  clears every debuff; then every direct hit is dodged for 3 s (the `cheat_death` aura).
+- **Killing Spree** (12): a kill fills the energy and gives +50% speed and +30% damage for 5 s.
+- **Blade Flurry** (14): a melee hit has a 30% chance to strike the nearest other enemy within
+  6 m too (its own roll; never a sapped, gouged or polymorphed one).
 
 ## 5. Priest, Paladin, Warlock, Hunter, Shaman, Druid (implemented 2026-11-13)
 

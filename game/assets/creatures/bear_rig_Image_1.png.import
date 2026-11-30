@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://br6bqxvkxod8w"
-path="res://.godot/imported/bear_rig_Image_1.png-ecc1cc5a97a91c0ff722f54075e1211b.ctex"
+path.s3tc="res://.godot/imported/bear_rig_Image_1.png-ecc1cc5a97a91c0ff722f54075e1211b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fc672b6fafb63f34cf3ab59c0becdc6d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/bear_rig_Image_1.png"
-dest_files=["res://.godot/imported/bear_rig_Image_1.png-ecc1cc5a97a91c0ff722f54075e1211b.ctex"]
+dest_files=["res://.godot/imported/bear_rig_Image_1.png-ecc1cc5a97a91c0ff722f54075e1211b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

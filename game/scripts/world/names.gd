@@ -117,11 +117,38 @@ const PATTERNS := {
 }
 
 
+## Town names: one word from the land's syllables ("Thornwick", "Frostvik", "Ravenmora").
+const TOWN_PATTERNS := {
+	"grassland": ["{gstart}{gend}"],
+	"north": ["{nstart}{nend}"],
+	"desert": ["{ds1}{ds2}{ds3}", "Al-{ds1}{ds2}{ds3}"],
+	"ancient": ["{es1}{es2}{es3}", "Per-{es1}{es3}"],
+	"mediterranean": ["{ms1}{ms2}{ms3}", "{ms1}{ms3}"],
+	"unholy": ["{ustart}{uend}"],
+}
+
+
+## The zone's town: its own name, not a word of the zone's (zone_name).
+static func town(zone_type: String, seed: int, zone_name := "") -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([zone_type, seed, "town"])
+	var pats: Array = TOWN_PATTERNS.get(zone_type, TOWN_PATTERNS.grassland)
+	var out := ""
+	for tries in 8:
+		out = _expand(pats[rng.randi() % pats.size()], rng)
+		if zone_name == "" or not zone_name.contains(out.trim_prefix("Al-").trim_prefix("Per-")):
+			break
+	return out
+
+
 static func make(zone_type: String, seed: int) -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([zone_type, seed, 500])
 	var pats: Array = PATTERNS.get(zone_type, PATTERNS.grassland)
-	var p: String = pats[rng.randi() % pats.size()]
+	return _expand(pats[rng.randi() % pats.size()], rng)
+
+
+static func _expand(p: String, rng: RandomNumberGenerator) -> String:
 	var out := ""
 	var i := 0
 	while i < p.length():

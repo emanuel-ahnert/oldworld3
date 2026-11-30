@@ -110,6 +110,7 @@ func _ready() -> void:
 	_hero_auras = _aura_row(Vector2.ZERO, _hero.root)
 	_target_auras = _aura_row(Vector2.ZERO, _target.root)
 	_dock_frames()
+	_build_camp()
 	_msg = _label(Vector2(0, 0), 26)
 	_msg.anchor_left = 0.5
 	_msg.anchor_right = 0.5
@@ -200,6 +201,61 @@ const FRAME_W := 300
 const FRAME_GAP := 16
 const BAR_HALF := 3 * 74
 const BAR_BOTTOM := -46
+
+
+## The camp fire's button in the bottom left corner: its icon, the cooldown's clock sweep and
+## the seconds left over it; lit up while resting.
+var _camp: Panel
+var _camp_sweep: Sweep
+var _camp_cd: Label
+var _camp_style: StyleBoxFlat
+
+
+func _build_camp() -> void:
+	_camp = Panel.new()
+	_camp_style = StyleBoxFlat.new()
+	_camp_style.bg_color = Color(0.05, 0.04, 0.03, 0.75)
+	_camp_style.border_color = Color(0.45, 0.38, 0.28)
+	_camp_style.set_border_width_all(2)
+	_camp_style.set_corner_radius_all(4)
+	_camp.add_theme_stylebox_override("panel", _camp_style)
+	_camp.anchor_top = 1.0
+	_camp.anchor_bottom = 1.0
+	_camp.offset_left = 18
+	_camp.offset_right = 18 + 60
+	_camp.offset_top = -18 - 60
+	_camp.offset_bottom = -18
+	add_child(_camp)
+	var tex := Icons.get_icon("camp")
+	if tex:
+		var icon := TextureRect.new()
+		icon.texture = tex
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		icon.position = Vector2(2, 2)
+		icon.size = Vector2(56, 56)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_camp.add_child(icon)
+	_camp_sweep = Sweep.new()
+	_camp_sweep.position = Vector2(2, 2)
+	_camp_sweep.size = Vector2(56, 56)
+	_camp_sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_camp.add_child(_camp_sweep)
+	_camp_cd = _label(Vector2(0, 16), 20, _camp)
+	_camp_cd.size = Vector2(60, 24)
+	_camp_cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var key := _label(Vector2(4, 1), 13, _camp)
+	key.text = "C"
+	Tip.attach(_camp, func(): return "Camp Fire (C)\nRest by a fire: health, mana and energy come back fast. Moving, an ability or a hit ends it; a hit on a hero sitting by the fire is always critical.\nCooldown %d s." % int(Player.CAMP_COOLDOWN))
+
+
+func _update_camp() -> void:
+	if _camp == null:
+		return
+	var left := player.camp_ready_at - Combatant.now()
+	_camp_sweep.frac = clampf(left / Player.CAMP_COOLDOWN, 0.0, 1.0) if left > 0.0 else 0.0
+	_camp_cd.text = "%d" % ceili(left) if left > 0.0 else ""
+	_camp_style.border_color = Color(1.0, 0.7, 0.3) if player.camp else Color(0.45, 0.38, 0.28)
 
 
 func _dock_frames() -> void:
@@ -497,7 +553,8 @@ func show_level(level: int, learned: Array) -> void:
 
 ## After a death: the penalty, under a red "You died".
 func show_death(lines: Array) -> void:
-	_banner("You died", lines, Color(0.95, 0.25, 0.2), Color(1.0, 0.85, 0.75))
+	var by := player.slain_by if player else ""
+	_banner("You have been slain by %s" % by if by != "" else "You died", lines, Color(0.95, 0.25, 0.2), Color(1.0, 0.85, 0.75))
 
 
 ## A big title in the upper middle with lines under it, fading in and out.
@@ -509,7 +566,7 @@ func _banner(title: String, lines: Array, title_color: Color, line_color: Color)
 	box.offset_top = 190
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
-	var t := _label(Vector2.ZERO, 58, box)
+	var t := _label(Vector2.ZERO, 58 if title.length() <= 24 else 44, box)     # (a killer's long name)
 	t.text = title
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_color", title_color)
@@ -544,6 +601,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(_dt: float) -> void:
 	if player == null:
 		return
+	_update_camp()
 	if _slots.is_empty():
 		_build_action_bar()
 	if _map == null:
@@ -573,6 +631,7 @@ func _process(_dt: float) -> void:
 		player.quests_changed.connect(_update_quests)
 		player.level_banner.connect(show_level)
 		player.death_banner.connect(show_death)
+		player.entered_town.connect(func(town: String, zone: String): show_zone(town, "a town of %s" % zone))
 		_combat = CombatIcon.new()
 		_combat.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_combat.offset_left = -26

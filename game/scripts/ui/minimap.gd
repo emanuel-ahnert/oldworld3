@@ -111,6 +111,11 @@ func _draw_map() -> void:
 		for c in t.crossings:
 			v.draw_circle(_w(o + c), 4.0, Color(1, 0.9, 0.5))
 		v.draw_rect(Rect2(_w(o + Vector2(-12, -38)), Vector2(14, 14) * k), Color(0.95, 0.85, 0.6))     # inn
+		var tw := _w(o + Vector2(0, -52))
+		var fnt := get_theme_default_font()
+		var tsz := fnt.get_string_size(z.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+		v.draw_string_outline(fnt, tw - Vector2(tsz.x / 2, 0), z.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+		v.draw_string(fnt, tw - Vector2(tsz.x / 2, 0), z.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.92, 0.7))
 		for ch in z.chests:
 			if not ch.is_inside_tree():
 				continue                      # a zone still being attached (ZoneManager)

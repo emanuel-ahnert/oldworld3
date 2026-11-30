@@ -39,6 +39,7 @@ var _pic_path := ""
 
 
 func _ready() -> void:
+	Game.use_cursor(true)
 	var args := OS.get_cmdline_user_args()
 	_shot = args[1] if args.size() == 2 and args[0] == "--title-shot" else ""
 	if not args.is_empty() and _shot == "":
@@ -344,6 +345,10 @@ func _show_hero(cid: String) -> void:
 	_preview_vp.add_child(_hero)
 	_hero.build(Player.look_of(cid))
 	_hero.anim.set_move("idle")
+
+
+func _exit_tree() -> void:
+	Game.use_cursor(false)              # (its texture freed before the engine shuts down)
 
 
 func _notification(what: int) -> void:

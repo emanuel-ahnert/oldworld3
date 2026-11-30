@@ -135,7 +135,9 @@ From Oldworld2, with rounds replaced by ticks every 3 s. Damage and healing over
 - Out of combat, after 5 s: health regenerates 2% of max HP per second (Warriors 4%, from
   Oldworld2's double regeneration).
 - **Camp:** press C while standing still out of combat: a fire is lit and health regenerates
-  10% per second until the hero moves (from Oldworld2).
+  10% per second until the hero moves (from Oldworld2). One fire a minute (60 s cooldown from
+  lighting it, shown by the camp button in the bottom left corner with its clock). A hit on a
+  hero sitting by the fire is always a critical hit, and it gets him up.
 - Food (later, with items): heals over 20 s while sitting.
 
 ## 10. XP and Levels
@@ -145,6 +147,7 @@ Oldworld2's curve, unchanged:
 ```
 KillsNeeded(L) = round(2 + 2 × log2(L))       # same-level trash kills from L to L+1
 EnemyXP        = 10 × EnemyLevel × TierMod × LevelMod
+(every gain, kills and quests, then × 0.5: Rules.XP_RATE, since 0.17)
 XPToNext(L)    = KillsNeeded(L) × 10 × L
 LevelMod       = clamp(1 + 0.1 × (EnemyLevel − PlayerLevel), 0.1, 1.5)
 TierMod        = trash 1, elite 2, champion 3, boss 5

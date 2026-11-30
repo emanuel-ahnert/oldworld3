@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dsbm1maj3vk5u"
-path="res://.godot/imported/mail_rings.png-97b32eed5a63b94eb7f03d08afb9efbe.ctex"
+path.s3tc="res://.godot/imported/mail_rings.png-97b32eed5a63b94eb7f03d08afb9efbe.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/characters/mh/mail_rings.png"
-dest_files=["res://.godot/imported/mail_rings.png-97b32eed5a63b94eb7f03d08afb9efbe.ctex"]
+dest_files=["res://.godot/imported/mail_rings.png-97b32eed5a63b94eb7f03d08afb9efbe.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvxc4gcmdt31y"
-path="res://.godot/imported/beech_beech_leaves.png-37427de6393eaa97d53ea4b102b9379c.ctex"
+path.s3tc="res://.godot/imported/beech_beech_leaves.png-37427de6393eaa97d53ea4b102b9379c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9d16d9a9a17712fcd600dd1753c022c8"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/beech_beech_leaves.png"
-dest_files=["res://.godot/imported/beech_beech_leaves.png-37427de6393eaa97d53ea4b102b9379c.ctex"]
+dest_files=["res://.godot/imported/beech_beech_leaves.png-37427de6393eaa97d53ea4b102b9379c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

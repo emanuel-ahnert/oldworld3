@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfsku7juhoj37"
-path="res://.godot/imported/sandsnake_rig_Image_1.png-e8b0997961a6340195f93762bba7e463.ctex"
+path.s3tc="res://.godot/imported/sandsnake_rig_Image_1.png-e8b0997961a6340195f93762bba7e463.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a513e931314c0c1836432fd622a375d1"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/sandsnake_rig_Image_1.png"
-dest_files=["res://.godot/imported/sandsnake_rig_Image_1.png-e8b0997961a6340195f93762bba7e463.ctex"]
+dest_files=["res://.godot/imported/sandsnake_rig_Image_1.png-e8b0997961a6340195f93762bba7e463.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfd6g1wg1tofj"
-path="res://.godot/imported/olive_olive_bark.png-552e5a0f02e1a9aa80b1b77c185b654e.ctex"
+path.s3tc="res://.godot/imported/olive_olive_bark.png-552e5a0f02e1a9aa80b1b77c185b654e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0ef987704127be5aa8480a754c1a98e8"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/olive_olive_bark.png"
-dest_files=["res://.godot/imported/olive_olive_bark.png-552e5a0f02e1a9aa80b1b77c185b654e.ctex"]
+dest_files=["res://.godot/imported/olive_olive_bark.png-552e5a0f02e1a9aa80b1b77c185b654e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

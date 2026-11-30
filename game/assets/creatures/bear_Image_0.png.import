@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d3wuvne24ien8"
-path="res://.godot/imported/bear_Image_0.png-29f68078e0060d1dfc03fb6a184664a4.ctex"
+path.s3tc="res://.godot/imported/bear_Image_0.png-29f68078e0060d1dfc03fb6a184664a4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "94a14053c27e5e2a93b31f090dfda3d2"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/bear_Image_0.png"
-dest_files=["res://.godot/imported/bear_Image_0.png-29f68078e0060d1dfc03fb6a184664a4.ctex"]
+dest_files=["res://.godot/imported/bear_Image_0.png-29f68078e0060d1dfc03fb6a184664a4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -567,12 +567,20 @@ func _physics_process(dt: float) -> void:
 				engage()
 			elif t > _wander_at:
 				_wander_at = t + randf_range(6, 16)
-				_wander_to = home + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8))
+				_wander_to = _wander_spot()
+				_wander_check = t + 1.5
+				_wander_from = global_position
 			var w := _wander_to - global_position
 			w.y = 0
 			if _wander_to != Vector3.ZERO and w.length() > 0.8:
 				want = w.normalized()
 				speed = 1.6
+				# Stuck (against a wall, a tree): no headway in 1.5 s, it gives up and stands.
+				if t > _wander_check:
+					if global_position.distance_to(_wander_from) < 0.4:
+						_wander_to = global_position
+					_wander_check = t + 1.5
+					_wander_from = global_position
 		State.CHASE:
 			stats.check_wading(global_position)
 			if is_feared():
@@ -580,6 +588,25 @@ func _physics_process(dt: float) -> void:
 				if not stats.stunned():
 					want = _fear_move(t)
 					speed = data.speed * stats.move_factor() * 0.85
+			elif _fighting_guard():
+				# A town guard struck it: it turns on him instead of the hero (Villager._strike),
+				# for as long as he keeps after it. (Guards have no health to lose: the blows only show.)
+				stats.mark_combat()
+				var tg := guard_foe.global_position - global_position
+				tg.y = 0.0
+				speed = data.speed * stats.move_factor()
+				if stats.stunned():
+					speed = 0.0
+				elif tg.length() > float(data.reach) + 0.9:
+					want = tg.normalized()
+				else:
+					speed = 0.0
+					_face(tg, dt, 10.0)
+					if t >= _swing_at:
+						_swing_at = t + stats.swing_time
+						_strike()
+						if humanoid:
+							humanoid.anim.play_shot(["attack1", "attack2", "attack3"][randi() % 3])
 			elif p == null or p.stats.dead or (global_position.distance_to(home) > LEASH and t - _last_hurt > LEASH_GRACE):
 				_go_home()
 			else:
@@ -772,9 +799,29 @@ func engage() -> void:
 	stats.mark_combat()
 	_swing_at = Combatant.now() + 0.6
 	Audio.sfx("alert", -8.0)
-	for m in group:
-		if m != self and m.state == State.IDLE and m.global_position.distance_to(global_position) < SOCIAL:
-			m.engage()
+	for m in _social_peers():
+		m.engage()
+
+
+## Who joins when this one is pulled: its group within SOCIAL m; in a dungeon every monster
+## within SOCIAL m, of any kind, with open way between them (not through the rock from the
+## next tunnel). Never one that is sapped or a sheep: it sleeps on, and calls no one.
+func _social_peers() -> Array:
+	var out: Array = []
+	var pool: Array = group.duplicate()
+	var dg: Dungeon = World.dungeon
+	var inside := dg != null and dg.enemies.has(self)
+	if inside:
+		pool = dg.enemies
+	for m in pool:
+		if m == self or not is_instance_valid(m) or m.state != State.IDLE or m.global_position.distance_to(global_position) >= SOCIAL:
+			continue
+		if m.stats.has_buff("sap") or m.is_sheep():
+			continue
+		if inside and not dg.open_between(global_position, m.global_position):
+			continue
+		out.append(m)
+	return out
 
 
 func _go_home() -> void:
@@ -1073,6 +1120,23 @@ func _swarm_count() -> void:
 ## A town guard struck it: its death gives the hero nothing (Villager guards). Its health bar
 ## turns grey to show it.
 var guard_hit := false
+var guard_foe: Node3D             ## the guard it fights instead of the hero (Villager), or null
+
+
+func turn_on_guard(g: Node3D) -> void:
+	guard_foe = g
+	if state == State.IDLE:
+		state = State.CHASE
+
+
+## Still fighting that guard: he's there and still after it.
+func _fighting_guard() -> bool:
+	if guard_foe == null:
+		return false
+	if not is_instance_valid(guard_foe) or guard_foe.get("_foe") != self:
+		guard_foe = null
+		return false
+	return true
 
 
 ## The nameplate bar's colour: yellow for creatures that only defend themselves, orange for
@@ -1121,6 +1185,36 @@ func _on_died(killer: Combatant) -> void:
 
 const PARK_DIST := 155.0          ## m: beyond this an idle or dead enemy's model is parked
 var _parked := false
+
+
+var _wander_check := 0.0
+var _wander_from := Vector3.ZERO
+const WANDER_R := 8.0             ## m round home an idle monster strolls to
+const BOSS_WANDER_R := 2.5        ## a dungeon boss stays in his chamber
+
+
+## Where an idle monster strolls next: somewhere round its home. In a dungeon only a spot in
+## the open, a metre off the walls, with the straight way there clear (it walked into the rock
+## and stuck); none found: it stays.
+func _wander_spot() -> Vector3:
+	var r := BOSS_WANDER_R if rank == "boss" else WANDER_R
+	var dg: Dungeon = World.dungeon
+	for tries in (8 if dg else 1):
+		var to := home + Vector3(randf_range(-r, r), 0, randf_range(-r, r))
+		if dg == null:
+			return to
+		var a: Vector3 = dg.to_local(global_position)
+		var b: Vector3 = dg.to_local(to)
+		var steps := maxi(2, ceili(Vector2(b.x - a.x, b.z - a.z).length()))
+		var clear := true
+		for k in range(1, steps + 1):
+			var q := a.lerp(b, float(k) / steps)
+			if dg.sdf(Vector2(q.x, q.z)) > -1.0:
+				clear = false
+				break
+		if clear:
+			return to
+	return global_position
 
 
 func _park_check() -> void:

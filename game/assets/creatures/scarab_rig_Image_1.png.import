@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://usktyohvkqs0"
-path="res://.godot/imported/scarab_rig_Image_1.png-bcce6ab2fc2c1a07b9de21dc8f229d50.ctex"
+path.s3tc="res://.godot/imported/scarab_rig_Image_1.png-bcce6ab2fc2c1a07b9de21dc8f229d50.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9bd373ca8158c831be176fd94477a511"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/scarab_rig_Image_1.png"
-dest_files=["res://.godot/imported/scarab_rig_Image_1.png-bcce6ab2fc2c1a07b9de21dc8f229d50.ctex"]
+dest_files=["res://.godot/imported/scarab_rig_Image_1.png-bcce6ab2fc2c1a07b9de21dc8f229d50.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

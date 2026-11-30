@@ -48,7 +48,7 @@ static func write_save(p: Player) -> void:
 	var d := {
 		"version": 1, "seed": seed, "class": p.cls, "home": [home.x, home.y],
 		"level": p.stats.level, "xp": p.xp, "money": p.money,
-		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(),
+		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,
 		"hp": p.stats.hp, "loadout": p.loadout, "passives": p.passive_loadout,
 		"pos": [p.global_position.x, p.global_position.y, p.global_position.z] if World.dungeon == null else [World.dungeon.outside.x, World.dungeon.outside.y, World.dungeon.outside.z],
@@ -67,3 +67,17 @@ static func write_save(p: Player) -> void:
 static func delete_save() -> void:
 	if has_save():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_FILE))
+
+
+## The mouse cursor: a leather gauntlet, its fingertip on the hotspot (tools/icons/make_cursor.py).
+## Set from code by the title and the game, and taken off when they go (set in the project
+## settings, the engine leaked its texture at every exit).
+const CURSOR := "res://assets/ui/cursor.png"
+const CURSOR_HOT := Vector2(1, 1)
+
+
+static func use_cursor(on: bool) -> void:
+	if on and ResourceLoader.exists(CURSOR):
+		Input.set_custom_mouse_cursor(load(CURSOR), Input.CURSOR_ARROW, CURSOR_HOT)
+	else:
+		Input.set_custom_mouse_cursor(null, Input.CURSOR_ARROW)

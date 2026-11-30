@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dt1t7mobjywwk"
-path="res://.godot/imported/linden_linden_leaves.png-5c1ba87a0fe26528e77f150b3937c33a.ctex"
+path.s3tc="res://.godot/imported/linden_linden_leaves.png-5c1ba87a0fe26528e77f150b3937c33a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "50532fe57644609d4af650132bc25b75"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/linden_linden_leaves.png"
-dest_files=["res://.godot/imported/linden_linden_leaves.png-5c1ba87a0fe26528e77f150b3937c33a.ctex"]
+dest_files=["res://.godot/imported/linden_linden_leaves.png-5c1ba87a0fe26528e77f150b3937c33a.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

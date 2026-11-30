@@ -84,7 +84,7 @@ const TYPES := {
 		"trees": {"deadtree": 0.4, "darkpine": 0.6},
 		"bushes": true, "bush_kind": "deadbush", "bush_density": 2.5, "eyes": true,
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
-		"enemies": {"dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2, "vampire": 10},
+		"enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
 		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb"],
 		"music": "unholy", "village_music": "chapel", "names": "unholy",

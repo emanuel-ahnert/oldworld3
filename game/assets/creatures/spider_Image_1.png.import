@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://makt771axdc4"
-path="res://.godot/imported/spider_Image_1.png-034b39cfccc43ddccad8b80e6ff514ce.ctex"
+path.s3tc="res://.godot/imported/spider_Image_1.png-034b39cfccc43ddccad8b80e6ff514ce.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8ae450d4d938854f6b578010c823864b"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/spider_Image_1.png"
-dest_files=["res://.godot/imported/spider_Image_1.png-034b39cfccc43ddccad8b80e6ff514ce.ctex"]
+dest_files=["res://.godot/imported/spider_Image_1.png-034b39cfccc43ddccad8b80e6ff514ce.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

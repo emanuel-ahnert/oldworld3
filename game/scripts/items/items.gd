@@ -20,6 +20,7 @@ const RARITY := {
 	"epic": {"mod": 1.75, "color": Color(0.75, 0.35, 1.0), "price": 75, "bonus": 3},
 }
 ## Rarity odds per source (common, uncommon, rare, epic), items.md section 7.
+const SHOP_DAMAGE := 0.8          ## a merchant's weapons hit 20% softer than found ones of their level
 const ODDS := {"trash": [80, 18, 2, 0], "elite": [55, 35, 9, 1], "champion": [0, 60, 34, 6], "shop": [100, 0, 0, 0]}
 
 ## Armor types: a class wears its own and lighter ones.
@@ -183,6 +184,7 @@ static func orb(kind: String, ilvl: int) -> Dictionary:
 
 const POTION := {"name": "Healing Potion", "slot": "potion", "kind": "potion", "ilvl": 1, "rarity": "common", "stats": {}, "count": 1}
 const POTION_HEAL := 0.35      ## of max HP
+const POTION_DROP := 0.3          ## potions drop (kills, chests) at 30% of the first rates: 9% elite, 3.6% trash, 15% chests
 const POTION_CD := 60.0
 
 
@@ -303,6 +305,8 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			# suffix on top: a better rarity never lowers it). Physical weapons carry no Attack:
 			# their Damage is what makes them hit harder.
 			stats["damage"] = weapon_damage_for(ilvl, rarity, kind)
+			if shop:
+				stats["damage"] = maxi(1, roundi(float(stats.damage) * SHOP_DAMAGE))
 			if stat == "magic":
 				_add(stats, "magic", b * 2.2)
 				_add(stats, "mana", b * 0.6)
@@ -315,6 +319,8 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			var o: Dictionary = OFFHANDS[kind]
 			if kind in OFF_WEAPONS:
 				stats["damage"] = weapon_damage_for(ilvl, rarity, "dagger")
+				if shop:
+					stats["damage"] = maxi(1, roundi(float(stats.damage) * SHOP_DAMAGE))
 				_add(stats, o.stat, b * 0.75)
 			else:
 				_add(stats, o.stat, b * 1.5)
@@ -400,6 +406,20 @@ static func sell_price(item: Dictionary) -> int:
 	if item.slot == "orb":
 		return int(item.ilvl) * 60
 	return maxi(1, roundi(int(item.ilvl) * int(RARITY[item.rarity].price) * float(SLOT_MOD.get(item.slot, 0.5))))
+
+
+## The town wizard draws a weapon's enchantment back out into its orb (an orb of the weapon's
+## item level), for EXTRACT_PER_LEVEL × that level, never less than twice what the orb would
+## sell for at a merchant (so extracting and selling never pays).
+const EXTRACT_PER_LEVEL := 150
+
+
+static func extract_cost(item: Dictionary) -> int:
+	var en := String(item.get("enchant", ""))
+	if en == "":
+		return 0
+	var orb_value := sell_price(orb(en, int(item.ilvl)))
+	return maxi(int(item.ilvl) * EXTRACT_PER_LEVEL, 2 * orb_value)
 
 
 static func buy_price(item: Dictionary, level: int) -> int:

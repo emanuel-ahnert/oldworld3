@@ -21,7 +21,8 @@ var face := NAN
 ## Guards fight: monsters that come for the village (chasing someone, or inside the palisade)
 ## within SIGHT m of the post are run down and struck (STRIKE of their health a blow, every
 ## SWING s). A monster a guard has struck gives the hero nothing when it dies (Enemy.guard_hit):
-## no XP, no loot, no quest credit. Monsters don't strike back at guards. Past LEASH m from the
+## no XP, no loot, no quest credit. A monster a guard strikes turns on him (Enemy.turn_on_guard)
+## and leaves the hero alone while he keeps after it; his health isn't counted (no losing). Past LEASH m from the
 ## post, or when the monster dies or turns back, the guard walks back to the gate.
 var guard := false
 const SIGHT := 19.2                ## m (was 24)
@@ -59,6 +60,15 @@ const MERCHANT_LOOK := {"mh": "male", "dress": {"gear/cloth_robe": Color(0.36, 0
 	"beard_full": Color(0.32, 0.2, 0.1)}}
 
 
+## The town's wizard (Settlement): a deep blue robe with gold, the mage's hat, a long grey beard.
+const WIZARD_LOOK := {"mh": "male", "dress": {
+	"gear/cloth_robe": Color(0.1, 0.13, 0.36), "trousers": Color(0.08, 0.1, 0.26), "gear/belt": Color(0.7, 0.55, 0.2),
+	"shoes": Color(0.12, 0.09, 0.07), "gear/mage_head": Color(0.1, 0.13, 0.36), "beard_full": Color(0.7, 0.7, 0.72)}}
+const WIZARD_NAMES := ["Aldous", "Merrin", "Thalben", "Ozric", "Belamir", "Fennick", "Quillon", "Erasmus", "Tobias",
+	"Alaric", "Cornelius", "Ignatius", "Barnaby", "Lucan", "Mordecai", "Percival", "Septimus", "Wendel"]
+var title := ""                   ## a name over the head (the wizard)
+
+
 static func townsfolk_look(rng: RandomNumberGenerator) -> Dictionary:
 	return {"mh": "male" if rng.randf() < 0.55 else "female", "dress": {
 		"shirt": SHIRTS[rng.randi() % SHIRTS.size()], "trousers": TROUSERS[rng.randi() % TROUSERS.size()],
@@ -73,6 +83,8 @@ func _ready() -> void:
 	var dir := "res://assets/characters/%s/" % outfit
 	if look.is_empty() and outfit == "merchant":
 		look = MERCHANT_LOOK                # (a rich robe and a cap: told apart from the villagers)
+	elif look.is_empty() and outfit == "wizard":
+		look = WIZARD_LOOK
 	elif look.is_empty() and outfit in TOWNSFOLK:
 		look = townsfolk_look(_rng)
 	_model.build(look if not look.is_empty() else {"outfit": dir + outfit, "pick": [1, 1, 1, 1, 1]})
@@ -83,6 +95,19 @@ func _ready() -> void:
 	_wait = _rng.randf_range(1.0, 6.0)
 	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
 		(gi as GeometryInstance3D).visibility_range_end = 90.0
+	if title != "":
+		var l := Label3D.new()
+		l.text = title
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.fixed_size = true
+		l.pixel_size = 0.0011
+		l.font_size = 26
+		l.outline_size = 8
+		l.modulate = Color(0.65, 0.75, 1.0)
+		l.position.y = 2.2
+		l.visibility_range_end = 40.0
+		l.no_depth_test = false
+		add_child(l)
 
 
 func _process(dt: float) -> void:
@@ -198,5 +223,6 @@ func _strike(e: Enemy) -> void:
 		_stats.setup(10, {"hp": 1000.0, "attack": 20.0, "defense": 20.0})
 	_model.anim.play_shot("attack1")
 	e.mark_guard_hit()
+	e.turn_on_guard(self)                 # the monster fights him now, not the hero
 	e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * STRIKE * randf_range(0.85, 1.0))), false, _stats)
 	Audio.hit("sword", false, -4.0, e.surface())

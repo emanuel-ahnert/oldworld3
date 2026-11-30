@@ -54,7 +54,7 @@ Enemies are a creature plus an optional class, as in Oldworld2. Tiers:
 |------|-----:|-----:|---:|-------|
 | Trash | ~40% | ~50% | 1× | Beasts, goblins; fight in packs |
 | Elite | ~70% | ~100% | 2× | Humanoids with a class; the main source of gear later |
-| Champion | ~100% | ~110% | 3× | Random modifier (Swift, Thorned, …); later |
+| Champion | ~100% | ~110% | 3× | Random modifier (Burning, Swift, Shielded, Thorned, Winged); later |
 | Boss | 200%+ | ~120% | 5× | Later |
 
 ### 4.1 Grassland Enemies (v1)
@@ -147,7 +147,13 @@ dungeons, treasure.
 - **Ground:** the terrain shader adds drier and darker grass patches, bare-soil spots and soil
   grit (zone key `bare`); **ground clutter** (`world/clutter.gd`) puts grass tufts, flowers and
   pebbles near the hero, more on High graphics quality.
-- **Village people:** a merchant at the stall and two villagers walking over the plaza
+- **Town names** (`ZoneNames.town`): every settlement has its own name from the land's
+  syllables (Thornwick, Frostvik, Per-Merka, Ravenmora), shown as a banner on walking in through
+  the palisade, on the minimap over the inn and on the notice board's messages.
+- **Guards:** a monster a gate guard strikes turns on him and leaves the hero alone while he
+  keeps after it (`Enemy.turn_on_guard`).
+- **Village people:** a merchant at the stall, a wizard by the notice board (draws
+  enchantments out into orbs, design/items.md 5) and two villagers walking over the plaza
   (`world/villager.gd`); they turn to face the hero.
 - **World map** (M, `ui/world_map.gd`): visited zones with name, type and difficulty; their
   neighbors by type color only.

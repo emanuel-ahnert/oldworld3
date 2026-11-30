@@ -107,3 +107,6 @@ shield_wall | a large round bronze hoplite shield raised edge to edge with a sec
 dark_pact | a black chalice of blood glowing crimson with a purple bat-winged sigil above it, deep purple background
 ancient_curse | an old mummy bandage unravelling around a glowing sickly green eye hieroglyph, dusty sand background
 sacred_ward | a golden sun disc with radiant rays forming a protective dome ward, warm gold background
+camp | a small crackling camp fire of crossed logs ringed by stones with warm orange flames and sparks, deep night blue background
+killing_spree | two crossed daggers dripping red with a burst of red speed streaks behind them, dark crimson background
+blade_flurry | three curved silver dagger blades spinning in a whirling circle of motion blur arcs, steel grey background

@@ -2,6 +2,7 @@
 # Generated music takes (ACE-Step, tools/audio/prompts) into the game: each chosen take
 # leveled to the same loudness (-18 LUFS, peaks under -1 dB), a short fade-in and a longer
 # fade-out (the game plays another take of the same track after one ends, scripts/audio.gd),
+# Vorbis quality 3 (~100 kbps; 5 made the music 120 MB of the release),
 # as game/assets/audio/music/<track>.ogg, <track>_2.ogg, ... in the order given.
 #   tools/audio/master_music.sh <takes_dir> <track>:<take>[,<take>...] ...
 #   tools/audio/master_music.sh /tmp/music1 grassland:1,2,3 fight:1,2
@@ -24,7 +25,7 @@ for spec in "$@"; do
     fo=$(python3 -c "print(max(0.0, $dur - 4.0))")
     ffmpeg -loglevel error -y -i "$f" \
       -af "loudnorm=I=-18:TP=-1.5:LRA=14,afade=t=in:d=1.5,afade=t=out:st=$fo:d=4,aresample=48000" \
-      -c:a libvorbis -q:a 5 "$out/$name.ogg"
+      -c:a libvorbis -q:a 3 "$out/$name.ogg"
     echo "$name.ogg <- $(basename "$f")"
   done
 done

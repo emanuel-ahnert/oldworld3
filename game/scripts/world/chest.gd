@@ -74,15 +74,34 @@ func _process(_dt: float) -> void:
 		opened = true
 		_show()
 		return
-	if p.stats.dead or p.stats.in_combat():
+	if p.stats.dead or p.global_position.distance_to(global_position) >= OPEN_DIST:
 		return
-	if p.global_position.distance_to(global_position) < OPEN_DIST:
-		if is_instance_valid(locked_by) and not locked_by.stats.dead:
-			if Combatant.now() > _lock_hint:
-				_lock_hint = Combatant.now() + 4.0
-				p.message.emit("Locked: slay %s first" % locked_by.champion)
-			return
-		_open(p)
+	if p.stealthed:
+		if Combatant.now() > _lock_hint:
+			_lock_hint = Combatant.now() + 4.0
+			p.message.emit("You can't open a chest while in stealth")
+		return
+	if p.stats.in_combat() or _hunted(p):
+		if Combatant.now() > _lock_hint:
+			_lock_hint = Combatant.now() + 4.0
+			p.message.emit("You can't open a chest in combat")
+		return
+	if is_instance_valid(locked_by) and not locked_by.stats.dead:
+		if Combatant.now() > _lock_hint:
+			_lock_hint = Combatant.now() + 4.0
+			p.message.emit("Locked: slay %s first" % locked_by.champion)
+		return
+	_open(p)
+
+
+## Something is after the hero (chasing, not fleeing in fear) though no blow has landed for a
+## while: still a fight, the chest stays shut. (in_combat() alone lapses 5 s after the last hit.)
+func _hunted(p: Player) -> bool:
+	for e in World.enemies:
+		if is_instance_valid(e) and not e.stats.dead and e.state == Enemy.State.CHASE and not e.is_feared() \
+				and e.global_position.distance_to(p.global_position) < 40.0:
+			return true
+	return false
 
 
 func _open(p: Player) -> void:
@@ -93,7 +112,7 @@ func _open(p: Player) -> void:
 	var cash := level * rng.randi_range(10, 20)
 	p.money += cash
 	var got := [Items.money_text(cash)]
-	if rng.randf() < 0.5 and p.add_item(Items.POTION.duplicate(true)):
+	if rng.randf() < 0.5 * Items.POTION_DROP and p.add_item(Items.POTION.duplicate(true)):
 		got.append("Healing Potion")
 	if _lock:
 		_lock.queue_free()

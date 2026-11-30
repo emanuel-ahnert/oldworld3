@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjp13xoyu8pei"
-path="res://.godot/imported/lavender_Image_1.png-d12440a8e6b10926c6ae0cc941036105.ctex"
+path.s3tc="res://.godot/imported/lavender_Image_1.png-d12440a8e6b10926c6ae0cc941036105.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a843ad90face37881ef7881ba3eec5a9"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/lavender_Image_1.png"
-dest_files=["res://.godot/imported/lavender_Image_1.png-d12440a8e6b10926c6ae0cc941036105.ctex"]
+dest_files=["res://.godot/imported/lavender_Image_1.png-d12440a8e6b10926c6ae0cc941036105.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

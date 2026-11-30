@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtf2mqq1fi63a"
-path="res://.godot/imported/shrine_0.png-3a02d3eb33b76f0f1551468ce1964b52.ctex"
+path.s3tc="res://.godot/imported/shrine_0.png-3a02d3eb33b76f0f1551468ce1964b52.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b78289ffb2280433840624e992d5589b"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/shrine_0.png"
-dest_files=["res://.godot/imported/shrine_0.png-3a02d3eb33b76f0f1551468ce1964b52.ctex"]
+dest_files=["res://.godot/imported/shrine_0.png-3a02d3eb33b76f0f1551468ce1964b52.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

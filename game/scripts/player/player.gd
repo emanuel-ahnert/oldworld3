@@ -7,6 +7,7 @@ extends CharacterBody3D
 ##   both buttons run forward, wheel zoom. Tab target, click target, right-click attack,
 ##   T auto-attack, 1–6 abilities (F and R also slots 5 and 6), G potion.
 
+signal entered_town(town: String, zone: String)    ## walked in through the palisade (Settlement)
 signal leveled_up(level: int)
 signal level_banner(level: int, learned: Array)   ## new abilities and passives as text lines
 signal message(text: String)
@@ -220,6 +221,14 @@ var bag: Array = []                 ## items (Dictionaries, see Items), at most 
 var equipped := {}                  ## slot -> item
 var potion_ready := 0.0
 var merchant_until := 0.0           ## near an inn's merchant until then (Settlement sets it)
+var merchant_key := ""              ## that merchant's zone (Quests.key_of)
+## Each merchant has MERCHANT_POTIONS potions; bought out, his supply comes back POTION_RESTOCK
+## s (real time, it's saved) after the first of them was sold. zone key -> {left, refill (unix)}.
+const MERCHANT_POTIONS := 2
+const POTION_RESTOCK := 1200.0
+var potion_stock := {}
+var wizard_until := 0.0             ## near a town's wizard until then (Settlement sets it)
+var wizard_name := ""               ## that wizard's name
 var quests := Quests.new()
 var opened_chests := {}           ## chest key -> true (saved)
 var visited := {}                  ## "x,z" -> true for every zone the hero has entered (world map)
@@ -344,6 +353,8 @@ const MH_SCALES := Color(0.58, 0.47, 0.3)
 const MH_STEEL := Color(0.52, 0.52, 0.51)
 const MH_BELT := Color(0.2, 0.12, 0.06)
 const MH_PLAIN := [Color(0.62, 0.56, 0.45), Color(0.3, 0.25, 0.19), Color(0.22, 0.14, 0.08)]   ## shirt, trousers, shoes under nothing
+## The rogue's defaults are black (belt, plain clothes, undyed leather headgear), as his leather.
+const MH_PLAIN_ROGUE := [Color(0.13, 0.12, 0.115), Color(0.085, 0.08, 0.075), Color(0.06, 0.055, 0.05)]
 const MH_HELMS := ["plate_head", "plate_head_barbute", "plate_head_kettle", "plate_head_nasal"]
 
 
@@ -356,26 +367,29 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 	var kind := func(slot: String) -> String:
 		return String(equipped.get(slot, {}).get("kind", ""))
 	var robe: Array = ROBES.get(class_id, ROBE_PLAIN)
+	var rogue := class_id == "rogue"
+	var belt: Color = Items.LEATHER_DYES.black if rogue else MH_BELT
+	var plain: Array = MH_PLAIN_ROGUE if rogue else MH_PLAIN
 	match kind.call("chest"):
 		"cloth":
 			d["gear/cloth_robe"] = robe[0]
 			d["gear/belt"] = robe[2].lerp(robe[1], 0.6)
 		"leather":
 			d["gear/leather_chest"] = Items.leather_color(equipped.chest, class_id)
-			d["gear/belt"] = MH_BELT
+			d["gear/belt"] = Items.leather_color(equipped.chest, class_id).darkened(0.35)     # the chest's dye
 		"mail":
 			d["gear/mail_chest"] = MH_RINGS
 			d["gear/scale_chest"] = MH_SCALES
-			d["gear/belt_outer"] = MH_BELT
+			d["gear/belt_outer"] = belt
 		"plate":
 			d["gear/mail_chest"] = MH_RINGS
 			d["gear/plate_chest"] = MH_STEEL
 			d["gear/plate_shoulders"] = MH_STEEL
 			d["gear/plate_arms"] = MH_STEEL
-			d["gear/belt_plate"] = MH_BELT
+			d["gear/belt_plate"] = belt
 		_:
-			d["shirt"] = MH_PLAIN[0]
-			d["gear/belt"] = MH_BELT
+			d["shirt"] = plain[0]
+			d["gear/belt"] = belt
 	var robed: bool = kind.call("chest") == "cloth"
 	match kind.call("legs"):
 		"leather":
@@ -387,7 +401,7 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["gear/plate_legs"] = MH_STEEL
 			d["gear/plate_skirt"] = MH_STEEL
 		_:
-			d["trousers"] = (robe[0] as Color).darkened(0.15) if robed else MH_PLAIN[1]
+			d["trousers"] = (robe[0] as Color).darkened(0.15) if robed else plain[1]
 	match kind.call("hands"):
 		"leather":
 			d["gear/leather_hands"] = Items.leather_color(equipped.hands, class_id).darkened(0.2)
@@ -403,7 +417,7 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 		"plate":
 			d["gear/plate_feet"] = MH_STEEL
 		_:
-			d["shoes"] = MH_PLAIN[2]
+			d["shoes"] = plain[2]
 	var head: Dictionary = equipped.get("head", {})
 	var hc := Items.cloth_colors(head)
 	var class_head: Dictionary = CLASS_HEAD_LOOKS.get(String(head.get("class", "")), {})
@@ -414,7 +428,7 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			var part := "gear/cloth_cap" if Items.cloth_style(head) == "jellycap" else "gear/cloth_head"
 			d[part] = hc[0] if not hc.is_empty() else robe[0]
 		"leather":
-			d["gear/leather_head"] = hc[0] if not hc.is_empty() else MH_LEATHER.darkened(0.45)
+			d["gear/leather_head"] = hc[0] if not hc.is_empty() else (Items.LEATHER_DYES.black if rogue else MH_LEATHER.darkened(0.45))
 		"mail":
 			d["gear/mail_head"] = MH_RINGS
 		"plate":
@@ -1628,6 +1642,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		e.stats.take_damage(hs.amount, hs.crit, stats)
 	e.stats.take_damage(r.amount, r.crit, stats)
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
+	_blade_flurry(e, power, extra)
 	if anim != "offhand":
 		_enchant_hit(e)                   # the main-hand weapon's enchantment
 	if power >= 40.0:
@@ -1931,14 +1946,30 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 			source.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
 
 
-func _on_died(_killer: Combatant) -> void:
+## Who killed the hero, for the message and the banner: a champion or boss by name, anything
+## else "a Goblin Brute"; "" for none (a fall, lava).
+var slain_by := ""
+
+
+static func killer_name(killer: Combatant) -> String:
+	if killer == null or not (killer.body is Enemy):
+		return ""
+	var e := killer.body as Enemy
+	if e.champion != "":
+		return e.champion
+	var n := String(e.data.name)
+	return ("an " if n.substr(0, 1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + n
+
+
+func _on_died(killer: Combatant) -> void:
+	slain_by = killer_name(killer)
 	_dead_at = Combatant.now()
 	auto_attacking = false
 	_end_channel()
 	_stop_whirl()
 	model.anim.set_move("death")
 	Audio.sfx("defeat")
-	message.emit("You died. You wake up at the last checkpoint…")
+	message.emit(("You have been slain by %s." % slain_by if slain_by != "" else "You died.") + " You wake up at the last checkpoint…")
 	stats.last_combat = -100.0
 	for e in World.enemies:
 		if e.state == Enemy.State.CHASE:
@@ -1975,6 +2006,37 @@ func _respawn() -> void:
 var kills := 0
 
 
+const KILLING_SPREE_TIME := 5.0
+var flurries := 0                    ## Blade Flurry's extra hits (counted for the tests)
+const BLADE_FLURRY := 0.3            ## chance a melee hit also strikes another enemy nearby
+const FLURRY_RANGE := 6.0            ## m from the struck enemy
+
+
+## Blade Flurry (rogue, level 14): the blow that landed on e strikes the nearest other enemy
+## within FLURRY_RANGE m of it too (its own roll, the same power); never one that is sapped,
+## gouged or a sheep (it would wake it).
+func _blade_flurry(e: Enemy, power: float, extra: float) -> void:
+	if not has_passive("Blade Flurry") or randf() >= BLADE_FLURRY:
+		return
+	var best: Enemy = null
+	var bd := FLURRY_RANGE
+	for o in World.enemies:
+		if o == e or o.stats.dead or not o.visible or o.is_sheep() or o.stats.has_buff("sap") or o.stats.has_buff("gouge"):
+			continue
+		var d := o.global_position.distance_to(e.global_position)
+		if d < bd:
+			bd = d
+			best = o
+	if best == null:
+		return
+	var r := stats.roll_damage(best.stats, power, false, extra * _enrage())
+	best.stats.take_damage(r.amount, r.crit, stats)
+	best.engage()
+	flurries += 1
+	World.float_text(best.global_position + Vector3(0, 2.0, 0), "Blade Flurry", Color(0.85, 0.9, 1.0), 28, best)
+	Audio.hit(weapon_sound(), r.crit, -4.0, best.surface())
+
+
 func on_kill(e: Enemy) -> void:
 	if float(cooldowns.get("whirlwind", 0.0)) > Combatant.now():
 		# Every kill takes WHIRL_KILL_CD s off Whirlwind's cooldown.
@@ -1982,6 +2044,11 @@ func on_kill(e: Enemy) -> void:
 		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	kills += 1
 	_combat_spec(40.0)
+	if has_passive("Killing Spree"):
+		# Rogue (level 12): a kill fills the energy and gives 5 s of +50% speed and +30% damage.
+		stats.energy = 100.0
+		stats.add_buff("killing_spree", KILLING_SPREE_TIME, {"damage": 1.3, "speed": 1.5})
+		World.float_text(global_position + Vector3(0, 2.6, 0), "Killing Spree", Color(1.0, 0.35, 0.3), 36, self)
 	var gained := Rules.enemy_xp(e.stats.level, stats.level, e.stats.tier)
 	money += e.stats.level * ({"elite": 8, "champion": 40 if e.champion != "" else 12, "boss": 60}.get(e.stats.tier, 3) as int)
 	_loot(e)
@@ -2000,19 +2067,20 @@ func on_kill(e: Enemy) -> void:
 
 
 var _board_closed_told := {}         ## zones whose closed board was mentioned (once a session)
-var _xp_bits := 0.0                   ## the fractions of XP left over in outgrown zones
+var _xp_bits := 0.0                   ## the fractions of XP left over (XP_RATE, outgrown zones)
 
 
 func _gain_xp(gained: int) -> void:
 	# An outgrown zone (ZoneTypes.outgrown) gives a hundredth of the XP: its kills, its lair,
 	# its quests (fractions are kept, so it adds up).
+	# Every gain at Rules.XP_RATE.
 	var z := World.zones.zone_at(global_position) if World.zones else null
-	if z and ZoneTypes.outgrown(z.difficulty, stats.level):
-		_xp_bits += gained * ZoneTypes.OUTGROWN_XP
-		gained = int(_xp_bits)
-		_xp_bits -= gained
-		if gained <= 0:
-			return
+	var rate := Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if z and ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0)
+	_xp_bits += gained * rate
+	gained = int(_xp_bits)
+	_xp_bits -= gained
+	if gained <= 0:
+		return
 	xp += gained
 	World.float_text(global_position + Vector3(0, 2.4, 0), "+%d XP" % gained, Color(0.7, 0.5, 1.0), 40, self)
 	while xp >= Rules.xp_to_next(stats.level):
@@ -2051,6 +2119,8 @@ func knockback(v: Vector3) -> void:
 const CAMP_HP := 0.10
 const CAMP_MANA := 0.20
 const CAMP_ENERGY := 20.0
+const CAMP_COOLDOWN := 60.0         ## s from lighting a fire until the next one (the HUD's camp button)
+var camp_ready_at := 0.0            ## Combatant.now() when a fire can be lit again
 var camp: Node3D                    ## the fire while camping
 var _camp_hp := 0.0
 var _camp_since := 0.0
@@ -2067,6 +2137,10 @@ func toggle_camp() -> void:
 		return
 	if stats.dead or bear or not is_on_floor() or Vector2(velocity.x, velocity.z).length() > 0.1 or not casting.is_empty():
 		return
+	if Combatant.now() < camp_ready_at:
+		message.emit("You can't light another fire yet (%d s)." % ceili(camp_ready_at - Combatant.now()))
+		return
+	camp_ready_at = Combatant.now() + CAMP_COOLDOWN
 	auto_attacking = false
 	model.stow(true)          # weapons and shield put away while resting
 	camp = Node3D.new()
@@ -2094,6 +2168,7 @@ func toggle_camp() -> void:
 	camp.create_tween().tween_property(light, "light_energy", 2.2, 0.6)
 	camp.set_meta("light", light)
 	model.rotation.y = 0.0
+	stats.sitting = true
 	_camp_hp = 0.0
 	_camp_since = Combatant.now()
 	_crackle_at = Combatant.now() + 0.8
@@ -2148,6 +2223,7 @@ func break_camp() -> void:
 		return
 	var c := camp
 	camp = null
+	stats.sitting = false
 	model.stow(false)
 	if stealthed:
 		model.set_sneak(true)
@@ -2225,7 +2301,7 @@ func _physics_process(dt: float) -> void:
 	if local.length() > 1.0:
 		local = local.normalized()
 	stats.check_wading(global_position)
-	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0)
+	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed")
 	# Sprint forward or sideways (strafing), not backward.
 	var moving := local.length() > 0.01 and fwd >= 0.0
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
@@ -2386,7 +2462,7 @@ func _loot(e: Enemy) -> void:
 		if add_item(item):
 			message.emit("You receive: %s" % item.name)
 			World.float_text(global_position + Vector3(0, 2.8, 0), item.name, Items.color(item), 36, self)
-	if randf() < (0.3 if elite else 0.12):
+	if randf() < (0.3 if elite else 0.12) * Items.POTION_DROP:
 		if add_item(Items.POTION.duplicate(true)):
 			message.emit("You receive: Healing Potion")
 
@@ -2540,6 +2616,38 @@ func near_merchant() -> bool:
 	return Combatant.now() < merchant_until
 
 
+func near_wizard() -> bool:
+	return Combatant.now() < wizard_until
+
+
+## At a town's wizard: the enchantment of an item (bag index i, or -1: the main-hand weapon)
+## drawn back out into its orb, for Items.extract_cost. The weapon keeps the rest of itself.
+func extract_enchant(i: int) -> void:
+	if not near_wizard():
+		return
+	var it: Dictionary = equipped.get("main", {}) if i < 0 else (bag[i] if i < bag.size() else {})
+	var en := String(it.get("enchant", ""))
+	if en == "":
+		return
+	var cost := Items.extract_cost(it)
+	if money < cost:
+		message.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(cost), Items.money_text(money)])
+		return
+	var orb := Items.orb(en, int(it.ilvl))
+	if not add_item(orb):
+		message.emit("%s: you've no room in your bags for the orb" % wizard_name)
+		return
+	money -= cost
+	it.erase("enchant")
+	message.emit("%s draws the %s out of your %s (%s)" % [wizard_name, orb.name, it.name, Items.money_text(cost)])
+	World.float_text(global_position + Vector3(0, 2.4, 0), String(orb.name), Items.ENCHANTS[en].color, 40, self)
+	Audio.sfx("coins", -4.0)
+	if i < 0:
+		apply_gear()
+	inventory_changed.emit()
+	saved_point.emit()
+
+
 func sell(i: int) -> void:
 	if i < 0 or i >= bag.size() or not near_merchant():
 		return
@@ -2587,13 +2695,35 @@ func discard_pending(i: int) -> bool:
 	return _discard_ask == i and Combatant.now() - _discard_at <= DISCARD_ASK
 
 
+## The potions the merchant here has left, and in how many seconds his supply is back (0: full).
+func merchant_potions() -> Array:
+	var st: Dictionary = potion_stock.get(merchant_key, {})
+	var now := Time.get_unix_time_from_system()
+	if st.is_empty() or now >= float(st.get("refill", 0.0)):
+		return [MERCHANT_POTIONS, 0.0]
+	return [int(st.left), float(st.refill) - now]
+
+
 func buy(item: Dictionary) -> bool:
 	var price := Items.buy_price(item, stats.level)
+	var left := MERCHANT_POTIONS
+	if item.slot == "potion":
+		left = int(merchant_potions()[0])
+		if left <= 0:
+			message.emit("The merchant has no more potions for now")
+			return false
 	if money < price:
 		message.emit("Not enough money")
 		return false
 	if not add_item(item.duplicate(true)):
 		return false
+	if item.slot == "potion":
+		var st: Dictionary = potion_stock.get(merchant_key, {})
+		var now := Time.get_unix_time_from_system()
+		if left == MERCHANT_POTIONS:
+			st = {"refill": now + POTION_RESTOCK}            # the clock runs from the first one sold
+		st["left"] = left - 1
+		potion_stock[merchant_key] = st
 	money -= price
 	Audio.sfx("coins", -4.0)
 	inventory_changed.emit()
@@ -2726,19 +2856,19 @@ func visit_inn(z: Zone) -> void:
 			rarity = "epic" if rng.randf() < 0.34 else "rare"
 		var item := Items.generate(int(q.level), rarity, cls, rng)
 		add_item(item)
-		var shown := maxi(0, int(gained * ZoneTypes.OUTGROWN_XP)) if ZoneTypes.outgrown(z.difficulty, stats.level) else gained
+		var shown := int(gained * Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0))
 		message.emit("%s done: %d XP, %s, %s" % [q.title, shown, Items.money_text(cash), item.name])
 		Audio.sfx("level_up", -4.0)
 		_gain_xp(gained)
 	if quests.closed and not _board_closed_told.has(Quests.key_of(z.cell)):
 		_board_closed_told[Quests.key_of(z.cell)] = true
-		message.emit("The notice board of %s has nothing left for a hero of your level" % z.zone_name)
+		message.emit("The notice board of %s has nothing left for a hero of your level" % z.town_name)
 	if quests.posted:
 		var lair: Array = quests.active.filter(func(q): return q.has("lair") and q.zone == Quests.key_of(z.cell))
 		if not lair.is_empty():
 			message.emit("New quest: %s (the minimap points the way)" % lair[0].title)
 		else:
-			message.emit("New quests on the notice board of %s" % z.zone_name)
+			message.emit("New quests on the notice board of %s" % z.town_name)
 	quests_changed.emit()
 	saved_point.emit()
 

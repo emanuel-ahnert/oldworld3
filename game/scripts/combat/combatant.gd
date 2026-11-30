@@ -31,6 +31,7 @@ var energy := 100.0                   ## rogue resource, 0..100, refills 5 per s
 var uses_energy := false
 var absorb := 0                       ## damage absorbed before health (Ward of Light)
 var immune_until := 0.0               ## takes no damage until then (Divine Shield)
+const CHEAT_DEATH_DODGE := 3.0
 var cheat_death_cd := 0.0             ## > 0: once per this many seconds a lethal hit leaves 10% HP
 var _cheat_ready := 0.0
 var last_cast := -100.0
@@ -39,6 +40,7 @@ var crit_chance := 0.05
 var dodge_chance := 0.0               ## melee hits from the front it dodges (enemies: 5%)
 var prey_on_weak := false             ## rogue passive: +10% crit per level above the target
 var poison_resist := false
+var sitting := false                  ## resting at a camp fire: every hit on it is a crit
 var ticking := false                  ## true while a damage-over-time tick is being applied            ## rogue passive: poison ticks do 75% less
 var base_crit := 0.05                 ## crit chance without gear
 var gear := {}                        ## stat bonuses of the equipped items (Items.totals)
@@ -218,7 +220,10 @@ func add_stack_dot(name: String, duration: float, fraction: float, source: Comba
 ## A physical hit with an element (Paladin's Righteous Strike): Attack vs. Defense, but the
 ## element chart and the element's affinity apply.
 ## Crit chance against `target` (Prey on the Weak adds 10% per level above it, up to 100%).
+## A hero sitting at a camp fire is always struck critically (and gets up: Player).
 func _crit_vs(target: Combatant) -> float:
+	if target and target.sitting:
+		return 1.0
 	if prey_on_weak and target:
 		return minf(1.0, crit_chance + 0.1 * maxi(0, level - target.level))
 	return crit_chance
@@ -270,6 +275,11 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	last_hit_auto = source != null and source.auto_hit
 	if source:
 		attacked.emit(source)
+	if has_buff("cheat_death") and source and not ticking:
+		# After Cheat Death: every direct hit dodged (damage over time still ticks).
+		if body:
+			World.float_text(body.global_position + Vector3(0, 2.0, 0), "Dodge", Color(0.8, 0.8, 0.8), 36, body)
+		return
 	if now() < immune_until:
 		if body:
 			World.float_text(body.global_position + Vector3(0, 2.0, 0), "Immune", Color(1, 0.95, 0.6), 36, body)
@@ -299,6 +309,7 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		_cheat_ready = now() + cheat_death_cd
 		hp = maxi(1, max_hp / 10)
 		clear_debuffs()
+		add_buff("cheat_death", CHEAT_DEATH_DODGE, {})       # every hit dodged for 3 s
 		if body:
 			World.float_text(body.global_position + Vector3(0, 2.2, 0), "Cheat Death", Color(0.9, 0.9, 1.0), 44, body)
 	damaged.emit(amount, crit, source)
@@ -326,7 +337,7 @@ func clear_debuffs() -> void:
 
 ## Disease (a zombie's Infected Bite): a slow rot over DISEASE_TIME; while it lasts all healing
 ## and health coming back by itself do half.
-const DISEASE_TIME := 30.0
+const DISEASE_TIME := 15.0
 
 
 func heal(amount: int) -> void:
@@ -369,6 +380,8 @@ func _process(dt: float) -> void:
 				if poison_resist and k == "poison":
 					amt = maxi(1, amt / 4)
 				ticking = true
+				if not is_instance_valid(d.source):
+					d.source = null              # (its caster gone: a dungeon left, a zone unloaded)
 				take_damage(amt, false, d.source)
 				ticking = false
 				if d.get("drain", false) and d.source and not d.source.dead:

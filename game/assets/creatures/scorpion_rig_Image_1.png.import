@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://uh27v8chfrh7"
-path="res://.godot/imported/scorpion_rig_Image_1.png-9c5a0d6f65c5704d393c515ddb0ad31c.ctex"
+path.s3tc="res://.godot/imported/scorpion_rig_Image_1.png-9c5a0d6f65c5704d393c515ddb0ad31c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1312731356fd1bfc630ad10a2c9ac25e"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/scorpion_rig_Image_1.png"
-dest_files=["res://.godot/imported/scorpion_rig_Image_1.png-9c5a0d6f65c5704d393c515ddb0ad31c.ctex"]
+dest_files=["res://.godot/imported/scorpion_rig_Image_1.png-9c5a0d6f65c5704d393c515ddb0ad31c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -27,8 +27,12 @@
   "(Champion)" and the orange health bar, but no names or modifiers of their own.
 - **About two levels above the zone**: the zone's enemies are levels 5d−4 … 5d (d = the zone's
   difficulty), its champion 5d+1; dungeon monsters are 5d … 5d+1.
-- **Smaller groups** because of that: 1–2 monsters, rarely 3. Monsters of a group help each
-  other; a group pulls nobody else along.
+- **Smaller groups** because of that: 1–2 monsters, rarely 3. Inside a dungeon a pulled
+  monster brings along **every monster within 10 m, of any kind**, with open way between them
+  (not through the rock of the next tunnel), and they in turn theirs (`Enemy._social_peers`).
+  A sapped or polymorphed monster is never pulled along, and calls nobody.
+- Idle monsters stroll only to open spots with a clear way there (they used to walk into the
+  rock and stick); bosses stay within 2.5 m of their place in the chamber.
 - Killed monsters stay dead until the hero leaves the dungeon (no respawns behind him); a new
   visit brings them back (the dungeon is built anew).
 - **Bosses**: a named boss (5× health, +25%, a champion modifier, bigger) waits at the end of
@@ -61,7 +65,8 @@
 - Outside: a pile of big boulders on open ground 150–350 m from the settlement, away from roads
   and lakes, with a black opening between them under a flat stone and a tall torch stuck into
   the ground on each side; nobody camps right in front of it.
-- Inside: an entry tunnel from the daylight to a cave with a campfire; from there the lair
+- Inside: an entry tunnel from the daylight to a cave with a campfire, 18 m long and 7 m wide
+  past its narrow mouth, with no monsters in it: room to pull monsters back and kite them; from there the lair
   **splits at random into 2–4 tunnels** (a new layout every round of the quest), each winding
   20–35 m to a **boss chamber with the boss and his chest**.
 - Earth and stone: rough, lumpy walls of packed dirt and rock, a vaulted ceiling, a dirt floor.
@@ -86,7 +91,7 @@
   brazier in the hall; gravestones along the walls. 2–4 corridors from the hall, each ending
   in a tomb chamber.
 - Monsters: **zombies** (slow, tough; Infected Bite gives **Disease**: 2.5% of max health
-  every 3 s for 30 s, and while it lasts all healing and health regeneration do half), **ghouls** (fast, aggressive, clawing)
+  every 3 s for 15 s, and while it lasts all healing and health regeneration do half), **ghouls** (fast, aggressive, clawing)
   and **vampires**, all of champion strength. **Bosses: vampire lords** (life drain, mesmerize,
   dark pact), one per tomb chamber, his chest behind him.
 - The quest: "Clear the Mausoleum", posted with the champion's bounty like the lair's.

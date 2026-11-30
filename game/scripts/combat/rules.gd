@@ -50,6 +50,10 @@ static func grow(base: float, level: int, is_hp := false) -> float:
 	return base * (1.0 + (0.09 if is_hp else 0.1) * (level - 1))
 
 
+## Every XP gain (kills, quests, lairs) is scaled by this: halved in 0.17 (leveling was too fast).
+const XP_RATE := 0.5
+
+
 static func xp_to_next(level: int) -> int:
 	var kills := roundi(2.0 + 2.0 * log(float(level)) / log(2.0))
 	return kills * 10 * level

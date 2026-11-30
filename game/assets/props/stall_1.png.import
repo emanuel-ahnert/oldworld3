@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://uusmne1s1ek1"
-path="res://.godot/imported/stall_1.png-1923c58609e12183edf1ba29f14139c1.ctex"
+path.s3tc="res://.godot/imported/stall_1.png-1923c58609e12183edf1ba29f14139c1.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "337fe9349e136cf343fd4dc5a8c796b4"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/stall_1.png"
-dest_files=["res://.godot/imported/stall_1.png-1923c58609e12183edf1ba29f14139c1.ctex"]
+dest_files=["res://.godot/imported/stall_1.png-1923c58609e12183edf1ba29f14139c1.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

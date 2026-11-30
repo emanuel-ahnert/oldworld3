@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://by7sng4g61lok"
-path="res://.godot/imported/longhouse_1.png-a0ee361be900ce570d49a3c62fde8d75.ctex"
+path.s3tc="res://.godot/imported/longhouse_1.png-a0ee361be900ce570d49a3c62fde8d75.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d81f2253409d7a1ec4dfa0d583923d18"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/longhouse_1.png"
-dest_files=["res://.godot/imported/longhouse_1.png-a0ee361be900ce570d49a3c62fde8d75.ctex"]
+dest_files=["res://.godot/imported/longhouse_1.png-a0ee361be900ce570d49a3c62fde8d75.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cshjc5emg2o8u"
-path="res://.godot/imported/cowl_1.png-7efafa2aca6e7fa8d3a2fd3f55840e9e.ctex"
+path.s3tc="res://.godot/imported/cowl_1.png-7efafa2aca6e7fa8d3a2fd3f55840e9e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ff3755e840fef6232d9b6f962b8b80d3"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/gear/cowl_1.png"
-dest_files=["res://.godot/imported/cowl_1.png-7efafa2aca6e7fa8d3a2fd3f55840e9e.ctex"]
+dest_files=["res://.godot/imported/cowl_1.png-7efafa2aca6e7fa8d3a2fd3f55840e9e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

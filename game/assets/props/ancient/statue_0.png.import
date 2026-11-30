@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://qhhf5gkyofbi"
-path="res://.godot/imported/statue_0.png-b1ffeb6423c957f6965d96207a614581.ctex"
+path.s3tc="res://.godot/imported/statue_0.png-b1ffeb6423c957f6965d96207a614581.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "67ca3cb9b69978f4bb724ab6af87b4db"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/ancient/statue_0.png"
-dest_files=["res://.godot/imported/statue_0.png-b1ffeb6423c957f6965d96207a614581.ctex"]
+dest_files=["res://.godot/imported/statue_0.png-b1ffeb6423c957f6965d96207a614581.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -8,6 +8,7 @@ var type := "grassland"
 var info: Dictionary
 var difficulty := 1
 var zone_name := ""
+var town_name := ""          ## its settlement's own name (ZoneNames.town)
 var terrain: Terrain
 var settlement: Settlement
 var scatter: Scatter
@@ -42,6 +43,7 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	position = Vector3(cell.x * Terrain.SIZE, 0, cell.y * Terrain.SIZE)
 	var seed := hash([world_seed, cell.x, cell.y])
 	zone_name = ZoneNames.make(info.names, seed)
+	town_name = ZoneNames.town(info.names, seed, zone_name)
 	name = "Zone_%d_%d" % [cell.x, cell.y]
 
 	_seed = seed

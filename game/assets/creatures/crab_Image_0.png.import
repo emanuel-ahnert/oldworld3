@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://yrtevprd8ksq"
-path="res://.godot/imported/crab_Image_0.png-9aa85a3c27d8e63ebda9150901ac27b4.ctex"
+path.s3tc="res://.godot/imported/crab_Image_0.png-9aa85a3c27d8e63ebda9150901ac27b4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e721f5603bbb7a4bee6ce1313dfa7033"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/crab_Image_0.png"
-dest_files=["res://.godot/imported/crab_Image_0.png-9aa85a3c27d8e63ebda9150901ac27b4.ctex"]
+dest_files=["res://.godot/imported/crab_Image_0.png-9aa85a3c27d8e63ebda9150901ac27b4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

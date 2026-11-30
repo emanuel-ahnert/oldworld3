@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgj0qc7kdu8nu"
-path="res://.godot/imported/boar_Image_1.png-b748d0b2d05aa494432a954d4594e81c.ctex"
+path.s3tc="res://.godot/imported/boar_Image_1.png-b748d0b2d05aa494432a954d4594e81c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2068875d37cf7d5d8018c5adc3a90f99"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/boar_Image_1.png"
-dest_files=["res://.godot/imported/boar_Image_1.png-b748d0b2d05aa494432a954d4594e81c.ctex"]
+dest_files=["res://.godot/imported/boar_Image_1.png-b748d0b2d05aa494432a954d4594e81c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

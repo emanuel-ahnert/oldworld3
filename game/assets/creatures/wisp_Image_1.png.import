@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d3yv5gtqrblee"
-path="res://.godot/imported/wisp_Image_1.png-fa6208e0fe022713d8bf43eda7557b2c.ctex"
+path.s3tc="res://.godot/imported/wisp_Image_1.png-fa6208e0fe022713d8bf43eda7557b2c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c7c0b6258a05a8f73e88511e8501f941"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/wisp_Image_1.png"
-dest_files=["res://.godot/imported/wisp_Image_1.png-fa6208e0fe022713d8bf43eda7557b2c.ctex"]
+dest_files=["res://.godot/imported/wisp_Image_1.png-fa6208e0fe022713d8bf43eda7557b2c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

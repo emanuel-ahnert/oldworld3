@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://db703dlu2dw10"
-path="res://.godot/imported/direwolf_rig_Image_0.png-afed848cb02e496c113d31ad7f9acc77.ctex"
+path.s3tc="res://.godot/imported/direwolf_rig_Image_0.png-afed848cb02e496c113d31ad7f9acc77.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d621518d3408a88f397305c89af50b5b"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/direwolf_rig_Image_0.png"
-dest_files=["res://.godot/imported/direwolf_rig_Image_0.png-afed848cb02e496c113d31ad7f9acc77.ctex"]
+dest_files=["res://.godot/imported/direwolf_rig_Image_0.png-afed848cb02e496c113d31ad7f9acc77.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

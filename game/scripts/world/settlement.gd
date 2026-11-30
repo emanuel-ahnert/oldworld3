@@ -41,6 +41,11 @@ const GUARD_LOOKS := {
 }
 
 var _at_inn := false
+const WIZARD_AT := Vector3(-12.5, 0, -15.0)    ## zone-local, on the plaza by the notice board
+const WIZARD_REACH := 5.0
+var wizard_name := ""
+var _at_wizard := false
+var _in_town = null             ## null until first checked (starting in the town: no banner)
 var checkpoints: Array[Dictionary] = []     ## {name, pos, spawn}
 var _active := -1
 
@@ -144,6 +149,15 @@ func build(zone: Zone, seed: int) -> void:
 		var v := Villager.new()
 		v.setup(pp[0], pp[1], terrain, pp[2], seed + i)
 		add_child(v)
+	# The wizard (draws enchantments out of weapons into orbs: Player.extract_enchant), across
+	# the plaza from the merchant, by the notice board.
+	var wz := Villager.new()
+	var wrng := RandomNumberGenerator.new()
+	wrng.seed = hash([seed, "wizard"])
+	wizard_name = Villager.WIZARD_NAMES[wrng.randi() % Villager.WIZARD_NAMES.size()]
+	wz.title = "%s the Wizard" % wizard_name
+	wz.setup("wizard", WIZARD_AT, terrain, false, seed + 7)
+	add_child(wz)
 	Well.build(self, terrain, Vector3(6, 0, -6), 0.3)
 	# The palisade round the village, open to the roads; two guards inside each gate, facing out.
 	var wall := Palisade.new()
@@ -211,9 +225,25 @@ func _process(_dt: float) -> void:
 		if p.merchant_until < Combatant.now():
 			p.message.emit("Merchant: open your bags (B) to buy and sell")
 		p.merchant_until = Combatant.now() + 0.5
+		p.merchant_key = Quests.key_of((get_parent() as Zone).cell)
 		if not _at_inn:
 			p.visit_inn(get_parent() as Zone)
 	_at_inn = near_inn
+	# Into the town (inside the palisade): its name, like a zone's.
+	var c0 := to_global(Vector3.ZERO)
+	var in_town := Vector2(p.global_position.x - c0.x, p.global_position.z - c0.z).length() < Palisade.RADIUS
+	if in_town and _in_town == false:
+		var z := get_parent() as Zone
+		p.entered_town.emit(z.town_name, z.zone_name)
+	_in_town = in_town
+	var wg := to_global(WIZARD_AT)
+	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
+	if near_wizard:
+		if not _at_wizard:
+			p.message.emit("%s the Wizard: open your bags (B), and I'll draw an enchantment back out into its orb" % wizard_name)
+		p.wizard_until = Combatant.now() + 0.5
+		p.wizard_name = wizard_name
+	_at_wizard = near_wizard
 	if p.stats.in_combat():
 		return
 	for i in checkpoints.size():

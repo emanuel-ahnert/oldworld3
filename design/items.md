@@ -57,19 +57,24 @@ Auto loot into the bag (a message and a colored floating name):
 
 | Source | Gear | Rarity odds (c/u/r/e) | Potion |
 |---|---:|---|---:|
-| Trash | 7% | 80 / 18 / 2 / 0 | 12% |
-| Elite | 60% | 55 / 35 / 9 / 1 | 30% |
+| Trash | 7% | 80 / 18 / 2 / 0 | 3.6% |
+| Elite | 60% | 55 / 35 / 9 / 1 | 9% |
+
+Potions drop at 30% of the first rates (`Items.POTION_DROP`, was 12% / 30% / chests 50%); a new
+hero starts with one.
 
 Item level = enemy level; 60% of the gear is made for the hero's class.
 
-**Treasure chests** (3 per zone, `world/chest.gd`): money (10–20 × zone level bronze), 50% a
+**Treasure chests** (3 per zone, `world/chest.gd`): money (10–20 × zone level bronze), 15% a
 potion, 70% an item with elite odds at the zone's top level. Opened chests are saved.
 
 ## 4. Merchant
 
 Every inn has a merchant: within 24 m of the inn the bags window shows the merchant's goods
 (potions, six commons for the class at the hero's level, sometimes an uncommon; restocked on
-every visit). Click to buy; right-click a bag item to sell.
+every visit). Click to buy; right-click a bag item to sell. Each merchant has only 2 potions
+(`Player.MERCHANT_POTIONS`); bought out, his supply comes back 20 minutes (real time, saved)
+after the first of them was sold.
 
 - Sell price: `ItemLevel × RarityPrice × SlotMod` bronze, RarityPrice 5/12/30/75.
 - Buy price: 4× the sell price; potions 4 + 2 × level bronze.
@@ -102,6 +107,15 @@ Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; 
 | Poison Orb | 40%: a stack of Venom (1.2% of max health per stack every 3 s for 12 s, up to 5 stacks; each stack renews it) | now and then a green drop runs off the blade and falls (subtle) |
 
 Venom has its own icon (tools/icons, `venom`); its stacks show in the aura name ("Venom (3)").
+
+**The town's wizard** (`Villager.WIZARD_LOOK`, a blue robe and the mage's hat, his name over
+his head, drawn per town from `Villager.WIZARD_NAMES`) stands on the plaza by the notice
+board. Within 5 m the bags window shows his column: every enchanted weapon (worn or in the
+bags) and the price to draw its enchantment back out into its orb (`Player.extract_enchant`).
+The weapon stays, unenchanted; the orb has the weapon's item level.
+
+- Price (`Items.extract_cost`): 150 × the weapon's item level, never less than twice the orb's
+  sell price (60 × item level), so drawing out an orb to sell it never pays.
 
 ## 6. Later
 

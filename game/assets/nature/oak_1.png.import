@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://yjfaqck7l07q"
-path="res://.godot/imported/oak_1.png-d33094968ecf004f11855490d0e02e4e.ctex"
+path.s3tc="res://.godot/imported/oak_1.png-d33094968ecf004f11855490d0e02e4e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0139566ab2724117d1ddca0cf1cb1e38"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/oak_1.png"
-dest_files=["res://.godot/imported/oak_1.png-d33094968ecf004f11855490d0e02e4e.ctex"]
+dest_files=["res://.godot/imported/oak_1.png-d33094968ecf004f11855490d0e02e4e.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

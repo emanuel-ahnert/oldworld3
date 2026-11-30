@@ -65,11 +65,13 @@ var _last_save := 0.0
 var _saved_pos := Vector3.ZERO
 var _bench_start := -1.0
 var _tour_i := 0
+var _guard_test_e: Enemy
 var _tour_next := 150
 var _bench_frames := 0
 
 
 func _ready() -> void:
+	Game.use_cursor(true)
 	_parse_args()
 	_setup_input()
 	Enemy.steering = not args.has("no-steer")
@@ -85,7 +87,22 @@ func _ready() -> void:
 			var f := spec.split(",")
 			var zc := Vector2i(int(f[0]), int(f[1]))
 			var zt := ZoneTypes.type_at(zc, int(f[2]))
-			print("ZONEINFO %s|%s|%s|%d" % [spec, zt, ZoneNames.make(ZoneTypes.TYPES[zt].names, hash([int(f[2]), zc.x, zc.y])), ZoneTypes.difficulty(zc)])
+			var zn := ZoneNames.make(ZoneTypes.TYPES[zt].names, hash([int(f[2]), zc.x, zc.y]))
+			print("ZONEINFO %s|%s|%s|%d|town %s" % [spec, zt, zn, ZoneTypes.difficulty(zc), ZoneNames.town(ZoneTypes.TYPES[zt].names, hash([int(f[2]), zc.x, zc.y]), zn)])
+	if args.has("champions"):
+		# Test: "x,y;x,y;..." -> each cell's champion (the zone built off-screen), then quit.
+		for spec in String(args.champions).split(";"):
+			var f := spec.split(",")
+			var z := Zone.new()
+			z.build(Vector2i(int(f[0]), int(f[1])), int(args.get("seed", Game.seed)))
+			var champs := z.enemies.filter(func(e): return e.champion != "").map(func(e): return e.champion)
+			var kinds := {}
+			for e in z.enemies:
+				kinds[e.kind] = int(kinds.get(e.kind, 0)) + 1
+			print("CHAMPION %s %s %s %s" % [spec, z.type, champs, kinds])
+			z.free()
+		get_tree().quit()
+		return
 	if args.has("feature"):
 		Terrain.force_feature = str(args.feature)       # test: this landscape feature in every zone
 	var seed := int(args.get("seed", Game.seed))
@@ -612,6 +629,7 @@ func _on_entered_zone(z: Zone) -> void:
 			player.quests.active.erase(q)
 		player.message.emit("Left %s: %d quest%s dropped." % [String(gone[0].get("zone_name", "the zone")), gone.size(), "" if gone.size() == 1 else "s"])
 		player.quests_changed.emit()
+	player.quests.sync_champion(z)
 	for q in player.quests.sync_lairs(z):
 		player.message.emit("%s: complete! Return to the inn." % q.title)
 	player.quests_changed.emit()
@@ -625,7 +643,7 @@ func _on_entered_zone(z: Zone) -> void:
 func _apply_save(d: Dictionary) -> void:
 	if d.is_empty():
 		var start := Items.POTION.duplicate(true)
-		start.count = 3
+		start.count = 1
 		player.add_item(start)
 		player.give_starter_kit()
 		return
@@ -647,6 +665,9 @@ func _apply_save(d: Dictionary) -> void:
 	if oc is Array:
 		for k in oc:
 			player.opened_chests[String(k)] = true
+	var ps = d.get("potion_stock", {})
+	if ps is Dictionary:
+		player.potion_stock = ps
 	var vis = d.get("visited", [])
 	if vis is Array:
 		for k in vis:
@@ -671,6 +692,10 @@ func _apply_save(d: Dictionary) -> void:
 	var c: Array = d.get("checkpoint", [])
 	if c.size() == 3:
 		player.checkpoint = Vector3(c[0], c[1], c[2])
+
+
+func _exit_tree() -> void:
+	Game.use_cursor(false)              # (its texture freed before the engine shuts down)
 
 
 func _notification(what: int) -> void:
@@ -1235,6 +1260,10 @@ func _process(_dt: float) -> void:
 				near.home = near.global_position
 				near.engage()
 				print("GUARD-TEST ", near.kind, " hp ", near.stats.hp)
+				_guard_test_e = near
+	if args.has("guard-test") and is_instance_valid(_guard_test_e) and _frame > 60 and _frame % 30 == 0:
+		var ge: Enemy = _guard_test_e
+		print("GUARD f%d %s hp %d dead %s fighting guard %s, %.1f m from the hero, hero hp %d" % [_frame, ge.kind, ge.stats.hp, ge.stats.dead, ge.guard_foe != null, ge.global_position.distance_to(player.global_position), player.stats.hp])
 	if args.has("to-lava") and player:
 		# Test: the hero at the start zone's lava lake's edge; health every half second.
 		var lz: Zone = zones.zone_at(player.global_position)
@@ -1395,6 +1424,27 @@ func _process(_dt: float) -> void:
 			player.use_ability(2)
 		if _frame == 140:
 			print("STEALTHTEST stealthed %s auto %s target %s" % [player.stealthed, player.auto_attacking, player.target != null])
+	if args.has("social-test") and World.dungeon and _frame == 90:
+		# Test (with --dungeon): a monster with others of another group close by; one of those
+		# sapped; the first pulled: who comes along.
+		for e: Enemy in World.dungeon.enemies:
+			var others: Array = World.dungeon.enemies.filter(func(o): return o != e and not e.group.has(o) and o.global_position.distance_to(e.global_position) < Enemy.SOCIAL)
+			if others.size() < 2:
+				continue
+			var sapped: Enemy = others[0]
+			sapped.sap(60.0)
+			e.engage()
+			var chasing: Array = World.dungeon.enemies.filter(func(o): return o.state == Enemy.State.CHASE)
+			print("SOCIAL pulled %s; near it, other groups: %s; chasing now: %s; the sapped %s is %s" % [e.kind, others.map(func(o): return o.kind), chasing.map(func(o): return o.kind), sapped.kind, Enemy.State.keys()[sapped.state]])
+			break
+	if args.has("walk-out") and World.dungeon:
+		# Test (with --dungeon): from 10 m in, the hero runs back out to the daylight.
+		if _frame == 60:
+			player.global_position = World.dungeon.to_global(Vector3(0, 0.1, -10.0))
+			player.rotation.y = World.dungeon.global_rotation.y + PI
+			player.auto_forward = true
+	if args.has("walk-out") and _frame == 420:
+		print("WALKOUT outside: %s%s" % [World.dungeon == null, "" if World.dungeon == null else " at local %s, in combat %s, leaving %s, busy %s, chasing %s, hp %d/%d" % [World.dungeon.to_local(player.global_position).snapped(Vector3.ONE * 0.1), player.stats.in_combat(), World.dungeon._leaving, World.dungeon._busy, World.dungeon.enemies.filter(func(e): return e.state == Enemy.State.CHASE).map(func(e): return e.kind), player.stats.hp, player.stats.max_hp]])
 	if args.has("reenter") and _frame == 220:
 		# Test: after leaving the lair, back to its opening (going in a second time).
 		var rz := zones.zone_at(player.global_position)
@@ -1443,6 +1493,69 @@ func _process(_dt: float) -> void:
 					near.visible = true
 				near.stats.take_damage(near.stats.hp + 1, false, null)
 				print("SLOPE killed ", near.kind)
+	if args.has("wizard-test") and player:
+		# Test (with --enchant K, --pos by the start town's wizard): money, the bags open, at
+		# frame 100 the main weapon's enchantment drawn out.
+		if _frame == 60:
+			player.money = 100000
+			_bags.toggle()
+			print("WIZARD near %s name %s, weapon %s enchant %s ilvl %s cost %d (orb sells %d)" % [player.near_wizard(), player.wizard_name, player.equipped.main.name, player.equipped.main.get("enchant", ""), player.equipped.main.ilvl, Items.extract_cost(player.equipped.main), Items.sell_price(Items.orb(String(player.equipped.main.get("enchant", "flame")), int(player.equipped.main.ilvl)))])
+		if _frame == 100:
+			var before := player.money
+			player.extract_enchant(-1)
+			print("WIZARD after: enchant '%s', paid %d, bag %s" % [player.equipped.main.get("enchant", ""), before - player.money, player.bag.map(func(x): return x.name)])
+	if args.has("wander-test") and World.dungeon and _frame % 300 == 0 and _frame > 0:
+		# Test (with --dungeon, --no-ai-aggro kept far): idle monsters' wandering: the farthest a
+		# boss has got from his spot, how many stand against a wall.
+		var boss_far := 0.0
+		var walled := 0
+		var moving := 0
+		for e: Enemy in World.dungeon.enemies:
+			if e.stats.dead:
+				continue
+			var q := World.dungeon.to_local(e.global_position)
+			if World.dungeon.sdf(Vector2(q.x, q.z)) > -0.5:
+				walled += 1
+			if e.rank == "boss":
+				boss_far = maxf(boss_far, Vector2(e.global_position.x - e.home.x, e.global_position.z - e.home.z).length())
+			if e._wander_to.distance_to(e.global_position) > 0.8:
+				moving += 1
+		print("WANDER f%d: %d monsters, %d walking, %d against a wall, bosses at most %.1f m from their spot" % [_frame, World.dungeon.enemies.size(), moving, walled, boss_far])
+	if args.has("passives") and _frame == 5:
+		# Test: "Name,Name,Name" slotted.
+		player.set_passive_loadout(Array(String(args.passives).split(",")))
+	if args.has("rogue-test") and player and _frame % 120 == 0 and _frame > 0:
+		# Test (rogue, --passives ...): Killing Spree's buff, Blade Flurry's extra hits so far,
+		# Cheat Death: a lethal blow at frame 600, then hits in the 3 s after it.
+		print("ROGUE f%d energy %d spree %s speed x%.2f dmg x%.2f flurries %d kills %d" % [_frame, int(player.stats.energy), player.stats.has_buff("killing_spree"), player.stats.buff_mult("speed"), player.stats.buff_mult("damage"), player.flurries, player.kills])
+	if args.has("rogue-test") and player and _frame == 600 and not World.enemies.is_empty():
+		var ce: Enemy = World.enemies.reduce(func(a, b): return a if a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b)
+		player.stats.take_damage(player.stats.hp + 50, false, ce.stats)
+		var hp0 := player.stats.hp
+		for i in 3:
+			player.stats.take_damage(40, false, ce.stats)
+		print("CHEAT DEATH: alive %s hp %d -> after 3 hits %d, dodging %s" % [not player.stats.dead, hp0, player.stats.hp, player.stats.has_buff("cheat_death")])
+	if args.has("potion-test") and _frame == 60:
+		player.merchant_until = 1e9
+		player.merchant_key = "0,0"
+		player.money = 100000
+		for i in 3:
+			print("POTION buy %d -> %s, merchant has %s" % [i, player.buy(Items.POTION.duplicate(true)), player.merchant_potions()])
+	if args.has("slay-test") and _frame == 60 and not World.enemies.is_empty():
+		var se: Enemy = World.enemies.reduce(func(a, b): return a if a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b)
+		player.stats.take_damage(player.stats.hp + 5, false, se.stats)
+		print("SLAIN by '%s' (%s)" % [player.slain_by, se.kind])
+	if args.has("camp-hit") and _frame == 60 and not World.enemies.is_empty():
+		# Test (with --camp): the nearest enemy strikes the resting hero: always a crit, he gets up.
+		var e: Enemy = World.enemies.reduce(func(a, b): return a if a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b)
+		for i in 3:
+			var sitting := player.stats.sitting
+			var r := e.stats.roll_damage(player.stats, 30.0, true)
+			player.stats.take_damage(r.amount, r.crit, e.stats)
+			print("CAMPHIT %d sitting %s -> crit %s amount %d, camping after %s" % [i, sitting, r.crit, r.amount, player.camp != null])
+			if i == 0:
+				player.toggle_camp()
+				print("CAMPHIT relight at once -> camping %s, ready in %.0f s" % [player.camp != null, player.camp_ready_at - Combatant.now()])
 	if args.has("camp") and _frame == 180:
 		# Test: how high the sitting body is above the ground (its lowest bones).
 		var g := World.height_at(player.global_position.x, player.global_position.z)

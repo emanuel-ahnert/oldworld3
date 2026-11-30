@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1j2gybsrsf5c"
-path="res://.godot/imported/pine1_Model_color.png-b0cf92779973b265a38d102f6053ee88.ctex"
+path.s3tc="res://.godot/imported/pine1_Model_color.png-b0cf92779973b265a38d102f6053ee88.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1fe935c8410f9619d78489d2f923a9c2"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/pine1_Model_color.png"
-dest_files=["res://.godot/imported/pine1_Model_color.png-b0cf92779973b265a38d102f6053ee88.ctex"]
+dest_files=["res://.godot/imported/pine1_Model_color.png-b0cf92779973b265a38d102f6053ee88.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

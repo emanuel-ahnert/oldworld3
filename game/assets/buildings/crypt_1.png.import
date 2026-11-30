@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tv63ru5olohj"
-path="res://.godot/imported/crypt_1.png-a6e44cee6c968d267ebccc04b07a7b47.ctex"
+path.s3tc="res://.godot/imported/crypt_1.png-a6e44cee6c968d267ebccc04b07a7b47.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8b3595a783838661c774dfa24e81dd44"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/crypt_1.png"
-dest_files=["res://.godot/imported/crypt_1.png-a6e44cee6c968d267ebccc04b07a7b47.ctex"]
+dest_files=["res://.godot/imported/crypt_1.png-a6e44cee6c968d267ebccc04b07a7b47.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dqjivf3oi5hw2"
-path="res://.godot/imported/cap_0.png-54875f4863b1f46855d43e50b9fc346d.ctex"
+path.s3tc="res://.godot/imported/cap_0.png-54875f4863b1f46855d43e50b9fc346d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b3abe90ab184b9ed4cba8f4300f7b33c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/gear/cap_0.png"
-dest_files=["res://.godot/imported/cap_0.png-54875f4863b1f46855d43e50b9fc346d.ctex"]
+dest_files=["res://.godot/imported/cap_0.png-54875f4863b1f46855d43e50b9fc346d.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dvhgtroxp7lhv"
-path="res://.godot/imported/ember_Image_1.png-2f7d163092cb2bf96fc8b01d2c52691f.ctex"
+path.s3tc="res://.godot/imported/ember_Image_1.png-2f7d163092cb2bf96fc8b01d2c52691f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "afb97a5523564dd09e48d48ad27e9a4a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/ember_Image_1.png"
-dest_files=["res://.godot/imported/ember_Image_1.png-2f7d163092cb2bf96fc8b01d2c52691f.ctex"]
+dest_files=["res://.godot/imported/ember_Image_1.png-2f7d163092cb2bf96fc8b01d2c52691f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjr08t625tg8f"
-path="res://.godot/imported/coif_0.png-4805c2e2c1f3be3e31734e39e40bf837.ctex"
+path.s3tc="res://.godot/imported/coif_0.png-4805c2e2c1f3be3e31734e39e40bf837.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "00961df0c08001f8a1b43c1f273eb3a6"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/gear/coif_0.png"
-dest_files=["res://.godot/imported/coif_0.png-4805c2e2c1f3be3e31734e39e40bf837.ctex"]
+dest_files=["res://.godot/imported/coif_0.png-4805c2e2c1f3be3e31734e39e40bf837.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

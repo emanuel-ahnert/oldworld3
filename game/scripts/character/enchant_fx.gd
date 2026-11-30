@@ -37,20 +37,20 @@ func _build() -> void:
 	var mid := base.lerp(tip, 0.55)
 	match kind:
 		"flame":
-			var f := DungeonEntrance.flames(0.42)
+			var f := DungeonEntrance.flames(0.21)          # (half of the first 0.42: smaller, redder flames)
 			f.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
 			f.emission_points = _blade_points(10)
 			f.amount = 34
-			f.lifetime = 0.45
+			f.lifetime = 0.225                 # (half of 0.45: a shorter trail when moving)
 			f.local_coords = false            # left behind in the air when the blade swings
 			f.initial_velocity_min = 0.15
 			f.initial_velocity_max = 0.45
 			var grad := Gradient.new()             # (the camp fire's colours came out white-yellow on a blade)
-			grad.set_color(0, Color(1.0, 0.62, 0.18, 1.0))
-			grad.set_color(1, Color(0.85, 0.15, 0.02, 0.0))
+			grad.set_color(0, Color(1.0, 0.36, 0.1, 1.0))
+			grad.set_color(1, Color(0.7, 0.05, 0.0, 0.0))
 			f.color_ramp = grad
 			add_child(f)
-			_light = _glow(Color(1.0, 0.55, 0.2), 0.9, 3.0, mid)
+			_light = _glow(Color(1.0, 0.35, 0.15), 0.9, 3.0, mid)
 		"lightning":
 			_arcs = MeshInstance3D.new()
 			_arcs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -61,16 +61,18 @@ func _build() -> void:
 			var d := CPUParticles3D.new()
 			d.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
 			d.emission_points = _blade_points(6)
+			# Half as many drops and half as fast as at first (5 per 1.1 s, gravity 5.5): the
+			# same 5 alive over twice the lifetime is half the rate.
 			d.amount = 5
-			d.lifetime = 1.1
+			d.lifetime = 2.2
 			d.randomness = 1.0
 			d.explosiveness = 0.0
 			d.local_coords = false
 			d.direction = Vector3.DOWN
 			d.spread = 8.0
-			d.gravity = Vector3(0, -5.5, 0)
+			d.gravity = Vector3(0, -2.75, 0)
 			d.initial_velocity_min = 0.0
-			d.initial_velocity_max = 0.08
+			d.initial_velocity_max = 0.04
 			d.scale_amount_min = 0.6
 			d.scale_amount_max = 1.0
 			var curve := Curve.new()                # a drop swells on the edge, then falls

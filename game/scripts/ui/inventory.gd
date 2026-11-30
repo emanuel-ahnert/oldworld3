@@ -25,6 +25,9 @@ var _money: Label
 var _shop_box: VBoxContainer
 var _shop_list: VBoxContainer
 var _shop: Array = []
+var _wiz_box: VBoxContainer
+var _wiz_title: Label
+var _wiz_list: VBoxContainer
 var _shop_for := -1.0          ## merchant_until when the stock was made (a new visit restocks)
 var _dirty := true
 
@@ -76,6 +79,20 @@ func _ready() -> void:
 	_shop_box.add_child(_title("Merchant"))
 	_shop_list = VBoxContainer.new()
 	_shop_box.add_child(_shop_list)
+
+	# The town's wizard, when near him: each enchanted weapon (worn or in the bags) and what it
+	# costs to have its enchantment drawn back out into its orb.
+	_wiz_box = VBoxContainer.new()
+	row.add_child(_wiz_box)
+	_wiz_title = _title("Wizard")
+	_wiz_box.add_child(_wiz_title)
+	var wh := _text(13)
+	wh.text = "Draws an enchantment back out\ninto its orb (the weapon stays)."
+	wh.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
+	_wiz_box.add_child(wh)
+	_wiz_list = VBoxContainer.new()
+	_wiz_box.add_child(_wiz_list)
+	_wiz_box.visible = false
 	visible = false
 
 
@@ -236,6 +253,10 @@ func _process(_dt: float) -> void:
 		_restock()
 	if not shop_open:
 		_shop_for = -1.0
+	var wiz_open := player.near_wizard()
+	if wiz_open != _wiz_box.visible:
+		_wiz_box.visible = wiz_open
+		_dirty = true
 	if _dirty:
 		_dirty = false
 		_rebuild()
@@ -315,10 +336,44 @@ func _rebuild() -> void:
 		_bag_grid.add_child(b)
 	_money.text = "Money: %s    Potions (G): %d" % [Items.money_text(player.money), player.potion_count()]
 
+	for c in _wiz_list.get_children():
+		c.queue_free()
+	_wiz_title.text = "%s the Wizard" % player.wizard_name if player.wizard_name != "" else "Wizard"
+	var enchanted := []
+	if String(player.equipped.get("main", {}).get("enchant", "")) != "":
+		enchanted.append([-1, player.equipped.main])
+	for i in player.bag.size():
+		if String(player.bag[i].get("enchant", "")) != "":
+			enchanted.append([i, player.bag[i]])
+	for pair in enchanted:
+		var wit: Dictionary = pair[1]
+		var en: Dictionary = Items.ENCHANTS[wit.enchant]
+		var cost := Items.extract_cost(wit)
+		var b := _item_button(wit, 260, "%s\n→ %s — %s" % [wit.name, en.orb, Items.money_text(cost)])
+		b.custom_minimum_size.y = 50
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if player.money < cost:
+			b.add_theme_color_override("font_color", Color(0.6, 0.5, 0.45))
+		var idx: int = pair[0]
+		b.pressed.connect(func(): player.extract_enchant(idx))
+		_wiz_list.add_child(b)
+	if enchanted.is_empty():
+		var none := _text(14)
+		none.text = "Nothing enchanted to draw out."
+		_wiz_list.add_child(none)
+
 	for c in _shop_list.get_children():
 		c.queue_free()
 	for it in _shop:
-		var b := _item_button(it, 260, "%s — %s" % [it.name, Items.money_text(Items.buy_price(it, player.stats.level))])
+		var label := "%s — %s" % [it.name, Items.money_text(Items.buy_price(it, player.stats.level))]
+		var sold_out := false
+		if it.slot == "potion":
+			var ps: Array = player.merchant_potions()
+			sold_out = int(ps[0]) <= 0
+			label += "  (%d left)" % int(ps[0]) if not sold_out else "  (sold out, more in %d min)" % ceili(float(ps[1]) / 60.0)
+		var b := _item_button(it, 260, label)
+		if sold_out:
+			b.add_theme_color_override("font_color", Color(0.5, 0.47, 0.44))
 		b.custom_minimum_size.y = 34
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(func():

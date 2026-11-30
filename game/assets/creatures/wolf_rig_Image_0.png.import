@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c78fvnaq137do"
-path="res://.godot/imported/wolf_rig_Image_0.png-830b709cd00ecd30059047b61ca6c3a9.ctex"
+path.s3tc="res://.godot/imported/wolf_rig_Image_0.png-830b709cd00ecd30059047b61ca6c3a9.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4908b941cc8e80c9dbcd3d176611c35e"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/creatures/wolf_rig_Image_0.png"
-dest_files=["res://.godot/imported/wolf_rig_Image_0.png-830b709cd00ecd30059047b61ca6c3a9.ctex"]
+dest_files=["res://.godot/imported/wolf_rig_Image_0.png-830b709cd00ecd30059047b61ca6c3a9.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

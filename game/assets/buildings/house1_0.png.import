@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://pyxdb75kjmtu"
-path="res://.godot/imported/house1_0.png-71bab982cfa9d82e8c2d90a6f2433066.ctex"
+path.s3tc="res://.godot/imported/house1_0.png-71bab982cfa9d82e8c2d90a6f2433066.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "45cd33e1f3590805657cb6daeaa61ebb"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/house1_0.png"
-dest_files=["res://.godot/imported/house1_0.png-71bab982cfa9d82e8c2d90a6f2433066.ctex"]
+dest_files=["res://.godot/imported/house1_0.png-71bab982cfa9d82e8c2d90a6f2433066.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

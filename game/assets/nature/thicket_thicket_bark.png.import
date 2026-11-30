@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdrdd0yknsubt"
-path="res://.godot/imported/thicket_thicket_bark.png-2419c3a91cf537039d1da2fd507738f0.ctex"
+path.s3tc="res://.godot/imported/thicket_thicket_bark.png-2419c3a91cf537039d1da2fd507738f0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "108a3a2b5a0006558226bb7231258d4d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/thicket_thicket_bark.png"
-dest_files=["res://.godot/imported/thicket_thicket_bark.png-2419c3a91cf537039d1da2fd507738f0.ctex"]
+dest_files=["res://.godot/imported/thicket_thicket_bark.png-2419c3a91cf537039d1da2fd507738f0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

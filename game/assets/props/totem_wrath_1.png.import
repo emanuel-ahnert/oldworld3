@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cibognq55rjoe"
-path="res://.godot/imported/totem_wrath_1.png-cc48102b9da76c3cfa46c6633bcff2bd.ctex"
+path.s3tc="res://.godot/imported/totem_wrath_1.png-cc48102b9da76c3cfa46c6633bcff2bd.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c7d6a8be33c092e9086fbb3862b3b3b9"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/props/totem_wrath_1.png"
-dest_files=["res://.godot/imported/totem_wrath_1.png-cc48102b9da76c3cfa46c6633bcff2bd.ctex"]
+dest_files=["res://.godot/imported/totem_wrath_1.png-cc48102b9da76c3cfa46c6633bcff2bd.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

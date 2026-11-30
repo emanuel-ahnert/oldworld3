@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dwebghh1ice5s"
-path="res://.godot/imported/thicket_thicket_leaves.png-45b91b3940ea07d3bdfd968a6488fef6.ctex"
+path.s3tc="res://.godot/imported/thicket_thicket_leaves.png-45b91b3940ea07d3bdfd968a6488fef6.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "187056cd8a8f8a85ba921dea190ff06a"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/thicket_thicket_leaves.png"
-dest_files=["res://.godot/imported/thicket_thicket_leaves.png-45b91b3940ea07d3bdfd968a6488fef6.ctex"]
+dest_files=["res://.godot/imported/thicket_thicket_leaves.png-45b91b3940ea07d3bdfd968a6488fef6.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://djqoh8te2gj5e"
-path="res://.godot/imported/sandinn_1.png-341f285bbab53678f4ffc1bfd2430a46.ctex"
+path.s3tc="res://.godot/imported/sandinn_1.png-341f285bbab53678f4ffc1bfd2430a46.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "20a4a38f920b625f333d8da901956920"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/buildings/sandinn_1.png"
-dest_files=["res://.godot/imported/sandinn_1.png-341f285bbab53678f4ffc1bfd2430a46.ctex"]
+dest_files=["res://.godot/imported/sandinn_1.png-341f285bbab53678f4ffc1bfd2430a46.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

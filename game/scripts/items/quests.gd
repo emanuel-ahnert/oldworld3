@@ -90,6 +90,21 @@ func sync_lair(z: Zone, index: int, total: int) -> Array:
 
 
 ## The lair quests of zone z checked against its lairs' layouts (on entering the zone, at the inn).
+## A champion's bounty posted under an older name of the zone's champion (the names were
+## drawn anew in 0.16): it follows the champion's name now.
+func sync_champion(z: Zone) -> void:
+	var key := key_of(z.cell)
+	for e: Enemy in z.enemies:
+		if not is_instance_valid(e) or e.champion == "":
+			continue
+		for q in active:
+			if q.zone == key and q.has("champion") and q.champion != e.champion and int(q.have) < int(q.need):
+				q.title = String(q.title).replace(String(q.champion), e.champion)
+				q.champion = e.champion
+				q.plural = e.champion
+		return
+
+
 func sync_lairs(z: Zone) -> Array:
 	var out := []
 	for i in z.dungeons.size():

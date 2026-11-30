@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7fupcaut1333"
-path="res://.godot/imported/cactus_Model_color.png-6a2106e98c688cf7063bd9e761470525.ctex"
+path.s3tc="res://.godot/imported/cactus_Model_color.png-6a2106e98c688cf7063bd9e761470525.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e90bfabfbe06080d1df76d089d1c9614"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/nature/cactus_Model_color.png"
-dest_files=["res://.godot/imported/cactus_Model_color.png-6a2106e98c688cf7063bd9e761470525.ctex"]
+dest_files=["res://.godot/imported/cactus_Model_color.png-6a2106e98c688cf7063bd9e761470525.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

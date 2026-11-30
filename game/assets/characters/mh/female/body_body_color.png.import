@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://br411w7hus600"
-path="res://.godot/imported/body_body_color.png-6d12c278e0b045c114f3ab454ea93a32.ctex"
+path.s3tc="res://.godot/imported/body_body_color.png-6d12c278e0b045c114f3ab454ea93a32.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "353925aae808aa93fb70e9d7ac91e282"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/mh/female/body_body_color.png"
-dest_files=["res://.godot/imported/body_body_color.png-6d12c278e0b045c114f3ab454ea93a32.ctex"]
+dest_files=["res://.godot/imported/body_body_color.png-6d12c278e0b045c114f3ab454ea93a32.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

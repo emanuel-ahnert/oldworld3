@@ -15,10 +15,11 @@ const WALL_H := 3.6            ## m: where the walls end and the vault begins
 const LEAN := 0.9              ## m the walls lean in at the top
 const ROWS := 8                ## wall rows from the floor to the top
 const TUNNEL_R := 2.4          ## m: half a tunnel's width
-const ENTRY_R := 2.2
+const ENTRY_R := 2.2           ## m: half the mouth's width (the daylight arch and the gate fit it)
+const ENTRY_WIDE_R := 3.6      ## half the entry tunnel's width past the mouth: room to back off and kite
 const HUB_R := 7.0
 const BOSS_R := 6.2
-const ENTRY := 14.0            ## m from the daylight to the cave
+const ENTRY := 18.0            ## m from the daylight to the cave (was 14: more safe room)
 const SPAWN := Vector3(0, 0.1, -2.5)
 const EXIT_Z := 1.3            ## local z past which (toward the daylight) the hero leaves
 
@@ -142,9 +143,14 @@ static func _try_plan(rng: RandomNumberGenerator, n: int, force := false, straig
 		entry.append(entry.back() + _dir(h) * step)
 		done += step
 	var hub: Vector2 = entry.back() + _dir(h) * (HUB_R * 0.75)
-	var tunnels: Array = [{"pts": entry, "r": entry.map(func(_q): return ENTRY_R)}]
+	# Narrow at the mouth, widening over the first stretch: no monsters are placed in the entry,
+	# a wide one gives the hero room to pull them back and kite.
+	var er: Array = []
+	for i in entry.size():
+		er.append(ENTRY_R if i == 0 else ENTRY_WIDE_R)
+	var tunnels: Array = [{"pts": entry, "r": er}]
 	var caves: Array = [{"c": hub, "r": HUB_R}]
-	var budget := rng.randf_range(95.0, 108.0) - ENTRY - 2.0 * HUB_R
+	var budget := rng.randf_range(95.0, 108.0) - 14.0 - 2.0 * HUB_R     # (the side tunnels as long as before the entry grew from 14 m)
 	var half_fan: float = [0.0, 0.0, 50.0, 80.0, 105.0][n]
 	var dense: Array = []          # every tunnel's points 1 m apart (for the overlap test)
 	dense.append(_densify(entry))
@@ -283,6 +289,18 @@ func sdf(q: Vector2) -> float:
 		d = minf(d, di) - m * m * k * 0.25
 		i += 6
 	return d + _noise.get_noise_2d(q.x, q.y) * _wall_noise
+
+
+## Whether the straight way between two world points runs through the open (no rock between).
+func open_between(a: Vector3, b: Vector3) -> bool:
+	var la := to_local(a)
+	var lb := to_local(b)
+	var steps := maxi(2, ceili(Vector2(lb.x - la.x, lb.z - la.z).length() / 0.7))
+	for k in range(1, steps):
+		var q := la.lerp(lb, float(k) / steps)
+		if sdf(Vector2(q.x, q.z)) > 0.0:
+			return false
+	return true
 
 
 func _grad(q: Vector2) -> Vector2:

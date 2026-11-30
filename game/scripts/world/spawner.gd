@@ -74,7 +74,12 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 				"mummy", "scarab", "cobra":
 					if forest > 0.55 or road < 10.0:
 						continue
-				"bandit", "berserker", "nomad", "corsair", "hoplite", "cultist", "cultist_zealot", "vampire":
+				"vampire":
+					# Vampires stalk the thinner woods anywhere off the roads (they had the
+					# cultists' band by the roads, already taken: hardly any were placed).
+					if road < 12.0 or forest > 0.66:
+						continue
+				"bandit", "berserker", "nomad", "corsair", "hoplite", "cultist", "cultist_zealot":
 					if road < 14.0 or road > 40.0 or forest > 0.6:
 						continue
 			if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 50.0):
@@ -172,8 +177,33 @@ func _place_chests(rng: RandomNumberGenerator, terrain: Terrain) -> void:
 		zone.chests.append(ch)
 
 
-const CHAMPION_NAMES := ["Gorran", "Vessa", "Mordrek", "Ilka", "Brann", "Sorvald", "Kesh", "Malva", "Dravic", "Oswin", "Thessa", "Rook"]
-const CHAMPION_TITLES := ["the Cruel", "Ironhand", "the Red", "Bonecutter", "the Grim", "Blackheart", "the Butcher", "Two-Scars"]
+## Champions' names: a first name from the land's own pool and a title, general or the land's,
+## drawn with their own generator from the zone's seed (they were drawn after the spot search
+## from 12 names and 8 titles: the same few names over and over).
+const CHAMPION_NAMES := {
+	"grassland": ["Gorran", "Brann", "Oswin", "Rook", "Hagen", "Wulfric", "Edda", "Marta", "Tobin", "Garrick", "Brienne", "Cedric", "Holt", "Agna", "Rufus", "Wenna"],
+	"north": ["Sorvald", "Ilka", "Ragnar", "Hjalda", "Torvik", "Sigrun", "Bjarke", "Ulfa", "Eirik", "Grima", "Halvar", "Asta", "Knut", "Yrsa", "Orm", "Thyra"],
+	"desert": ["Kesh", "Rasul", "Zahra", "Tamir", "Nadra", "Faruk", "Samira", "Idris", "Layla", "Harun", "Azim", "Sefa", "Jamal", "Rhea", "Khalid", "Imra"],
+	"ancient": ["Thessa", "Akhet", "Nefru", "Seti", "Meru", "Khafra", "Tiye", "Ramet", "Anhur", "Isra", "Djed", "Menna", "Kamut", "Sennu", "Hatti", "Ptahmes"],
+	"mediterranean": ["Dravic", "Leonid", "Kassia", "Nikos", "Thalia", "Doros", "Ione", "Stavros", "Melina", "Kastor", "Phaedra", "Aris", "Zoe", "Lykon", "Daphne", "Teukros"],
+	"unholy": ["Mordrek", "Vessa", "Malva", "Corvax", "Sable", "Morwen", "Grisk", "Lenore", "Vorn", "Ashra", "Kragg", "Nyx", "Ulrik", "Hesper", "Draven", "Mirela"],
+}
+const CHAMPION_TITLES := ["the Cruel", "Ironhand", "the Red", "Bonecutter", "the Grim", "Blackheart", "the Butcher", "Two-Scars",
+	"the Unbroken", "Skullsplitter", "the Hound", "One-Eye", "the Wolf", "Gutripper", "the Merciless", "Stonefist",
+	"the Bloody", "Oathbreaker", "the Savage", "Halfhand", "the Vile", "Bloodaxe", "the Mad", "Widowmaker"]
+const LAND_TITLES := {
+	"grassland": ["of the Barrows", "Hedgebreaker", "the Reaver"], "north": ["the Frostbitten", "Icebeard", "of the Long Night"],
+	"desert": ["Sandscourge", "of the Dunes", "the Sunburnt"], "ancient": ["the Tomb-Robber", "of the Sands of Old", "the Cursed"],
+	"mediterranean": ["the Corsair", "Saltblood", "of the Cliffs"], "unholy": ["the Ghoulfriend", "Gravewalker", "the Pale"],
+}
+
+
+static func champion_name(type: String, seed: int) -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "champion name"])
+	var names: Array = CHAMPION_NAMES.get(type, CHAMPION_NAMES.grassland)
+	var titles: Array = CHAMPION_TITLES + LAND_TITLES.get(type, [])
+	return "%s %s" % [names[rng.randi() % names.size()], titles[rng.randi() % titles.size()]]
 
 
 ## One named champion per zone (design/world.md, 7): the zone's elite kind, far from the
@@ -197,7 +227,7 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 		var pos := Vector3(x, terrain.height_at(x, z), z)
 		if placed.any(func(p): return p.distance_to(pos) < MIN_GAP):
 			continue
-		var name := "%s %s" % [CHAMPION_NAMES[rng.randi() % CHAMPION_NAMES.size()], CHAMPION_TITLES[rng.randi() % CHAMPION_TITLES.size()]]
+		var name := champion_name(zone.type, zone._seed)
 		var mods := ["Burning", "Swift", "Shielded", "Thorned", "Winged"]
 		var e := Enemy.new()
 		pos.y += 0.3
