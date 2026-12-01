@@ -321,13 +321,43 @@ func _build_water() -> void:
 		add_child(mi)
 
 
+## What stands round the plaza (Settlement): [x, z, radius]; a road keeps clear of them: the
+## inn north of the plaza (the road from the north crossing ran under it), the merchant's
+## stall and the merchant, the notice board, the wizard, the gambler, the well.
+const TOWN_KEEP := [[0.0, -30.0, 13.5], [11.0, -17.0, 3.0], [8.0, -18.5, 1.2], [-9.0, -19.0, 2.0],
+	[-12.5, -15.0, 1.2], [14.0, -5.0, 1.2], [6.0, -6.0, 2.0]]
+const PLAZA_EDGE := 12.0           ## m: roads begin on the bare plaza (it is 10-15 m round)
+
+
+## The way a road leaves the plaza for direction `dir`: the nearest angle (steps of 6°) whose
+## first stretch, from the plaza's edge out to 36 m, keeps clear of TOWN_KEEP.
+func _road_exit(dir: Vector2) -> Vector2:
+	for k in 31:
+		var turn := deg_to_rad(6.0 * ceilf(k / 2.0) * (1.0 if k % 2 == 1 else -1.0))
+		var d := dir.rotated(turn)
+		var a := d * PLAZA_EDGE
+		var b := d * 36.0
+		var clear := true
+		for kp: Array in TOWN_KEEP:
+			var p := Vector2(float(kp[0]), float(kp[1]))
+			var t := clampf((p - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
+			if p.distance_to(a + (b - a) * t) < float(kp[2]) + ROAD_WIDTH * 0.5 + 1.0:
+				clear = false
+				break
+		if clear:
+			return d
+	return dir
+
+
 func _make_roads(rng: RandomNumberGenerator) -> void:
 	roads.clear()
 	for cr in crossings:
-		var dir := cr.normalized()
-		# Straight out of the crossing for 20 m, then winding toward the plaza.
+		# Out of the plaza (from its bare earth, so road and plaza meet) at a way clear of the
+		# inn and the plaza's stalls and people, straight to PLAZA_RADIUS + 10, then winding to
+		# the crossing; straight out of the crossing for its last 20 m.
+		var dir := _road_exit(cr.normalized())
 		var inward := Vector2(-signf(cr.x), 0) if absf(cr.x) >= SIZE / 2 - 0.1 else Vector2(0, -signf(cr.y))
-		var pts := PackedVector2Array([dir * PLAZA_RADIUS, cr + inward * 20.0])
+		var pts := PackedVector2Array([dir * (PLAZA_RADIUS + 10.0), cr + inward * 20.0])
 		for _pass in 4:
 			var next := PackedVector2Array()
 			for k in pts.size() - 1:
@@ -340,6 +370,7 @@ func _make_roads(rng: RandomNumberGenerator) -> void:
 			next.append(pts[pts.size() - 1])
 			pts = next
 		pts.append(cr)
+		pts.insert(0, dir * PLAZA_EDGE)
 		roads.append(pts)
 
 

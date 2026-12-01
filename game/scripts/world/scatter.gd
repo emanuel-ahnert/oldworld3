@@ -2,7 +2,8 @@ class_name Scatter
 extends Node3D
 ## Places trees, bushes and boulders on the terrain (design/world.md, section 3) as one
 ## MultiMeshInstance3D per kind and 64 m chunk, so far chunks can be culled and drop out of
-## view. Trees get trunk collision.
+## view. Trees get trunk collision, boulders a cylinder of their size (they block the way and
+## line of sight).
 
 const CHUNK := 64.0
 var view_range := 160.0
@@ -212,6 +213,16 @@ func build() -> void:
 				# Scale to the wanted height and put the model's bottom on the ground.
 				var local := Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s))
 				mm.set_instance_transform(k, t * local)
+				if kind == "boulder":
+					# Boulders block like walls (the hero, monsters, line of sight): a cylinder a
+					# little inside the rock's footprint, as tall as it stands out of the ground.
+					var bc := CollisionShape3D.new()
+					var cy := CylinderShape3D.new()
+					cy.radius = maxf(0.3, 0.5 * maxf(aabb.size.x, aabb.size.z) * s * 0.85)
+					cy.height = maxf(0.5, float(list[k][1]) - float(spec.sink))
+					bc.shape = cy
+					bc.position = t.origin + Vector3(0, float(spec.sink) + cy.height * 0.5, 0)
+					colliders.add_child(bc)
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.visibility_range_end = view_range

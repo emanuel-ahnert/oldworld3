@@ -22,6 +22,10 @@ const FLARE := Vector2(1.35, 1.6)
 const LAYERS := [[0.55, 0.65, 1.0], [0.75, 0.9, 0.65]]
 
 var turn := 0.0               ## the hero's spin in turns (negative: clockwise from above)
+## Another wind (Evocation's: SpellFx.Evocation): every band in this colour (each keeps its own
+## opacity), all of them `alpha` as opaque. Set before it is added to the tree.
+var tint := Color(0, 0, 0, 0)
+var alpha := 1.0
 var _mats: Array[ShaderMaterial] = []
 var _follow: Array[float] = []    ## each band's base share of the spin
 var _pace: Array[float] = []      ## its current pace factor (drifts toward _goal)
@@ -61,9 +65,11 @@ func _add_band(shader: Shader, k: Array, scale: float, opacity: float, tip: floa
 	cyl.rings = 4
 	var m := ShaderMaterial.new()
 	m.shader = shader
-	var tint: Color = k[9]
-	tint.a *= opacity
-	m.set_shader_parameter("tint", tint)
+	var c: Color = k[9]
+	if tint.a > 0.0:
+		c = Color(tint.r, tint.g, tint.b, c.a)
+	c.a *= opacity * alpha
+	m.set_shader_parameter("tint", c)
 	m.set_shader_parameter("bands", k[7])
 	m.set_shader_parameter("tilt", float(k[8]) * randf_range(0.8, 1.25))
 	m.set_shader_parameter("seed", randf() * 100.0)

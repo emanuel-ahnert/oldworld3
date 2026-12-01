@@ -26,6 +26,7 @@ var types: Array = ["Physical"]      ## defensive types (element chart); heroes 
 var affinities: Array = ["Physical"] ## elements that get the 1.5x bonus
 var mana := 0.0
 var max_mana := 0.0
+var mana_mult := 1.0                 ## the max mana times this (Arcane Domination: 1.2)
 var uses_mana := false
 var energy := 100.0                   ## rogue resource, 0..100, refills 5 per second
 var uses_energy := false
@@ -86,7 +87,7 @@ func recompute() -> void:
 	resistance = Rules.grow(float(base.get("resistance", base.defense * 0.7)), level) + float(gear.get("resistance", 0))
 	max_mana = float(base.get("mana", 0.0))      # mana doesn't grow with level (Oldworld2)
 	if max_mana > 0.0:
-		max_mana += float(gear.get("mana", 0))
+		max_mana = (max_mana + float(gear.get("mana", 0))) * mana_mult
 	crit_chance = base_crit + float(gear.get("crit", 0)) / 100.0
 	weapon_mult = 1.0 if weapon_damage < 0.0 else Rules.weapon_mult(weapon_damage)
 	hp = mini(hp, max_hp)

@@ -63,6 +63,7 @@ var player: Player
 var hud: Hud
 var _frame := 0
 var _fighting := false
+var _boulder := Vector3.INF            ## test (--boulder-test)
 var _min_hp := 1.0            ## test fights: the hero's lowest health (fraction)
 var _chaser: Enemy                ## test (--chase-from)
 var _chase_start := 0.0
@@ -1356,6 +1357,29 @@ func _process(_dt: float) -> void:
 			var d := e.global_position.distance_to(player.global_position)
 			if d < 200.0 and not e.stats.dead:
 				print("SIGHT %s %.1f m: %s" % [e.kind, d, "clear" if player.in_sight(player.global_position, e) else "blocked"])
+	if args.has("boulder-test") and player:
+		# Test: the hero 4 m from the nearest boulder of the start zone, walking into it; does it
+		# stop him, and does it block the line of sight to a point behind it?
+		var bz: Zone = zones.zone_at(player.global_position)
+		if _frame == 40 and bz and bz.scatter:
+			var best := Vector3.INF
+			for key in bz.scatter._placed.get("boulder", {}):
+				for it: Array in bz.scatter._placed.boulder[key]:
+					var o: Vector3 = (it[0] as Transform3D).origin + bz.position
+					if float(it[1]) > 1.8 and (best == Vector3.INF or o.length() < best.length()):
+						best = o
+			_boulder = best
+			var at := best + Vector3(4.0, 0, 0)
+			player.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.3, at.z)
+			player.rotation.y = PI / 2          # facing -X, toward it
+			player.auto_forward = true
+			var probe := Node3D.new()
+			World.root.add_child(probe)
+			probe.global_position = best - Vector3(3.0, 0, 0)
+			probe.global_position.y = World.height_at(probe.global_position.x, probe.global_position.z)
+			print("BOULDER at %s; sight through it: %s" % [best.snapped(Vector3.ONE * 0.1), "clear" if player.in_sight(player.global_position, probe) else "blocked"])
+		if _frame == 160 and _boulder != Vector3.INF:
+			print("BOULDER hero now %.2f m from its middle (started 4 m off)" % Vector2(player.global_position.x - _boulder.x, player.global_position.z - _boulder.z).length())
 	if args.has("guard-test") and player and _frame == 60:
 		# Test: the hero just inside the start village's first gate, a monster chasing it from
 		# 14 m outside: the gate guards go for it.
@@ -1415,6 +1439,23 @@ func _process(_dt: float) -> void:
 			World.set_view(1500.0, 1500.0)
 			for we in find_children("*", "WorldEnvironment", true, false):
 				(we as WorldEnvironment).environment.fog_enabled = false
+	if args.has("town-aerial") and player and _frame == 20:
+		# Test: straight down on the start zone's town (the plaza, the roads, the houses).
+		var tz: Zone = zones.zone_at(player.global_position)
+		var tcam := Camera3D.new()
+		tcam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		tcam.size = float(args.get("aerial-size", 95.0))
+		tcam.far = 500.0
+		add_child(tcam)
+		tcam.global_position = tz.position + Vector3(0, 200, 0)
+		tcam.rotation_degrees = Vector3(-90, 0, 0)
+		var we := get_tree().root.find_children("*", "WorldEnvironment", true, false)
+		if not we.is_empty() and (we[0] as WorldEnvironment).environment:
+			var env := (we[0] as WorldEnvironment).environment.duplicate() as Environment
+			env.fog_enabled = false
+			env.volumetric_fog_enabled = false
+			tcam.environment = env                  # (from 200 m up the fog hid the town)
+		tcam.make_current()
 	if args.has("overview") and player and _frame == 20:
 		# Test: a camera high over the hero's zone looking down (the whole zone's landscape).
 		var oz: Zone = zones.zone_at(player.global_position)
@@ -1514,6 +1555,8 @@ func _process(_dt: float) -> void:
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
 			and player.casting.get("a", {}).get("id", "") != String(args["press-id"]) \
 			and float(player.cooldowns.get(String(args["press-id"]), 0.0)) <= Combatant.now():
+		if args.has("no-mana"):
+			player.stats.mana = 0.0                      # test: out of mana first (Evocation)
 		player.loadout[0] = String(args["press-id"])     # test: this ability on key 1, pressed (until it goes)
 		player.use_ability(1)
 	if args.has("enemy-lineup") and player and _frame == 20:
@@ -1533,6 +1576,8 @@ func _process(_dt: float) -> void:
 			e.stats.stun_until = 1e9
 			if args.has("lineup-sap"):
 				e.sap(60.0)                          # test: sapped (swaying)
+			if args.has("lineup-plates"):
+				e.state = Enemy.State.CHASE          # test: their nameplates shown (in a fight)
 	if args.has("stealth-test") and player:
 		# Test: a target and auto-attack on, then Stealth (key 2): auto-attack must go off and stay off.
 		if _frame == 100:

@@ -296,6 +296,9 @@ func _process(_dt: float) -> void:
 		if p.global_position.distance_to(c.pos) < CHECK_RADIUS + (6.0 if c.name == "the inn" else 0.0):
 			if p.stats.hp < p.stats.max_hp:
 				p.stats.hp = p.stats.max_hp
+			var cs: Vector3 = c.spawn
+			if _active != i and Vector2(p.checkpoint.x - cs.x, p.checkpoint.z - cs.z).length() < 1.5:
+				_active = i                       # already the hero's (a new game starts at the inn): no message
 			if _active != i:
 				_active = i
 				var sp: Vector3 = c.spawn

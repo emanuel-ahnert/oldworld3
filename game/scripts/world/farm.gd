@@ -107,7 +107,7 @@ func _make(f: Dictionary, info: Dictionary, seed: int) -> void:
 		spots.append(_at(Vector2(-6, 12)))
 	for i in 2:
 		var v := Villager.new()
-		v.look = Villager.farmer_look(rng)
+		v.look = Villager.farmer_look(rng, "male" if i % 2 == 0 else "female")      # a farmer and his wife
 		v.spots = spots
 		v.setup("farmer", spots[i] - Vector3(0, spots[i].y, 0), terrain, true, seed + 31 + i)
 		add_child(v)

@@ -76,13 +76,13 @@ interrupts them. Magic damage uses Magic vs. Resistance and the element chart.
 |---:|---|---|---:|---|
 | 1 | Fire Bolt | Cast 1.6 s, power 40, Fire projectile (filler) | 0 | GCD |
 | 1 | Ice Bolt | Cast 2.0 s, power 55, Ice; slows the target 40% for 6 s | 24 | GCD |
-| 2 | Frost Ring | Instant, all enemies within 8 m: power 45 Ice, rooted 8 s | 30 | 20 s |
+| 2 | Frost Ring | Instant, all enemies within 8 m: power 22 Ice, rooted 8 s | 30 | 20 s |
 | 3 | Mana Shield | 20 s: half of the damage taken is paid with mana | 30 | 30 s |
 | 4 | Ignite | Instant, Fire burn: 1/32 max HP every 3 s for 24 s | 24 | GCD |
 | 6 | Blink | Teleport 15 m forward, breaks roots and slows | 15 | 15 s |
 | 8 | Blizzard (new) | Channelled 6 s: snow and ice on an 8 m circle at the target, Ice damage (power 22) every second to each enemy in it and a 50% slow for 2 s; moving or a stun breaks it. Not on the bar by default (abilities menu, N) | 45 | — |
-| 3 | Evocation | Channelled 8 s: 80% of the max mana back, tick k of 8 giving k/36 of it (little at first, most at the end); moving or a stun breaks it | 0 | 120 s |
-| 12 | Blastwave | Instant, all enemies within 7 m (in sight): power 90 Fire (about a Fireball's damage) | 35 | 12 s |
+| 3 | Evocation | Channelled 8 s: 80% of the max mana back, tick k of 8 giving k/36 of it (little at first, most at the end); moving or a stun breaks it | 0 | 60 s |
+| 12 | Blastwave | Instant, all enemies within 7 m (in sight): power 63 Fire, and a 70% slow for 3 s | 35 | 12 s |
 | 10 | Fireball (new) | Cast 2.0 s, power 60, a big Fire projectile; ignites the target (Ignite's burn, 24 s). Not on the bar by default (abilities menu, N) | 25 | GCD |
 
 Passives: **Frostbite** (6): an Ice spell's slow (Ice Bolt, Blizzard) roots the target for 3 s
@@ -90,8 +90,8 @@ too, 30% of the time. **Improved Blink** (10): a hit taken has a 20% chance to m
 again; out of combat Blink has no cooldown (only the global one). **Firestarter** (12): every
 enemy a fire spell hits burns (Ignite's burn).
 
-Perks (always on, `AbilityText.PERKS`): **Arcane Domination** (2): every killing blow gives back
-10% of the mana and resets Blink's cooldown.
+Perks (always on, `AbilityText.PERKS`): **Arcane Domination** (2): 20% more max mana; every killing
+blow gives back 10% of the mana and resets Blink's cooldown.
 
 Later (Oldworld2's pool): Arcane Explosion, Frostfire Bolt, Ice Block, Time Warp, Meteor.
 The look: a blue embroidered tunic (ControlNet outfit on the base body) and a staff with a

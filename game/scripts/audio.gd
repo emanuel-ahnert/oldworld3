@@ -52,9 +52,10 @@ func _exit_tree() -> void:
 		instance = null
 
 
-static func sfx(name: String, volume_db := 0.0) -> void:
+## pitch: played that much higher (> 1) or lower (Blink's "magic" a bit higher).
+static func sfx(name: String, volume_db := 0.0, pitch := 1.0) -> void:
 	if instance:
-		instance._play_sfx(name, volume_db)
+		instance._play_sfx(name, volume_db, pitch)
 
 
 ## A blow landing: the weapon's impact (sword, axe, mace, club, staff, dagger, claw, bite, arrow;
@@ -78,7 +79,7 @@ static func music(track: String) -> void:
 		instance._play_music(track)
 
 
-func _play_sfx(name: String, volume_db: float) -> void:
+func _play_sfx(name: String, volume_db: float, pitch := 1.0) -> void:
 	var t := Time.get_ticks_msec()
 	if t - int(_last_play.get(name, -1000)) < 60:     # the same sound twice in one frame
 		return
@@ -90,6 +91,7 @@ func _play_sfx(name: String, volume_db: float) -> void:
 		if not s.playing:
 			s.stream = load(path)
 			s.volume_db = -4 + volume_db
+			s.pitch_scale = pitch
 			s.play()
 			return
 

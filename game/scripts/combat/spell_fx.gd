@@ -722,12 +722,14 @@ class Blizzard extends Node3D:
 		tw.chain().tween_callback(queue_free)
 
 
-## Evocation (the mage drawing mana back in): an arcane rune under the feet and blue-violet
-## motes rising round the body, both growing stronger over the channel; stop() fades them.
+## Evocation (the mage drawing mana back in): a blue rune under the feet, blue motes rising and a
+## blue wind swirling round the body (Whirlwind's, fainter), all growing stronger over the
+## channel; stop() fades them.
 class Evocation extends Node3D:
 	var _rune: MeshInstance3D
 	var _motes: GPUParticles3D
 	var _light: OmniLight3D
+	var _wind: WhirlFx
 	var _stopped := false
 
 	static func start(body: Node3D) -> Evocation:
@@ -737,11 +739,17 @@ class Evocation extends Node3D:
 		return ev
 
 	func _ready() -> void:
-		var c := Color(0.55, 0.6, 1.0)
+		var c := Color(0.35, 0.6, 1.0)
+		_wind = WhirlFx.new()
+		_wind.tint = Color(0.45, 0.7, 1.0)
+		_wind.alpha = 0.55
+		_wind.position.y = -0.06
+		add_child(_wind)
+		_wind.set_on(true)
 		_rune = SpellFx.rune(c, 1.4, 0.18, 0.5)
 		_rune.material_override.set_shader_parameter("strength", 0.0)
 		add_child(_rune)
-		_motes = SpellFx.particles(60, 1.6, 0.12, Color(0.7, 0.75, 1.0, 0.9), Color(0.6, 0.4, 1.0), true, 15.0, Vector2(0.6, 1.4), Vector3(0, 0.4, 0), 0.6)
+		_motes = SpellFx.particles(60, 1.6, 0.12, Color(0.6, 0.8, 1.0, 0.9), Color(0.3, 0.55, 1.0), true, 15.0, Vector2(0.6, 1.4), Vector3(0, 0.4, 0), 0.6)
 		(_motes.process_material as ParticleProcessMaterial).direction = Vector3.UP
 		_motes.position.y = 0.2
 		_motes.amount_ratio = 0.3
@@ -758,11 +766,16 @@ class Evocation extends Node3D:
 		tw.tween_property(_motes, "amount_ratio", 1.0, 8.0)
 		tw.tween_property(_light, "light_energy", 1.4, 8.0).from(0.3)
 
+	func _process(dt: float) -> void:
+		if _wind:
+			_wind.turn -= dt * 0.9           # the wind circles round the mage
+
 	func stop() -> void:
 		if _stopped:
 			return
 		_stopped = true
 		_motes.emitting = false
+		_wind.set_on(false)
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_rune.material_override, "shader_parameter/strength", 0.0, 0.5)
 		tw.tween_property(_light, "light_energy", 0.0, 0.5)

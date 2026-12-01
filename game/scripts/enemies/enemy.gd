@@ -180,6 +180,10 @@ func prepare() -> void:
 		_model.scale = Vector3.ONE * float(data.get("scale", 1.0)) * (data.get("build", Vector3.ONE) as Vector3)
 	nameplate = Node3D.new()
 	nameplate.position.y = (2.1 * float(data.get("scale", 1.0))) if humanoid else 1.6
+	if float(data.get("float", 0.0)) > 0.0 and not humanoid and _visual:
+		# Floating creatures (wisps, spirits, bats) hover at `float` m (bobbing 0.2): the plate
+		# over the top of their own model there (a tall wind spirit's went through its middle).
+		nameplate.position.y = float(data.float) + _visual_top() * _model.scale.y + 0.2
 	_plate_name = Label3D.new()
 	_plate_name.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_plate_name.font_size = 29
@@ -229,6 +233,25 @@ func prepare() -> void:
 		(gi as GeometryInstance3D).visibility_range_end = 140.0
 	_wander_at = Combatant.now() + randf_range(3, 12)
 	rotation.y = randf() * TAU
+
+
+## The top of the creature's model (its meshes, in the visual's own space, the visual's own
+## offset left out): how tall it is.
+func _visual_top() -> float:
+	var top := 0.6
+	var first := true
+	for mi: MeshInstance3D in _visual.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var xf := mi.transform
+		var n := mi.get_parent()
+		while n != _visual and n is Node3D:
+			xf = (n as Node3D).transform * xf
+			n = n.get_parent()
+		var b := Transform3D(_visual.transform.basis, Vector3.ZERO) * xf * mi.mesh.get_aabb()
+		top = b.end.y if first else maxf(top, b.end.y)
+		first = false
+	return top
 
 
 static var _matted := {}

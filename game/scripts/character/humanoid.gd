@@ -183,6 +183,9 @@ func _build_mh(cfg: Dictionary) -> void:
 		if cfg.has(key):
 			equip_model(key, cfg[key])
 	anim = CharAnimator.new(_body)
+	var rl := _skel.get_node_or_null("RobeLegs") as RobeLegs
+	if rl:
+		rl.anim = anim                  # (the robe was put on before the animator was made)
 	anim.keep_arms_in_air = String(cfg.get("weapon", "")).get_file().begins_with("staff")
 	trail = WeaponTrail.new()
 	add_child(trail)
@@ -235,6 +238,7 @@ func set_dress(dress: Dictionary) -> void:
 	if robed and rl == null:
 		rl = RobeLegs.new()
 		rl.name = "RobeLegs"
+		rl.anim = anim
 		_skel.add_child(rl)
 	elif not robed and rl:
 		rl.queue_free()

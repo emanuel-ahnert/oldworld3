@@ -287,7 +287,7 @@ func _refresh() -> void:
 	elif _page == Page.CONFIRM:
 		_sep()
 		var old := Game.read_save(CLASS_IDS[_class])
-		_line("This replaces your saved %s, %s." % [Player.CLASSES[CLASS_IDS[_class]].name, _save_text(old, true)], Color(1, 0.6, 0.5), 18)
+		_line("This replaces your saved %s." % _save_text(old, true), Color(1, 0.6, 0.5), 18)
 	_hint.text = {
 		Page.MAIN: "Up/Down choose    Enter select",
 		Page.SETUP: ("type a name    Left/Right another one    Up/Down choose    Enter next    Esc back" if ROWS[_cursor] == "Name"
@@ -303,11 +303,14 @@ func _save_name(d: Dictionary) -> String:
 	return n if n != "" else String(Player.CLASSES.get(String(d.get("class", "warrior")), {}).get("name", "Hero"))
 
 
-## "Brannoc, Warrior level 7" (with_name) or "Warrior, level 7".
+## "Brannoc, Warrior level 7" (with_name; "Warrior level 7" for a save from before names) or
+## "Warrior, level 7".
 func _save_text(d: Dictionary, with_name: bool) -> String:
 	var cname := String(Player.CLASSES.get(String(d.get("class", "warrior")), {}).get("name", "?"))
-	if with_name:
+	if with_name and String(d.get("name", "")) != "":
 		return "%s, %s level %d" % [_save_name(d), cname, int(d.get("level", 1))]
+	if with_name:
+		return "%s level %d" % [cname, int(d.get("level", 1))]       # (a save from before names)
 	return "%s, level %d" % [cname, int(d.get("level", 1))]
 
 

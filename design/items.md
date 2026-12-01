@@ -132,11 +132,13 @@ Venom has its own icon (tools/icons, `venom`); its stacks show in the aura name 
 start town always **Mirco Chudoba**, elsewhere a suspicious name drawn from `Villager.GAMBLER_NAMES`: Slick Vesper, Three-Fingered
 Dobb, Crooked Ambrose...)
 stands on the plaza's east side. Within 5 m the bags window shows his column, Diablo 2 style: a
-base item for every kind of slot at the hero's level ("Steel Maul ?"), new each visit. Bought,
+base item for every kind of slot at the hero's level ("Steel Maul"), new each visit. Bought,
 the item is made only then (`Items.gamble`): the same slot and kind, its rarity rolled common
 35%, uncommon 40%, rare 20%, epic 5%, its stats and suffix new. The price
 (`Items.gamble_price`) is 12 × what a rare item of that slot and level sells for, whatever
-comes out.
+comes out. The offer stays after a purchase (gamble on the same base again), and "Show me
+something else" deals a new one at will, free. He buys the hero's things back too, like the
+merchant (right-click in the bags).
 
 The townsfolk the hero deals with have a second line under their name: <Merchant>, <Wizard>,
 <Gambler>.

@@ -82,9 +82,10 @@ const MERCHANT_NAMES := ["Godric", "Hamish", "Bertram", "Oswald", "Tobin", "Wilm
 
 
 ## Farmers (Farm): plain linen and wool, work boots; men and women, hair from dark to fair.
-static func farmer_look(rng: RandomNumberGenerator) -> Dictionary:
+static func farmer_look(rng: RandomNumberGenerator, body := "") -> Dictionary:
 	var shirts := [Color(0.72, 0.66, 0.54), Color(0.55, 0.47, 0.34), Color(0.44, 0.38, 0.3), Color(0.6, 0.56, 0.5)]
-	return {"mh": "male" if rng.randf() < 0.6 else "female", "dress": {
+	var mh := body if body != "" else ("male" if rng.randf() < 0.6 else "female")
+	return {"mh": mh, "dress": {
 		"shirt": shirts[rng.randi() % shirts.size()], "trousers": Color(0.3, 0.24, 0.16).lerp(Color(0.24, 0.26, 0.2), rng.randf()),
 		"shoes": Color(0.2, 0.12, 0.06), "hair": HAIR[rng.randi() % HAIR.size()]}}
 

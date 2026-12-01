@@ -54,15 +54,15 @@ const WHIRL_SPIN := 3.4
 const ABILITIES_MAGE := [
 	{"id": "fire_bolt", "name": "Fire Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Fire", "range": 30.0},
 	{"id": "ice_bolt", "name": "Ice Bolt", "key": 2, "level": 1, "mana": 24, "cd": 0.0, "cast": 2.0, "power": 55.0, "element": "Ice", "range": 30.0},
-	{"id": "frost_ring", "name": "Frost Ring", "key": 3, "level": 2, "mana": 30, "cd": 20.0, "cast": 0.0, "power": 45.0, "element": "Ice", "range": 0.0},
+	{"id": "frost_ring", "name": "Frost Ring", "key": 3, "level": 2, "mana": 30, "cd": 20.0, "cast": 0.0, "power": 22.0, "element": "Ice", "range": 0.0},
 	{"id": "mana_shield", "name": "Mana Shield", "key": 4, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0},
 	{"id": "ignite", "name": "Ignite", "key": 5, "level": 4, "mana": 24, "cd": 0.0, "cast": 0.0, "element": "Fire", "range": 30.0},
 	{"id": "blink", "name": "Blink", "key": 6, "level": 6, "mana": 15, "cd": 15.0, "cast": 0.0},
 	{"id": "fireball", "name": "Fireball", "key": 8, "level": 10, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 60.0, "element": "Fire", "range": 30.0},
 	{"id": "blizzard", "name": "Blizzard", "key": 7, "level": 8, "mana": 45, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 22.0, "element": "Ice", "range": 30.0},
 	{"id": "polymorph", "name": "Polymorph", "key": 9, "level": 5, "mana": 30, "cd": 0.0, "cast": 1.5, "range": 30.0},
-	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 120.0, "channel": 8.0, "tick": 1.0, "self": true},
-	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 90.0, "element": "Fire", "range": 0.0},
+	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 60.0, "channel": 8.0, "tick": 1.0, "self": true, "glow": "Ice"},
+	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
 ]
 ## Evocation: EVOCATION of the max mana back over its 8 ticks, tick k weighted k (slow at first,
 ## more with every second it is held). Blastwave: Fire to every enemy within BLASTWAVE_RADIUS.
@@ -551,6 +551,10 @@ func _level_passives() -> void:
 	stats.cheat_death_cd = 120.0 if has_passive("Cheat Death") else 0.0
 	stats.prey_on_weak = has_passive("Prey on the Weak")
 	stats.poison_resist = has_passive("Poison Resistance")
+	var mm := 1.2 if has_passive("Arcane Domination") else 1.0      # mage perk: 20% more mana
+	if mm != stats.mana_mult:
+		stats.mana_mult = mm
+		stats.recompute()
 	if bear:
 		stats.attack = stats.magic      # Bear Form fights with Magic as Attack
 
@@ -1419,6 +1423,8 @@ func _execute(a: Dictionary) -> void:
 			for e in World.enemies:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < BLASTWAVE_RADIUS + float(e.data.radius) and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Fire", false)
+					if not e.stats.dead:
+						e.stats.slow(3.0, 0.3)          # the blast: 70% slower for 3 s
 					e.engage()
 		"blink":
 			var to := _blink_to(-global_transform.basis.z, 15.0)
@@ -1428,7 +1434,7 @@ func _execute(a: Dictionary) -> void:
 				print("BLINK %.1f m, %.2f m from the rock" % [Vector2(to.x - _blink_from.x, to.z - _blink_from.z).length(), -World.dungeon.sdf(Vector2(lt.x, lt.z)) if World.dungeon else 0.0])      # test
 			stats.root_until = 0.0
 			stats.slow_until = 0.0
-			Audio.sfx("magic")
+			Audio.sfx("magic", 0.0, 1.3)
 	if target and (cls in ["warrior", "rogue", "paladin", "hunter"] or bear) and not a.get("self", false) and not (a.id in ["battle_horn", "stealth"] or a.id in NO_AUTO):
 		auto_attacking = true
 
@@ -1661,10 +1667,10 @@ func _cast_fx_process() -> void:
 		return
 	var a: Dictionary = casting.a
 	if _cast_glow == null:
-		var el := String(a.get("element", HEAL_ELEMENT.get(cls, "Holy")))
+		var el := String(a.get("glow", a.get("element", HEAL_ELEMENT.get(cls, "Holy"))))
 		_cast_glow = model.attach_to_bone("LeftHand", SpellFx.hand_glow(el), Vector3(0, -0.08, 0.04))
 		# The rune at the feet only for the big ones: channels and casts of 2.5 s or more.
-		if a.has("channel") or float(a.get("cast", 0.0)) >= 2.5:
+		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5) and a.id != "evocation":     # (Evocation: its own)
 			_cast_rune = SpellFx.rune(SpellFx.color(el), 1.1, 0.25, 0.5)
 			add_child(_cast_rune)
 			_cast_rune.position.y = 0.06
@@ -2906,8 +2912,9 @@ func extract_enchant(i: int) -> void:
 	saved_point.emit()
 
 
+## At a merchant or a gambler (he buys back too): sells bag item i.
 func sell(i: int) -> void:
-	if i < 0 or i >= bag.size() or not near_merchant():
+	if i < 0 or i >= bag.size() or not (near_merchant() or near_gambler()):
 		return
 	var it: Dictionary = bag[i]
 	var price := Items.sell_price(it)

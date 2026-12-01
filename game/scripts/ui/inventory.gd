@@ -83,7 +83,7 @@ func _ready() -> void:
 	_money = _text(17)
 	mid.add_child(_money)
 	var hint := _text(13)
-	hint.text = "Click: equip / drink / use    Right-click: sell at a merchant, else throw away\nHover for details    B or I closes"
+	hint.text = "Click: equip / drink / use    Right-click: sell at a merchant or gambler, else throw away\nHover for details    B or I closes"
 	hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
 	mid.add_child(hint)
 
@@ -100,11 +100,17 @@ func _ready() -> void:
 	_gamble_title = _title("Gambler")
 	_gamble_box.add_child(_gamble_title)
 	var gh := _text(13)
-	gh.text = "Pick a piece and pay: it is made\nas you buy it. You never know."
+	gh.text = "Pick a piece and pay: it is made\nas you buy it. You never know.\nHe buys your things too (right-click)."
 	gh.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
 	_gamble_box.add_child(gh)
 	_gamble_list = VBoxContainer.new()
 	_gamble_box.add_child(_gamble_list)
+	# New wares at will (free): another base for every slot, as often as the hero likes.
+	var again := _item_button({}, 260, "Show me something else")
+	again.custom_minimum_size.y = 34
+	again.add_theme_color_override("font_color", Color(0.95, 0.8, 0.45))
+	again.pressed.connect(_regamble)
+	_gamble_box.add_child(again)
 	_gamble_box.visible = false
 
 	# The town's wizard, when near him: each enchanted weapon (worn or in the bags) and what it
@@ -129,7 +135,7 @@ func _make_doll() -> Control:
 	var lcol := VBoxContainer.new()
 	var rcol := VBoxContainer.new()
 	for col in [lcol, rcol]:
-		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.alignment = BoxContainer.ALIGNMENT_BEGIN        # both from the top: head level with the gloves
 		col.add_theme_constant_override("separation", 8)
 	var mid := VBoxContainer.new()
 	mid.add_theme_constant_override("separation", 6)
@@ -422,7 +428,7 @@ func _rebuild() -> void:
 			b.gui_input.connect(func(ev: InputEvent):
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 					# At a merchant: sell; anywhere else: throw away (asked once first).
-					if player.near_merchant():
+					if player.near_merchant() or player.near_gambler():
 						player.sell(i)
 					else:
 						player.discard(i))
@@ -464,15 +470,14 @@ func _rebuild() -> void:
 		c.queue_free()
 	for base in _gamble:
 		var price := Items.gamble_price(base)
-		var b := _item_button(base, 260, "%s ?  — %s" % [base.name, Items.money_text(price)])
+		var b := _item_button(base, 260, "%s — %s" % [base.name, Items.money_text(price)])
 		b.custom_minimum_size.y = 34
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if player.money < price:
 			b.add_theme_color_override("font_color", Color(0.6, 0.5, 0.45))
 		b.pressed.connect(func():
 			if player.gamble(base):
-				_gamble.erase(base)
-				_dirty = true)
+				_dirty = true)                 # (it stays on offer: gamble on it again)
 		_gamble_list.add_child(b)
 
 	for c in _shop_list.get_children():

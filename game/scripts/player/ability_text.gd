@@ -19,13 +19,13 @@ const TEXT := {
 	"hunter:Steady Shot": "Instant arrow, 30 m: Physical damage (power 50{phys:50})",
 	"hunter:Venom Arrow": "Instant arrow, 30 m: Nature damage (power 25{phys:25:Nature}) and poison, 4% of the target's max health every 3 s for 15 s (20% in all)",
 	"hunter:Volley": "Instant: an arrow at every enemy within 8 m of the target, Nature damage (power 45{phys:45:Nature}) each",
-	"mage:Blastwave": "Instant: a wave of fire bursts out from you, Fire damage (power 90{spell:90:Fire}) to every enemy within 7 m",
+	"mage:Blastwave": "Instant: a wave of fire bursts out from you, Fire damage (power 63{spell:63:Fire}) to every enemy within 7 m, and slows them by 70% for 3 s",
 	"mage:Blink": "Teleport 15 m forward (as far as the way is open); breaks roots and slows",
 	"mage:Blizzard": "Channelled for 6 s: snow and ice rain on an 8 m circle at the target; every second Ice damage (power 22{spell:22:Ice}) to each enemy in it and a 50% slow for 2 s. Moving or a stun breaks it",
 	"mage:Evocation": "Channelled for 8 s: you draw 80% of your mana back, a little at first and more with every second you hold it. Moving or a stun breaks it",
 	"mage:Fire Bolt": "Cast 1.6 s, 30 m, no mana: a Fire projectile (power 40{spell:40:Fire})",
 	"mage:Fireball": "Cast 2.0 s, 30 m: a big Fire projectile (power 60{spell:60:Fire}) that sets the target alight: 5% of its max health every 3 s for 24 s (40% in all)",
-	"mage:Frost Ring": "Instant: a ring of frost bursts out to 8 m around you, Ice damage (power 45{spell:45:Ice}) to every enemy in it, and freezes their feet for 8 s",
+	"mage:Frost Ring": "Instant: a ring of frost bursts out to 8 m around you, Ice damage (power 22{spell:22:Ice}) to every enemy in it, and freezes their feet for 8 s",
 	"mage:Ice Bolt": "Cast 2.0 s, 30 m: an Ice projectile (power 55{spell:55:Ice}); slows the target by 40% for 6 s",
 	"mage:Ignite": "Instant, 30 m: sets the target on fire, 5% of its max health every 3 s for 24 s (40% in all)",
 	"mage:Mana Shield": "For 20 s half of the damage you take is paid with mana instead of health (it ends early when the mana runs out)",
@@ -95,7 +95,7 @@ const PASSIVES := {
 ## Perks: passives gained at their level and kept for good, with no slot (so the smaller ones
 ## aren't crowded out of the passive slots by the strong ones). class -> [[level, name, text]]
 const PERKS := {
-	"mage": [[2, "Arcane Domination", "Every killing blow gives back 10% of your mana and resets the cooldown of Blink."]],
+	"mage": [[2, "Arcane Domination", "Your mana pool is 20% larger, and every killing blow gives back 10% of your mana and resets the cooldown of Blink."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
 }
 

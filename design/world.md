@@ -159,7 +159,7 @@ dungeons, treasure.
   wild boars (`pig`: defensive, one group per pen, keeping to it): strike one and the whole pen
   comes for you. The fields carry their crop in rows: wheat in the grasslands, lavender by the sea,
   pumpkins in the Unholy lands (the wheat and the pumpkins built in code); the North has no
-  fields. Two farmers (friendly townsfolk) walk between the fields, the pen and the yard. No
+  fields. Two farmers (friendly townsfolk, a man and a woman) walk between the fields, the pen and the yard. No
   other monsters camp within 42 m, no trees grow on it.
 - **Town names** (`ZoneNames.town`): every settlement has its own name from the land's
   syllables (Thornwick, Frostvik, Per-Merka, Ravenmora), shown as a banner on walking in through
