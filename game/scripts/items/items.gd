@@ -171,21 +171,32 @@ const STAT_NAMES := {"damage": "Damage", "attack": "Attack", "defense": "Defense
 ## so an orb from further out is stronger, like the weapons found there. {n} in the text: the
 ## amount.
 const ENCHANTS := {
+	# Melee (and bow) enchantments: on a hit.
 	"flame": {"orb": "Flame Orb", "name": "Flaming", "color": Color(1.0, 0.55, 0.15),
-		"text": "Hits have a 25% chance to set the foe ablaze: {h} Fire damage at once, then Fire Brand, {n} Fire damage every 3 s for 9 s."},
+		"text": "Melee: hits have a 50% chance to set the foe ablaze: {h} Fire damage at once, then Fire Brand, {n} Fire damage every 3 s for 9 s."},
 	"lightning": {"orb": "Lightning Orb", "name": "Thundering", "color": Color(0.6, 0.85, 1.0),
-		"text": "Hits have a 20% chance to call down lightning ({n} Nature damage)."},
+		"text": "Melee: hits have a 50% chance to call down lightning ({n} Nature damage)."},
 	"poison": {"orb": "Poison Orb", "name": "Venomous", "color": Color(0.45, 0.95, 0.3),
-		"text": "Hits have a 40% chance to add a stack of Venom ({n} Nature damage per stack every 3 s for 12 s, up to 5 stacks)."},
+		"text": "Melee: hits have a 50% chance to add a stack of Venom ({n} Nature damage per stack every 3 s for 12 s, up to 5 stacks)."},
 	"drain": {"orb": "Life Steal Orb", "name": "Vampiric", "color": Color(0.75, 0.15, 0.3),
-		"text": "Hits have a 20% chance to steal life: {n} Dark damage, and you are healed for as much."},
+		"text": "Melee: hits have a 50% chance to steal life: {n} Dark damage, and you are healed for as much."},
+	# Caster enchantments ("cast"): on a spell cast at a target (Player._cast_enchant).
+	"storm": {"orb": "Storm Orb", "name": "Stormcalling", "color": Color(0.7, 0.8, 1.0), "cast": true,
+		"text": "Spells: casting a spell at a target has a 30% chance to strike it with lightning from your weapon ({n} Nature damage)."},
+	"ember": {"orb": "Ember Orb", "name": "Smouldering", "color": Color(1.0, 0.45, 0.1), "cast": true,
+		"text": "Spells: casting a spell at a target has a 30% chance to Ignite it (5% of its health every 3 s for 24 s)."},
+	"shadow": {"orb": "Shadow Orb", "name": "Shadowed", "color": Color(0.6, 0.3, 0.85), "cast": true,
+		"text": "Spells: casting a spell at a target has a 30% chance to cast Vampiric Touch on it: {n} Dark damage every 3 s for 9 s, and you are healed for as much."},
+	"frost": {"orb": "Frost Orb", "name": "Rimed", "color": Color(0.65, 0.9, 1.0), "cast": true,
+		"text": "Spells: casting a spell at a target has a 30% chance to fire an icicle at it: {n} Ice damage, and it is slowed by 50% for 3 s."},
 }
 ## Each enchantment's amount in reference weapon hits (Rules.weapon_ref: a common one-hander's
 ## Damage at the orb's level; a same-level swing with it does about three of these): Lightning
 ## a hit of 2; Life Steal two thirds of that (it heals as much); Flame a hit of 1 when it
 ## catches (flame_hit: its burn takes time to tell), then per tick (3 ticks); Venom per stack
 ## and tick (4 ticks, up to 5 stacks; doubled to 0.4, it builds up slowly).
-const ENCHANT_SCALE := {"lightning": 2.0, "drain": 1.33, "flame": 0.75, "flame_hit": 1.0, "poison": 0.4}
+const ENCHANT_SCALE := {"lightning": 2.0, "drain": 1.33, "flame": 0.75, "flame_hit": 1.0, "poison": 0.4,
+	"storm": 2.0, "shadow": 0.7, "frost": 1.5}
 
 
 static func enchant_amount(kind: String, lvl: int) -> int:
@@ -310,7 +321,7 @@ static func cloth_colors(item: Dictionary) -> Array:
 	return [Color.html(String(item.color[0])), Color.html(String(item.color[1]))]
 
 
-static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: RandomNumberGenerator, shop := false) -> Dictionary:
+static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: RandomNumberGenerator, shop := false, want_kind := "") -> Dictionary:
 	var b := budget(ilvl, slot, rarity)
 	var tier := 0 if ilvl < 8 else (1 if ilvl < 16 else 2)
 	var stats := {}
@@ -324,6 +335,8 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			if cls == "" or kinds.is_empty():
 				kinds = WEAPONS.keys()
 			kind = kinds[rng.randi() % kinds.size()]
+			if WEAPONS.has(want_kind):
+				kind = want_kind                      # (a gamble: the base it was offered as)
 			var w: Dictionary = WEAPONS[kind]
 			# Weapons are worth more than armor: they carry most of the damage.
 			var stat: String = "magic" if (cls in CASTERS and kind in ["staff", "dagger", "mace"]) else String(w.stat)
@@ -342,6 +355,8 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			if cls == "" or kinds.is_empty():
 				kinds = OFFHANDS.keys()
 			kind = kinds[rng.randi() % kinds.size()]
+			if OFFHANDS.has(want_kind):
+				kind = want_kind
 			var o: Dictionary = OFFHANDS[kind]
 			if kind in OFF_WEAPONS:
 				stats["damage"] = weapon_damage_for(ilvl, rarity, "dagger")
@@ -359,6 +374,8 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			var armor: String = CLASS_ARMOR.get(cls, "") if cls != "" else ""
 			if armor == "" or rng.randf() < 0.2:
 				armor = ARMOR_RANK.keys()[rng.randi() % 4]
+			if ARMOR_RANK.has(want_kind):
+				armor = want_kind
 			kind = armor
 			_add(stats, "defense", main_b * ARMOR_STATS[armor][0])
 			_add(stats, "resistance", main_b * ARMOR_STATS[armor][1])
@@ -449,6 +466,38 @@ static func extract_cost(item: Dictionary) -> int:
 	return maxi(lvl * EXTRACT_PER_LEVEL, 2 * orb_value)
 
 
+## Gambling (the town's gambler, Diablo 2 style): base items offered at the hero's level; bought,
+## the item is made only then, its rarity rolled with GAMBLE_ODDS (common, uncommon, rare, epic),
+## the same base (slot and kind). The price: GAMBLE_PRICE times what a rare item of that slot
+## and level sells for, whatever comes out.
+const GAMBLE_ODDS := [35, 40, 20, 5]
+const GAMBLE_PRICE := 12
+const GAMBLE_SLOTS := ["main", "off", "chest", "legs", "head", "hands", "feet", "neck", "ring"]
+
+
+## A base item to gamble on: its plain name, slot, kind and level, nothing more known.
+static func gamble_base(slot: String, ilvl: int, cls: String, rng: RandomNumberGenerator) -> Dictionary:
+	var it := make(slot, ilvl, "common", cls, rng, true)
+	return {"name": it.name, "slot": slot, "kind": it.kind, "ilvl": ilvl, "rarity": "common", "stats": {}, "gamble": true}
+
+
+static func gamble_price(base: Dictionary) -> int:
+	return GAMBLE_PRICE * sell_price({"slot": base.slot, "ilvl": base.ilvl, "rarity": "rare"})
+
+
+## The gambled item: made now, rarity by GAMBLE_ODDS, the base's slot and kind.
+static func gamble(base: Dictionary, cls: String, rng: RandomNumberGenerator) -> Dictionary:
+	var r := rng.randi_range(1, 100)
+	var names := ["common", "uncommon", "rare", "epic"]
+	var rarity := "epic"
+	for i in 4:
+		r -= int(GAMBLE_ODDS[i])
+		if r <= 0:
+			rarity = names[i]
+			break
+	return make(String(base.slot), int(base.ilvl), rarity, cls, rng, false, String(base.kind))
+
+
 static func buy_price(item: Dictionary, level: int) -> int:
 	if item.slot == "potion":
 		return 4 + 2 * level
@@ -476,6 +525,14 @@ static func money_text(bronze: int) -> String:
 ## Tooltip text: name, slot and kind, stats, level requirement, price.
 static func describe(item: Dictionary, cls: String, level: int) -> String:
 	var lines := [item.name]
+	if item.get("gamble", false):
+		lines.append("%s  (item level %d)" % [SLOT_NAMES[item.slot], int(item.ilvl)])
+		lines.append("A gamble: what it is comes out only once bought.")
+		lines.append("Common %d%%   Uncommon %d%%   Rare %d%%   Epic %d%%" % GAMBLE_ODDS)
+		var p := problem(item, cls, level)
+		if p != "":
+			lines.append(p)
+		return "\n".join(lines)
 	if item.slot == "potion":
 		lines.append("Restores %d%% health (cooldown %d s). Key G." % [roundi(POTION_HEAL * 100), roundi(POTION_CD)])
 		lines.append("x%d" % int(item.get("count", 1)))

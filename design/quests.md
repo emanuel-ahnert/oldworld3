@@ -17,6 +17,9 @@
   monsters (level ≥ 5d + 8, d the zone's difficulty) gets 1% of the XP there (kills, its lair,
   quests handed in at its inn; fractions add up), and its inn posts no new quests (no hunts,
   bounties or lair quest); finished ones can still be handed in. The board says so once.
+- A champion's bounty is posted once: handed in, the board remembers the champion's name and
+  where it stood (`Quests.champions_slain`), and the same champion at the same place (the zone
+  built again) gets no new bounty. The minimap points to a champion a bounty wants.
 - Handing in a champion's bounty in a zone with a dungeon posts its **dungeon quest** (clear
   the Goblin Lair's bosses; the minimap points the way): see dungeons.md, 4.
 

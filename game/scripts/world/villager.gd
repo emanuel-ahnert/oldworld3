@@ -67,6 +67,15 @@ const WIZARD_LOOK := {"mh": "male", "dress": {
 const WIZARD_NAMES := ["Aldous", "Merrin", "Thalben", "Ozric", "Belamir", "Fennick", "Quillon", "Erasmus", "Tobias",
 	"Alaric", "Cornelius", "Ignatius", "Barnaby", "Lucan", "Mordecai", "Percival", "Septimus", "Wendel"]
 var title := ""
+var role := ""                    ## under the name, in angle brackets: <Merchant>, <Wizard>, <Gambler>
+## The town's gambler (Settlement): a dashing green doublet with gold, a feathered cap.
+const GAMBLER_LOOK := {"mh": "male", "dress": {"shirt": Color(0.12, 0.32, 0.18), "trousers": Color(0.12, 0.1, 0.08),
+	"gear/belt": Color(0.75, 0.6, 0.2), "shoes": Color(0.15, 0.09, 0.05), "gear/cloth_cap": Color(0.55, 0.1, 0.12),
+	"beard_full": Color(0.2, 0.13, 0.08)}}
+## The other towns' gamblers: names you'd count your fingers after shaking hands with.
+const GAMBLER_NAMES := ["Slick Vesper", "Three-Fingered Dobb", "Crooked Ambrose", "Weasel Jory", "Silvertongue Fitch",
+	"Shifty Barnum", "One-Eyed Cutter", "Greasy Pell", "Quickhands Tobble", "Lucky Snell", "Snake-Eye Morrow",
+	"Grubby Lem", "Velvet Crake", "Dicey Mungo", "Smiling Grift", "Rat Wicklow"]
 var spots: Array = []             ## zone-local places it strolls between (a farmer), else round home
 const MERCHANT_NAMES := ["Godric", "Hamish", "Bertram", "Oswald", "Tobin", "Wilmot", "Ansel", "Crispin", "Dunstan",
 	"Edgar", "Fulke", "Gilbert", "Hubert", "Jasper", "Lambert", "Matthias", "Roderick", "Silas"]                   ## a name over the head (the wizard)
@@ -96,6 +105,8 @@ func _ready() -> void:
 		look = MERCHANT_LOOK                # (a rich robe and a cap: told apart from the villagers)
 	elif look.is_empty() and outfit == "wizard":
 		look = WIZARD_LOOK
+	elif look.is_empty() and outfit == "gambler":
+		look = GAMBLER_LOOK
 	elif look.is_empty() and outfit in TOWNSFOLK:
 		look = townsfolk_look(_rng)
 	_model.build(look if not look.is_empty() else {"outfit": dir + outfit, "pick": [1, 1, 1, 1, 1]})
@@ -108,14 +119,15 @@ func _ready() -> void:
 		(gi as GeometryInstance3D).visibility_range_end = 90.0
 	if title != "":
 		var l := Label3D.new()
-		l.text = title
+		l.text = title + ("\n<%s>" % role if role != "" else "")
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.fixed_size = true
 		l.pixel_size = 0.0011
 		l.font_size = 26
 		l.outline_size = 8
 		l.modulate = Color(0.65, 0.75, 1.0)
-		l.position.y = 2.2
+		l.position.y = 2.15
+		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM      # (two lines: they grow upward, clear of the head)
 		l.visibility_range_end = 40.0
 		l.no_depth_test = false
 		add_child(l)

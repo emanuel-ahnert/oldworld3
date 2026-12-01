@@ -175,6 +175,7 @@ func _build_mh(cfg: Dictionary) -> void:
 			me.surface_set_material(i, sm)
 	_mesh.mesh = me
 	_mesh.sorting_use_aabb_center = false       # (see-through: drawn before the parts, set_dress)
+	_skel.skeleton_updated.connect(_staff_update)     # (the staff's hold every frame: it never ran on these bodies)
 	set_dress(cfg.get("dress", {}))
 	if cfg.has("weapon"):
 		equip_model("weapon", cfg.weapon, cfg.get("weapon_rot", Vector3(90, 0, 0)))
@@ -228,6 +229,15 @@ func set_dress(dress: Dictionary) -> void:
 		m.set_shader_parameter("tint", dress[part])
 		m.set_shader_parameter("kind", mh_kind(part))
 		m.set_shader_parameter("front_seam", "robe" in part)
+	# A long robe: the knees bend less (RobeLegs), the legs inside the skirt.
+	var robed := dress.has("gear/cloth_robe")
+	var rl := _skel.get_node_or_null("RobeLegs")
+	if robed and rl == null:
+		rl = RobeLegs.new()
+		rl.name = "RobeLegs"
+		_skel.add_child(rl)
+	elif not robed and rl:
+		rl.queue_free()
 	if _fade > 0.0:
 		set_fade(_fade)                    # (new parts see-through too)
 
@@ -709,10 +719,11 @@ func _hold_xf(idx: int, offset: Vector3, rot_deg: Vector3, scale_f: float) -> Tr
 
 
 ## A staff stays upright in the hand whatever the arm does (walking, casting with the hand
-## raised: it turned upside down with the hand), turned about the grip, its top leaning a little
-## in and its foot out, clear of the robe; in a melee swing it swings with the hand.
+## raised: it turned upside down with the hand), turned about the grip, its top leaning forward
+## and its foot out, clear of the robe; in a melee swing it swings with the hand, its head out
+## past the fingers.
 const STAFF_LEAN := 0.08           ## radians: the foot outward
-const STAFF_FORWARD := 0.06        ## radians: the top forward
+const STAFF_FORWARD := 0.22        ## radians: the top forward (more: the shaft clear of the robe)
 var _staff_up := 1.0
 
 
@@ -728,12 +739,18 @@ func _staff_update() -> void:
 	var dt := get_process_delta_time()
 	_staff_up = move_toward(_staff_up, 0.0 if (anim and anim.swinging()) else 1.0, dt * 6.0)
 	var rest: Transform3D = m.get_meta("rest")
-	var held := att.global_transform * rest
+	# In a swing the staff goes with the hand, its head out past the fingers (along the hand:
+	# held as in the idle pose it pointed back past the elbow, upside down with the arm raised):
+	# the idle hold turned half round about the fist.
+	var grip := att.global_position + att.global_basis.y.normalized() * 0.075
+	var lg := (att.global_transform * rest).affine_inverse() * grip
+	var flip := Basis(Vector3.RIGHT, PI)
+	var swing_rest := rest * Transform3D(flip, lg - flip * lg)
+	var held := att.global_transform * swing_rest
 	if _staff_up <= 0.0:
-		m.transform = rest
+		m.transform = swing_rest
 		return
 	# The fist: along the hand from the wrist (the bone's origin).
-	var grip := att.global_position + att.global_basis.y.normalized() * 0.075
 	var local_grip := held.affine_inverse() * grip
 	var scale_v := held.basis.get_scale()
 	# Upright in the character's frame: the foot out to the hand's side, the top a bit forward.
@@ -744,7 +761,7 @@ func _staff_update() -> void:
 	out.y = 0.0
 	out = (out - fwd * out.dot(fwd)).normalized() if out.length() > 0.01 else Vector3.ZERO
 	var up := (Vector3.UP * cos(STAFF_LEAN) - out * sin(STAFF_LEAN)).normalized()
-	grip += out * 0.06 + fwd * 0.04        # the shaft beside the fist, clear of the robe
+	grip += out * 0.07 + fwd * 0.08        # the shaft beside and before the fist, clear of the robe
 	up = (up * cos(STAFF_FORWARD) + fwd * sin(STAFF_FORWARD)).normalized()
 	var z := fwd - up * fwd.dot(up)
 	z = z.normalized()

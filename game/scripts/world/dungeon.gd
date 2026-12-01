@@ -933,7 +933,7 @@ func _wall_torch(c: Vector2, dir: Vector2, reach := 5.0) -> void:
 	var kd: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
 	var t := DungeonEntrance.torch(9.5, kd.get("light", Color(1.0, 0.72, 0.45)), kd.get("flame", []))
 	add_child(t)
-	t.position = w - Vector3(g.x, 0, g.y) * 0.12
+	t.position = w - Vector3(g.x, 0, g.y) * DungeonEntrance.WALL_GAP       # (its bracket reaches back to w)
 	t.rotation.y = atan2(-g.x, -g.y)       # +Z of the torch out of the wall, into the cave
 	torches.append(t)
 

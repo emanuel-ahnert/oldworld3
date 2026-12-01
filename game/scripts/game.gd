@@ -81,7 +81,7 @@ static func write_save(p: Player) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var d := {
-		"version": 1, "seed": seed, "class": p.cls, "name": p.hero_name, "home": [home.x, home.y],
+		"version": 1, "seed": seed, "class": p.cls, "name": p.hero_name, "help_hidden": p.help_hidden, "home": [home.x, home.y],
 		"level": p.stats.level, "xp": p.xp, "money": p.money,
 		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,

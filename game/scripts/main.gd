@@ -17,6 +17,8 @@ extends Node3D
 ##   --kill-at F       test: the nearest enemy dies at frame F
 ##   --swing CLIP      test: play a one-shot (attack1, strike, hit, cast...) every 50 frames
 ##   --burst N         test: also save N pictures every --burst-step frames before the shot
+##   --gamble-test     test: five gambles on weapon bases (printed)
+##   --press-id ID     test: ability ID on key 1, pressed from --press-at N (default 450) until it goes
 ##   --fight KIND      test: start next to the nearest group of KIND and fight automatically
 ##   --strip           test: no armor worn (the plain clothes under it)
 ##   --nohelp          the HUD without the controls list (screenshots)
@@ -298,6 +300,9 @@ func _ready() -> void:
 	player.hint.connect(hud.show_hint)
 	if args.has("nohud"):
 		hud.visible = false            # test: clean pictures (title background)
+	player.help_hidden = bool(Game.loaded.get("help_hidden", false))
+	if player.help_hidden:
+		hud._help.visible = false      # put away with F1 in an earlier session
 	if args.has("nohelp"):
 		hud._help.visible = false      # test: screenshots with the HUD but not the controls
 		hud._info.visible = false      # nor the frame rate and position
@@ -1314,6 +1319,43 @@ func _process(_dt: float) -> void:
 			var at: Vector3 = hz.position + out * (Palisade.RADIUS + 9.0)
 			player.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.3, at.z)
 			player.rotation.y = atan2(out.x, out.z)
+	if args.has("near-log") and player and _frame in [2, 30, 200]:
+		# Test: the enemies within 25 m of the hero, how high over the ground they stand.
+		for e in World.enemies:
+			var d := e.global_position.distance_to(player.global_position)
+			if d < 25.0:
+				print("NEAR f%d %s at %s, %.1f m, %.2f over the ground, state %d" % [_frame, e.kind, e.global_position.snapped(Vector3.ONE * 0.1), d, e.global_position.y - World.height_at(e.global_position.x, e.global_position.z), e.state])
+		for e in World.enemies:
+			var under := e.global_position.y - World.height_at(e.global_position.x, e.global_position.z)
+			if under < -1.0:
+				print("UNDERGROUND f%d %s at %s, %.1f under, home %s" % [_frame, e.kind, e.global_position.snapped(Vector3.ONE * 0.1), -under, e.home.snapped(Vector3.ONE * 0.1)])
+	if args.has("arc-test") and player and _frame % 20 == 0:
+		# Test: the Storm Orb's lightning from the hero's weapon to 6 m ahead, every 20 frames.
+		SpellFx.lightning_arc(player._weapon_tip(), player.global_position - player.global_basis.z * 6.0 + Vector3(0, 1.0, 0))
+	if args.has("gamble-test") and player and _frame == 60:
+		# Test: five gambles on a weapon base (money given, the gambler near).
+		player.money = 10000000
+		player.gambler_until = 1e9
+		player.gambler_name = "Test"
+		var grng := RandomNumberGenerator.new()
+		for i in 5:
+			var base := Items.gamble_base("main", player.stats.level, player.cls, grng)
+			player.gamble(base)
+			var it: Dictionary = player.bag[player.bag.size() - 1]
+			print("GAMBLE %s (%s) for %s -> %s, %s, %s" % [base.name, base.kind, Items.money_text(Items.gamble_price(base)), it.name, it.rarity, it.stats])
+	if args.has("sight-log") and player and _frame == 60:
+		# Test: which enemies within 30 m the hero has a clear line to (spells need one).
+		for off in [Vector3(25, 0, 0), Vector3(-25, 0, 0), Vector3(0, 0, 25), Vector3(0, 0, -25)]:
+			var probe := Node3D.new()
+			World.root.add_child(probe)
+			probe.global_position = player.global_position + off
+			var lp := World.dungeon.to_local(probe.global_position) if World.dungeon else Vector3.ZERO
+			print("SIGHT probe %s: %s (in rock: %s)" % [off, "clear" if player.in_sight(player.global_position, probe) else "blocked", World.dungeon.sdf(Vector2(lp.x, lp.z)) > 0.0 if World.dungeon else false])
+			probe.queue_free()
+		for e in World.enemies:
+			var d := e.global_position.distance_to(player.global_position)
+			if d < 200.0 and not e.stats.dead:
+				print("SIGHT %s %.1f m: %s" % [e.kind, d, "clear" if player.in_sight(player.global_position, e) else "blocked"])
 	if args.has("guard-test") and player and _frame == 60:
 		# Test: the hero just inside the start village's first gate, a monster chasing it from
 		# 14 m outside: the gate guards go for it.
@@ -1469,6 +1511,11 @@ func _process(_dt: float) -> void:
 				print("PRESS %s -> stealthed %s target %s" % [fk[1], player.stealthed, player.target.stats.auras().map(func(x): return x.id) if player.target else []])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
+	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
+			and player.casting.get("a", {}).get("id", "") != String(args["press-id"]) \
+			and float(player.cooldowns.get(String(args["press-id"]), 0.0)) <= Combatant.now():
+		player.loadout[0] = String(args["press-id"])     # test: this ability on key 1, pressed (until it goes)
+		player.use_ability(1)
 	if args.has("enemy-lineup") and player and _frame == 20:
 		# Test: these enemy kinds in a row in front of the hero, facing him, held still.
 		var kinds := String(args["enemy-lineup"]).split(",")

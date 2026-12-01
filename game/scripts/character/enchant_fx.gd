@@ -20,9 +20,13 @@ var _still := 0.0                  ## s it has been still
 static var _arc_mat: StandardMaterial3D
 
 
+## The caster enchantments look like their melee kin (the Frost Orb has its own).
+const LOOK := {"storm": "lightning", "ember": "flame", "shadow": "drain"}
+
+
 static func make(p_kind: String, p_base: Vector3, p_tip: Vector3) -> EnchantFx:
 	var fx := EnchantFx.new()
-	fx.kind = p_kind
+	fx.kind = LOOK.get(p_kind, p_kind)
 	fx.base = p_base
 	fx.tip = p_tip
 	fx.name = "Enchant"
@@ -74,7 +78,9 @@ func _build() -> void:
 			_arcs.material_override = arc_material()
 			add_child(_arcs)
 			_light = _glow(Color(0.6, 0.8, 1.0), 0.7, 2.6, mid)
-		"drain":
+		"drain", "frost":
+			# Frost (the Frost Orb): the same, a pale icy haze with white glints and a cold light.
+			var frost := kind == "frost"
 			# A dark crimson haze clinging to the blade (it moves with it), slowly curling and
 			# fading, with a few brighter red motes in it, and a dim red light.
 			var haze := CPUParticles3D.new()
@@ -99,7 +105,8 @@ func _build() -> void:
 			haze.scale_amount_curve = swell
 			var g := Gradient.new()
 			g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
-			g.colors = PackedColorArray([Color(0.35, 0.02, 0.08, 0.0), Color(0.3, 0.02, 0.07, 0.55), Color(0.12, 0.0, 0.05, 0.0)])
+			g.colors = PackedColorArray([Color(0.35, 0.02, 0.08, 0.0), Color(0.3, 0.02, 0.07, 0.55), Color(0.12, 0.0, 0.05, 0.0)]) if not frost \
+				else PackedColorArray([Color(0.75, 0.9, 1.0, 0.0), Color(0.7, 0.88, 1.0, 0.4), Color(0.55, 0.75, 1.0, 0.0)])
 			haze.color_ramp = g
 			var q := QuadMesh.new()
 			q.size = Vector2(0.09, 0.09)
@@ -125,7 +132,8 @@ func _build() -> void:
 			motes.initial_velocity_max = 0.05
 			var mg := Gradient.new()
 			mg.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
-			mg.colors = PackedColorArray([Color(1.0, 0.15, 0.2, 0.0), Color(1.0, 0.12, 0.18, 0.9), Color(0.6, 0.0, 0.1, 0.0)])
+			mg.colors = PackedColorArray([Color(1.0, 0.15, 0.2, 0.0), Color(1.0, 0.12, 0.18, 0.9), Color(0.6, 0.0, 0.1, 0.0)]) if not frost \
+				else PackedColorArray([Color(1, 1, 1, 0.0), Color(0.9, 0.97, 1.0, 0.95), Color(0.7, 0.85, 1.0, 0.0)])
 			motes.color_ramp = mg
 			var mq := QuadMesh.new()
 			mq.size = Vector2(0.03, 0.03)
@@ -139,7 +147,7 @@ func _build() -> void:
 			mq.material = mm
 			motes.mesh = mq
 			add_child(motes)
-			_light = _glow(Color(0.8, 0.1, 0.2), 0.45, 2.2, mid)
+			_light = _glow(Color(0.8, 0.1, 0.2) if not frost else Color(0.6, 0.8, 1.0), 0.45, 2.2, mid)
 		"poison":
 			# Drops bead on the blade and swell there (local: they move with it), and now and
 			# then one falls, gone again within half a second, so running or swinging leaves no

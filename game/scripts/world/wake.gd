@@ -5,11 +5,11 @@ extends Node3D
 ## footfall while running throws up a splash of droplets. Pools of ripple quads
 ## (shaders/ripple) and one-shot particle bursts, reused; made on first use under World.root.
 
-const RINGS := 48
+const RINGS := 110
 const SPLASHES := 10
 const RING_LIFE := 1.3
 const RING_SIZE := 1.7             ## m radius at the end
-const RING_EVERY := 0.28           ## s between rings while moving
+const RING_EVERY := 0.15           ## s between rings while moving (more, fainter: shaders/ripple)
 const STILL_EVERY := 1.4           ## s between rings standing in the water
 const CHECK := 0.1                 ## s between water checks per body
 
@@ -133,7 +133,8 @@ func _splash(pos: Vector3, power: float) -> void:
 	s.initial_velocity_max = 3.0 * power
 	s.initial_velocity_min = 1.4 * power
 	s.restart()
-	_ring(pos, 0.8, 0.8)                    # the foot's own small ring
+	_ring(pos, 0.8, 0.8)                    # the foot's own small rings
+	_ring(pos + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.15, 0.15)), 0.6, 1.2)
 
 
 ## A soft round droplet (made once).

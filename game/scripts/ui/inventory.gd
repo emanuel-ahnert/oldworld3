@@ -30,8 +30,19 @@ var _shop_title: Label
 var _wiz_box: VBoxContainer
 var _wiz_title: Label
 var _wiz_list: VBoxContainer
+var _gamble_box: VBoxContainer
+var _gamble_list: VBoxContainer
+var _gamble_title: Label
+var _gamble: Array = []          ## the gambler's base items (Items.gamble_base), new each visit
+var _gamble_open := false
 var _shop_for := -1.0          ## merchant_until when the stock was made (a new visit restocks)
 var _dirty := true
+## The item tooltip, drawn by the window itself every frame for the button under the mouse (a
+## button's own tooltip_text, taken over): the engine's showed only after the mouse moved onto a
+## button, and the bag's buttons are made anew after every change (a sale), so it vanished
+## until the mouse went out and back in.
+var _tip: PanelContainer
+var _tip_text: Label
 
 
 func _ready() -> void:
@@ -82,6 +93,19 @@ func _ready() -> void:
 	_shop_box.add_child(_shop_title)
 	_shop_list = VBoxContainer.new()
 	_shop_box.add_child(_shop_list)
+
+	# The town's gambler, when near him: base items, what they are comes out once bought.
+	_gamble_box = VBoxContainer.new()
+	row.add_child(_gamble_box)
+	_gamble_title = _title("Gambler")
+	_gamble_box.add_child(_gamble_title)
+	var gh := _text(13)
+	gh.text = "Pick a piece and pay: it is made\nas you buy it. You never know."
+	gh.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
+	_gamble_box.add_child(gh)
+	_gamble_list = VBoxContainer.new()
+	_gamble_box.add_child(_gamble_list)
+	_gamble_box.visible = false
 
 	# The town's wizard, when near him: each enchanted weapon (worn or in the bags) and what it
 	# costs to have its enchantment drawn back out into its orb.
@@ -262,6 +286,13 @@ func _process(_dt: float) -> void:
 		_restock()
 	if not shop_open:
 		_shop_for = -1.0
+	var gamble_open := player.near_gambler()
+	if gamble_open != _gamble_box.visible:
+		_gamble_box.visible = gamble_open
+		_dirty = true
+	if gamble_open and not _gamble_open:
+		_regamble()                  # a new choice every visit
+	_gamble_open = gamble_open
 	var wiz_open := player.near_wizard()
 	if wiz_open != _wiz_box.visible:
 		_wiz_box.visible = wiz_open
@@ -269,9 +300,64 @@ func _process(_dt: float) -> void:
 	if _dirty:
 		_dirty = false
 		_rebuild()
+	_tip_process()
+
+
+## Shows the tooltip of the button under the mouse (its tooltip_text kept in the "tip" meta;
+## the engine's own is turned off), beside the mouse and inside the screen.
+func _tip_process() -> void:
+	if _tip == null:
+		_tip = PanelContainer.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.07, 0.06, 0.05, 0.96)
+		st.border_color = Color(0.7, 0.55, 0.3)
+		st.set_border_width_all(1)
+		st.set_corner_radius_all(4)
+		st.set_content_margin_all(10)
+		_tip.add_theme_stylebox_override("panel", st)
+		_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tip_text = Label.new()
+		_tip_text.add_theme_font_size_override("font_size", 15)
+		_tip.add_child(_tip_text)
+		add_child(_tip)
+	var mouse := _panel.get_global_mouse_position()
+	var text := ""
+	for b: Button in _panel.find_children("*", "Button", true, false):
+		if b.tooltip_text != "":
+			b.set_meta("tip", b.tooltip_text)
+			b.tooltip_text = ""
+		if text == "" and b.is_visible_in_tree() and b.has_meta("tip") and b.get_global_rect().has_point(mouse):
+			text = String(b.get_meta("tip"))
+	_tip.visible = text != ""
+	if text == "":
+		return
+	if _tip_text.text != text:
+		_tip_text.text = text
+		_tip.reset_size()
+	var vs := _panel.get_viewport_rect().size
+	var at := mouse + Vector2(18, 18)
+	if at.x + _tip.size.x > vs.x - 8:
+		at.x = mouse.x - _tip.size.x - 12
+	if at.y + _tip.size.y > vs.y - 8:
+		at.y = vs.y - 8 - _tip.size.y
+	_tip.position = at
 
 
 func _mark() -> void:
+	_dirty = true
+
+
+## The gambler's choice: one base item of each kind of slot at the hero's level (the off hand
+## only for those who carry one), in random order.
+func _regamble() -> void:
+	_gamble.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for slot: String in Items.GAMBLE_SLOTS:
+		if slot == "off" and player.cls in ["hunter"]:
+			continue
+		_gamble.append(Items.gamble_base(slot, player.stats.level, player.cls, rng))
+	_gamble.shuffle()
 	_dirty = true
 
 
@@ -346,10 +432,10 @@ func _rebuild() -> void:
 		_bag_grid.add_child(b)
 	_money.text = "Money: %s    Potions (G): %d" % [Items.money_text(player.money), player.potion_count()]
 
-	_shop_title.text = "%s the Merchant" % player.merchant_name if player.merchant_name != "" else "Merchant"
+	_shop_title.text = "%s <Merchant>" % player.merchant_name if player.merchant_name != "" else "Merchant"
 	for c in _wiz_list.get_children():
 		c.queue_free()
-	_wiz_title.text = "%s the Wizard" % player.wizard_name if player.wizard_name != "" else "Wizard"
+	_wiz_title.text = "%s <Wizard>" % player.wizard_name if player.wizard_name != "" else "Wizard"
 	var enchanted := []
 	if String(player.equipped.get("main", {}).get("enchant", "")) != "":
 		enchanted.append([-1, player.equipped.main])
@@ -373,6 +459,22 @@ func _rebuild() -> void:
 		none.text = "Nothing enchanted to draw out."
 		_wiz_list.add_child(none)
 
+	_gamble_title.text = "%s <Gambler>" % player.gambler_name if player.gambler_name != "" else "Gambler"
+	for c in _gamble_list.get_children():
+		c.queue_free()
+	for base in _gamble:
+		var price := Items.gamble_price(base)
+		var b := _item_button(base, 260, "%s ?  — %s" % [base.name, Items.money_text(price)])
+		b.custom_minimum_size.y = 34
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if player.money < price:
+			b.add_theme_color_override("font_color", Color(0.6, 0.5, 0.45))
+		b.pressed.connect(func():
+			if player.gamble(base):
+				_gamble.erase(base)
+				_dirty = true)
+		_gamble_list.add_child(b)
+
 	for c in _shop_list.get_children():
 		c.queue_free()
 	for it in _shop:
@@ -383,6 +485,9 @@ func _rebuild() -> void:
 			sold_out = int(ps[0]) <= 0
 			label += "  (%d left)" % int(ps[0]) if not sold_out else "  (sold out, more in %d min)" % ceili(float(ps[1]) / 60.0)
 		var b := _item_button(it, 260, label)
+		if it.slot != "potion" and it.slot != "orb":
+			var cur: Dictionary = player.equipped.get(it.slot, {})
+			b.tooltip_text += "\n\nInstead of %s: %s" % [cur.name if not cur.is_empty() else "nothing", Items.compare(it, cur)]
 		if sold_out:
 			b.add_theme_color_override("font_color", Color(0.5, 0.47, 0.44))
 		b.custom_minimum_size.y = 34

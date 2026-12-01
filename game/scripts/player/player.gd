@@ -61,7 +61,13 @@ const ABILITIES_MAGE := [
 	{"id": "fireball", "name": "Fireball", "key": 8, "level": 10, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 60.0, "element": "Fire", "range": 30.0},
 	{"id": "blizzard", "name": "Blizzard", "key": 7, "level": 8, "mana": 45, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 22.0, "element": "Ice", "range": 30.0},
 	{"id": "polymorph", "name": "Polymorph", "key": 9, "level": 5, "mana": 30, "cd": 0.0, "cast": 1.5, "range": 30.0},
+	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 120.0, "channel": 8.0, "tick": 1.0, "self": true},
+	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 90.0, "element": "Fire", "range": 0.0},
 ]
+## Evocation: EVOCATION of the max mana back over its 8 ticks, tick k weighted k (slow at first,
+## more with every second it is held). Blastwave: Fire to every enemy within BLASTWAVE_RADIUS.
+const EVOCATION := 0.8
+const BLASTWAVE_RADIUS := 7.0
 ## Polymorph: the target a sheep for POLYMORPH_TIME s (any damage breaks it; Enemy.polymorph).
 const POLYMORPH_TIME := 20.0
 const FEAR_TIME := 8.0
@@ -193,6 +199,7 @@ var cam_pitch := deg_to_rad(-18.0)
 var zoom := 6.0
 
 var cls := "warrior"
+var help_hidden := false          ## the help with the controls put away with F1 (saved)
 var hero_name := ""              ## the name given on the title screen (saved)
 var stats: Combatant
 var casting := {}                  ## {a, end, start, target} while a spell is being cast
@@ -225,6 +232,8 @@ var bag: Array = []                 ## items (Dictionaries, see Items), at most 
 var equipped := {}                  ## slot -> item
 var potion_ready := 0.0
 var merchant_until := 0.0           ## near an inn's merchant until then (Settlement sets it)
+var gambler_until := 0.0            ## near a town's gambler until then (Settlement sets it)
+var gambler_name := ""
 var merchant_key := ""
 var merchant_name := ""              ## that merchant's zone (Quests.key_of)
 ## Each merchant has MERCHANT_POTIONS potions; bought out, his supply comes back POTION_RESTOCK
@@ -651,7 +660,21 @@ func _autorun_input(event: InputEvent) -> void:
 	for a in AUTORUN_KEEPS:
 		if event.is_action(a):
 			return
+	if String(ability_by_key(_ability_key(event as InputEventKey)).get("id", "")) == "blink":
+		return                                  # Blink: the run goes on from where it lands
 	autorun = false
+
+
+## The action bar slot (1-6) a key presses (1-6, the keypad's, F and R), 0 for none.
+func _ability_key(ev: InputEventKey) -> int:
+	var k := ev.physical_keycode
+	if k >= KEY_KP_1 and k <= KEY_KP_6:
+		k = k - KEY_KP_1 + KEY_1
+	if k >= KEY_1 and k <= KEY_6:
+		return k - KEY_1 + 1
+	if k == KEY_F or k == KEY_R:
+		return 5 if k == KEY_F else 6
+	return 0
 
 
 func _zoom_key(e: InputEventKey) -> int:
@@ -686,6 +709,21 @@ func _click_target(screen_pos: Vector2, attack: bool) -> void:
 			auto_attacking = true
 	elif not attack:
 		set_target(null)
+
+
+## Line of sight for an area spell: nothing solid between a point at chest height over `from`
+## (the hero, or where the spell lands) and the enemy's middle. Walls, rocks, buildings and the
+## ground block (collision layer 1; in a dungeon its rock); other units don't.
+func in_sight(from: Vector3, e: Node3D) -> bool:
+	var a := from + Vector3(0, 1.2, 0)
+	var b := e.global_position + Vector3(0, 0.8, 0)
+	if World.dungeon:
+		return World.dungeon.open_between(a, b)
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1, [get_rid(), (e as CollisionObject3D).get_rid() if e is CollisionObject3D else RID()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty() and OS.get_cmdline_user_args().has("--sight-log"):
+		print("SIGHT blocked by %s at %s" % [hit.collider, (hit.position as Vector3).snapped(Vector3.ONE * 0.1)])      # test
+	return hit.is_empty()
 
 
 ## The living enemy under a point of the screen: its body hit by a ray from the camera, else
@@ -959,13 +997,15 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Only in stealth"
 	if (a.id == "eviscerate" or a.id == "rupture") and combo <= 0:
 		return "No combo points"
+	if a.id == "evocation" and stats.mana >= stats.max_mana:
+		return "Mana is full"
 	if a.id == "life_tap":
 		if stats.mana >= stats.max_mana:
 			return "Mana is full"
 		if stats.hp <= _life_tap_cost() + 1:
 			return "Not enough health"
 	match a.id:
-		"battle_horn", "thunder_clap", "frost_ring", "mana_shield", "blink", "whirlwind":
+		"battle_horn", "thunder_clap", "frost_ring", "mana_shield", "blink", "whirlwind", "blastwave":
 			return ""
 		"stealth":
 			return "Not while in combat" if stats.in_combat() else ""
@@ -984,6 +1024,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 			return "Too close (at least %d m)" % roundi(float(a.min_range))
 		if not _facing_target(90.0):
 			return "You must face the target"
+		if float(a.range) > 6.0 and not in_sight(global_position, target):
+			return "Target not in line of sight"         # (a wall, the dungeon's rock, a hill between)
 		return ""
 	if a.id == "charge":
 		if stats.in_combat() and not has_passive("Juggernaut"):
@@ -1041,11 +1083,15 @@ func use_ability(key: int) -> void:
 	if a.has("channel"):
 		# A channel: paid when it starts, then it works every tick while the hero stands still.
 		_spend_and_cooldown(a, t)
-		var c := target.global_position
+		var c := target.global_position if target and not a.get("self", false) else global_position
 		casting = {"a": a, "start": t, "end": t + float(a.channel), "target": target, "channel": true,
 			"next": t + 0.4, "center": c}
 		if a.id == "blizzard":
 			_channel_fx = SpellFx.Blizzard.start(Vector3(c.x, World.height_at(c.x, c.z), c.z), BLIZZARD_RADIUS)
+		elif a.id == "evocation":
+			casting.next = t + float(a.tick)
+			casting.n = 0
+			_channel_fx = SpellFx.Evocation.start(self)
 		return
 	if float(a.get("cast", 0.0)) > 0.0:
 		# Cast time: the spell goes off at the end, if the hero didn't move (see _cast_process).
@@ -1053,7 +1099,10 @@ func use_ability(key: int) -> void:
 		gcd_until = t + GCD
 		return
 	_spend_and_cooldown(a, t)
+	var at := target
 	_execute(a)
+	if cls in CASTERS and a.has("element") and not a.get("self", false) and at and float(a.get("range", 0.0)) > 0.0:
+		_cast_enchant(at)                    # an instant spell at a target (Ignite...)
 	_opener = false                      # an ability without a hit doesn't keep it for later
 
 
@@ -1076,7 +1125,8 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 		_break_stealth()
 	if stats.uses_mana and float(a.get("mana", 0)) > 0.0:
 		stats.last_cast = t
-	if float(a.cd) > 0.0 and not (a.id == "charge" and has_passive("Juggernaut")) and not (a.id == "stealth" and has_passive("Master of Subtlety")):
+	if float(a.cd) > 0.0 and not (a.id == "charge" and has_passive("Juggernaut")) and not (a.id == "stealth" and has_passive("Master of Subtlety")) \
+			and not (a.id == "blink" and has_passive("Improved Blink") and not stats.in_combat()):
 		cooldowns[a.id] = t + float(a.cd)
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
@@ -1107,7 +1157,7 @@ func _execute(a: Dictionary) -> void:
 		"thunder_clap":
 			model.anim.play_shot("strike")
 			for e in World.enemies:
-				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0:
+				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					var r := stats.roll_damage(e.stats, float(a.power))
 					e.stats.take_damage(r.amount, r.crit, stats)
 					e.stats.add_buff("thunder_clap", 10.0, {"attack_speed": 0.8})
@@ -1141,7 +1191,7 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("release")
 			var vc := target.global_position
 			for e in World.enemies:
-				if not e.stats.dead and e.global_position.distance_to(vc) < 8.0:
+				if not e.stats.dead and e.global_position.distance_to(vc) < 8.0 and in_sight(vc, e):
 					_arrow(e, float(a.power), "Nature", "volley")
 		"first_aid", "healing_wave":
 			model.anim.play_shot("release")
@@ -1167,7 +1217,7 @@ func _execute(a: Dictionary) -> void:
 			for e in World.enemies:
 				if hit.size() >= 3:
 					break
-				if not e.stats.dead and e != target and e.global_position.distance_to(target.global_position) < 10.0:
+				if not e.stats.dead and e != target and e.global_position.distance_to(target.global_position) < 10.0 and in_sight(target.global_position, e):
 					hit.append(e)
 			for e in hit:
 				_spell_hit(e, float(a.power), "Air")
@@ -1198,7 +1248,7 @@ func _execute(a: Dictionary) -> void:
 			_ring_effect(Color(1, 0.95, 0.6), 8.0)
 			Audio.sfx("magic")
 			for e in World.enemies:
-				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0:
+				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Holy")
 					e.engage()
 		"ward_of_light":
@@ -1337,10 +1387,10 @@ func _execute(a: Dictionary) -> void:
 			SpellFx.frost_nova(Vector3(global_position.x, World.height_at(global_position.x, global_position.z), global_position.z), 8.0)
 			Audio.sfx("water")
 			for e in World.enemies:
-				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0:
+				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Ice", false)
-					e.stats.root_until = Combatant.now() + 5.0
-					SpellFx.bind_feet(e, 5.0, "ice", e.foot_size())
+					e.stats.root_until = Combatant.now() + 8.0
+					SpellFx.bind_feet(e, 8.0, "ice", e.foot_size())
 					e.engage()
 		"polymorph":
 			model.anim.play_shot("release")
@@ -1358,16 +1408,67 @@ func _execute(a: Dictionary) -> void:
 			target.stats.add_dot("ignite", 24.0, 0.05, stats)
 			Audio.sfx("fireball", -4.0)
 			target.engage()
+		"blastwave":
+			model.anim.play_shot("release")
+			SpellFx.explosion(Vector3(global_position.x, World.height_at(global_position.x, global_position.z) + 0.5, global_position.z))
+			if OS.get_cmdline_user_args().has("--dmg-log"):
+				var near := World.enemies.filter(func(x): return not x.stats.dead).map(func(x): return snappedf(x.global_position.distance_to(global_position), 0.1))
+				near.sort()
+				print("BLASTWAVE nearest %s" % [near.slice(0, 3)])      # test
+			Audio.sfx("fireball")
+			for e in World.enemies:
+				if not e.stats.dead and e.global_position.distance_to(global_position) < BLASTWAVE_RADIUS + float(e.data.radius) and in_sight(global_position, e):
+					_spell_hit(e, float(a.power), "Fire", false)
+					e.engage()
 		"blink":
-			var fwd := -global_transform.basis.z
-			var to := global_position + fwd * 15.0
-			var h := World.height_at(to.x, to.z)
-			global_position = Vector3(to.x, h + 0.3, to.z)
+			var to := _blink_to(-global_transform.basis.z, 15.0)
+			global_position = to + Vector3(0, 0.3, 0)
+			if OS.get_cmdline_user_args().has("--dungeon"):
+				var lt := World.dungeon.to_local(to) if World.dungeon else to
+				print("BLINK %.1f m, %.2f m from the rock" % [Vector2(to.x - _blink_from.x, to.z - _blink_from.z).length(), -World.dungeon.sdf(Vector2(lt.x, lt.z)) if World.dungeon else 0.0])      # test
 			stats.root_until = 0.0
 			stats.slow_until = 0.0
 			Audio.sfx("magic")
 	if target and (cls in ["warrior", "rogue", "paladin", "hunter"] or bear) and not a.get("self", false) and not (a.id in ["battle_horn", "stealth"] or a.id in NO_AUTO):
 		auto_attacking = true
+
+
+## Where Blink lands: up to `reach` m along `fwd`, walked in half-metre steps, the last clear
+## one (it went through the lair's rock and walls). A step is clear with nothing solid between
+## the hero and it at chest height (walls, rocks, buildings, trees, the ground of a hill, the
+## zone's border; in a dungeon its rock), room to stand there, and no sheer climb from the step
+## before (a cliff); the first that isn't ends it, a body's width short of it.
+var _blink_from := Vector3.ZERO
+
+
+func _blink_to(fwd: Vector3, reach: float) -> Vector3:
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var start := global_position
+	_blink_from = start
+	var eye := start + Vector3(0, 1.0, 0)
+	var best := Vector3(start.x, World.height_at(start.x, start.z), start.z)
+	var prev_h := best.y
+	var dg := World.dungeon
+	var space := get_world_3d().direct_space_state
+	var steps := int(reach / 0.5)
+	for k in range(1, steps + 1):
+		var p := start + fwd * (0.5 * k)
+		var h := World.height_at(p.x, p.z)
+		if h - prev_h > 0.9:
+			break                                   # a cliff (more than 0.9 m up in half a metre)
+		var chest := Vector3(p.x, h + 1.0, p.z)
+		if dg:
+			var l := dg.to_local(chest)
+			if dg.sdf(Vector2(l.x, l.z)) > -0.45 or not dg.open_between(eye, chest):
+				break
+		else:
+			var q := PhysicsRayQueryParameters3D.create(eye, chest + fwd * 0.4, 1 | Terrain.BORDER_LAYER, [get_rid()])
+			if not space.intersect_ray(q).is_empty():
+				break
+		best = Vector3(p.x, h, p.z)
+		prev_h = h
+	return best
 
 
 ## Fire Bolt / Ice Bolt: a projectile; Ice Bolt slows the target by 40% for 6 s.
@@ -1391,6 +1492,7 @@ func _bolt(a: Dictionary) -> void:
 		_spell_hit(e, float(a.power), a.element)
 		if ice:
 			e.stats.slow(6.0, 0.6)
+			_frostbite(e)
 		if a.id == "fireball" and not e.stats.dead:
 			# Fireball: sets the target alight (Ignite's burn).
 			e.stats.add_dot("ignite", 24.0, 0.05, stats)
@@ -1414,6 +1516,17 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true) -> void:
 	e.stats.take_damage(r.amount, r.crit, stats)
 	stats.mark_combat()
 	Audio.sfx("crit" if r.crit else "hit", -6.0)
+	if element == "Fire" and has_passive("Firestarter") and not e.stats.dead and not e.stats.dots.has("ignite"):
+		# Firestarter (mage, level 12): whatever a fire spell hits burns (Ignite's burn).
+		e.stats.add_dot("ignite", 24.0, 0.05, stats)
+
+
+## Frostbite (mage, level 6): an Ice spell's slow roots the target in place for 3 s, 30% of the
+## time.
+func _frostbite(e: Enemy) -> void:
+	if has_passive("Frostbite") and not e.stats.dead and randf() < 0.3:
+		e.stats.root_until = maxf(e.stats.root_until, Combatant.now() + 3.0)
+		SpellFx.bind_feet(e, 3.0, "ice", e.foot_size())
 
 
 ## A flat ring flashing on the ground (Frost Ring).
@@ -1461,8 +1574,21 @@ func _cast_process(t: float, moving: bool) -> void:
 		return
 	if t >= float(casting.end):
 		var a: Dictionary = casting.a
+		if needs_target and float(a.get("range", 0.0)) > 6.0 and not in_sight(global_position, e):
+			casting = {}
+			message.emit("Target not in line of sight")     # (gone behind a wall while it was cast)
+			return
 		_spend_and_cooldown(a, t)
+		# The spell goes to whom it was begun on, whoever is targeted now (a target changed
+		# mid-cast took it); the target as it is now afterwards.
+		var now_target := target
+		if needs_target:
+			target = e
 		_execute(a)
+		if needs_target and a.has("element") and cls in CASTERS:
+			_cast_enchant(e)
+		if needs_target and target == e:
+			target = now_target
 		casting = {}
 
 
@@ -1472,11 +1598,21 @@ var _channel_fx: Node            ## a channel's effect (SpellFx.Blizzard), stopp
 ## One tick of a channel: Blizzard hits and slows every enemy in its circle.
 func _channel_tick(a: Dictionary, c: Vector3) -> void:
 	match a.id:
+		"evocation":
+			# Tick k of 8 gives k/36 of EVOCATION (36 = 1+2+...+8): little at first, most at the end.
+			casting.n = int(casting.get("n", 0)) + 1
+			var n: int = casting.n
+			var ticks := int(float(a.channel) / float(a.tick))
+			var add := stats.max_mana * EVOCATION * float(n) / float(ticks * (ticks + 1) / 2)
+			stats.mana = minf(stats.max_mana, stats.mana + add)
+			if OS.get_cmdline_user_args().has("--dmg-log"):
+				print("EVOCATION tick %d: +%d mana, now %d / %d" % [n, roundi(add), roundi(stats.mana), roundi(stats.max_mana)])      # test
 		"blizzard":
 			for e in World.enemies:
-				if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < BLIZZARD_RADIUS:
+				if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < BLIZZARD_RADIUS and in_sight(c, e):
 					_spell_hit(e, float(a.power), "Ice", false)
 					e.stats.slow(2.0, 0.5, "Chilled")
+					_frostbite(e)
 					e.engage()
 
 
@@ -1500,7 +1636,7 @@ func _hellfire_tick(c: Vector3, power: float) -> void:
 	if stats.dead:
 		return
 	for e in World.enemies:
-		if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < HELLFIRE_RADIUS:
+		if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < HELLFIRE_RADIUS and in_sight(c, e):
 			_spell_hit(e, power, "Fire", false)
 			e.engage()
 const HEAL_ELEMENT := {"priest": "Holy", "paladin": "Holy", "shaman": "Water", "druid": "Nature", "hunter": "Nature"}
@@ -1848,7 +1984,7 @@ func _combat_process(t: float) -> void:
 		return                        # no auto-attack swings while spinning
 	if cls == "hunter" and auto_attacking and target and t >= _swing_at and not stats.stunned() and casting.is_empty():
 		var d := _target_distance()
-		if d > 5.0 and d < 30.0 and _facing_target(90.0):
+		if d > 5.0 and d < 30.0 and _facing_target(90.0) and in_sight(global_position, target):
 			# Auto Shot: the bow fires on the swing timer.
 			_swing_at = t + stats.swing_time
 			_arrow(target, Rules.swing_power(stats.swing_time), "Physical", "auto")
@@ -1897,6 +2033,8 @@ func _whirl_hit() -> void:
 			continue
 		if e.global_position.distance_to(global_position) > WHIRL_RADIUS + float(e.data.radius):
 			continue
+		if not in_sight(global_position, e):
+			continue
 		var r := stats.roll_damage(e.stats, float(a.power), false, _enrage())
 		e.stats.take_damage(r.amount, r.crit, stats)
 		e.engage()
@@ -1923,6 +2061,8 @@ func _on_attacked(source: Combatant) -> void:
 
 func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	_break_stealth()
+	if has_passive("Improved Blink") and not stats.ticking and source and source.body is Enemy and randf() < 0.2:
+		cooldowns.erase("blink")          # Improved Blink (mage, level 10): a hit may make Blink ready
 	if not stats.ticking:
 		break_camp()              # direct hits only: poison, bleeding etc. don't end the rest
 	# Thorns (druid, level 4): a melee hit hurts the attacker for 7% of the druid's max HP.
@@ -2049,6 +2189,10 @@ func on_kill(e: Enemy) -> void:
 		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	kills += 1
 	_combat_spec(40.0)
+	if has_passive("Arcane Domination"):
+		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
+		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
+		cooldowns.erase("blink")
 	if has_passive("Killing Spree"):
 		# Rogue (level 12): a kill fills the energy and gives 5 s of +50% speed and +30% damage.
 		stats.energy = 100.0
@@ -2588,6 +2732,10 @@ func use_orb(i: int) -> void:
 	saved_point.emit()
 
 
+const MELEE_PROC := 0.5          ## melee (and bow) enchantments: chance on a hit
+const CAST_PROC := 0.3           ## caster enchantments: chance on a spell cast at a target
+
+
 ## The main-hand weapon's enchantment on a hit (melee or arrow) that landed on e: fixed
 ## amounts by the enchantment's level (Items.enchant_amount), not the hero's stats.
 func _enchant_hit(e: Enemy) -> void:
@@ -2600,7 +2748,7 @@ func _enchant_hit(e: Enemy) -> void:
 	var log := OS.get_cmdline_user_args().has("--dmg-log")
 	match en:
 		"flame":
-			if randf() < 0.25:
+			if randf() < MELEE_PROC:
 				var h := Items.enchant_amount("flame_hit", Items.enchant_level(main))
 				e.stats.take_damage(h, false, stats)          # it catches: a hit at once
 				if not e.stats.dead:
@@ -2610,7 +2758,7 @@ func _enchant_hit(e: Enemy) -> void:
 					print("PROC flame %d, then %d per tick" % [h, n])
 				Audio.sfx("fire_crackle1", -6.0)
 		"lightning":
-			if randf() < 0.2:
+			if randf() < MELEE_PROC:
 				e.stats.take_damage(n, false, stats)
 				SpellFx.lightning_strike(e.global_position)
 				World.float_text(at + Vector3(0, 0.3, 0), "Lightning", Color(0.65, 0.88, 1.0), 32, e)
@@ -2619,7 +2767,7 @@ func _enchant_hit(e: Enemy) -> void:
 		"drain":
 			# Life Steal: two thirds of Lightning (the same chance), the rest paid in the
 			# healing: the wielder gets back what it dealt.
-			if randf() < 0.2:
+			if randf() < MELEE_PROC:
 				var before := e.stats.hp
 				e.stats.take_damage(n, false, stats)
 				var dealt := before - e.stats.hp
@@ -2630,10 +2778,56 @@ func _enchant_hit(e: Enemy) -> void:
 				if log:
 					print("PROC drain %d, healed %d" % [n, dealt])
 		"poison":
-			if randf() < 0.4:
+			if randf() < MELEE_PROC:
 				var k := e.stats.add_stack_dot("venom", 12.0, n, stats, 5)
 				if log:
 					print("PROC venom %d stacks, %d per tick" % [k, int(e.stats.dots.venom.amount)])
+
+
+## A caster enchantment (Items.ENCHANTS "cast") on a spell cast at a target: CAST_PROC of the time
+## a lightning strike from the weapon (storm), Ignite (ember), Vampiric Touch (shadow) or an
+## icicle (frost), in fixed amounts by the enchantment's level like the melee ones.
+func _cast_enchant(e: Enemy) -> void:
+	var main: Dictionary = equipped.get("main", {})
+	var en := String(main.get("enchant", ""))
+	if en == "" or not Items.ENCHANTS.get(en, {}).get("cast", false) or e == null or e.stats.dead:
+		return
+	if randf() >= CAST_PROC:
+		return
+	var n := Items.enchant_amount(en, Items.enchant_level(main))
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("PROC %s %d" % [en, n])      # test
+	match en:
+		"storm":
+			SpellFx.lightning_arc(_weapon_tip(), e.global_position + Vector3(0, 1.0, 0))
+			e.stats.take_damage(n, false, stats)
+			Audio.sfx("crit", -6.0)
+		"ember":
+			e.stats.add_dot("ignite", 24.0, 0.05, stats)
+			Audio.sfx("fire_crackle1", -6.0)
+		"shadow":
+			e.stats.add_dot_amount("vampiric_touch", 3, n, stats, true)
+			Audio.sfx("magic", -6.0)
+		"frost":
+			Projectile.spell(_weapon_tip(), e, "Ice", func():
+				if e.stats.dead:
+					return
+				e.stats.take_damage(n, false, stats)
+				e.stats.slow(3.0, 0.5, "Chilled"), 0.6)
+	e.engage()
+
+
+## The tip of the weapon in the hand (a staff's head), else the chest: where a caster
+## enchantment's lightning or icicle leaves from.
+func _weapon_tip() -> Vector3:
+	var att = model._held.get("weapon")
+	if att and is_instance_valid(att) and (att as Node3D).get_child_count() > 0:
+		var m := (att as Node3D).get_child(0) as Node3D
+		var top := m.global_transform * Vector3(0, 0.75, 0)
+		if top.y > global_position.y + 0.8:
+			return top
+		return (att as Node3D).global_position
+	return global_position + Vector3(0, 1.4, 0)
 
 
 func unequip(slot: String) -> void:
@@ -2649,6 +2843,34 @@ func unequip(slot: String) -> void:
 
 func near_merchant() -> bool:
 	return Combatant.now() < merchant_until
+
+
+func near_gambler() -> bool:
+	return Combatant.now() < gambler_until
+
+
+## Gambling (Items.gamble): pays the price, the item is made now and goes into the bags.
+func gamble(base: Dictionary) -> bool:
+	if not near_gambler():
+		return false
+	var price := Items.gamble_price(base)
+	if money < price:
+		message.emit("%s: that's %s, friend, and you have %s" % [gambler_name, Items.money_text(price), Items.money_text(money)])
+		return false
+	if bag.size() >= Items.BAG_SIZE:
+		message.emit("Your bags are full.")
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var it := Items.gamble(base, cls, rng)
+	money -= price
+	add_item(it)
+	message.emit("You gamble on the %s: %s (%s)" % [base.name, it.name, String(it.rarity).capitalize()])
+	World.float_text(global_position + Vector3(0, 2.8, 0), it.name, Items.color(it), 36, self)
+	Audio.sfx("coins", -4.0)
+	inventory_changed.emit()
+	saved_point.emit()
+	return true
 
 
 func near_wizard() -> bool:

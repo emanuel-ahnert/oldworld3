@@ -487,6 +487,7 @@ static func torch(light_range: float, light_color := Color(1.0, 0.72, 0.45), fla
 	var f := flames(0.6, flame_colors)
 	f.position = top + Vector3(0, 0.06, 0)
 	t.add_child(f)
+	t.add_child(_bracket())
 	var l := OmniLight3D.new()
 	l.light_color = light_color
 	l.light_energy = 2.0
@@ -501,6 +502,61 @@ static func torch(light_range: float, light_color := Color(1.0, 0.72, 0.45), fla
 ## A tall torch on a pole stuck into the ground (`height` m out of it): a thick pitch-soaked
 ## head, big flames, a strong flickering light.
 ## flame_colors, light_color: a crypt's green fire ([] and a default: the ordinary fire).
+## The iron bracket holding a wall torch (it floated off the rock): a collar round the stick, an
+## arm back to the wall (WALL_GAP behind the torch, where Dungeon._wall_torch puts the rock) and
+## on into it (the rock is uneven), a plate on the wall with two rivets.
+const WALL_GAP := 0.12
+static var _iron: StandardMaterial3D
+
+
+static func _bracket() -> Node3D:
+	if _iron == null:
+		_iron = StandardMaterial3D.new()
+		_iron.albedo_color = Color(0.16, 0.15, 0.14)
+		_iron.metallic = 0.6
+		_iron.roughness = 0.55
+	var b := Node3D.new()
+	b.name = "Bracket"
+	var collar := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.034
+	tm.outer_radius = 0.052
+	tm.rings = 10
+	tm.ring_segments = 5
+	collar.mesh = tm
+	collar.material_override = _iron
+	collar.position = Vector3(0, 0.02, 0.05 + 0.02 * sin(0.35))        # round the stick a little above its middle
+	collar.rotation.x = 0.35
+	b.add_child(collar)
+	var arm := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	var back := WALL_GAP + 0.2                                         # on into the rock
+	bm.size = Vector3(0.022, 0.022, 0.05 + back)
+	arm.mesh = bm
+	arm.material_override = _iron
+	arm.position = Vector3(0, 0.02, (0.012 - back) * 0.5)
+	b.add_child(arm)
+	var plate := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.1, 0.17, 0.02)
+	plate.mesh = pm
+	plate.material_override = _iron
+	plate.position = Vector3(0, 0.02, -WALL_GAP + 0.01)
+	b.add_child(plate)
+	for y in [0.075, -0.035]:
+		var rivet := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.013
+		sm.height = 0.018
+		sm.radial_segments = 6
+		sm.rings = 3
+		rivet.mesh = sm
+		rivet.material_override = _iron
+		rivet.position = Vector3(0, y, -WALL_GAP + 0.022)
+		b.add_child(rivet)
+	return b
+
+
 static func torch_post(height: float, flame_colors := [], light_color := Color(1.0, 0.72, 0.45)) -> Node3D:
 	var t := Torch.new()
 	var pole := MeshInstance3D.new()

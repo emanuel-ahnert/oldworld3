@@ -596,6 +596,10 @@ func show_hint(text: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("help"):
 		_help.visible = not _help.visible
+		if player:
+			# Remembered with the hero: shown on a new game, gone for good once put away (F1).
+			player.help_hidden = not _help.visible
+			player.saved_point.emit()
 
 
 func _process(_dt: float) -> void:

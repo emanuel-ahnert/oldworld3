@@ -388,6 +388,35 @@ static func beam(pos: Vector3, element := "Holy") -> void:
 
 ## The Lightning Orb's strike: a jagged bolt (and a branch) from the sky onto the foe, a flash,
 ## gone in a quarter second.
+## A caster's lightning (the Storm Orb): a jagged bolt from `from` (the weapon) to `to`,
+## redrawn a few times as it flickers, gone in a third of a second; a flash where it strikes.
+static func lightning_arc(from: Vector3, to: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	mi.material_override = EnchantFx.arc_material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	World.root.add_child(mi)
+	var segs := maxi(8, int(from.distance_to(to) / 0.45))
+	var draw := func() -> void:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		EnchantFx.add_bolt(st, from, to, 0.22, 0.03, segs)
+		EnchantFx.add_bolt(st, from, to, 0.32, 0.012, segs)          # a thinner fork beside it
+		mi.mesh = st.commit()
+	draw.call()
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.7, 0.85, 1.0)
+	l.light_energy = 3.0
+	l.omni_range = 6.0
+	mi.add_child(l)
+	l.global_position = to
+	impact(to, "Air", 0.8)
+	var tw := mi.create_tween()
+	for k in 3:
+		tw.tween_interval(0.08)
+		tw.tween_callback(draw)
+	tw.tween_callback(mi.queue_free)
+
+
 static func lightning_strike(pos: Vector3) -> void:
 	var n := Node3D.new()
 	World.root.add_child(n)
@@ -578,6 +607,7 @@ class Blizzard extends Node3D:
 	var _light: OmniLight3D
 	var _next_shard := 0.0
 	var _stopped := false
+	var _slivers: CPUParticles3D
 
 	static func start(at: Vector3, r: float) -> Blizzard:
 		var b := Blizzard.new()
@@ -615,6 +645,28 @@ class Blizzard extends Node3D:
 		for p in [snow, mist]:
 			add_child(p)
 			_emitters.append(p)
+		# Ice slivers driving down with the snow, pointing the way they fly.
+		var sl := CPUParticles3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.07, 0.42, 0.07)
+		pm.material = SpellFx._emissive(Color(0.72, 0.9, 1.0), 1.4, 0.85)
+		sl.mesh = pm
+		sl.amount = 70
+		sl.lifetime = 1.0
+		sl.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		sl.emission_box_extents = Vector3(radius * 0.85, 0.5, radius * 0.85)
+		sl.direction = Vector3(0.25, -1, 0.1)
+		sl.spread = 4.0
+		sl.initial_velocity_min = 12.0
+		sl.initial_velocity_max = 16.0
+		sl.gravity = Vector3(0, -4.0, 0)
+		sl.particle_flag_align_y = true
+		sl.scale_amount_min = 0.6
+		sl.scale_amount_max = 1.3
+		sl.position.y = 13.0
+		sl.local_coords = false
+		add_child(sl)
+		_slivers = sl
 		_light = OmniLight3D.new()
 		_light.light_color = ice
 		_light.light_energy = 0.0
@@ -628,7 +680,7 @@ class Blizzard extends Node3D:
 			return
 		var t := Time.get_ticks_msec() / 1000.0
 		if t >= _next_shard:
-			_next_shard = t + randf_range(0.08, 0.18)
+			_next_shard = t + randf_range(0.05, 0.12)
 			_shard()
 
 	## An ice shard crashing down at a random spot of the circle.
@@ -645,8 +697,14 @@ class Blizzard extends Node3D:
 		var tw := s.create_tween()
 		tw.tween_property(s, "global_position", land + Vector3(0, 0.2, 0), randf_range(0.45, 0.6)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 		tw.tween_callback(func():
-			SpellFx.impact(land + Vector3(0, 0.3, 0), "Ice", 1.0)
-			s.queue_free())
+			SpellFx.impact(land + Vector3(0, 0.3, 0), "Ice", 1.0))
+		# Stuck in the ground where it struck, a third of it in, for a moment; then it sinks
+		# away (melting into the frost).
+		var stuck := s.global_basis.z * -0.35
+		tw.tween_property(s, "global_position", land + stuck + Vector3(0, -0.1, 0), 0.05)
+		tw.tween_interval(randf_range(1.6, 2.6))
+		tw.tween_property(s, "global_position", land + stuck + Vector3(0, -1.2, 0), 0.8).set_ease(Tween.EASE_IN)
+		tw.tween_callback(s.queue_free)
 
 	## The channel ended: the snow stops, the circle and the light fade.
 	func stop() -> void:
@@ -655,10 +713,60 @@ class Blizzard extends Node3D:
 		_stopped = true
 		for p in _emitters:
 			p.emitting = false
+		if _slivers:
+			_slivers.emitting = false
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_rune.material_override, "shader_parameter/strength", 0.0, 0.8)
 		tw.tween_property(_light, "light_energy", 0.0, 0.8)
 		tw.chain().tween_interval(2.0)
+		tw.chain().tween_callback(queue_free)
+
+
+## Evocation (the mage drawing mana back in): an arcane rune under the feet and blue-violet
+## motes rising round the body, both growing stronger over the channel; stop() fades them.
+class Evocation extends Node3D:
+	var _rune: MeshInstance3D
+	var _motes: GPUParticles3D
+	var _light: OmniLight3D
+	var _stopped := false
+
+	static func start(body: Node3D) -> Evocation:
+		var ev := Evocation.new()
+		body.add_child(ev)
+		ev.position = Vector3(0, 0.06, 0)
+		return ev
+
+	func _ready() -> void:
+		var c := Color(0.55, 0.6, 1.0)
+		_rune = SpellFx.rune(c, 1.4, 0.18, 0.5)
+		_rune.material_override.set_shader_parameter("strength", 0.0)
+		add_child(_rune)
+		_motes = SpellFx.particles(60, 1.6, 0.12, Color(0.7, 0.75, 1.0, 0.9), Color(0.6, 0.4, 1.0), true, 15.0, Vector2(0.6, 1.4), Vector3(0, 0.4, 0), 0.6)
+		(_motes.process_material as ParticleProcessMaterial).direction = Vector3.UP
+		_motes.position.y = 0.2
+		_motes.amount_ratio = 0.3
+		add_child(_motes)
+		_light = OmniLight3D.new()
+		_light.light_color = c
+		_light.light_energy = 0.0
+		_light.omni_range = 3.0
+		_light.position.y = 1.2
+		add_child(_light)
+		# Over the 8 s: more motes, a brighter rune and light (as each tick gives more).
+		var tw := create_tween().set_parallel()
+		tw.tween_property(_rune.material_override, "shader_parameter/strength", 1.0, 8.0).from(0.3)
+		tw.tween_property(_motes, "amount_ratio", 1.0, 8.0)
+		tw.tween_property(_light, "light_energy", 1.4, 8.0).from(0.3)
+
+	func stop() -> void:
+		if _stopped:
+			return
+		_stopped = true
+		_motes.emitting = false
+		var tw := create_tween().set_parallel()
+		tw.tween_property(_rune.material_override, "shader_parameter/strength", 0.0, 0.5)
+		tw.tween_property(_light, "light_energy", 0.0, 0.5)
+		tw.chain().tween_interval(1.6)
 		tw.chain().tween_callback(queue_free)
 
 

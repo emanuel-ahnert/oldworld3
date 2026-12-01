@@ -17,6 +17,13 @@ ignite | a small flame bursting into a big fire on a burning ember, dark orange 
 blink | a swirl of purple arcane sparks with a fading afterimage outline, violet background
 fireball | a blazing ball of fire with a short flame trail, dark red background
 blizzard | swirling snowflakes and ice shards falling from a dark storm cloud, pale blue background
+arcane_domination | a glowing violet arcane eye above a shattered dark skull, swirling mana sparks rising, deep indigo background
+evocation | a mage's open hands drawing swirling streams of glowing blue arcane energy inward, deep violet background
+blastwave | a ring-shaped wave of roaring fire bursting outward from a bright center, seen from above, dark red background
+frostbite | a frozen foot locked in a block of jagged blue ice with frost cracks, icy blue background
+improved_blink | a glowing violet arcane rune with two afterimages flickering across it and speed lines, dark purple background
+firestarter | a single bright spark igniting a burst of flames on dry kindling, dark orange background
+vampiric_touch | a shadowy violet hand draining a red stream of life energy, dark purple background
 polymorph | a fluffy white sheep surrounded by a swirl of pink arcane magic sparkles, violet background
 # --- Rogue
 quick_stab | a curved dagger stabbing fast with a bright glint, dark green background

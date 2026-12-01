@@ -17,6 +17,10 @@ var posted := false               ## the last visit_inn posted new quests
 var closed := false               ## the last visit_inn's board had nothing (the hero outgrew the zone)
 var champions := {}               ## "x,z" -> the last round a champion's bounty was posted in
 var finished := {}                ## "x,z" -> the kinds whose hunt was handed in there (never posted again)
+## "x,z" -> the champions whose bounty was handed in there: [name, x, z] (where they stood; older
+## bounties: [name]); the
+## same champion at the same place (the zone built again) gets no bounty again.
+var champions_slain := {}
 ## Dungeons (design/dungeons.md), per zone "x,z": the round its lair is in (its layout, the
 ## bosses killed in it, its chests), the round its quest was offered for, the last one handed in.
 var lairs := {}                   ## "x,z" -> {round, dead: [boss indices]}
@@ -41,6 +45,10 @@ func visit_inn(z: Zone, hero_level := 0) -> Array:
 		active.erase(q)
 		if q.has("champion"):
 			champion_done = true
+			var cs: Array = champions_slain.get(key, [])
+			var w: Array = q.get("where", [])
+			cs.append([q.champion] + (w if w.size() == 2 else []))       # (no NAN: it breaks the save's JSON)
+			champions_slain[key] = cs
 		if q.has("lair"):
 			lairs_done[key] = int(q.round)
 		if not q.has("champion") and not q.has("lair"):
@@ -199,13 +207,25 @@ func _post_champion(z: Zone, round: int) -> bool:
 	if int(champions.get(key, -1)) >= round:
 		return false
 	for e: Enemy in z.enemies:
-		if is_instance_valid(e) and e.champion != "":
+		if is_instance_valid(e) and e.champion != "" and not _slain(key, e):
 			champions[key] = round
 			active.append({
 				"zone": key, "zone_name": z.zone_name, "kind": e.kind, "champion": e.champion,
 				"title": CHAMPION_TITLES[absi(hash([key, round])) % CHAMPION_TITLES.size()] % e.champion,
 				"need": 1, "have": 0, "level": 5 * z.difficulty - 4 + 4 + round, "round": round, "plural": e.champion,
+				"where": [snappedf(e.home.x, 0.1), snappedf(e.home.z, 0.1)],
 			})
+			return true
+	return false
+
+
+## This champion's bounty was handed in here before: the same name, standing within 25 m of
+## where it stood then (bounties from older saves have no place: the name alone).
+func _slain(key: String, e: Enemy) -> bool:
+	for c: Array in champions_slain.get(key, []):
+		if String(c[0]) != e.champion:
+			continue
+		if c.size() < 3 or Vector2(e.home.x - float(c[1]), e.home.z - float(c[2])).length() < 25.0:
 			return true
 	return false
 
@@ -250,7 +270,7 @@ static func reward_money(q: Dictionary) -> int:
 
 
 func to_save() -> Dictionary:
-	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished,
+	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished, "champions_slain": champions_slain,
 		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done}
 
 
@@ -263,6 +283,8 @@ func load_save(d: Dictionary) -> void:
 	champions = c if c is Dictionary else {}
 	var f = d.get("finished", {})
 	finished = f if f is Dictionary else {}
+	var cs = d.get("champions_slain", {})
+	champions_slain = cs if cs is Dictionary else {}
 	var l = d.get("lairs", {})
 	lairs = l if l is Dictionary else {}
 	var lo = d.get("lair_offered", {})

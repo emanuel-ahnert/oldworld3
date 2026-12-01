@@ -340,6 +340,35 @@ func _row(i: int, label: String, value: String) -> Control:
 		v.add_theme_color_override("font_color", INK if _page == Page.SETUP else FADED)
 		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(v)
+	if _page == Page.SETUP and label == "Name":
+		# A button to make up another name (the same as Left/Right on the row).
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(spacer)
+		var b := Button.new()
+		b.text = "New name"
+		b.focus_mode = Control.FOCUS_NONE           # (the keys stay the page's)
+		b.add_theme_font_size_override("font_size", 16)
+		b.tooltip_text = "Make up another name (Left/Right)"
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for st_name in ["normal", "hover", "pressed"]:
+			var st := StyleBoxFlat.new()
+			st.bg_color = Color(0.22, 0.16, 0.09) if st_name == "normal" else Color(0.34, 0.25, 0.13)
+			st.border_color = Color(0.7, 0.55, 0.3)
+			st.set_border_width_all(1)
+			st.set_corner_radius_all(4)
+			st.content_margin_left = 10
+			st.content_margin_right = 10
+			st.content_margin_top = 3
+			st.content_margin_bottom = 3
+			b.add_theme_stylebox_override(st_name, st)
+		b.add_theme_color_override("font_color", INK)
+		b.add_theme_color_override("font_hover_color", GILT)
+		b.pressed.connect(func():
+			_name = Game.random_name()
+			_name_typed = false
+			_refresh())
+		h.add_child(b)
 	h.mouse_entered.connect(func():
 		if _cursor != i:
 			_cursor = i

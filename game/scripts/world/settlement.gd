@@ -43,6 +43,12 @@ const GUARD_LOOKS := {
 var _at_inn := false
 const WIZARD_AT := Vector3(-12.5, 0, -15.0)    ## zone-local, on the plaza by the notice board
 const WIZARD_REACH := 5.0
+const GAMBLER_AT := Vector3(14.0, 0, -5.0)     ## zone-local, on the plaza's east side
+const GAMBLER_REACH := 5.0
+## The grassland start town's gambler (in every other town a name drawn like the others').
+const GAMBLER_HOME_NAME := "Mirco Chudoba"
+var gambler_name := ""
+var _at_gambler := false
 var wizard_name := ""
 var merchant_name := ""
 const MERCHANT_AT := Vector3(8.0, 0, -18.5)    ## zone-local, beside the stall
@@ -154,7 +160,8 @@ func build(zone: Zone, seed: int) -> void:
 			continue
 		var v := Villager.new()
 		if pp[0] == "merchant":
-			v.title = "%s the Merchant" % merchant_name
+			v.title = merchant_name
+			v.role = "Merchant"
 		v.setup(pp[0], pp[1], terrain, pp[2], seed + i)
 		add_child(v)
 	# The wizard (draws enchantments out of weapons into orbs: Player.extract_enchant), across
@@ -163,9 +170,22 @@ func build(zone: Zone, seed: int) -> void:
 	var wrng := RandomNumberGenerator.new()
 	wrng.seed = hash([seed, "wizard"])
 	wizard_name = Villager.WIZARD_NAMES[wrng.randi() % Villager.WIZARD_NAMES.size()]
-	wz.title = "%s the Wizard" % wizard_name
+	wz.title = wizard_name
+	wz.role = "Wizard"
 	wz.setup("wizard", WIZARD_AT, terrain, false, seed + 7)
 	add_child(wz)
+	# The gambler (Diablo 2 style: base items, what they are comes out once bought).
+	var gb := Villager.new()
+	var grng := RandomNumberGenerator.new()
+	grng.seed = hash([seed, "gambler"])
+	gambler_name = Villager.GAMBLER_NAMES[grng.randi() % Villager.GAMBLER_NAMES.size()]
+	var wseed := World.zones.world_seed if World.zones else Game.seed
+	if zone.type == "grassland" and zone.cell == ZoneTypes.nearest("grassland", wseed):
+		gambler_name = GAMBLER_HOME_NAME
+	gb.title = gambler_name
+	gb.role = "Gambler"
+	gb.setup("gambler", GAMBLER_AT, terrain, false, seed + 9)
+	add_child(gb)
 	Well.build(self, terrain, Vector3(6, 0, -6), 0.3)
 	# The palisade round the village, open to the roads; two guards inside each gate, facing out.
 	var wall := Palisade.new()
@@ -238,7 +258,7 @@ func _process(_dt: float) -> void:
 	var mg := to_global(MERCHANT_AT)
 	if Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH:
 		if p.merchant_until < Combatant.now():
-			p.message.emit("%s the Merchant: \"Welcome, traveller! Fine wares, fair prices. Anything to sell?\"" % merchant_name)
+			p.message.emit("%s <Merchant>: \"Welcome, traveller! Fine wares, fair prices. Anything to sell?\"" % merchant_name)
 		p.merchant_until = Combatant.now() + 0.5
 		p.merchant_key = Quests.key_of((get_parent() as Zone).cell)
 		p.merchant_name = merchant_name
@@ -257,10 +277,18 @@ func _process(_dt: float) -> void:
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
 	if near_wizard:
 		if not _at_wizard:
-			p.message.emit("%s the Wizard: \"Enchanted steel? I can draw the magic back out of it, into its orb. For a price.\"" % wizard_name)
+			p.message.emit("%s <Wizard>: \"Enchanted steel? I can draw the magic back out of it, into its orb. For a price.\"" % wizard_name)
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard
+	var gg := to_global(GAMBLER_AT)
+	var near_gambler := gambler_name != "" and Vector2(p.global_position.x - gg.x, p.global_position.z - gg.z).length() < GAMBLER_REACH
+	if near_gambler:
+		if not _at_gambler:
+			p.message.emit("%s <Gambler>: \"Feeling lucky? Pick one, pay up, and see what you get.\"" % gambler_name)
+		p.gambler_until = Combatant.now() + 0.5
+		p.gambler_name = gambler_name
+	_at_gambler = near_gambler
 	if p.stats.in_combat():
 		return
 	for i in checkpoints.size():

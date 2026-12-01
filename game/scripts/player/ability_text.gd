@@ -19,11 +19,13 @@ const TEXT := {
 	"hunter:Steady Shot": "Instant arrow, 30 m: Physical damage (power 50{phys:50})",
 	"hunter:Venom Arrow": "Instant arrow, 30 m: Nature damage (power 25{phys:25:Nature}) and poison, 4% of the target's max health every 3 s for 15 s (20% in all)",
 	"hunter:Volley": "Instant: an arrow at every enemy within 8 m of the target, Nature damage (power 45{phys:45:Nature}) each",
-	"mage:Blink": "Teleport 15 m forward; breaks roots and slows",
+	"mage:Blastwave": "Instant: a wave of fire bursts out from you, Fire damage (power 90{spell:90:Fire}) to every enemy within 7 m",
+	"mage:Blink": "Teleport 15 m forward (as far as the way is open); breaks roots and slows",
 	"mage:Blizzard": "Channelled for 6 s: snow and ice rain on an 8 m circle at the target; every second Ice damage (power 22{spell:22:Ice}) to each enemy in it and a 50% slow for 2 s. Moving or a stun breaks it",
+	"mage:Evocation": "Channelled for 8 s: you draw 80% of your mana back, a little at first and more with every second you hold it. Moving or a stun breaks it",
 	"mage:Fire Bolt": "Cast 1.6 s, 30 m, no mana: a Fire projectile (power 40{spell:40:Fire})",
 	"mage:Fireball": "Cast 2.0 s, 30 m: a big Fire projectile (power 60{spell:60:Fire}) that sets the target alight: 5% of its max health every 3 s for 24 s (40% in all)",
-	"mage:Frost Ring": "Instant: a ring of frost bursts out to 8 m around you, Ice damage (power 45{spell:45:Ice}) to every enemy in it, and freezes their feet for 5 s",
+	"mage:Frost Ring": "Instant: a ring of frost bursts out to 8 m around you, Ice damage (power 45{spell:45:Ice}) to every enemy in it, and freezes their feet for 8 s",
 	"mage:Ice Bolt": "Cast 2.0 s, 30 m: an Ice projectile (power 55{spell:55:Ice}); slows the target by 40% for 6 s",
 	"mage:Ignite": "Instant, 30 m: sets the target on fire, 5% of its max health every 3 s for 24 s (40% in all)",
 	"mage:Mana Shield": "For 20 s half of the damage you take is paid with mana instead of health (it ends early when the mana runs out)",
@@ -77,6 +79,9 @@ const TEXT := {
 ## class -> [[level, name, text]]
 const PASSIVES := {
 	"warrior": [[3, "Enrage", "Taking a crit (or 30% on any hit) gives +25% damage for 12 s"], [8, "Second Wind", "30% chance when hit (always on a crit taken): heals 4% of max health{hp:0.04} every 3 s for 9 s; refreshes, doesn't stack"], [10, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting"]],
+	"mage": [[6, "Frostbite", "When an Ice spell slows its target (Ice Bolt, Blizzard), a 30% chance to root it in place for 3 s too."],
+		[10, "Improved Blink", "Every attack that hits you has a 20% chance to make Blink ready again; out of combat Blink has no cooldown."],
+		[12, "Firestarter", "Every enemy a fire spell hits is set alight (Ignite's burn)."]],
 	"warlock": [[4, "Demon Armor", "In combat you heal 2% of your max health{hp:0.02} every 3 s."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s."]],
 	"shaman": [[4, "Totems", "Entering combat places a Wrath Totem and a Healing Stream Totem for 30 s. Within 20 m of them your Magic is +25% and you heal 4% of your max health{hp:0.04} every 3 s."]],
 	"rogue": [[6, "Master of Subtlety", "In stealth you move at 120% speed instead of 70%, and Stealth has no cooldown."], [8, "Combat Specialization", "When an enemy dodges your attack you gain 20 energy; a kill gives 40."], [10, "Cheat Death", "Once every 2 minutes, a lethal hit leaves 10% health instead and removes all your debuffs (poisons, bleeds, curses, stuns, roots, slows); then you dodge every attack for 3 s."],
@@ -90,6 +95,7 @@ const PASSIVES := {
 ## Perks: passives gained at their level and kept for good, with no slot (so the smaller ones
 ## aren't crowded out of the passive slots by the strong ones). class -> [[level, name, text]]
 const PERKS := {
+	"mage": [[2, "Arcane Domination", "Every killing blow gives back 10% of your mana and resets the cooldown of Blink."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
 }
 
@@ -121,6 +127,7 @@ const EFFECTS := {
 	"poison": ["Poison", "Loses 4% of max health every 3 s."],
 	"burn": ["Burning", "Takes Fire damage every 3 s."],
 	"life_drain": ["Life Drain", "Loses health every 3 s to the one draining it."],
+	"vampiric_touch": ["Vampiric Touch", "Loses health every 3 s for 9 s to the caster, who is healed for as much."],
 	"killing_spree": ["Killing Spree", "+50% speed and +30% damage."],
 	"cheat_death": ["Cheat Death", "Dodging every attack."],
 	"disease": ["Disease", "Rotting from a zombie's bite: loses 2.5% of max health every 3 s, and all healing and health regeneration do half."],

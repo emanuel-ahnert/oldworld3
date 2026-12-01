@@ -103,10 +103,21 @@ Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; 
 
 | Orb | On a hit | Look on the weapon |
 |---|---|---|
-| Flame Orb | 25%: 1 R Fire damage at once, then Fire Brand (the "burn" debuff: 0.75 R Fire damage every 3 s for 9 s) | small flames burning evenly along the blade (they move with it: no sparks left in the air); a warm glow |
-| Lightning Orb | 20%: a lightning strike from above, 2 R Nature damage | jagged pale-blue sparks crawling along the blade, flickering; a cold light |
-| Poison Orb | 40%: a stack of Venom (0.4 R Nature damage per stack every 3 s for 12 s, up to 5 stacks; each stack renews it) | now and then a green drop runs off the blade and falls (subtle) |
-| Life Steal Orb ("Vampiric") | 20%: 1.33 R Dark damage (two thirds of Lightning's, the rest paid in healing), and the wielder is healed for the damage it did | a dark crimson haze clinging to the blade, red motes in it; a dim red light |
+| Flame Orb | 50%: 1 R Fire damage at once, then Fire Brand (the "burn" debuff: 0.75 R Fire damage every 3 s for 9 s) | small flames burning evenly along the blade (they move with it: no sparks left in the air); a warm glow |
+| Lightning Orb | 50%: a lightning strike from above, 2 R Nature damage | jagged pale-blue sparks crawling along the blade, flickering; a cold light |
+| Poison Orb | 50%: a stack of Venom (0.4 R Nature damage per stack every 3 s for 12 s, up to 5 stacks; each stack renews it) | now and then a green drop runs off the blade and falls (subtle) |
+| Life Steal Orb ("Vampiric") | 50%: 1.33 R Dark damage (two thirds of Lightning's, the rest paid in healing), and the wielder is healed for the damage it did | a dark crimson haze clinging to the blade, red motes in it; a dim red light |
+
+Melee orbs work on melee and bow hits (50% each). **Caster orbs** work when a caster (Mage,
+Priest, Warlock, Shaman, Druid) casts a spell at a target (30%: `Player._cast_enchant`), and the
+tooltips say which ("Melee:" / "Spells:"):
+
+| Orb | On a spell cast at a target | Look on the weapon |
+|---|---|---|
+| Storm Orb ("Stormcalling") | 30%: a jagged bolt of lightning from the weapon's head to the target (`SpellFx.lightning_arc`), 2 R Nature damage | the Lightning Orb's sparks |
+| Ember Orb ("Smouldering") | 30%: Ignite (5% of its health every 3 s for 24 s) | the Flame Orb's flames |
+| Shadow Orb ("Shadowed") | 30%: Vampiric Touch, 0.7 R Dark damage every 3 s for 9 s, the caster healed for as much | the Life Steal Orb's haze |
+| Frost Orb ("Rimed") | 30%: an icicle flies from the weapon: 1.5 R Ice damage and a 50% slow for 3 s | a pale icy haze with white glints |
 
 - **Fixed amounts by the orb's level** (`Items.enchant_amount`): R is the reference weapon
   Damage at the orb's item level (`Rules.weapon_ref`: 8 at level 1, +10% of that per level; a
@@ -116,6 +127,19 @@ Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; 
   orb drawn back out has that level. Lightning at levels 1 / 10 / 20: 16 / 30 / 46.
 
 Venom has its own icon (tools/icons, `venom`); its stacks show in the aura name ("Venom (3)").
+
+**The town's gambler** (`Villager.GAMBLER_LOOK`, a green doublet and a red cap; in the grassland
+start town always **Mirco Chudoba**, elsewhere a suspicious name drawn from `Villager.GAMBLER_NAMES`: Slick Vesper, Three-Fingered
+Dobb, Crooked Ambrose...)
+stands on the plaza's east side. Within 5 m the bags window shows his column, Diablo 2 style: a
+base item for every kind of slot at the hero's level ("Steel Maul ?"), new each visit. Bought,
+the item is made only then (`Items.gamble`): the same slot and kind, its rarity rolled common
+35%, uncommon 40%, rare 20%, epic 5%, its stats and suffix new. The price
+(`Items.gamble_price`) is 12 × what a rare item of that slot and level sells for, whatever
+comes out.
+
+The townsfolk the hero deals with have a second line under their name: <Merchant>, <Wizard>,
+<Gambler>.
 
 **The town's wizard** (`Villager.WIZARD_LOOK`, a blue robe and the mage's hat, his name over
 his head, drawn per town from `Villager.WIZARD_NAMES`) stands on the plaza by the notice

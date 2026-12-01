@@ -656,6 +656,8 @@ func _physics_process(dt: float) -> void:
 					var ranged: float = data.get("ranged", 0.0)
 					if ranged > 0.0:
 						reach = ranged
+						if dist > float(data.reach) + 0.6 and not _sees_player(t):
+							reach = float(data.reach) + 0.45      # no clear shot (a wall between): come round it
 					if dist > reach:
 						want = Vector3(to_player.x, 0, to_player.z).normalized()
 					else:
@@ -715,6 +717,11 @@ func _physics_process(dt: float) -> void:
 	var ground := World.height_at(global_position.x, global_position.z)
 	if global_position.y > ground + 0.2:
 		global_position.y = ground
+		velocity.y = 0.0
+	elif global_position.y < ground - 0.5:
+		# Under the ground (pushed out of a rock's or a tree's collision downward, through the
+		# terrain, which holds only from above): back on top (a spider fell on through the world).
+		global_position.y = ground + 0.1
 		velocity.y = 0.0
 	if not data.get("float", 0.0) and World.player and global_position.distance_squared_to(World.player.global_position) < 3600.0:
 		Wake.stir(self, Vector2(velocity.x, velocity.z).length())     # wading through a lake
@@ -799,6 +806,30 @@ func _clear(dir: Vector3) -> bool:
 		if not hit.is_empty() and (hit.normal as Vector3).y < 0.6:
 			return false
 	return true
+
+
+## A clear line from this monster to the hero (no wall, rock or the dungeon's rock between),
+## checked every 0.25 s: ranged monsters shoot only then.
+var _sight_at := 0.0
+var _sight := true
+
+
+func _sees_player(t: float) -> bool:
+	if t < _sight_at:
+		return _sight
+	_sight_at = t + 0.25
+	var p := World.player
+	if p == null:
+		_sight = false
+		return false
+	var a := global_position + Vector3(0, 1.2, 0)
+	var b := p.global_position + Vector3(0, 1.2, 0)
+	if World.dungeon:
+		_sight = World.dungeon.open_between(a, b)
+	else:
+		var q := PhysicsRayQueryParameters3D.create(a, b, 1, [get_rid()])
+		_sight = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	return _sight
 
 
 func _separation(to_player: Vector3, dist: float) -> Vector3:
