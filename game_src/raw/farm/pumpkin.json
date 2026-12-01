@@ -1,0 +1,1 @@
+gen3d: job 8fee2dc7bf failed: RuntimeError: no clean single-object image after 3 tries (last: 2 separate objects). Rephrase the prompt to describe one object, or pass your own image to image-to-3d.

@@ -1,0 +1,19 @@
+{
+  "job": "5b4679a565",
+  "files": [
+    "maze/pithos.glb",
+    "maze/pithos.preview.png",
+    "maze/pithos.image.png"
+  ],
+  "seed": 1904,
+  "timings": {
+    "text-to-image": 33.4,
+    "check-image": 2.3,
+    "image-to-3d": 84.5,
+    "preview": 1.6,
+    "export-glb": 8.3,
+    "total": 130.1
+  },
+  "server_dir": "2026-12-01/114709-5b4679a565-3d-render-of-a-single-huge-ancient-minoa",
+  "used_seed": 1904
+}

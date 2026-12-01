@@ -1,0 +1,19 @@
+{
+  "job": "5f9469d19a",
+  "files": [
+    "tomb/column.glb",
+    "tomb/column.preview.png",
+    "tomb/column.image.png"
+  ],
+  "seed": 1706,
+  "timings": {
+    "text-to-image": 127.6,
+    "check-image": 10.1,
+    "image-to-3d": 143.6,
+    "preview": 3.9,
+    "export-glb": 10.3,
+    "total": 295.4
+  },
+  "server_dir": "2026-11-30/225857-5f9469d19a-3d-render-of-a-single-tall-egyptian-ston",
+  "used_seed": 1707
+}

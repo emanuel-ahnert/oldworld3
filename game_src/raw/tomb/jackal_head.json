@@ -1,0 +1,19 @@
+{
+  "job": "e8765475a1",
+  "files": [
+    "tomb/jackal_head.glb",
+    "tomb/jackal_head.preview.png",
+    "tomb/jackal_head.image.png"
+  ],
+  "seed": 1702,
+  "timings": {
+    "text-to-image": 66.0,
+    "check-image": 5.1,
+    "image-to-3d": 95.1,
+    "preview": 1.8,
+    "export-glb": 6.6,
+    "total": 174.6
+  },
+  "server_dir": "2026-11-30/224102-e8765475a1-3d-render-of-the-head-and-neck-of-a-blac",
+  "used_seed": 1702
+}

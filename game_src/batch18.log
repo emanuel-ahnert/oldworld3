@@ -1,0 +1,14 @@
+ok frozen/yeti
+ok frozen/yeti_head
+ok frozen/jarl
+ok frozen/mammoth
+ok frozen/prow
+ok palace/efreet
+ok palace/lamp
+FAIL palace/lantern
+ok palace/fountain
+ok palace/urn
+ok tiles
+ok palace/lantern
+BATCH18 DONE
+ok lantern2

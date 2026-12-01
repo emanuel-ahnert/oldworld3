@@ -104,6 +104,15 @@ func build(cfg: Dictionary) -> void:
 		set_robe(cfg.robe[0], cfg.robe[1], cfg.robe[2] if cfg.robe.size() > 2 else Color(-1, 0, 0))
 	if cfg.has("helmet"):
 		equip_model("helmet", cfg.helmet)
+	if cfg.has("head_model"):
+		# A head of its own worn over the body's (the Anubite Warden's jackal head): [path,
+		# offset, rotation (degrees), size] on the head bone, like a helmet.
+		var hm: Array = cfg.head_model
+		var att := _attach("Head", String(hm[0]), hm[1], hm[2], float(hm[3]))
+		if att:
+			_held["head_model"] = att
+			if _layers.has("hair"):
+				(_layers["hair"] as MeshInstance3D).visible = false
 	if cfg.has("weapon"):
 		equip_model("weapon", cfg.weapon, cfg.get("weapon_rot", Vector3(90, 0, 0)))
 	for key in ["shield", "bow", "offhand"]:

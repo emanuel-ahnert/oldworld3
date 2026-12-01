@@ -1,0 +1,19 @@
+{
+  "job": "d5727230f4",
+  "files": [
+    "farm/pig.glb",
+    "farm/pig.preview.png",
+    "farm/pig.image.png"
+  ],
+  "seed": 1601,
+  "timings": {
+    "text-to-image": 36.4,
+    "check-image": 2.5,
+    "image-to-3d": 80.2,
+    "preview": 6.2,
+    "export-glb": 5.8,
+    "total": 207.5
+  },
+  "server_dir": "2026-11-30/131357-d5727230f4-3d-render-of-a-plump-pink-farm-pig-with",
+  "used_seed": 1601
+}

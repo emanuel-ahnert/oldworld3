@@ -1,0 +1,19 @@
+{
+  "job": "dddfb112b7",
+  "files": [
+    "tomb/jackal_statue.glb",
+    "tomb/jackal_statue.preview.png",
+    "tomb/jackal_statue.image.png"
+  ],
+  "seed": 1705,
+  "timings": {
+    "text-to-image": 63.5,
+    "check-image": 4.9,
+    "image-to-3d": 106.0,
+    "preview": 1.9,
+    "export-glb": 7.3,
+    "total": 183.7
+  },
+  "server_dir": "2026-11-30/225552-dddfb112b7-3d-render-of-a-black-jackal-statue-lying",
+  "used_seed": 1705
+}

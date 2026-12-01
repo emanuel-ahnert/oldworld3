@@ -1054,6 +1054,15 @@ def sfx():
             return reverb(mix(*parts), 1.3, 0.35, seed=int(r.integers(1000)))
         raise ValueError(surf)
 
+    # A heavy body crashing into a stone column (the Minotaur's Bull Rush; a column falling): a
+    # deep thud, stone cracking and grinding, grit and rubble trickling down after.
+    r = np.random.default_rng(1919)
+    rubble = mix(*[(r.uniform(0.05, 0.9), knock(r.uniform(300, 900), 0.08, 0.02) * r.uniform(0.15, 0.4)) for _ in range(14)])
+    S["stone_crash"] = reverb(mix((0, thud(95, 38, 0.7, 0.2, 1.0) * 1.0),
+                                  (0, cracks(r, 9, 0.12, 900, 6000, 0.012) * 0.8),
+                                  (0.02, band(0.9, 300, 3000, 0.25, r) * 0.35),
+                                  (0.05, rubble)), 1.4, 0.3, seed=19)
+
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]
     pairs += [(k, s) for k in ("bite", "claw") for s in ("flesh", "metal")]

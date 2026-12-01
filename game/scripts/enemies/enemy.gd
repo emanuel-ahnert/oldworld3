@@ -166,6 +166,16 @@ func prepare() -> void:
 		humanoid = Humanoid.new()
 		_model.add_child(humanoid)
 		humanoid.build(_humanoid_cfg(m.trim_prefix("humanoid:")))
+		if data.get("fire_body", false):
+			_fire_body()
+		if data.get("statue", false):
+			# The statue's club and shield of the same marble.
+			var stone := StandardMaterial3D.new()
+			stone.albedo_color = Color(0.7, 0.69, 0.67)
+			stone.roughness = 0.9
+			for k in humanoid._held:
+				for mi: MeshInstance3D in (humanoid._held[k] as Node).find_children("*", "MeshInstance3D", true, false):
+					mi.material_override = stone
 		# build: a stockier (or slimmer) body than the shared skeleton's: x wide, y tall, z deep.
 		_model.scale = Vector3.ONE * float(data.get("scale", 1.0)) * (data.get("build", Vector3.ONE) as Vector3)
 	nameplate = Node3D.new()
@@ -515,7 +525,7 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 		cfg.weapon = w
 	if data.get("shield", false):
 		cfg.shield = "res://assets/weapons/shield.glb"
-	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint"]:
+	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint", "head_model"]:
 		if data.has(k):
 			cfg[k] = data[k]
 	if data.has("head_tint"):
@@ -614,7 +624,26 @@ func _physics_process(dt: float) -> void:
 				var reach: float = data.reach + 0.45
 				speed = data.speed * stats.move_factor() * (1.4 if modifier == "Swift" else 1.0)
 				_champion_process(t, dist)
-				if t < _charge_until:
+				if _rush > 0:
+					# Bull Rush: pawing the ground (the path marked), then a run along it.
+					if _rush == 1:
+						_face(_rush_dir, dt, 12.0)
+						if stats.stunned():
+							_rush_end()
+						elif t >= _rush_t:
+							_rush = 2
+							_rush_t = t + RUSH_TIME
+							Audio.sfx("battle_cry", -4.0)
+					else:
+						want = _rush_dir
+						speed = RUSH_SPEED
+						var ahead := Vector3(to_player.x, 0, to_player.z).dot(_rush_dir)
+						var off := (Vector3(to_player.x, 0, to_player.z) - _rush_dir * ahead).length()
+						if not _charge_hit and ahead > -0.3 and ahead < float(data.reach) + 0.8 and off < float(data.radius) + 0.9:
+							_rush_hit_player()
+						elif t > _rush_t:
+							_rush_end()
+				elif t < _charge_until:
 					want = _charge_dir
 					speed = 15.0
 					if not _charge_hit and dist < reach + 0.3:
@@ -655,7 +684,12 @@ func _physics_process(dt: float) -> void:
 			else:
 				want = h.normalized()
 				speed = data.speed * 1.2
-	if want != Vector3.ZERO and speed > 0.5 and steering:
+	if data.get("statue", false):
+		_statue_process(t)
+		if _statue_still:
+			want = Vector3.ZERO
+			speed = 0.0
+	if want != Vector3.ZERO and speed > 0.5 and steering and _rush != 2:
 		want = _steer(want, speed, t)
 	if want != Vector3.ZERO:
 		_face(want, dt, 8.0)
@@ -663,6 +697,16 @@ func _physics_process(dt: float) -> void:
 	velocity.z = want.z * speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * dt
 	move_and_slide()
+	if _rush == 2:
+		for i in get_slide_collision_count():
+			var c := get_slide_collision(i)
+			if c.get_normal().dot(_rush_dir) < -0.5:
+				if c.get_collider() == World.player:
+					if not _charge_hit:
+						_rush_hit_player()
+				else:
+					_rush_impact(c.get_collider())
+				break
 	# Enemies stand on the ground only: pressing against a crate, the tent or a rock in a fight
 	# the capsule slid up onto its edge, and the attacker rose into the air mid-swing.
 	# Only when clearly standing on something (a crate: 20 cm and more): on slopes the collision
@@ -814,7 +858,8 @@ func _social_peers() -> Array:
 	if inside:
 		pool = dg.enemies
 	for m in pool:
-		if m == self or not is_instance_valid(m) or m.state != State.IDLE or m.global_position.distance_to(global_position) >= SOCIAL:
+		var reach := 30.0 if data.get("herd", false) else SOCIAL       # a herd (a pen of pigs) comes all together
+		if m == self or not is_instance_valid(m) or m.state != State.IDLE or m.global_position.distance_to(global_position) >= reach:
 			continue
 		if m.stats.has_buff("sap") or m.is_sheep():
 			continue
@@ -825,6 +870,7 @@ func _social_peers() -> Array:
 
 
 func _go_home() -> void:
+	_rush_end()
 	if state != State.RETURN:
 		World.float_text(global_position + Vector3(0, 2.0, 0), "Evade", Color(0.85, 0.85, 0.85), 32, self)
 	state = State.RETURN
@@ -961,6 +1007,47 @@ func _use_abilities(t: float, dist: float) -> void:
 					World.float_text(global_position + Vector3(0, 2.4, 0), "Sun Strike", Color(1, 0.9, 0.4), 36, self)
 					if humanoid:
 						humanoid.anim.play_shot("strike")
+			"sandstorm":
+				# Anubite Warden: a whirl of sand round him for SANDSTORM_TIME s; within
+				# SANDSTORM_R m the hero is slowed and loses health every second (walk out of it).
+				if dist < SANDSTORM_R + 1.0:
+					_cooldowns[a] = t + 20.0
+					_sandstorm()
+					World.float_text(global_position + Vector3(0, 4.6, 0), "Sandstorm", Color(0.95, 0.8, 0.5), 40, self)
+					if humanoid:
+						humanoid.anim.play_shot("cast")
+			"avalanche":
+				# Frost Giant Jarl: icicles fall on three marked spots (the hero's and two near
+				# it) after AVALANCHE_WARN s; step out from under them.
+				if dist < 18.0:
+					_cooldowns[a] = t + 13.0
+					_avalanche()
+					World.float_text(global_position + Vector3(0, 4.6, 0), "Avalanche", Color(0.7, 0.9, 1.0), 40, self)
+					if humanoid:
+						humanoid.anim.play_shot("cast")
+			"deep_chill":
+				# Frost Giant Jarl: every second the hero stands (nearly) still within 25 m of
+				# him he chills further; at CHILL_MAX he is frozen solid (stunned) for 2.5 s.
+				# Moving thaws him two steps a second.
+				if dist < 25.0:
+					_cooldowns[a] = t + 1.0
+					_deep_chill(t)
+			"bull_rush":
+				# Minotaur: paws the ground, the way he will run marked on it, then charges along
+				# it: the hero in his way is thrown aside; a column or a wall at its end leaves
+				# him dazed (MazePillar: the column cracks).
+				if dist < 18.0:
+					_cooldowns[a] = t + 9.0
+					_rush_start(t)
+			"ring_of_fire":
+				# Efreet: a ring of fire round the hero, one gap in it; inside it burns, and the
+				# flames themselves burn more (leave by the gap).
+				if dist < 14.0:
+					_cooldowns[a] = t + 17.0
+					FireRing.spawn(self, World.player.global_position)
+					World.float_text(global_position + Vector3(0, 4.4, 0), "Ring of Fire", Color(1.0, 0.55, 0.2), 40, self)
+					if humanoid:
+						humanoid.anim.play_shot("cast")
 			"sacred_ward":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff(a):
 					_cooldowns[a] = t + 25.0
@@ -971,6 +1058,338 @@ func _use_abilities(t: float, dist: float) -> void:
 					_smoked = true
 					World.add_smoke(global_position, 5.0, 9.0)
 					World.float_text(global_position + Vector3(0, 2.0, 0), "Smoke Screen", Color(0.8, 0.8, 0.8), 36, self)
+
+
+## Bull Rush (the Minotaur): 0 none, 1 winding up, 2 running.
+const RUSH_WIND := 1.15
+const RUSH_SPEED := 16.0
+const RUSH_TIME := 1.5
+const RUSH_DAZE := 4.0           ## s dazed after running into a column (a wall: 2.5)
+var _rush := 0
+var _rush_t := 0.0
+var _rush_dir := Vector3.ZERO
+var _rush_mark: Node3D
+
+
+func _rush_start(t: float) -> void:
+	var d := World.player.global_position - global_position
+	_rush_dir = Vector3(d.x, 0, d.z).normalized()
+	if _rush_dir == Vector3.ZERO:
+		return
+	_rush = 1
+	_rush_t = t + RUSH_WIND
+	_charge_hit = false
+	World.float_text(global_position + Vector3(0, 4.0, 0), "Bull Rush", Color(1.0, 0.45, 0.25), 40, self)
+	if humanoid:
+		humanoid.anim.play_shot("cast")
+	# The way he will run: his stamping cracks the floor ahead of him, a crack running out from
+	# his hooves up to what stops him (a column, a wall), grit jumping from it; it reaches its
+	# end as he sets off.
+	var from := global_position + Vector3(0, 0.8, 0)
+	var reach := RUSH_SPEED * RUSH_TIME
+	var q := PhysicsRayQueryParameters3D.create(from, from + _rush_dir * reach, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		reach = from.distance_to(hit.position)
+	reach = maxf(reach - 0.4, 1.0)
+	var mark := Node3D.new()
+	get_parent().add_child(mark)
+	mark.global_transform = Transform3D(Basis(Vector3.UP, atan2(_rush_dir.x, _rush_dir.z)), global_position + Vector3(0, 0.03, 0))
+	_rush_mark = mark
+	var crack := _RushCrack.new(reach)
+	mark.add_child(crack)
+	var tw := mark.create_tween()
+	mark.set_meta("tw", tw)
+	tw.tween_method(crack.grow, 0.0, 1.0, RUSH_WIND * 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	var n := maxi(1, ceili(reach / 1.6))
+	for i in n:
+		var z := (i + 0.5) * reach / n
+		get_tree().create_timer(RUSH_WIND * 0.85 * (i + 0.3) / n, false).timeout.connect(func() -> void:
+			if is_instance_valid(mark) and _rush_mark == mark:
+				mark.add_child(_rush_grit(Vector3(0, 0.02, z), reach / n * 0.5, Vector3.UP)))
+	mark.add_child(_rush_grit(Vector3(0, 0.02, -0.4), 0.3, Vector3(0, 0.7, -1)))       # kicked back by his hooves
+
+
+## Small stones and grit hopping from the floor (a stretch of half-length hz along his run).
+func _rush_grit(at: Vector3, hz: float, dir: Vector3) -> CPUParticles3D:
+	var d := CPUParticles3D.new()
+	d.position = at
+	d.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	d.emission_box_extents = Vector3(0.25, 0.01, hz)
+	d.direction = dir
+	d.amount = 12
+	d.lifetime = 0.55
+	d.spread = 25.0
+	d.initial_velocity_min = 1.2
+	d.initial_velocity_max = 2.6
+	d.gravity = Vector3(0, -12, 0)
+	d.scale_amount_min = 0.5
+	d.scale_amount_max = 1.2
+	d.color = Color(0.34, 0.29, 0.23)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.06, 0.06)
+	qm.material = m
+	d.mesh = qm
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	d.emitting = true
+	return d
+
+
+## The crack his stamping runs across the floor: a jagged dark line, widest at his hooves,
+## with short branches; grow(f) shows it out to f of its length.
+class _RushCrack extends MeshInstance3D:
+	var pts: Array[Vector3] = []      ## the main line, then branches (each a pair start..end)
+	var widths: Array[float] = []
+	var branches: Array = []          ## [index on the main line, end point]
+	var mat: StandardMaterial3D
+
+	func _init(length: float) -> void:
+		var z := 0.0
+		var x := 0.0
+		while z < length:
+			pts.append(Vector3(x, 0, z))
+			widths.append(lerpf(0.13, 0.035, z / length))
+			z += randf_range(0.3, 0.6)
+			x = clampf(x + randf_range(-0.22, 0.22), -0.35, 0.35)
+			if randf() < 0.3 and z > 0.6:
+				var side := 1.0 if randf() < 0.5 else -1.0
+				branches.append([pts.size() - 1, Vector3(x + side * randf_range(0.25, 0.6), 0, z + randf_range(-0.1, 0.4))])
+		pts.append(Vector3(x, 0, length))
+		widths.append(0.02)
+		mesh = ImmediateMesh.new()
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mat = StandardMaterial3D.new()
+		mat.albedo_color = Color(0.06, 0.045, 0.035, 0.9)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.roughness = 1.0
+
+	func grow(f: float) -> void:
+		var im: ImmediateMesh = mesh
+		im.clear_surfaces()
+		var upto := f * pts[pts.size() - 1].z
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, mat)
+		var any := false
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			if a.z >= upto:
+				break
+			if b.z > upto:
+				b = a.lerp(b, (upto - a.z) / (b.z - a.z))
+			_seg(im, a, b, widths[i], widths[i + 1])
+			any = true
+		for br in branches:
+			var a: Vector3 = pts[br[0]]
+			if a.z + 0.3 < upto:
+				_seg(im, a, br[1], widths[br[0]] * 0.6, 0.01)
+		if not any:
+			_seg(im, Vector3.ZERO, Vector3(0, 0, 0.01), 0.0, 0.0)
+		im.surface_end()
+
+	func _seg(im: ImmediateMesh, a: Vector3, b: Vector3, wa: float, wb: float) -> void:
+		var side := Vector3(b.z - a.z, 0, a.x - b.x).normalized()
+		var v := [a - side * wa, a + side * wa, b + side * wb, b - side * wb]
+		for k in [0, 1, 2, 0, 2, 3]:
+			im.surface_set_normal(Vector3.UP)
+			im.surface_add_vertex(v[k])
+
+	func fade(t: float) -> void:
+		mat.albedo_color.a = 0.9 * (1.0 - t)
+
+
+func _rush_end() -> void:
+	_rush = 0
+	if _rush_mark and is_instance_valid(_rush_mark):
+		# The dust settles; the crack fades away over a few seconds.
+		var m := _rush_mark
+		var tw: Tween = m.get_meta("tw", null)
+		if tw and tw.is_valid():
+			tw.kill()
+		var t2 := m.create_tween()
+		for c in m.get_children():
+			if c is CPUParticles3D:
+				c.emitting = false
+			elif c is _RushCrack:
+				t2.tween_method(c.fade, 0.0, 1.0, 3.0).set_delay(1.5)
+		t2.tween_callback(m.queue_free)
+	_rush_mark = null
+
+
+func _rush_hit_player() -> void:
+	_charge_hit = true
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("RUSH hit the hero")      # test
+	var p := World.player
+	_hit_player(75.0, "Bull Rush")
+	var side := Vector3(-_rush_dir.z, 0, _rush_dir.x)
+	if side.dot(p.global_position - global_position) < 0.0:
+		side = -side
+	p.knockback((_rush_dir + side * 0.8).normalized() * 9.0)
+	p.stats.stun_until = maxf(p.stats.stun_until, Combatant.now() + 1.0)
+	_rush_end()
+
+
+## Ran into something: a column cracks (MazePillar), he stands dazed (defense lower).
+func _rush_impact(col: Object) -> void:
+	var pillar: MazePillar = col.get_meta("pillar") if col and col.has_meta("pillar") else null
+	var dir := _rush_dir
+	_rush_end()
+	var daze := RUSH_DAZE if pillar else 2.5
+	stats.stun_until = Combatant.now() + daze
+	stats.add_buff("dazed", daze, {"defense": 0.6})
+	World.float_text(global_position + Vector3(0, 4.0, 0), "Dazed!", Color(1.0, 0.9, 0.4), 44, self)
+	Audio.sfx("stone_crash", 2.0)
+	if pillar:
+		pillar.crash(self, dir)
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("RUSH impact: %s (pillar hits %d)" % ["column" if pillar else "wall", pillar.hits if pillar else 0])      # test
+
+
+## Living statues: they move only while the hero isn't looking (off the screen, or behind a
+## wall); seen, they stand frozen mid-step (in reach they still strike). Idle, they stand like
+## the statues they look like.
+var _statue_still := false
+var _statue_check := 0
+var _statue_age := 0
+
+
+func _statue_process(_t: float) -> void:
+	_statue_age += 1
+	_statue_check -= 1
+	if _statue_check <= 0:
+		_statue_check = 4
+		_statue_still = state == State.IDLE or (state == State.CHASE and _watched())
+	if humanoid and _statue_age > 20:
+		var dist := global_position.distance_to(World.player.global_position) if World.player else 99.0
+		var striking := state == State.CHASE and dist < float(data.reach) + 0.6
+		humanoid.anim.tree.active = not _statue_still or striking or stats.dead
+
+
+func _watched() -> bool:
+	var cam := get_viewport().get_camera_3d()
+	var p := World.player
+	if cam == null or p == null or p.stats.dead:
+		return false
+	if not cam.is_position_in_frustum(global_position + Vector3(0, 1.0, 0)):
+		return false
+	var dg: Dungeon = World.dungeon
+	return dg == null or dg.open_between(p.global_position, global_position)
+
+
+const AVALANCHE_WARN := 1.6
+const CHILL_MAX := 5
+var _chill := 0
+
+
+## The Efreet's body: flames and smoke round the hips and down the legs (a fire genie from the
+## waist down).
+func _fire_body() -> void:
+	for b in [["Hips", 0.7, Vector3(0, -0.1, 0)], ["LeftLowerLeg", 0.5, Vector3.ZERO], ["RightLowerLeg", 0.5, Vector3.ZERO], ["LeftFoot", 0.45, Vector3.ZERO], ["RightFoot", 0.45, Vector3.ZERO]]:
+		var f := DungeonEntrance.flames(float(b[1]), [Color(1.0, 0.45, 0.12), Color(0.5, 0.06, 0.02)])
+		f.local_coords = false
+		var att := humanoid.attach_to_bone(String(b[0]), f, b[2])
+		if att == null:
+			f.queue_free()
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.5, 0.2)
+	glow.light_energy = 2.0
+	glow.omni_range = 6.0
+	glow.position.y = 1.0
+	add_child(glow)
+
+
+func _avalanche() -> void:
+	var p := World.player
+	var spots: Array[Vector3] = [p.global_position]
+	for k in 2:
+		var a := randf() * TAU
+		spots.append(p.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, 3.8))
+	for q in spots:
+		Icicle.drop(self, q, AVALANCHE_WARN)
+
+
+func _deep_chill(t: float) -> void:
+	var p := World.player
+	if p == null or p.stats.dead:
+		return
+	var v := Vector2(p.velocity.x, p.velocity.z).length()
+	if v < 0.8:
+		_chill += 1
+	else:
+		_chill = maxi(0, _chill - 2)
+	if _chill <= 0:
+		p.stats.buffs.erase("chill")
+		return
+	if _chill >= CHILL_MAX:
+		_chill = 0
+		p.stats.buffs.erase("chill")
+		p.stats.stun_until = t + 2.5
+		World.float_text(p.global_position + Vector3(0, 2.2, 0), "Frozen Solid", Color(0.6, 0.85, 1.0), 42, p)
+		return
+	p.stats.add_buff("chill", 1.6, {"speed": 1.0 - 0.1 * _chill})
+
+
+const SANDSTORM_TIME := 6.0
+const SANDSTORM_R := 5.0
+
+
+## The Anubite Warden's sandstorm: sand whirling round him (SpellFx-like particles on him) and a
+## tick every second for its time.
+func _sandstorm() -> void:
+	var fx := CPUParticles3D.new()
+	fx.amount = 320
+	fx.lifetime = 1.6
+	fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	fx.emission_ring_axis = Vector3.UP
+	fx.emission_ring_radius = SANDSTORM_R * 0.8
+	fx.emission_ring_inner_radius = 1.0
+	fx.emission_ring_height = 0.4
+	fx.direction = Vector3.UP
+	fx.spread = 25.0
+	fx.gravity = Vector3(0, 0.6, 0)
+	fx.initial_velocity_min = 0.5
+	fx.initial_velocity_max = 1.6
+	fx.orbit_velocity_min = 0.35
+	fx.orbit_velocity_max = 0.6
+	fx.scale_amount_min = 0.4
+	fx.scale_amount_max = 1.3
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.46, 0.33, 0.18, 0.0))
+	grad.add_point(0.25, Color(0.46, 0.33, 0.18, 0.5))
+	grad.set_color(grad.get_point_count() - 1, Color(0.38, 0.27, 0.15, 0.0))
+	fx.color_ramp = grad
+	var q := QuadMesh.new()
+	q.size = Vector2(0.7, 0.3)                 # streaks of sand, not puffs
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = DungeonEntrance._flame_material().albedo_texture
+	q.material = m
+	fx.mesh = q
+	fx.position.y = 0.3
+	add_child(fx)
+	for i in int(SANDSTORM_TIME):
+		get_tree().create_timer(0.5 + i, false).timeout.connect(_sandstorm_tick)
+	get_tree().create_timer(SANDSTORM_TIME, false).timeout.connect(func():
+		fx.emitting = false
+		get_tree().create_timer(fx.lifetime + 0.1, false).timeout.connect(fx.queue_free))
+
+
+func _sandstorm_tick() -> void:
+	var p := World.player
+	if stats.dead or p == null or p.stats.dead or state != State.CHASE:
+		return
+	var d := Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length()
+	if d > SANDSTORM_R:
+		return
+	var r := stats.roll_damage_elem(p.stats, 16.0, "Physical")
+	p.stats.take_damage(r.amount, r.crit, stats)
+	p.stats.add_buff("sandstorm", 1.3, {"speed": 0.6})
 
 
 func _throw_stone() -> void:
@@ -1047,7 +1466,7 @@ func _hit_player(power: float, label: String) -> void:
 ## claws or bite.
 ## What a blow on this enemy lands on (Audio.hit): flesh by default (beasts; leather, hides
 ## and cloth), armor, bone, an insect's shell, or a spirit's body of light.
-const SURFACES := {"hoplite": "metal", "tomb_guardian": "metal", "mummy": "bone",
+const SURFACES := {"hoplite": "metal", "living_statue": "bone", "tomb_guardian": "metal", "mummy": "bone",
 	"spider": "chitin", "scorpion": "chitin", "scarab": "chitin", "crab": "chitin",
 	"frost_wisp": "spirit", "ember_spirit": "spirit", "wind_spirit": "spirit"}
 
@@ -1166,8 +1585,10 @@ func _clear_guard_hit() -> void:
 
 func _on_died(killer: Combatant) -> void:
 	state = State.DEAD
+	_rush_end()
 	if humanoid:
 		humanoid.set_panic(false)
+		humanoid.anim.tree.active = true       # (a living statue frozen mid-step)
 	_swarm_count()
 	_base_scale = _model.scale
 	_died_at = Combatant.now()
@@ -1196,8 +1617,11 @@ const BOSS_WANDER_R := 2.5        ## a dungeon boss stays in his chamber
 ## Where an idle monster strolls next: somewhere round its home. In a dungeon only a spot in
 ## the open, a metre off the walls, with the straight way there clear (it walked into the rock
 ## and stuck); none found: it stays.
+var wander_r := -1.0              ## >= 0: its own stroll radius (a farm's pigs keep to their pen)
+
+
 func _wander_spot() -> Vector3:
-	var r := BOSS_WANDER_R if rank == "boss" else WANDER_R
+	var r := BOSS_WANDER_R if rank == "boss" else (wander_r if wander_r >= 0.0 else WANDER_R)
 	var dg: Dungeon = World.dungeon
 	for tries in (8 if dg else 1):
 		var to := home + Vector3(randf_range(-r, r), 0, randf_range(-r, r))

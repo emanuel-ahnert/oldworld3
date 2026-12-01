@@ -1,0 +1,15 @@
+{
+  "job": "c631cb8310",
+  "files": [
+    "tomb/warden.glb",
+    "tomb/warden.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 214.9,
+    "preview": 8.6,
+    "export-glb": 11.4,
+    "total": 235.3
+  },
+  "server_dir": "2026-11-30/223703-c631cb8310-warden"
+}

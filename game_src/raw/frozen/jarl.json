@@ -1,0 +1,15 @@
+{
+  "job": "1db468fb0f",
+  "files": [
+    "frozen/jarl.glb",
+    "frozen/jarl.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 44.2,
+    "preview": 1.1,
+    "export-glb": 7.6,
+    "total": 52.9
+  },
+  "server_dir": "2026-12-01/000353-1db468fb0f-jarl"
+}

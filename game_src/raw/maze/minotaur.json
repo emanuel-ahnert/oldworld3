@@ -1,0 +1,15 @@
+{
+  "job": "9655202954",
+  "files": [
+    "maze/minotaur.glb",
+    "maze/minotaur.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 120.8,
+    "preview": 1.2,
+    "export-glb": 9.6,
+    "total": 131.6
+  },
+  "server_dir": "2026-12-01/114122-9655202954-minotaur"
+}

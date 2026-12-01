@@ -37,11 +37,11 @@ func _build() -> void:
 	var mid := base.lerp(tip, 0.55)
 	match kind:
 		"flame":
-			var f := DungeonEntrance.flames(0.21)          # (half of the first 0.42: smaller, redder flames)
+			var f := DungeonEntrance.flames(0.147)          # (0.42 at first, halved, then -30%: small, red flames)
 			f.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
 			f.emission_points = _blade_points(10)
 			f.amount = 34
-			f.lifetime = 0.225                 # (half of 0.45: a shorter trail when moving)
+			f.lifetime = 0.158                 # (0.45 at first, halved, then -30%: a short trail when moving)
 			f.local_coords = false            # left behind in the air when the blade swings
 			f.initial_velocity_min = 0.15
 			f.initial_velocity_max = 0.45

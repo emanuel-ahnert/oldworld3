@@ -12,6 +12,7 @@ declare -A ARGS=(
   [direwolf]="quad style=bite"
   [snowwolf]="quad style=bite"
   [boar]="quad style=gore"
+  [pig]="quad style=gore"
   [bear]="quad style=swipe lie=side"
   [crab]="bug limbs=10 claws=2 turn=90 core=0.42 spread=50"
   [spider]="bug limbs=8 turn=90"

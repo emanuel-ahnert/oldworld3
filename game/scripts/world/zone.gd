@@ -17,6 +17,7 @@ var enemies: Array[Enemy] = []
 var chests: Array[Chest] = []
 var landmarks: Array[Vector3] = []   ## pyramid groups (Ancient Desert), zone-local
 var graveyards: Array[Vector3] = []  ## graveyards (Unholy lands), zone-local
+var farms: Array[Dictionary] = []     ## {pos, yaw}: farms (Farm), zone-local
 var dungeons: Array[Dictionary] = []  ## {kind, pos, yaw}: dungeon entrances (design/dungeons.md), zone-local
 
 
@@ -56,8 +57,14 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	scatter.name = "Scatter"
 	scatter.view_range = minf(World.view_range, float(info.get("view_range", 1000.0)))
 	graveyards = Graveyard.spots(terrain, int(info.get("graveyards", 0)), seed)
-	dungeons = Dungeon.spots(terrain, info, seed, landmarks + graveyards)
+	dungeons = Dungeon.spots(terrain, info, seed, landmarks + graveyards, landmarks)
+	var taken: Array[Vector3] = landmarks + graveyards
+	for dg in dungeons:
+		taken.append(dg.pos)
+	farms = Farm.spots(terrain, info, seed, taken)
 	var clearings: Array[Vector3] = graveyards.duplicate()
+	for f in farms:
+		clearings.append_array(Farm.clearings(f))
 	for dg in dungeons:
 		clearings.append(dg.pos)
 		if dg.kind == "mausoleum":

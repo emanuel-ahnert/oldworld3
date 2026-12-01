@@ -83,6 +83,7 @@ const ABILITIES_ROGUE := [
 	{"id": "gouge", "name": "Gouge", "key": 8, "level": 5, "energy": 40, "cd": 10.0},
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
+	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 25, "cd": 0.0, "power_per_cp": 27.0},
 ]
 
 ## Priest (Oldworld2's Priest in real time): Holy damage, heals, a shield, Dark damage over time.
@@ -199,6 +200,8 @@ var casting := {}                  ## {a, end, start, target} while a spell is b
 var combo := 0
 const COMBO_MAX := 5
 const COMBO_KEEP := 10.0
+const RUPTURE_TICKS := 5               ## Rupture bleeds over 5 ticks of 3 s: 15 s
+const RUPTURE_MULT := 2.0              ## of the Eviscerate it rolls
 const COMBO_GEN := ["quick_stab", "knife_throw", "poisoned_blade", "cheap_shot", "gut_slash", "ambush"]
 var _combo_t := 0.0
 ## Dual wield (a parrying dagger in the off hand): the off hand strikes on its own swing timer,
@@ -221,7 +224,8 @@ var bag: Array = []                 ## items (Dictionaries, see Items), at most 
 var equipped := {}                  ## slot -> item
 var potion_ready := 0.0
 var merchant_until := 0.0           ## near an inn's merchant until then (Settlement sets it)
-var merchant_key := ""              ## that merchant's zone (Quests.key_of)
+var merchant_key := ""
+var merchant_name := ""              ## that merchant's zone (Quests.key_of)
 ## Each merchant has MERCHANT_POTIONS potions; bought out, his supply comes back POTION_RESTOCK
 ## s (real time, it's saved) after the first of them was sold. zone key -> {left, refill (unix)}.
 const MERCHANT_POTIONS := 2
@@ -942,7 +946,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Not enough energy"
 	if (a.id == "sap" or a.id == "ambush") and not stealthed:
 		return "Only in stealth"
-	if a.id == "eviscerate" and combo <= 0:
+	if (a.id == "eviscerate" or a.id == "rupture") and combo <= 0:
 		return "No combo points"
 	if a.id == "life_tap":
 		if stats.mana >= stats.max_mana:
@@ -1268,6 +1272,18 @@ func _execute(a: Dictionary) -> void:
 			combo = 0
 			_melee_hit(float(a.power_per_cp) * cp, "strike", 1.0)
 			World.float_text(global_position + Vector3(0, 2.2, 0), "Eviscerate (%d)" % cp, Color(1, 0.8, 0.3), 34, self)
+		"rupture":
+			# Rupture: a finisher that bleeds: Eviscerate's hit with the same points (power_per_cp
+			# 27), rolled now, RUPTURE_MULT times over, dealt over RUPTURE_TICKS ticks.
+			var cp := combo
+			combo = 0
+			model.anim.play_shot("strike")
+			_break_stealth()
+			stats.mark_combat()
+			var r := stats.roll_damage(target.stats, float(a.power_per_cp) * cp, false)
+			target.stats.add_dot_amount("rupture", RUPTURE_TICKS, ceili(float(r.amount) * RUPTURE_MULT / RUPTURE_TICKS), stats)
+			target.engage()
+			World.float_text(global_position + Vector3(0, 2.2, 0), "Rupture (%d)" % cp, Color(0.9, 0.2, 0.15), 34, self)
 		"sap":
 			# Sap: from stealth, the target out for SAP_TIME s without noticing the rogue
 			# (still hidden); any damage wakes it.
@@ -2323,8 +2339,14 @@ func _physics_process(dt: float) -> void:
 		break_camp()
 	var wish := global_transform.basis * local * speed + _knock
 	_knock = _knock.move_toward(Vector3.ZERO, 20.0 * dt)
-	velocity.x = wish.x
-	velocity.z = wish.z
+	if World.dungeon and is_on_floor() and World.dungeon.on_ice(global_position):
+		# On the Frozen Halls' ice: speed picks up and dies away slowly (sliding).
+		var k := 1.0 - exp(-2.2 * dt)
+		velocity.x = lerpf(velocity.x, wish.x, k)
+		velocity.z = lerpf(velocity.z, wish.z, k)
+	else:
+		velocity.x = wish.x
+		velocity.z = wish.z
 	if is_on_floor():
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_VELOCITY

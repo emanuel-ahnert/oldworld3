@@ -1,0 +1,5 @@
+ok farm/pig
+ok farm/barn
+FAIL farm/wheat
+FAIL farm/pumpkin
+BATCH16 DONE

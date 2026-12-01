@@ -46,7 +46,81 @@ const KINDS := {
 		"ambient": Color(0.42, 0.48, 0.58), "fog": Color(0.015, 0.025, 0.03),
 		"front": Graveyard.DOOR_Z + 4.0,
 	},
+	# The Ancient Desert's (design/dungeons.md): inside the great pyramid of the zone's first
+	# pyramid group, a tomb of painted sandstone: straight corridors with flat ceilings, walls of
+	# big blocks with a band of painted hieroglyphs, a blue ceiling with golden stars; mummies,
+	# scarabs and tomb guardians, and in every burial chamber an Anubite Warden, a giant with a
+	# jackal's head, by the sarcophagus he guards.
+	"pyramid": {
+		"name": "Pyramid Tomb", "type": "ancient",
+		"mobs": {"mummy": 0.5, "scarab": 0.3, "tomb_guardian": 0.2},
+		"bosses": ["anubite"],
+		"boss_names": ["Khenti-Ka", "Anupet", "Sab-Iunu", "Imakhu", "Neferka", "Semerket", "Djedhor", "Nebtawy", "Sekhem-Ib", "Akhet-Ka"],
+		"boss_titles": ["the Weigher of Hearts", "Keeper of the Scales", "the Unsleeping", "Warden of the Dead", "the Jackal of Sand", "of the Threshold", "the Silent", "Opener of Ways"],
+		"straight": true, "stone": true, "tomb": true,
+		"light": Color(1.0, 0.76, 0.48),
+		"ambient": Color(0.62, 0.5, 0.36), "fog": Color(0.05, 0.035, 0.02),
+		"front": DungeonEntrance.PYRAMID_FRONT,
+	},
+	# The North's (design/dungeons.md): a cave in a glacier behind an ice-crusted rock mouth;
+	# walls of blue ice with things frozen in them (a mammoth in the hall), ice crystals glowing,
+	# icicles, slippery ice on the floor; yetis, ice trolls and frost wisps; in every chamber a
+	# Frost Giant Jarl on his ice throne.
+	"frozen_halls": {
+		"name": "Frozen Halls", "type": "north",
+		"mobs": {"yeti": 0.45, "ice_troll": 0.3, "frost_wisp": 0.25},
+		"bosses": ["frost_jarl"],
+		"boss_names": ["Hrimgar", "Skadvald", "Ulfrost", "Bergthor", "Isvald", "Kolbjorn", "Hraegar", "Frostulf", "Ymrik", "Svalgrim"],
+		"boss_titles": ["the Rimebeard", "Ice-Jarl", "the Unthawed", "Glacierborn", "the Old Winter", "Frostfist", "of the Long Night", "the Cold Throne"],
+		"ice": true,
+		"flame": [Color(0.85, 0.95, 1.0), Color(0.3, 0.6, 1.0)], "light": Color(0.72, 0.86, 1.0),
+		"ambient": Color(0.5, 0.62, 0.82), "fog": Color(0.03, 0.05, 0.08),
+		"front": 8.0,
+	},
+	# The Desert's (design/dungeons.md): a djinn's palace buried under a dune, its dome and an
+	# arch still showing; tiled halls half full of sand pouring in from cracks above, brass
+	# lanterns, a dry fountain; ember spirits, scorpions and nomad treasure-hunters; in every
+	# chamber an Efreet, weakened by each of the chamber's lamps lit.
+	"sunken_palace": {
+		"name": "Sunken Palace", "type": "desert",
+		"mobs": {"ember_spirit": 0.35, "scorpion": 0.35, "nomad": 0.3},
+		"bosses": ["efreet"],
+		"boss_names": ["Zarakhan", "Ifrazel", "Marid-Shah", "Azhdar", "Qaramun", "Sulphar", "Nar-Ishaq", "Barqan", "Ghulzar", "Sahrim"],
+		"boss_titles": ["the Smokeless Flame", "Lord of the Lamp", "the Unbound", "of the Burning Wind", "the Wishgiver", "Ember-King", "the Thousand-Year", "of the Brass Prison"],
+		"straight": true, "stone": true, "palace": true,
+		"light": Color(1.0, 0.74, 0.46),
+		"ambient": Color(0.6, 0.5, 0.4), "fog": Color(0.05, 0.04, 0.03),
+		"front": DungeonEntrance.PALACE_FRONT,
+	},
+	# The Mediterranean's (design/dungeons.md): under a ruined palace on a hillside, a maze of
+	# narrow plastered corridors painted with frescoes that flake off further in, light wells
+	# open to the sky, the bones of the lost; bronze hoplites, living statues and corsairs who
+	# came for the gold; at the maze's edges the chambers of the Minotaurs, among red columns.
+	# The hero unwinds a red thread behind him: it shows the way back (MazeThread).
+	"labyrinth": {
+		"name": "Labyrinth", "type": "mediterranean",
+		"mobs": {"hoplite": 0.4, "living_statue": 0.35, "corsair": 0.25},
+		"bosses": ["minotaur"],
+		"boss_names": ["Asterion", "Taurok", "Keraunos", "Bromax", "Gorgoros", "Mykalos", "Thraxos", "Boukeros", "Labrandos", "Krataios"],
+		"boss_titles": ["the Horned King", "of the Endless Halls", "Bronze-Hoof", "the Man-Eater", "the Bull Below", "Wall-Breaker", "the Lost Prince", "Hunger of the Maze"],
+		"straight": true, "stone": true, "maze": true,
+		"light": Color(1.0, 0.75, 0.5),
+		"ambient": Color(0.6, 0.52, 0.44), "fog": Color(0.04, 0.035, 0.03),
+		"front": DungeonEntrance.MAZE_FRONT,
+	},
 }
+## The Labyrinth's layout (_maze_plan): a grid of MAZE_W x MAZE_H cells MAZE_C m apart.
+const MAZE_W := 7
+const MAZE_H := 6
+const MAZE_C := 6.5
+const MAZE_R := 1.5            ## m: half a maze corridor's width
+const MAZE_HALL_R := 8.5       ## the Minotaurs' chambers (room to charge)
+const COURT_R := 3.3           ## the light wells
+const MAZE_CEIL := 3.9         ## the corridors' flat ceiling (just under the walls' top)
+const COURT_SKY := 13.0        ## m up to the light wells' opening
+const FRIEZE := "res://assets/props/tomb/frieze.png"     ## the tomb walls' painted band
+const TILES := "res://assets/props/palace/tiles.png"     ## the palace walls' zellige
+const FRESCO := ["res://assets/props/maze/fresco.png", "res://assets/props/maze/fresco2.png"]   ## the Labyrinth's
 const MODIFIERS := ["Burning", "Swift", "Shielded", "Thorned", "Winged"]
 
 static var _busy := false
@@ -62,6 +136,13 @@ var enemies: Array[Enemy] = []
 var bosses: Array = []         ## Enemy or null (killed this round), by boss index
 var chests: Array[Chest] = []
 var torches: Array[Node3D] = []
+var decor: CryptDecor          ## the Mausoleum's (test: --crypt-view)
+var tomb_decor: TombDecor      ## the pyramid tomb's (test: --crypt-view)
+var hall_decor: CryptDecor     ## the Frozen Halls' (IceDecor) or the Sunken Palace's (PalaceDecor)
+var thread: MazeThread         ## the Labyrinth's red thread
+var seen := {}                 ## the Labyrinth: plan node index -> true where the hero has been (the map)
+var _node_reach := PackedFloat32Array()
+var _seen_at := 0.0
 var outside := Vector3.ZERO    ## where the hero stands outside when he leaves (world)
 var outside_yaw := 0.0
 var _outdoor_enemies: Array[Enemy] = []
@@ -71,6 +152,14 @@ var _noise: FastNoiseLite
 var _bumps: FastNoiseLite
 var _leaving := false
 var _stone := false              ## a built crypt (cut stone, flagstones) instead of a dug cave
+var _tomb := false               ## the pyramid's tomb: painted sandstone, flat ceilings (implies _stone)
+var _ice := false                ## the Frozen Halls: a cave in a glacier
+var _palace := false             ## the Sunken Palace: tiled halls (implies _stone)
+var _maze := false               ## the Labyrinth: plastered, painted corridors (implies _stone)
+var _buckets := {}               ## Vector2i (BUCKET m squares) -> PackedInt32Array: the prims near it
+const BUCKET := 6.0
+const BUCKET_REACH := 4.5        ## m: past this from every prim, sdf() is only "rock" (not exact)
+var _style := ""                 ## the rock's material: "" (a dug cave), "crypt", "tomb", "ice", "palace", "maze"
 var _lean := LEAN
 var _wall_noise := 0.5
 var _bump_amp := 0.55
@@ -80,11 +169,18 @@ var _exit_hint := 0.0
 ## The zone's dungeons: for each kind its zone type has (info.dungeons), a spot 150-350 m from
 ## the settlement on open, flat ground, clear of roads, lakes, shrines, pyramids and graveyards.
 ## Zone-local; computed with the terrain (before the vegetation, which leaves a clearing).
-static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Vector3]) -> Array[Dictionary]:
+## The pyramid tomb is in the great pyramid of the first pyramid group (`landmarks`), its way
+## in facing the settlement like the pyramid (Settlement).
+static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Vector3], landmarks: Array[Vector3] = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed + 170
 	for k: String in info.get("dungeons", []):
+		if k == "pyramid":
+			if not landmarks.is_empty():
+				var c: Vector3 = landmarks[0]
+				out.append({"kind": k, "pos": c, "yaw": atan2(-c.x, -c.z)})
+			continue
 		# The Mausoleum's big graveyard (40 m) further out, on more open ground.
 		var big := k == "mausoleum"
 		for tries in 1500:
@@ -119,6 +215,8 @@ static func plan_of(seed: int, p_kind := "goblin_lair") -> Dictionary:
 	var straight := bool(KINDS.get(p_kind, {}).get("straight", false))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
+	if bool(KINDS.get(p_kind, {}).get("maze", false)):
+		return _maze_plan(rng)
 	var r := rng.randf()
 	var n := 2 if r < 0.35 else (3 if r < 0.8 else 4)
 	for attempt in 80:
@@ -194,6 +292,153 @@ static func _try_plan(rng: RandomNumberGenerator, n: int, force := false, straig
 	return {"tunnels": tunnels, "caves": caves, "bosses": caves.slice(1)}
 
 
+## The Labyrinth: a straight entry down to the entrance court (the hub), from it into a maze of
+## MAZE_W x MAZE_H cells (carved as a tree by a random walk, a few walls knocked through for
+## loops); 2-3 Minotaur chambers off its far edges (top, left, right), each from the edge cell
+## furthest along the maze's ways on its side; two light wells (open courts) inside.
+## Besides tunnels and caves: nodes (cells, the hub, the chambers: for the map's fog), each
+## tunnel's two nodes, cells' links, monster spots, torch spots, the courts, the dead ends.
+static func _maze_plan(rng: RandomNumberGenerator) -> Dictionary:
+	var W := MAZE_W
+	var H := MAZE_H
+	var n := W * H
+	var entry: Array[Vector2] = [Vector2(0, 2.0), Vector2(0, -6.0), Vector2(0, -12.0), Vector2(0, -ENTRY)]
+	var tunnels: Array = [{"pts": entry, "r": [ENTRY_R, 2.6, 2.6, 2.6], "nodes": [-1, -1]}]
+	var hub := Vector2(0, -ENTRY - 3.5)
+	var caves: Array = [{"c": hub, "r": 5.0, "node": n}]
+	var z0 := hub.y - 8.5
+	var cell := func(i: int) -> Vector2: return Vector2((i % W - (W - 1) * 0.5) * MAZE_C, z0 - (i / W) * MAZE_C)
+	var nodes: Array = []
+	for i in n:
+		nodes.append(cell.call(i))
+	nodes.append(hub)
+	var nbrs := func(i: int) -> Array:
+		var out: Array = []
+		var x := i % W
+		var y := i / W
+		if x > 0: out.append(i - 1)
+		if x < W - 1: out.append(i + 1)
+		if y > 0: out.append(i - W)
+		if y < H - 1: out.append(i + W)
+		return out
+	var start := (W - 1) / 2
+	var links := {}                   # min * 1000 + max -> true
+	var key := func(a: int, b: int) -> int: return mini(a, b) * 1000 + maxi(a, b)
+	var seen := {start: true}
+	var stack: Array = [start]
+	while not stack.is_empty():
+		var cur: int = stack.back()
+		var open: Array = (nbrs.call(cur) as Array).filter(func(o): return not seen.has(o))
+		if open.is_empty():
+			stack.pop_back()
+			continue
+		var nx: int = open[rng.randi() % open.size()]
+		links[key.call(cur, nx)] = true
+		seen[nx] = true
+		stack.append(nx)
+	for i in n:
+		for o: int in nbrs.call(i):
+			if o > i and not links.has(key.call(i, o)) and rng.randf() < 0.1:
+				links[key.call(i, o)] = true         # a loop
+	var linked := func(i: int) -> Array: return (nbrs.call(i) as Array).filter(func(o): return links.has(key.call(i, o)))
+	var dist := {start: 0}
+	var queue: Array = [start]
+	while not queue.is_empty():
+		var cur: int = queue.pop_front()
+		for o: int in linked.call(cur):
+			if not dist.has(o):
+				dist[o] = int(dist[cur]) + 1
+				queue.append(o)
+	tunnels.append({"pts": [hub, nodes[start]], "r": [MAZE_R, MAZE_R], "nodes": [n, start]})
+	for k: int in links:
+		var a := k / 1000
+		var b := k % 1000
+		tunnels.append({"pts": [nodes[a], nodes[b]], "r": [MAZE_R, MAZE_R], "nodes": [a, b]})
+	# The Minotaurs' chambers.
+	var r0 := rng.randf()
+	var nb := 2 if r0 < 0.35 else 3
+	var sides: Array = [[Vector2(0, -1)], [Vector2(-1, 0)], [Vector2(1, 0)]]
+	for s in sides:
+		var cells: Array = []
+		for i in n:
+			var x := i % W
+			var y := i / W
+			if (s[0] == Vector2(0, -1) and y == H - 1) or (s[0] == Vector2(-1, 0) and x == 0) or (s[0] == Vector2(1, 0) and x == W - 1):
+				cells.append(i)
+		cells.sort_custom(func(a, b): return int(dist[a]) > int(dist[b]))
+		s.append(cells)
+	if nb == 2:
+		sides.remove_at(rng.randi() % 3)
+	var bosses: Array = []
+	var off := MAZE_C * 0.5 + 2.5 + MAZE_HALL_R
+	for s in sides:
+		var out: Vector2 = s[0]
+		for i: int in s[1]:
+			var c: Vector2 = nodes[i] + out * off
+			if bosses.any(func(b): return c.distance_to(b.c) < 2.0 * MAZE_HALL_R + 5.0):
+				continue
+			var node := nodes.size()
+			nodes.append(c)
+			tunnels.append({"pts": [nodes[i], c], "r": [MAZE_R, MAZE_R], "nodes": [i, node]})
+			bosses.append({"c": c, "r": MAZE_HALL_R, "dir": out, "node": node, "cell": i})
+			break
+	caves.append_array(bosses)
+	# The light wells: inner cells well into the maze, apart.
+	var courts: Array = []
+	var inner: Array = []
+	for i in n:
+		var x := i % W
+		var y := i / W
+		if x > 0 and x < W - 1 and y > 0 and y < H - 1 and int(dist[i]) >= 3:
+			inner.append(i)
+	for t in 40:
+		if courts.size() >= 2 or inner.is_empty():
+			break
+		var i: int = inner[rng.randi() % inner.size()]
+		if courts.any(func(c): return absi(i % W - int(c.cell) % W) + absi(i / W - int(c.cell) / W) < 3):
+			continue
+		courts.append({"c": nodes[i], "r": COURT_R, "node": i, "cell": i, "court": true})
+	caves.append_array(courts)
+	# Monsters: up to 12 spots in cells two steps in and further, apart; lined up along the way.
+	var cand: Array = []
+	for i in n:
+		if int(dist[i]) >= 2:
+			cand.append(i)
+	var mob_spots: Array = []
+	var taken: Array = []
+	for t in 200:
+		if mob_spots.size() >= 12 or cand.is_empty():
+			break
+		var i: int = cand[rng.randi() % cand.size()]
+		if taken.any(func(o): return absi(i % W - o % W) + absi(i / W - o / W) < 2):
+			continue
+		taken.append(i)
+		var ways: Array = linked.call(i)
+		var along: Vector2 = (nodes[ways[rng.randi() % ways.size()]] - nodes[i]).normalized() if not ways.is_empty() else Vector2(1, 0)
+		mob_spots.append([nodes[i], Vector2(-along.y, along.x)])
+	# Torches: on a wall (a side without a way) of about half the cells.
+	var lights: Array = []
+	var dead_ends: Array = []
+	for i in n:
+		var ways: Array = linked.call(i)
+		if ways.size() == 1:
+			dead_ends.append(i)
+		if courts.any(func(c): return int(c.cell) == i) or rng.randf() > 0.5:
+			continue
+		var walls: Array = []
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			if not ways.any(func(o): return (nodes[o] - nodes[i]).normalized().dot(d) > 0.9):
+				walls.append(d)
+		if not walls.is_empty():
+			lights.append([nodes[i], walls[rng.randi() % walls.size()]])
+	var cell_links: Array = []
+	for i in n:
+		cell_links.append(linked.call(i))
+	return {"tunnels": tunnels, "caves": caves, "bosses": bosses, "maze": true, "nodes": nodes,
+		"links": cell_links, "mob_spots": mob_spots, "lights": lights, "courts": courts,
+		"dead_ends": dead_ends, "start": start}
+
+
 static func _densify(pts: Array) -> Array:
 	var out: Array = []
 	for i in pts.size() - 1:
@@ -215,9 +460,15 @@ func setup(p_zone: Zone, p_index: int) -> void:
 	plan = plan_of(seed_of(zone, index, round), kind)
 	var k: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
 	_stone = bool(k.get("stone", false))
-	_lean = 0.35 if _stone else LEAN
-	_wall_noise = 0.16 if _stone else 0.5
-	_bump_amp = 0.1 if _stone else 0.55
+	_tomb = bool(k.get("tomb", false))
+	_ice = bool(k.get("ice", false))
+	_palace = bool(k.get("palace", false))
+	_maze = bool(k.get("maze", false))
+	_style = "tomb" if _tomb else ("palace" if _palace else ("maze" if _maze else ("ice" if _ice else ("crypt" if _stone else ""))))
+	var upright := _tomb or _palace or _maze
+	_lean = 0.0 if upright else (0.35 if _stone else LEAN)
+	_wall_noise = 0.05 if upright else (0.16 if _stone else (0.4 if _ice else 0.5))
+	_bump_amp = 0.02 if upright else (0.1 if _stone else (0.3 if _ice else 0.55))
 	level = 5 * zone.difficulty
 	var basis := Basis(Vector3.UP, float(spot.yaw))
 	var front: Vector3 = zone.position + Vector3(spot.pos) + basis * Vector3(0, 0, float(KINDS.get(kind, KINDS.goblin_lair).front))
@@ -248,10 +499,22 @@ func build() -> void:
 			_prims.append_array([t.pts[i].x, t.pts[i].y, t.pts[i + 1].x, t.pts[i + 1].y, float(t.r[i]), float(t.r[i + 1])])
 	for c in plan.caves:
 		_prims.append_array([c.c.x, c.c.y, c.c.x, c.c.y, float(c.r), float(c.r)])
+	_bucket_prims()
+	if _maze:
+		for part in ["floor", "wall", "ceiling"]:
+			_material(part, "maze").set_shader_parameter("origin", global_position)
 	_build_rock()
 	_build_light()
 	_build_props()
 	_build_monsters()
+	if _maze:
+		_node_reach.resize(plan.nodes.size())
+		_node_reach.fill(5.0)
+		for c in plan.caves:
+			_node_reach[int(c.node)] = maxf(5.0, float(c.r) + 1.0)
+		thread = MazeThread.new()
+		add_child(thread)
+		thread.setup(self)
 	if OS.get_cmdline_user_args().has("--dungeon"):
 		var floating := 0
 		for t in torches:
@@ -260,16 +523,42 @@ func build() -> void:
 			if sdf(Vector2(t.position.x, t.position.z)) < -1.3:
 				floating += 1
 		print("TORCHES %d, %d away from the walls" % [torches.size(), floating])      # test
+		if _maze:
+			print("MAZE courts %s, halls %s, dead ends %d, mobs %s" % [plan.courts.map(func(c): return c.c), plan.bosses.map(func(b): return [b.c, b.dir]), plan.dead_ends.size(), plan.mob_spots.slice(0, 4)])      # test
 	print("DUNGEON %s round %d: %d tunnels, %d monsters, %d torches, built in %d ms" % [kind, round, plan.bosses.size(), enemies.size(), torches.size(), Time.get_ticks_msec() - t0])
 
 
+## Which prims are near each BUCKET m square (within BUCKET_REACH of it): sdf() looks at only
+## those (the Labyrinth has some sixty, and the distance field is sampled tens of thousands
+## of times).
+func _bucket_prims() -> void:
+	_buckets.clear()
+	var i := 0
+	while i < _prims.size():
+		var r := maxf(_prims[i + 4], _prims[i + 5]) + BUCKET_REACH
+		var lo := Vector2i(floori((minf(_prims[i], _prims[i + 2]) - r) / BUCKET), floori((minf(_prims[i + 1], _prims[i + 3]) - r) / BUCKET))
+		var hi := Vector2i(floori((maxf(_prims[i], _prims[i + 2]) + r) / BUCKET), floori((maxf(_prims[i + 1], _prims[i + 3]) + r) / BUCKET))
+		for bx in range(lo.x, hi.x + 1):
+			for bz in range(lo.y, hi.y + 1):
+				var b := Vector2i(bx, bz)
+				if not _buckets.has(b):
+					_buckets[b] = PackedInt32Array()
+				var arr: PackedInt32Array = _buckets[b]
+				arr.append(i)
+				_buckets[b] = arr
+		i += 6
+
+
 ## The open space's distance field (negative inside): a smooth union of the tunnels' capsules
-## and the caves' circles, with noise on the walls.
+## and the caves' circles, with noise on the walls. Far from all of them (BUCKET_REACH): only
+## "rock", BUCKET_REACH m.
 func sdf(q: Vector2) -> float:
 	var d := 1e9
 	var k := 1.6
-	var i := 0
-	while i < _prims.size():
+	var near: PackedInt32Array = _buckets.get(Vector2i(floori(q.x / BUCKET), floori(q.y / BUCKET)), PackedInt32Array())
+	if near.is_empty():
+		return BUCKET_REACH
+	for i in near:
 		var ax := _prims[i]
 		var az := _prims[i + 1]
 		var bx := _prims[i + 2]
@@ -287,8 +576,7 @@ func sdf(q: Vector2) -> float:
 		# Smooth minimum (polynomial): the tunnels open into the caves without a sharp edge.
 		var m := maxf(k - absf(d - di), 0.0) / k
 		d = minf(d, di) - m * m * k * 0.25
-		i += 6
-	return d + _noise.get_noise_2d(q.x, q.y) * _wall_noise
+	return minf(d, BUCKET_REACH) + _noise.get_noise_2d(q.x, q.y) * _wall_noise
 
 
 ## Whether the straight way between two world points runs through the open (no rock between).
@@ -324,8 +612,23 @@ func _floor_y(q: Vector2, d: float) -> float:
 
 ## The vault: a round arch over the tunnels (flat at its top, so no ridge along the middle) and
 ## a higher dome over the caves, lumpy.
+## The tomb's: flat, the corridors' at WALL_H + 0.6, stepped up twice (corbelled) over the
+## hall and the burial chambers.
 func _ceil_y(q: Vector2, d: float) -> float:
 	var x := maxf(0.0, -d - _lean)
+	if _tomb:
+		return WALL_H + 0.6 + 1.1 * smoothstep(2.5, 2.9, x) + 1.1 * smoothstep(3.7, 4.1, x)
+	if _maze:
+		# Flat (beams), just under the walls' top; higher over the wide rooms. (Over the light
+		# wells a hole: _build_rock; their shafts are MazeDecor's.)
+		if in_court(q):
+			return MAZE_CEIL
+		return MAZE_CEIL + 1.6 * smoothstep(2.6, 3.2, x)
+	if _palace:
+		# Smooth (plastered), springing from over the walls' top (upright walls: the vault met
+		# them below it and the wall showed through in a jagged line).
+		var ap := minf(x / 1.9, 1.0)
+		return WALL_H + 0.62 + 1.4 * (1.0 - (1.0 - ap) * (1.0 - ap)) + 2.0 * smoothstep(1.9, 6.0, x)
 	var a := minf(x / 1.7, 1.0)
 	var arch := 1.3 * (1.0 - (1.0 - a) * (1.0 - a))
 	var dome := 2.2 * smoothstep(1.7, 6.0, x)
@@ -365,6 +668,10 @@ func _build_rock() -> void:
 			# and the camera rose through the hole.)
 			if minf(minf(d[c[0]], d[c[1]]), minf(d[c[2]], d[c[3]])) > 3.0:
 				continue
+			var hole := _maze
+			for k in 4:
+				if hole and not in_court(pt.call([x, x + 1, x + 1, x][k], [z, z, z + 1, z + 1][k]), 0.3):
+					hole = false
 			var g := [Vector2i(x, z), Vector2i(x + 1, z), Vector2i(x + 1, z + 1), Vector2i(x, z + 1)]
 			var fv: Array[Vector3] = []
 			var cv: Array[Vector3] = []
@@ -373,7 +680,8 @@ func _build_rock() -> void:
 				fv.append(Vector3(q.x, _floor_y(q, d[c[k]]), q.y))
 				cv.append(Vector3(q.x, _ceil_y(q, d[c[k]]), q.y))
 			_quad(fl, fv, Vector3.UP)
-			_quad(ce, cv, Vector3.DOWN)
+			if not hole:                  # (under a light well's shaft: open)
+				_quad(ce, cv, Vector3.DOWN)
 	# Walls: the field's zero contour (marching squares), each piece raised into a strip of rows.
 	var wl := SurfaceTool.new()
 	wl.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -467,12 +775,14 @@ static func _quad(st: SurfaceTool, v: Array, facing: Vector3) -> void:
 func _finish(st: SurfaceTool, part: String) -> ArrayMesh:
 	st.index()
 	st.generate_normals()
-	st.set_material(_material(part, _stone))
+	st.set_material(_material(part, _style))
 	return st.commit()
 
 
-static func _material(part: String, stone := false) -> ShaderMaterial:
-	var key := part + ("_stone" if stone else "")
+## style: "" a dug cave, "crypt" (the Mausoleum's cut stone), "tomb" (the pyramid's painted
+## sandstone), "tomb_out" (the same outside, at the entrance: no painted bands).
+static func _material(part: String, style := "") -> ShaderMaterial:
+	var key := part + "_" + style
 	if _mats.has(key):
 		return _mats[key]
 	var m := ShaderMaterial.new()
@@ -480,7 +790,23 @@ static func _material(part: String, stone := false) -> ShaderMaterial:
 	m.set_shader_parameter("rock_tex", load("res://assets/terrain/cliff.png"))
 	m.set_shader_parameter("dirt_tex", load("res://assets/terrain/dirt.png"))
 	m.set_shader_parameter("part", {"floor": 0, "wall": 1, "ceiling": 2}[part])
-	m.set_shader_parameter("crypt", stone)
+	m.set_shader_parameter("crypt", style == "crypt")
+	m.set_shader_parameter("tomb", style.begins_with("tomb"))
+	m.set_shader_parameter("ice", style == "ice")
+	m.set_shader_parameter("palace", style.begins_with("palace"))
+	m.set_shader_parameter("maze", style.begins_with("maze"))
+	if style == "maze":
+		for fi in FRESCO.size():
+			if ResourceLoader.exists(FRESCO[fi]):
+				m.set_shader_parameter("fresco%s_tex" % ("" if fi == 0 else str(fi + 1)), load(FRESCO[fi]))
+				m.set_shader_parameter("has_fresco", true)
+	m.set_shader_parameter("painted", not style.ends_with("_out"))
+	if style == "palace" and ResourceLoader.exists(TILES):
+		m.set_shader_parameter("tiles_tex", load(TILES))
+		m.set_shader_parameter("has_tiles", true)
+	if style.begins_with("tomb") and ResourceLoader.exists(FRIEZE):
+		m.set_shader_parameter("frieze_tex", load(FRIEZE))
+		m.set_shader_parameter("has_frieze", true)
 	_mats[key] = m
 	return m
 
@@ -509,7 +835,11 @@ func _build_light() -> void:
 	_env.adjustment_saturation = 0.95
 	_env.adjustment_contrast = 1.08
 	var side := 1.0
+	for L in plan.get("lights", []):
+		_wall_torch(L[0], L[1], MAZE_C * 0.5 + 0.5)
 	for ti in plan.tunnels.size():
+		if _maze and ti > 0:
+			break
 		var pts: Array = _densify(plan.tunnels[ti].pts)
 		var gap := 7.0 if ti == 0 else 8.0
 		var at := 4.0 if ti == 0 else 6.0       # (3 m in was still in the cave: a torch hung in the air)
@@ -521,6 +851,8 @@ func _build_light() -> void:
 			at += gap
 	for ci in plan.caves.size():
 		var c: Dictionary = plan.caves[ci]
+		if c.get("court", false):
+			continue                     # lit by the sky
 		var n := 4 if ci == 0 else 3
 		for k in n:
 			var a := TAU * (k + 0.5) / n + (0.3 if ci == 0 else 0.0)
@@ -602,6 +934,17 @@ func _build_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_of(zone, index, round), "props"])
 	var hub: Vector2 = plan.caves[0].c
+	if _tomb:
+		_build_tomb_props(rng)
+		return
+	if _ice or _palace or _maze:
+		var deco: CryptDecor = IceDecor.new() if _ice else (PalaceDecor.new() if _palace else MazeDecor.new())
+		add_child(deco)
+		deco.build(self, rng)
+		hall_decor = deco
+		if OS.get_cmdline_user_args().has("--dungeon"):
+			print("DECOR %s: %d pieces" % [kind, deco.facades])      # test
+		return
 	if _stone:
 		_build_crypt_props(rng)
 		return
@@ -638,8 +981,8 @@ func _build_props() -> void:
 			at += rng.randf_range(6.0, 11.0)
 
 
-## The crypt's: a green fire in a stone brazier in the hall, gravestones along the walls of the
-## corridors and round the tomb chambers.
+## The crypt's: a green fire in a stone brazier in the hall; the dead in the walls round it
+## (CryptDecor).
 func _build_crypt_props(rng: RandomNumberGenerator) -> void:
 	var kd: Dictionary = KINDS[kind]
 	var hub: Vector2 = plan.caves[0].c
@@ -647,7 +990,7 @@ func _build_crypt_props(rng: RandomNumberGenerator) -> void:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(1.2, 0.7, 1.2)
 	block.mesh = bm
-	block.material_override = _material("wall", true)
+	block.material_override = _material("wall", "crypt")
 	block.position = Vector3(hub.x, 0.35, hub.y)
 	add_child(block)
 	var f := DungeonEntrance.flames(1.1, kd.flame)
@@ -668,26 +1011,40 @@ func _build_crypt_props(rng: RandomNumberGenerator) -> void:
 	body.add_child(cs)
 	body.position = block.position
 	add_child(body)
-	for ci in plan.caves.size():
-		var c: Dictionary = plan.caves[ci]
-		for k in (5 if ci == 0 else 4):
-			var a := TAU * (k + rng.randf_range(0.2, 0.8)) / (5 if ci == 0 else 4)
-			var p := _near_wall(c.c, Vector2(cos(a), sin(a)), 0.5)
-			var g := _prop("gravestone", Vector3(p.x, 0, p.y), rng.randf_range(0.9, 1.3), atan2(c.c.x - p.x, c.c.y - p.y) + PI, false, true)
-			if g:
-				Placement.add_box_collision(g)
-	for ti in range(1, plan.tunnels.size()):
-		var pts: Array = _densify(plan.tunnels[ti].pts)
-		var at := rng.randf_range(3.0, 6.0)
-		while at < pts.size() - 1:
-			var q: Vector2 = pts[int(at)]
-			var ahead: Vector2 = pts[mini(int(at) + 1, pts.size() - 1)] - q
-			var sd := Vector2(-ahead.y, ahead.x).normalized() * (1.0 if rng.randf() < 0.5 else -1.0)
-			var p := _near_wall(q, sd, 0.4)
-			var g := _prop("gravestone", Vector3(p.x, 0, p.y), rng.randf_range(0.8, 1.2), atan2(-sd.x, -sd.y), false, true)
-			if g:
-				Placement.add_box_collision(g)
-			at += rng.randf_range(5.0, 9.0)
+	# The dead in the walls: niches with coffins and skulls, crosses, gravestones (CryptDecor).
+	var deco := CryptDecor.new()
+	add_child(deco)
+	deco.build(self, rng)
+	decor = deco
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("CRYPT %d facades, %d skulls, %d bones" % [deco.facades, deco._skulls.size(), deco._bones.size()])      # test
+
+
+## The tomb's: a fire in a bronze brazier in the hall, columns round it, the painted dead in the
+## walls (TombDecor).
+func _build_tomb_props(rng: RandomNumberGenerator) -> void:
+	var deco := TombDecor.new()
+	add_child(deco)
+	deco.build(self, rng)
+	tomb_decor = deco
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("TOMB %d niches, %d props" % [deco.facades, deco.props])      # test
+
+
+## Whether a local point is within a light well (the Labyrinth's courts), `grow` m past its wall.
+func in_court(q: Vector2, grow := 0.0) -> bool:
+	for c in plan.get("courts", []):
+		if q.distance_to(c.c) < float(c.r) + grow:
+			return true
+	return false
+
+
+## Whether a world point is on the Frozen Halls' slippery ice (Player: sliding).
+func on_ice(at: Vector3) -> bool:
+	if not _ice or hall_decor == null:
+		return false
+	var l := to_local(at)
+	return (hall_decor as IceDecor).slippery(Vector2(l.x, l.z))
 
 
 ## From c along dir up to `keep` m short of the wall.
@@ -724,7 +1081,9 @@ func _build_monsters() -> void:
 	rng.seed = hash([seed_of(zone, index, round), "monsters"])
 	var info: Dictionary = KINDS[kind]
 	var spots: Array = [[plan.caves[0].c + Vector2(rng.randf_range(-2, 2), rng.randf_range(-3.5, -2)), Vector2(0, 1)]]
-	for ti in range(1, plan.tunnels.size()):
+	if plan.has("mob_spots"):
+		spots = plan.mob_spots.duplicate()
+	for ti in range(1, plan.tunnels.size() if not plan.has("mob_spots") else 0):
 		var pts: Array = _densify(plan.tunnels[ti].pts)
 		var at := rng.randf_range(9.0, 11.0)          # (nearer, they joined the hub's fight)
 		while at < pts.size() - 3:
@@ -741,6 +1100,9 @@ func _build_monsters() -> void:
 		var across := Vector2(-sp[1].y, sp[1].x)
 		for m in n:
 			var k := _pick(info.mobs, rng)
+			var ua := OS.get_cmdline_user_args()
+			if ua.has("--dungeon-mob"):
+				k = ua[ua.find("--dungeon-mob") + 1]       # test: all monsters of one kind
 			var off: Vector2 = across * (float(m) - (n - 1) * 0.5) * 1.6 + sp[1] * rng.randf_range(-0.6, 0.6)
 			var q: Vector2 = sp[0] + off
 			members.append(_spawn(k, level + rng.randi_range(0, 1), q, "", "", "champion", rng))
@@ -759,7 +1121,7 @@ func _build_monsters() -> void:
 		if OS.get_cmdline_user_args().has("--dungeon"):
 			print("BOSS %d: %s (%s, %s)" % [bi, name, mod, bk])      # test (--dungeon)
 		var boss: Enemy = null
-		if not dead.has(bi):
+		if not dead.has(bi) and not OS.get_cmdline_user_args().has("--dungeon-empty"):      # (test: no bosses either)
 			boss = _spawn(bk, level + 2, c.c, name, mod, "boss", rng)
 			boss.rotation.y = atan2(dir.x, dir.y)        # facing back down the tunnel (-Z forward)
 			var g: Array[Enemy] = [boss]
@@ -771,7 +1133,7 @@ func _build_monsters() -> void:
 		ch.rich = true
 		if boss:
 			ch.locked_by = boss
-		var cp: Vector2 = c.c + dir * (BOSS_R - 2.3)
+		var cp: Vector2 = c.c + dir * (float(c.r) - 2.3)
 		ch.position = Vector3(cp.x, 0, cp.y)
 		ch.rotation.y = atan2(-dir.x, -dir.y)            # its front (+Z) toward the tunnel
 		add_child(ch)
@@ -840,6 +1202,8 @@ func _enter() -> void:
 	var hud = World.root.get("hud")
 	if hud:
 		hud.show_zone(title(kind), "Dungeon — monsters of level %d–%d, %d boss%s" % [level, level + 2, plan.bosses.size(), "" if plan.bosses.size() == 1 else "es"])
+	if _maze:
+		p.message.emit("You tie a red thread to the doorpost and let it run out behind you.")
 	for q in p.quests.sync_lair(zone, index, plan.bosses.size()):
 		p.message.emit("%s: complete! Return to the inn." % q.title)
 	p.quests_changed.emit()
@@ -932,6 +1296,12 @@ func _physics_process(_dt: float) -> void:
 	if p == null or World.dungeon != self or _leaving:
 		return
 	var l := to_local(p.global_position)
+	if _maze and Combatant.now() > _seen_at:
+		_seen_at = Combatant.now() + 0.2
+		for i in plan.nodes.size():
+			var nq: Vector2 = plan.nodes[i]
+			if not seen.has(i) and Vector2(l.x - nq.x, l.z - nq.y).length() < _node_reach[i]:
+				seen[i] = true
 	# Fell out somehow (a gap in the rock): back to the start.
 	if l.y < -6.0:
 		p.global_position = to_global(SPAWN)

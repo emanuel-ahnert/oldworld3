@@ -1,0 +1,19 @@
+{
+  "job": "681c2b0d54",
+  "files": [
+    "tomb/hoard.glb",
+    "tomb/hoard.preview.png",
+    "tomb/hoard.image.png"
+  ],
+  "seed": 1718,
+  "timings": {
+    "text-to-image": 63.6,
+    "check-image": 4.9,
+    "image-to-3d": 124.9,
+    "preview": 2.4,
+    "export-glb": 17.0,
+    "total": 212.8
+  },
+  "server_dir": "2026-11-30/231209-681c2b0d54-3d-render-of-a-small-heap-of-gold-coins",
+  "used_seed": 1718
+}

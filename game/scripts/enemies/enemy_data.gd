@@ -18,6 +18,14 @@ const KINDS := {
 		"model": "creature:res://assets/creatures/boar.glb", "group": Vector2i(1, 2),
 		"abilities": ["tusk_charge"],
 	},
+	"pig": {
+		# The farms' pigs (Farm, Spawner): like a wild boar, minding their own business until
+		# struck, then the whole pen comes for you (one group). No tusks, a little softer.
+		"name": "Pig", "types": ["Physical", "Nature"], "resistance": 5, "tier": "trash", "hp": 200, "attack": 8, "defense": 10,
+		"behavior": "defensive", "speed": 5.4, "swing": 2.4, "reach": 1.3, "radius": 0.45,
+		"model": "creature:res://assets/creatures/pig.glb", "fallback": "res://assets/creatures/boar.glb", "group": Vector2i(3, 5), "herd": true,
+		"abilities": [],
+	},
 	"goblin": {
 		"name": "Goblin", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 180, "attack": 9, "defense": 8,
 		"behavior": "normal", "speed": 7.0, "swing": 2.0, "reach": 1.2, "radius": 0.35,
@@ -151,6 +159,15 @@ const ANCIENT := {
 		"model": "humanoid:guardian", "scale": 1.1, "group": Vector2i(1, 2), "abilities": ["sun_strike", "sacred_ward"],
 		"weapon": "mace", "shield": true, "tint": Color(0.75, 0.55, 0.35),
 	},
+	# The pyramid tomb's bosses (design/dungeons.md): a giant warden with a jackal's head, in
+	# gold over black; heavy, slow blows, a whirling sandstorm round him, warded when hurt.
+	"anubite": {
+		"name": "Anubite Warden", "types": ["Physical", "Dark"], "resistance": 13, "tier": "elite", "hp": 460, "attack": 16, "magic": 12,
+		"defense": 15, "behavior": "normal", "speed": 6.2, "swing": 2.6, "reach": 1.9, "radius": 0.55, "dodge": 0.0,
+		"model": "humanoid:warden", "scale": 1.25, "group": Vector2i(1, 1), "weapon": "axe",
+		"head_model": ["res://assets/characters/warden/jackal_head.glb", Vector3(0, 0.07, 0.05), Vector3.ZERO, 0.5],
+		"abilities": ["cleave", "sandstorm", "sacred_ward"],
+	},
 }
 
 
@@ -232,8 +249,54 @@ const WEST_EAST := {
 }
 
 
+# The Frozen Halls' and the Sunken Palace's own (design/dungeons.md).
+const HALLS := {
+	# A shaggy white snow beast, bigger than a man, a yeti's head worn over the body's.
+	"yeti": {
+		"name": "Yeti", "types": ["Physical", "Ice"], "resistance": 8, "tier": "trash", "hp": 300, "attack": 12, "defense": 11,
+		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 1.5, "radius": 0.5, "dodge": 0.0,
+		"model": "humanoid:yeti", "scale": 1.2, "build": Vector3(1.2, 1.0, 1.15), "group": Vector2i(1, 2),
+		"head_model": ["res://assets/characters/yeti/yeti_head.glb", Vector3(0, 0.06, 0.03), Vector3.ZERO, 0.42],
+		"abilities": ["berserk"],
+	},
+	# The Frozen Halls' bosses: a giant in bearskin and iron on his ice throne; icicles fall where
+	# he points (step out from under them), and whoever stands still near him freezes.
+	"frost_jarl": {
+		"name": "Frost Giant Jarl", "types": ["Physical", "Ice"], "resistance": 13, "tier": "elite", "hp": 460, "attack": 16, "magic": 12,
+		"defense": 15, "behavior": "normal", "speed": 6.0, "swing": 2.6, "reach": 1.9, "radius": 0.55, "dodge": 0.0,
+		"model": "humanoid:jarl", "scale": 1.3, "group": Vector2i(1, 1), "weapon": "axe",
+		"abilities": ["avalanche", "deep_chill", "cleave"],
+	},
+	# The Sunken Palace's bosses: a fire genie, smoke and flame from the waist down; he rings the
+	# hero in fire with one way out. Each of his chamber's lamps lit weakens him (PalaceDecor).
+	"efreet": {
+		"name": "Efreet", "types": ["Fire", "Dark"], "resistance": 13, "tier": "elite", "hp": 440, "attack": 15, "magic": 16,
+		"defense": 13, "behavior": "normal", "speed": 6.6, "swing": 2.2, "reach": 1.7, "radius": 0.5, "dodge": 0.0,
+		"model": "humanoid:efreet", "scale": 1.3, "group": Vector2i(1, 1), "fire_body": true,
+		"abilities": ["ring_of_fire", "fire_brand"],
+	},
+	# The Labyrinth's: a marble hoplite come to life. It moves only while the hero isn't looking
+	# (Enemy._statue_process); idle, it stands like the statue it looks like.
+	"living_statue": {
+		"name": "Living Statue", "types": ["Physical", "Holy"], "resistance": 10, "tier": "trash", "hp": 330, "attack": 13, "defense": 17,
+		"behavior": "normal", "speed": 7.2, "swing": 2.4, "reach": 1.6, "radius": 0.42, "dodge": 0.0,
+		"model": "humanoid:statue", "scale": 1.05, "group": Vector2i(1, 2), "weapon": "club", "shield": true,
+		"statue": true, "abilities": ["cleave"],
+	},
+	# The Labyrinth's bosses: a man-bull with a bull's head worn over the body's; his Bull Rush
+	# throws the hero aside, and leaves him dazed when it ends in a column or a wall.
+	"minotaur": {
+		"name": "Minotaur", "types": ["Physical", "Dark"], "resistance": 13, "tier": "elite", "hp": 480, "attack": 17,
+		"defense": 14, "behavior": "normal", "speed": 6.4, "swing": 2.6, "reach": 1.9, "radius": 0.6, "dodge": 0.0,
+		"model": "humanoid:minotaur", "scale": 1.45, "build": Vector3(1.22, 1.0, 1.18), "group": Vector2i(1, 1), "weapon": "axe",
+		"head_model": ["res://assets/characters/minotaur/bull_head.glb", Vector3(0, 0.1, 0.06), Vector3.ZERO, 0.72],
+		"abilities": ["bull_rush", "cleave"],
+	},
+}
+
+
 static func get_kind(kind: String) -> Dictionary:
-	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST]:
+	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, HALLS]:
 		if d.has(kind):
 			return d[kind]
 	return KINDS.wolf

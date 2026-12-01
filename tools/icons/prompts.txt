@@ -110,3 +110,11 @@ sacred_ward | a golden sun disc with radiant rays forming a protective dome ward
 camp | a small crackling camp fire of crossed logs ringed by stones with warm orange flames and sparks, deep night blue background
 killing_spree | two crossed daggers dripping red with a burst of red speed streaks behind them, dark crimson background
 blade_flurry | three curved silver dagger blades spinning in a whirling circle of motion blur arcs, steel grey background
+rupture | a deep jagged gash torn open with dark red blood spurting out in droplets, a curved dagger above it, deep crimson background
+sandstorm | a whirling funnel of golden desert sand spinning round a black jackal head silhouette with glowing eyes, dusty amber background
+chill | a frosted blue snowflake crystal cracking a sheet of ice with frozen breath swirling round it, icy pale blue background
+avalanche | a cascade of sharp blue icicles and snow boulders crashing down a dark mountainside, deep blue background
+ring_of_fire | a ring of roaring orange flames on dark sand with a single narrow gap in it, smoky deep red background
+lamp_bound | a glowing brass oil lamp with a chain of golden light binding a swirl of red fire smoke, dark purple background
+bull_rush | a black bull's head with long pale horns charging forward through a cloud of dust with red speed streaks, dark ochre background
+dazed | a cracked red stone column with yellow stars circling round its top and dust bursting out, dark brown background

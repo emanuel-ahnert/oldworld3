@@ -1,0 +1,11 @@
+ok tomb/warden
+ok tomb/jackal_head
+ok tomb/sarcophagus
+ok tomb/canopic
+ok tomb/jackal_statue
+ok tomb/column
+ok tomb/brazier
+FAIL tomb/hoard
+ok frieze
+BATCH17 DONE
+ok hoard

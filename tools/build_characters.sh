@@ -42,6 +42,9 @@ for spec in "plate:spike/ctl/knight2_s32.glb:warrior" "bandit:game_src/raw/outfi
             "corsair:game_src/raw/med/corsair.glb:corsair" "hoplite:game_src/raw/med/hoplite.glb:hoplite" \
             "cultist:game_src/raw/unholy/cultist.glb:cultist" "vampire:game_src/raw/unholy/vampire.glb:vampire" \
             "mummy:game_src/raw/ancient/mummy.glb:mummy" "guardian:game_src/raw/ancient/guardian.glb:guardian" \
+            "warden:game_src/raw/tomb/warden.glb:warden" "yeti:game_src/raw/frozen/yeti.glb:yeti" \
+            "jarl:game_src/raw/frozen/jarl.glb:jarl" "efreet:game_src/raw/palace/efreet.glb:efreet" \
+            "minotaur:game_src/raw/maze/minotaur.glb:minotaur" "statue:game_src/raw/maze/statue.glb:statue" \
             "merchant:game_src/raw/npc/merchant.glb:merchant" "villager:game_src/raw/npc/villager.glb:villager" \
             "villager2:game_src/raw/npc/villager2.glb:villager2"; do
   IFS=: read -r name src dir <<< "$spec"
@@ -53,6 +56,9 @@ for spec in "plate:spike/ctl/knight2_s32.glb:warrior" "bandit:game_src/raw/outfi
   for k in color mr normal; do cp spike/body/${name}_$k.png game/assets/characters/$dir/${name}_$k.png; done
   if [ "$name" = plate ]; then   # a bake miss on the back plate (design/nightlog.md 61)
     blender -b --python tools/pipeline/fix_plate_back.py -- game/assets/characters/$dir/plate_color.png 2>&1 | grep -E "Error|Traceback" || true
+  fi
+  if [ "$name" = statue ]; then   # all marble: no colour (the bake's misses showed skin), paler
+    magick game/assets/characters/$dir/statue_color.png -modulate 125,0 game/assets/characters/$dir/statue_color.png
   fi
   echo "baked $name"
 done

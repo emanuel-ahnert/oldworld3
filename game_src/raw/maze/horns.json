@@ -1,0 +1,19 @@
+{
+  "job": "44ec1c597b",
+  "files": [
+    "maze/horns.glb",
+    "maze/horns.preview.png",
+    "maze/horns.image.png"
+  ],
+  "seed": 1905,
+  "timings": {
+    "text-to-image": 32.3,
+    "check-image": 2.3,
+    "image-to-3d": 54.5,
+    "preview": 1.2,
+    "export-glb": 5.9,
+    "total": 96.3
+  },
+  "server_dir": "2026-12-01/114922-44ec1c597b-3d-render-of-minoan-horns-of-consecratio",
+  "used_seed": 1905
+}

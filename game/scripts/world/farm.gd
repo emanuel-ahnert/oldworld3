@@ -1,0 +1,370 @@
+class_name Farm
+extends Node3D
+## A farm out in the country (design/world.md): a farmhouse (one of the land's houses) and a
+## barn, a pig pen with pigs rooting about (monsters, like boars: Spawner), fields with their crop (not in the North: wheat in
+## the grasslands, lavender by the sea, pumpkins in the Unholy lands) and farmers working them,
+## friendly to the hero. No monsters camp near it (Spawner), no trees grow on it (Scatter).
+## Built by the settlement (Settlement.build); positions zone-local.
+
+const BARN := "res://assets/buildings/barn.glb"
+const CLEAR := 42.0              ## m round the middle kept free of monsters
+const CROPS := {"grassland": "wheat", "mediterranean": "lavender", "unholy": "pumpkin"}
+## The layout, farm-local (+Z toward the town): [x, z] of the buildings, the pen, the fields.
+## The fields in the middle; the farmhouse at their head and the barn on their right, both
+## with their doors toward them; the pig pen on their left by the house.
+const HOUSE_AT := Vector2(0.0, -9.0)
+const BARN_AT := Vector2(19.0, 10.0)
+const PEN := Rect2(-23.0, 2.0, 8.0, 8.0)
+const FIELDS := [Rect2(-11.0, 1.0, 22.0, 8.0), Rect2(-11.0, 11.0, 22.0, 8.0)]
+
+var terrain: Terrain
+var crop := ""
+var _basis := Basis()
+var _center := Vector3.ZERO
+
+
+## Where a zone's farms go: 150-330 m from the settlement, near a road but off it, on open
+## level ground, away from the landmarks, graveyards, dungeons and each other. [{pos, yaw}]
+static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Vector3]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed + 230
+	for n in int(info.get("farms", 0)):
+		for tries in 1500:
+			var a := rng.randf() * TAU
+			var d := rng.randf_range(150.0, 330.0)
+			var x := sin(a) * d
+			var z := cos(a) * d
+			var road := terrain.road_distance(x, z)
+			if road < 26.0 or road > 70.0 or terrain.lake_distance(x, z) < 28.0:
+				continue
+			if terrain.normal_at(x, z).y < 0.95 or not terrain.open_ground(x, z, 22.0):
+				continue
+			if avoid.any(func(q): return Vector2(q.x - x, q.z - z).length() < 75.0):
+				continue
+			if Settlement.shrine_spots(terrain).any(func(s): return Vector2(s.x - x, s.z - z).length() < 45.0):
+				continue
+			if out.any(func(o): return Vector2(o.pos.x - x, o.pos.z - z).length() < 140.0):
+				continue
+			out.append({"pos": Vector3(x, terrain.height_at(x, z), z), "yaw": atan2(-x, -z)})
+			break
+	return out
+
+
+## The middle of a farm's pig pen, zone-local (Spawner puts the pigs there).
+static func pen_center(f: Dictionary) -> Vector3:
+	var c := PEN.get_center()
+	var p: Vector3 = Vector3(f.pos) + Basis(Vector3.UP, float(f.yaw)) * Vector3(c.x, 0, c.y)
+	return Vector3(p.x, 0, p.z)
+
+
+## The points round a farm kept free of trees (Scatter: Graveyard.CLEARING m each).
+static func clearings(f: Dictionary) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var b := Basis(Vector3.UP, float(f.yaw))
+	for q in [Vector2(0, -9), Vector2(-12, 5), Vector2(12, 5), Vector2(-12, 16), Vector2(12, 16), Vector2(-19, 6), Vector2(19, 10)]:
+		out.append(Vector3(f.pos) + b * Vector3(q.x, 0, q.y))
+	return out
+
+
+static func build(parent: Node3D, p_terrain: Terrain, f: Dictionary, zone_type: String, info: Dictionary, seed: int) -> Farm:
+	var farm := Farm.new()
+	farm.name = "Farm"
+	farm.terrain = p_terrain
+	farm.crop = String(CROPS.get(zone_type, ""))
+	parent.add_child(farm)
+	farm._make(f, info, seed)
+	return farm
+
+
+func _at(q: Vector2) -> Vector3:
+	var p := _center + _basis * Vector3(q.x, 0, q.y)
+	return Vector3(p.x, terrain.height_at(p.x, p.z), p.z)
+
+
+func _make(f: Dictionary, info: Dictionary, seed: int) -> void:
+	_center = Vector3(f.pos)
+	_basis = Basis(Vector3.UP, float(f.yaw))
+	var yaw := float(f.yaw)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, _center.x, "farm"])
+	# The farmhouse: one of the land's houses; the barn beside it; both facing the yard.
+	var houses: Array = info.get("houses", [])
+	if not houses.is_empty():
+		_put(String(houses[rng.randi() % houses.size()]), _at(HOUSE_AT), 11.0 * (1.3 if info.get("names", "") == "north" else 1.0), yaw + PI)
+	_put(BARN, _at(BARN_AT), 9.5, yaw + PI / 2)        # its doors toward the fields (-X)
+	_pen(rng)
+	if crop != "":
+		for r: Rect2 in FIELDS:
+			_field(r, rng)
+	# Farmers: going about the fields, the pen and the yard.
+	var spots: Array = [_at(Vector2(0, -3)), _at(Vector2(14, 10)), _at(PEN.get_center() + Vector2(PEN.size.x * 0.5 + 1.2, 0))]
+	for r: Rect2 in (FIELDS if crop != "" else []):
+		for k in 3:
+			spots.append(_at(r.position + Vector2(rng.randf() * r.size.x, rng.randf() * r.size.y)))
+	if crop == "":
+		spots.append(_at(Vector2(4, 6)))
+		spots.append(_at(Vector2(-6, 12)))
+	for i in 2:
+		var v := Villager.new()
+		v.look = Villager.farmer_look(rng)
+		v.spots = spots
+		v.setup("farmer", spots[i] - Vector3(0, spots[i].y, 0), terrain, true, seed + 31 + i)
+		add_child(v)
+
+
+func _put(path: String, at: Vector3, size: float, yaw: float) -> void:
+	if not ResourceLoader.exists(path):
+		return
+	var n: Node3D = load(path).instantiate()
+	add_child(n)
+	Placement.put_on_ground(n, terrain, Vector3(at.x, 0, at.z), size, yaw, false, 0.15)
+	Placement.add_box_collision(n)
+
+
+# --- the pig pen ---------------------------------------------------------------------------
+
+## A rail fence round PEN (posts every 1.5 m, two rails), a gap for a gate toward the fields.
+## The pigs inside are monsters of their own (Spawner: "pig", one group, keeping to the pen).
+func _pen(rng: RandomNumberGenerator) -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.36, 0.26, 0.16)
+	wood.roughness = 0.95
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	add_child(body)
+	var c := [PEN.position, PEN.position + Vector2(PEN.size.x, 0), PEN.end, PEN.position + Vector2(0, PEN.size.y), PEN.position]
+	for side in 4:
+		var a: Vector2 = c[side]
+		var b: Vector2 = c[side + 1]
+		var n := ceili(a.distance_to(b) / 1.5)
+		for i in n:
+			var q0 := a.lerp(b, float(i) / n)
+			var q1 := a.lerp(b, float(i + 1) / n)
+			if side == 1 and i == n / 2:
+				continue                    # the gate, toward the yard
+			var w0 := _at(q0)
+			var w1 := _at(q1)
+			_box(st, w0 + Vector3(0, 0.5, 0), Vector3(0.1, 1.1, 0.1), 0.0)
+			for h in [0.45, 0.85]:
+				var mid := (w0 + w1) * 0.5 + Vector3(0, h, 0)
+				var flat := Vector2(w1.x - w0.x, w1.z - w0.z)
+				_box(st, mid, Vector3(flat.length(), 0.07, 0.05), -flat.angle())
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			var flat2 := Vector2(w1.x - w0.x, w1.z - w0.z)
+			bs.size = Vector3(flat2.length(), 1.2, 0.2)
+			cs.shape = bs
+			cs.position = (w0 + w1) * 0.5 + Vector3(0, 0.6, 0)
+			cs.rotation.y = -flat2.angle()
+			body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	st.generate_normals()
+	mi.mesh = st.commit()
+	mi.material_override = wood
+	mi.visibility_range_end = 160.0
+	add_child(mi)
+
+
+
+## A box (centre, size, yaw) into the surface tool, its faces outward (Godot: clockwise front).
+static func _box(st: SurfaceTool, c: Vector3, s: Vector3, yaw: float) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	var h := s * 0.5
+	var corners := []
+	for k in 8:
+		corners.append(c + b * Vector3(h.x * (1 if k & 1 else -1), h.y * (1 if k & 2 else -1), h.z * (1 if k & 4 else -1)))
+	for f in [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]:
+		st.add_vertex(corners[f[0]])
+		st.add_vertex(corners[f[1]])
+		st.add_vertex(corners[f[2]])
+		st.add_vertex(corners[f[0]])
+		st.add_vertex(corners[f[2]])
+		st.add_vertex(corners[f[3]])
+
+
+# --- the fields ----------------------------------------------------------------------------
+
+## A field (farm-local rect): plowed soil following the ground, furrows across it, the crop in
+## rows on the ridges.
+func _field(r: Rect2, rng: RandomNumberGenerator) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := ceili(r.size.x / 0.5)
+	var nz := ceili(r.size.y / 0.3)
+	var grid := []
+	for j in nz + 1:
+		var row := []
+		for i in nx + 1:
+			var q := r.position + Vector2(r.size.x * i / nx, r.size.y * j / nz)
+			var w := _at(q)
+			var ridge := j % 2 == 0
+			row.append([w + Vector3(0, 0.07 if ridge else 0.02, 0), Color(0.33, 0.23, 0.14) if ridge else Color(0.2, 0.13, 0.08)])
+		grid.append(row)
+	for j in nz:
+		for i in nx:
+			var a: Array = grid[j][i]
+			var b: Array = grid[j][i + 1]
+			var c: Array = grid[j + 1][i + 1]
+			var d: Array = grid[j + 1][i]
+			for v in [a, b, c, a, c, d]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	st.generate_normals()
+	var soil := MeshInstance3D.new()
+	soil.mesh = st.commit()
+	var sm := StandardMaterial3D.new()
+	sm.vertex_color_use_as_albedo = true
+	sm.vertex_color_is_srgb = true            # (read as linear, the soil came out pale tan)
+	sm.roughness = 1.0
+	soil.material_override = sm
+	soil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	soil.visibility_range_end = 220.0
+	add_child(soil)
+	# The crop on the ridges.
+	var mesh: Mesh = _crop_mesh()
+	if mesh == null:
+		return
+	var step: Vector2 = {"wheat": Vector2(0.32, 0.6), "lavender": Vector2(0.9, 1.2), "pumpkin": Vector2(1.3, 1.2)}[crop]
+	var xs: Array = []
+	var x := 0.3
+	while x < r.size.x - 0.2:
+		var z := 0.3
+		while z < r.size.y - 0.2:
+			if crop != "pumpkin" or rng.randf() < 0.6:
+				xs.append(Vector2(x + rng.randf_range(-0.08, 0.08), z))
+			z += step.y
+		x += step.x
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xs.size()
+	for k in xs.size():
+		var q: Vector2 = r.position + xs[k]
+		var w := _at(q) + Vector3(0, 0.05, 0)
+		var s: float = {"wheat": rng.randf_range(0.85, 1.15), "lavender": rng.randf_range(0.8, 1.1), "pumpkin": rng.randf_range(0.7, 1.3)}[crop]
+		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), w))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 140.0
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if crop == "wheat" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(mmi)
+
+
+static var _meshes := {}
+
+
+func _crop_mesh() -> Mesh:
+	if _meshes.has(crop):
+		return _meshes[crop]
+	var m: Mesh = null
+	match crop:
+		"wheat":
+			m = _wheat_mesh()
+		"pumpkin":
+			m = _pumpkin_mesh()
+		"lavender":
+			m = _glb_mesh("res://assets/nature/lavender.glb", 0.75)
+	_meshes[crop] = m
+	return m
+
+
+## A tuft of wheat: five stalks (crossed thin quads), each with a heavier golden ear on top.
+static func _wheat_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for s in 5:
+		var base := Vector3(rng.randf_range(-0.09, 0.09), 0, rng.randf_range(-0.09, 0.09))
+		var lean := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
+		var h := rng.randf_range(0.85, 1.05)
+		var top := base + lean + Vector3(0, h, 0)
+		for k in 2:
+			var side := Vector3(0.012, 0, 0) if k == 0 else Vector3(0, 0, 0.012)
+			var eside := side * 2.6
+			var ear0 := base.lerp(top, 0.8)
+			for q in [[base, ear0, side, Color(0.62, 0.55, 0.28), Color(0.78, 0.66, 0.32)], [ear0, top + Vector3(0, 0.05, 0), eside, Color(0.85, 0.68, 0.3), Color(0.92, 0.78, 0.4)]]:
+				var a: Vector3 = q[0]
+				var b: Vector3 = q[1]
+				var w: Vector3 = q[2]
+				var verts := [[a - w, q[3]], [a + w, q[3]], [b + w, q[4]], [b - w, q[4]]]
+				for idx in [0, 1, 2, 0, 2, 3]:
+					st.set_color(verts[idx][1])
+					st.set_normal(Vector3.UP)
+					st.add_vertex(verts[idx][0])
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 0.9
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+## A pumpkin: a squat ribbed ball, orange, darker in the grooves, a short brown stem.
+static func _pumpkin_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lat := 8
+	var lon := 24
+	var pts := []
+	for i in lat + 1:
+		var t := PI * i / lat
+		var row := []
+		for j in lon + 1:
+			var p := TAU * j / lon
+			var rib := 1.0 + 0.09 * cos(p * 8.0)
+			var r := 0.3 * sin(t) * rib
+			var y := 0.2 - 0.2 * cos(t)
+			var groove := clampf(0.5 + 0.5 * cos(p * 8.0), 0.0, 1.0)
+			row.append([Vector3(cos(p) * r, y, sin(p) * r), Color(0.62, 0.28, 0.06).lerp(Color(0.92, 0.5, 0.12), groove)])
+		pts.append(row)
+	for i in lat:
+		for j in lon:
+			var a: Array = pts[i][j]
+			var b: Array = pts[i][j + 1]
+			var c: Array = pts[i + 1][j + 1]
+			var d: Array = pts[i + 1][j]
+			for v in [a, b, c, a, c, d]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	_box(st, Vector3(0, 0.43, 0), Vector3(0.05, 0.1, 0.05), 0.3)
+	st.generate_normals()
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.6
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+## A glTF model's first mesh, scaled to `height` m with its bottom at 0 (lavender).
+static func _glb_mesh(path: String, height: float) -> Mesh:
+	if not ResourceLoader.exists(path):
+		return null
+	var scene: Node3D = load(path).instantiate()
+	var mis := scene.find_children("*", "MeshInstance3D", true, false)
+	if mis.is_empty():
+		scene.free()
+		return null
+	var src: Mesh = (mis[0] as MeshInstance3D).mesh
+	var aabb := src.get_aabb()
+	var s := height / maxf(aabb.size.y, 0.001)
+	var st := SurfaceTool.new()
+	var out := ArrayMesh.new()
+	for si in src.get_surface_count():
+		st.clear()
+		st.create_from(src, si)
+		var arrays := st.commit_to_arrays()
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for k in v.size():
+			v[k] = Vector3((v[k].x - aabb.get_center().x) * s, (v[k].y - aabb.position.y) * s, (v[k].z - aabb.get_center().z) * s)
+		arrays[Mesh.ARRAY_VERTEX] = v
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(si, src.surface_get_material(si))
+	scene.free()
+	return out

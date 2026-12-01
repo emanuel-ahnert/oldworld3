@@ -102,6 +102,10 @@ leather, Physical/Dark affinities. Resource: **energy** (0–100, +5 per second)
 | 6 | Cheap Shot | Power 10, stuns 3 s | 40 | 20 s |
 | 8 | Gut Slash | Power 75 | 30 | GCD |
 
+**Rupture** (level 10, 25 energy): a finisher like Eviscerate, spending all combo points: it
+rolls Eviscerate's hit for those points and bleeds the target for twice that over 15 s
+(5 ticks, `Combatant.add_dot_amount`).
+
 Passives (the levels and texts in `AbilityText.PASSIVES`): **Improved Sprint**, **Poison
 Resistance**, **Master of Subtlety**, **Combat Specialization**, **Prey on the Weak**, and:
 - **Cheat Death** (10): once every 2 minutes, a lethal hit leaves 10% health instead and

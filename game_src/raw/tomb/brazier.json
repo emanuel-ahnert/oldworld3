@@ -1,0 +1,19 @@
+{
+  "job": "3af473e381",
+  "files": [
+    "tomb/brazier.glb",
+    "tomb/brazier.preview.png",
+    "tomb/brazier.image.png"
+  ],
+  "seed": 1707,
+  "timings": {
+    "text-to-image": 63.8,
+    "check-image": 5.1,
+    "image-to-3d": 106.6,
+    "preview": 2.0,
+    "export-glb": 9.7,
+    "total": 187.2
+  },
+  "server_dir": "2026-11-30/230354-3af473e381-3d-render-of-an-ancient-egyptian-bronze",
+  "used_seed": 1707
+}

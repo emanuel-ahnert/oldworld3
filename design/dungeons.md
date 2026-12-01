@@ -1,7 +1,9 @@
 # Dungeons
 
-> The next big feature after 0.14. Implemented so far: the Grassland's **Goblin Lair** and the
-> Unholy lands' **Mausoleum**
+> The next big feature after 0.14. Implemented so far: the Grassland's **Goblin Lair**, the
+> Unholy lands' **Mausoleum**, the Ancient Desert's **Pyramid Tomb**, the North's **Frozen
+> Halls**, the Desert's **Sunken Palace** and the Mediterranean's **Labyrinth** (one per zone
+> type)
 > (`game/scripts/world/dungeon.gd`, the entrance in `dungeon_entrance.gd`, the quest in
 > `items/quests.gd`).
 
@@ -11,8 +13,8 @@
   entrance somewhere in a zone (a cave mouth, a crypt door, a ruin's stairs).
 - **Each zone has one or two dungeons.** Zone types have their own dungeon types; the first is
   the Goblin Lair of the Grassland. Later ideas: an ice cave with trolls (North), a bandit or
-  smugglers' hideout, tombs under the pyramids (Ancient Desert), sea caves (Mediterranean), a
-  cultists' crypt (Unholy lands).
+  smugglers' hideout, sea caves (Mediterranean), a cultists' crypt (Unholy lands); the
+  Mausoleum, the Pyramid Tomb, the Frozen Halls, the Sunken Palace and the Labyrinth are built.
 - **Larger on the inside than on the outside.** The inside is not under the entrance: walking
   into the entrance teleports the hero (a short fade to black) into the dungeon's own space,
   built far below the zone, and walking out of the daylight at its start brings him back in
@@ -88,8 +90,21 @@
 - **Inside: a built crypt** from the same generator as the Goblin Lair, about 100 m: straight
   corridors of one width, upright walls of cut stone blocks, flagstones, a vaulted ceiling,
   damp green moss low on the walls; torches with cold green flames, a green fire in a stone
-  brazier in the hall; gravestones along the walls. 2–4 corridors from the hall, each ending
-  in a tomb chamber.
+  brazier in the hall. 2–4 corridors from the hall, each ending in a tomb chamber.
+- **The dead in the walls** (CryptDecor): stone facades stand out of the walls along the
+  corridors (every 3–5 m on either side) and round the hall and chambers (between the torches),
+  with niches cut deep into them, shaded dark toward the back:
+  - **loculi**: three long niches one above the other, each with a coffin lying in it, walled
+    up behind a slab with a cross cut in it, or open on a few skulls and bones; an iron cross
+    on top of some;
+  - **ossuary**: sixteen small cells in four rows, a skull (or two, or a bundle of bones) in
+    each, a pale stone cross over them;
+  - **tomb**: a tall niche with an upright coffin (a brass cross on its lid), skulls and an
+    iron cross on the cornice.
+  Round the hall and the chambers: gravestones and stone grave crosses, heaps of skulls; in
+  each tomb chamber the vampire lord's own coffin, dark red, open on a stepped dais beside his
+  chest, its lid pushed half off. Skulls and bones lie along the corridors. All built in code
+  (no models); the facades block like the walls.
 - Monsters: **zombies** (slow, tough; Infected Bite gives **Disease**: 2.5% of max health
   every 3 s for 15 s, and while it lasts all healing and health regeneration do half), **ghouls** (fast, aggressive, clawing)
   and **vampires**, all of champion strength. **Bosses: vampire lords** (life drain, mesmerize,
@@ -98,7 +113,135 @@
 - Models: ghoul, zombie and vampire lord outfits and the mausoleum building generated in
   game_src/batch15.sh (the outfits baked onto the base body by tools/pipeline/outfit.py).
 
-## 7. Technical notes
+## 7. The Pyramid Tomb (Ancient Desert)
+
+- **Outside: the great pyramid** of the zone's first pyramid group (the one with the sphinx,
+  which lies off to the side there so it doesn't block the way). Built out from the foot of its
+  face toward the settlement: a **gateway of sandstone blocks**, two heavy jambs under a lintel
+  and cornice with the **winged sun** in gold and lapis, a dark passage going in; a torch on
+  each side and a **black jackal shrine** beyond each torch. Walk into the passage.
+- **Inside: a painted tomb** from the same generator, about 100 m: straight corridors of one
+  width with **upright walls and flat ceilings**, stepped up twice (corbelled) over the hall and
+  the burial chambers. Big sandstone blocks; at eye height a **painted band of hieroglyphs**
+  between borders of blue, red, gold and green blocks, a dark red dado below; flagstones with
+  drifts of sand; the ceiling **night blue with golden stars**. Warm torchlight.
+- **Furnishings** (TombDecor): niches in the walls along the corridors (every 3.5–5.5 m on
+  either side) and round the chambers:
+  - **sarcophagus niche**: a tall niche with an upright sarcophagus, the winged sun over it;
+  - **false door**: a stepped frame round a narrow dark door, a painted panel over it;
+  - **canopic shelf**: a niche at waist height with three or four canopic jars;
+  - **statue niche**: a pharaoh's statue standing in a tall niche.
+  The hall: a **fire in a bronze brazier**, four **columns** with papyrus capitals round it
+  (clear of the ways out). Each **burial chamber**: the **sarcophagus on a dais** of two steps
+  with canopic jars at its corners, a **jackal shrine** on either side of the chest, the **gold
+  hoard**, two braziers burning. Canopic jars, a few skulls and bones by the corridors' walls.
+- Monsters: **mummies** (50%), **scarabs** (30%) and **tomb guardians** (20%), all of champion
+  strength. **Bosses: Anubite Wardens**, giants with a jackal's head in gold over black
+  (Physical and Dark, an axe): **Cleave**, **Sandstorm** (a whirl of sand round him for 6 s:
+  within 5 m the hero moves 40% slower and loses health every second, walk out of it) and
+  **Sacred Ward** when hurt (defense +50%).
+- The quest: "Clear the Pyramid Tomb", posted with the champion's bounty like the others.
+- Models (game_src/batch17.sh): the warden's outfit (baked onto the base body) and its jackal
+  head (worn on the head bone over the body's head: the enemy data's `head_model`); the
+  sarcophagus, canopic jar, jackal shrine, column, brazier and gold hoard; the painted frieze
+  (an image, mirrored along the walls; without it the shader paints rows of glyph shapes).
+
+## 8. The Frozen Halls (North)
+
+- **Outside:** the lair's pile of boulders, rimed with frost, clusters of glowing ice crystals
+  between them, torches with cold blue fire.
+- **Inside: a cave in a glacier**, the lair's winding layout: walls of blue ice (deep blue where
+  thick, pale where the light catches it, white cracks, a faint glow of its own), snow on the
+  floor, **icicles** hanging from the vault, torches with blue fire, clusters of **glowing ice
+  crystals** by the walls.
+- **Frozen in the ice** (IceDecor): blocks of clear ice stand out of the walls every 6–9 m with
+  something frozen in each, seen dimly through it: a bear, wolves, a boar, a longship's prow. In
+  the hall a **mammoth** in a great block against the wall (clear of the ways out).
+- **Slippery ice:** glassy patches on the floor (two in the hall, one or two per corridor); on
+  them the hero's speed picks up and dies away slowly (he slides).
+- Monsters: **yetis** (45%: big shaggy snow beasts, berserk when hurt), **ice trolls** (30%) and
+  **frost wisps** (25%), all of champion strength.
+- **Bosses: Frost Giant Jarls**, blue-skinned giants with an axe, each beside his **ice throne**
+  (a dais, a tall back crowned with crystal spikes, a cold light over it):
+  - **Avalanche**: frosted rings grow on the floor where three icicles will fall (on the hero
+    and near him), 1.6 s later they drop and shatter: a heavy Ice hit and a slow. Step out.
+  - **Deep Chill**: every second the hero stands (nearly) still within 25 m of him he chills
+    further (Chill: slower); at five he is **frozen solid** for 2.5 s. Moving thaws him.
+  - Cleave.
+
+## 9. The Sunken Palace (Desert)
+
+- **Outside:** the top of a palace wall standing out of the dunes, a band of blue tiles and
+  merlons along it, a **horseshoe arch** in red and cream voussoirs going dark inside, sand
+  heaped against it, its **onion dome** rising behind, green-glazed with a golden finial; a
+  torch either side.
+- **Inside: a djinn's palace under the sand**, straight corridors like the crypt's under a
+  smooth plastered vault of dark cedar with a gold lattice: **zellige tiles** up to 1.6 m
+  (a generated mosaic, mirrored), a dark blue band with a gold line, carved cream plaster
+  above; **marble** floors in a diagonal check under drifts of sand.
+- Furnishings (PalaceDecor): **horseshoe arches** across the corridors every 7–9 m, **brass
+  lanterns** hanging between them, a **heap of sand** under a crack in the vault in each
+  corridor and in the hall with sand still pouring onto it, glazed **urns** by the walls, a dry
+  **fountain** in the hall.
+- Monsters: **ember spirits** (35%), **scorpions** (35%) and **nomad raiders** (30%: treasure
+  hunters who got there first), all of champion strength.
+- **Bosses: Efreets**, fire genies with red skin and gold, flames down their legs:
+  - **Ring of Fire**: flames rise in a ring of 4.6 m round the hero with one gap; after 1 s,
+    inside it burns, the flames themselves three times as hard. Leave by the gap.
+  - Fire Brand.
+  - **The lamps:** three dark brass lamps stand on pedestals round each chamber; walking up to
+    one lights it, and each lit lamp binds the chamber's Efreet further (**Lamp-Bound**: attack
+    ×0.82 and defense ×0.85 per lamp), a small puzzle within the fight. The gold hoard beside
+    his chest.
+- Models (game_src/batch18.sh): yeti (outfit and a worn head), jarl and Efreet outfits, mammoth,
+  longship prow, brass lamp, lantern, fountain, urn, the tiles image; the hoard from batch 17.
+
+## 10. The Labyrinth (Mediterranean)
+
+- **Outside:** the ruin of a palace front on a stepped platform: a broken wall of limestone
+  blocks with a dark doorway and the first steps going down, a porch of two **red Minoan
+  columns** (wider at the top, black cushion capitals) under a beam banded black and red, the
+  **horns of consecration** on top; stubs of the walls of rooms behind, blocks fallen in the
+  grass, a column standing alone broken off, drums lying about, two big jars, torches.
+- **Inside: a maze**, not tunnels to chambers: a grid of 7 × 6 cells 6.5 m apart joined by
+  straight corridors 3 m wide, carved as a tree by a random walk with about one wall in ten
+  knocked through (loops), from an **entrance court** (four red columns round an altar with
+  the horns) at the end of the straight entry. Plastered walls painted in bands: a red dado, a
+  black and white line, **frescoes** (dolphins; bull-leapers: generated, mirrored), a band of
+  running spirals, ochre above; the plaster has **flaked off in patches, more the deeper in**,
+  the limestone showing. Gypsum slabs on the floor, a flat ceiling of dark beams.
+- **Light wells:** two inner cells are open courts under a round limestone shaft up to the sky
+  (the ceiling has a hole there): grass, an olive tree, lavender, a fallen column drum, a
+  shaft of sunlight (with shadows) and the sky's blue at the top.
+- **The thread:** the hero ties a red thread at the doorpost on going in and it runs out behind
+  him on the floor; walking back along it (within 1 m of an earlier stretch) winds it up, so
+  it always shows the one way back out (MazeThread). On the map too.
+- **The map:** only where the hero has been (cells, the courts, the chambers), a way into the
+  unseen drawn half; monsters there only when seen or fighting.
+- Furnishings (MazeDecor): the bones of the lost (in dead ends, a skull against the far wall
+  and a dropped torch; scattered along the ways), big **storage jars** in corners, torches on
+  about half the cells.
+- Monsters: **hoplites** (40%), **living statues** (35%) and **corsairs** (25%: treasure hunters
+  who got lost), all of champion strength, in groups placed in cells two steps in and further.
+  - **Living statues** are marble hoplites (club and shield of stone too): idle they stand like
+    statues, unmoving; in a fight they **move only while the hero isn't looking** (off the
+    screen or behind a wall). Seen, they freeze mid-step, but in reach they still strike.
+- **Bosses: Minotaurs** in 2–3 chambers off the maze's far edges (top, left, right: each from
+  the edge cell furthest along the ways on its side), round, 8.5 m, a ring of six red columns,
+  the chest under the horns on an altar between two braziers, bones heaped by the walls:
+  - **Bull Rush**: he paws the ground (1.15 s); his stamping runs a crack across the floor
+    from his hooves, grit jumping from it, up to what stops him (that is the way he will run;
+    it fades a few seconds after), then charges along it at 16 m/s. Whoever stands in it is thrown aside and
+    stunned for 1 s (75 power). If it ends in a **column** he is **Dazed** 4 s (a wall: 2.5 s;
+    stunned, defense ×0.6) and the column cracks; the third blow brings it down, falling the
+    way he ran, and the hero is hurt where it lands (70 power, "Crushed").
+  - Cleave.
+- Models (game_src/batch19.sh): Minotaur outfit and a worn bull's head, the statue outfit (made
+  all grey: tools/build_characters.sh), storage jar, horns of consecration, two fresco images.
+  Columns, altars, the shafts and the grass are built in code; the crash's sound is synthesized
+  (stone_crash).
+
+## 11. Technical notes
 
 - Layout: a plan (Dungeon.plan: tunnels as polylines, caves as circles), deterministic from the
   zone's seed (world seed and cell), the dungeon's index and the quest round. The open space is a 2D distance field (capsules
@@ -108,12 +251,22 @@
   by the distance to the walls). Walls and ceiling have trimesh colliders (they also stop the
   camera: besides the spring arm's sphere, a ray along the arm, since the sphere missed rock it
   started inside of when the hero stood against a wall); the floor is a plane.
+- The distance field looks only at the shapes near the point asked (Dungeon._bucket_prims: a
+  6 m grid of the shapes within 4.5 m of each square; past that, "rock"): the Labyrinth has some
+  sixty, and building every dungeon took about half as long after it (0.4-0.5 s; the
+  Labyrinth 0.9 s).
 - World.dungeon is the dungeon the hero is in; while it is set, World.height_at returns its
   floor, water and lava are absent, World.enemies holds the dungeon's monsters, the zones are
   disabled and hidden, and DayNight leaves the sun, the moon and the clouds off. The camera
   gets the dungeon's own environment (dark, warm ambient, a little fog).
 - Saving inside saves the position in front of the entrance. Dying inside wakes the hero at
   his checkpoint outside, like anywhere.
-- Test options (main.gd): `--at-lair` starts in front of the start zone's entrance,
-  `--dungeon` goes in (`--dungeon-at X,Z` to a spot inside, `--dungeon-boss N` in front of a
-  boss chamber, `--dungeon-bosses` with only the bosses), `--lair-quest` gives the quest.
+- Test options (main.gd): `--at-lair` starts in front of the start zone's entrance
+  (`--lair-dist M`; the pyramid's gateway is 20 m from its middle), `--dungeon` goes in
+  (`--dungeon-at X,Z` to a spot inside, `--dungeon-boss N` in front of a boss chamber,
+  `--dungeon-bosses` with only the bosses, `--dungeon-empty` none at all, `--dungeon-calm`
+  they stand still, `--dungeon-mob K` all monsters of kind K, `--rush-dodge` the hero steps aside
+  before each Bull Rush, `--dungeon-log` the hero's health and the nearest monster every 100
+  frames, `--cam-yaw` turns the camera inside too), `--crypt-view K` in front of a
+  niche of kind K (or the chest, the throne, a lamp...), `--no-hero`,
+  `--lair-quest` gives the quest.

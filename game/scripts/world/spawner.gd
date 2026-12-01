@@ -101,6 +101,24 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 			_spawn_group(kind, pos, d, rng, terrain)
 			made += 1
 	_spawn_champion(rng, terrain, placed)
+	# The farms' pigs: one group per pen, keeping to it.
+	for f in zone.farms:
+		var pc := Farm.pen_center(f)
+		var pigs: Array[Enemy] = []
+		var lo := 5 * zone.difficulty - 4
+		for i in rng.randi_range(3, 5):
+			var p := pc + Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
+			p.y = terrain.height_at(p.x, p.z) + 0.3
+			var e := Enemy.new()
+			e.setup("pig", clampi(lo + rng.randi_range(0, 1), 1, lo + 4), p + zone.position)
+			e.wander_r = 2.6
+			add_child(e)
+			e.position = p
+			pigs.append(e)
+			zone.enemies.append(e)
+		for e in pigs:
+			e.group = pigs
+		groups.append({"kind": "pig", "pos": pc, "members": pigs})
 	# Zombies and ghouls among the graves of the Mausoleum's big graveyard.
 	for dg in zone.dungeons:
 		if dg.kind != "mausoleum":
@@ -271,6 +289,8 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 
 ## Nobody camps right in front of a dungeon's entrance.
 func _near_dungeon(x: float, z: float) -> bool:
+	if zone.farms.any(func(f): return Vector2(x - f.pos.x, z - f.pos.z).length() < Farm.CLEAR):
+		return true                       # (and no camps on a farm)
 	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < (45.0 if dg.kind == "mausoleum" else 35.0))
 
 

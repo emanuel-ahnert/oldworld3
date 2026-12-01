@@ -1,0 +1,19 @@
+{
+  "job": "c3e0f91a9b",
+  "files": [
+    "frozen/prow.glb",
+    "frozen/prow.preview.png",
+    "frozen/prow.image.png"
+  ],
+  "seed": 1805,
+  "timings": {
+    "text-to-image": 65.1,
+    "check-image": 4.7,
+    "image-to-3d": 56.2,
+    "preview": 1.1,
+    "export-glb": 6.3,
+    "total": 133.5
+  },
+  "server_dir": "2026-11-30/234510-c3e0f91a9b-3d-render-of-the-carved-wooden-prow-of-a",
+  "used_seed": 1806
+}

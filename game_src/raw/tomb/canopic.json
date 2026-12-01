@@ -1,0 +1,19 @@
+{
+  "job": "934198fd27",
+  "files": [
+    "tomb/canopic.glb",
+    "tomb/canopic.preview.png",
+    "tomb/canopic.image.png"
+  ],
+  "seed": 1704,
+  "timings": {
+    "text-to-image": 63.2,
+    "check-image": 5.2,
+    "image-to-3d": 130.5,
+    "preview": 3.7,
+    "export-glb": 7.8,
+    "total": 210.4
+  },
+  "server_dir": "2026-11-30/225220-934198fd27-3d-render-of-a-single-egyptian-canopic-j",
+  "used_seed": 1704
+}

@@ -1,0 +1,19 @@
+{
+  "job": "8f7e8f8070",
+  "files": [
+    "frozen/yeti_head.glb",
+    "frozen/yeti_head.preview.png",
+    "frozen/yeti_head.image.png"
+  ],
+  "seed": 1802,
+  "timings": {
+    "text-to-image": 33.7,
+    "check-image": 2.5,
+    "image-to-3d": 83.3,
+    "preview": 1.5,
+    "export-glb": 10.6,
+    "total": 131.5
+  },
+  "server_dir": "2026-11-30/233931-8f7e8f8070-3d-render-of-the-head-of-a-yeti-shaggy-w",
+  "used_seed": 1802
+}

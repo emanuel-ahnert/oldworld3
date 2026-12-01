@@ -1,0 +1,15 @@
+{
+  "job": "9edc7b1bfc",
+  "files": [
+    "frozen/yeti.glb",
+    "frozen/yeti.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 150.8,
+    "preview": 1.2,
+    "export-glb": 12.9,
+    "total": 164.9
+  },
+  "server_dir": "2026-11-30/233602-9edc7b1bfc-yeti"
+}

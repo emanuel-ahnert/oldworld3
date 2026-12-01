@@ -11,7 +11,7 @@ const TYPES := {
 		"ground_tint": Color(1, 1, 1), "snow": 0.0, "snow_line": 82.0,
 		"trees": {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1},
 		"bushes": true,
-		"enemies": {"wolf": 12, "boar": 10, "spider": 6, "bear": 5, "goblin": 6, "bandit": 6},
+		"farms": 2, "enemies": {"wolf": 12, "boar": 10, "spider": 6, "bear": 5, "goblin": 6, "bandit": 6},
 		"dungeons": ["goblin_lair"],     # design/dungeons.md
 		"inn": "res://assets/buildings/inn.glb", "houses": ["res://assets/buildings/house1.glb", "res://assets/buildings/house2.glb"],
 		"music": "grassland", "village_music": "village", "names": "grassland",
@@ -25,7 +25,8 @@ const TYPES := {
 		"ground_tint": Color(1, 1, 1), "snow": 1.0, "snow_line": 40.0,
 		"trees": {"pine1": 0.6, "pine2": 0.4},
 		"bushes": false,
-		"enemies": {"snow_wolf": 14, "frost_wisp": 8, "ice_troll": 6, "berserker": 6},
+		"farms": 1, "enemies": {"snow_wolf": 14, "frost_wisp": 8, "ice_troll": 6, "berserker": 6},
+		"dungeons": ["frozen_halls"],   # design/dungeons.md
 		"inn": "res://assets/buildings/longhouse.glb", "houses": ["res://assets/buildings/longhouse.glb"],
 		"music": "north", "village_music": "hall", "names": "north",
 		"fog": Color(0.76, 0.84, 0.95), "sun": Color(0.94, 0.96, 1.0), "frozen_lakes": true,
@@ -40,6 +41,7 @@ const TYPES := {
 		"trees": {"palm": 0.45, "cactus": 0.35, "drybush": 0.2},
 		"bushes": false,
 		"enemies": {"sand_snake": 12, "scorpion": 12, "ember_spirit": 8, "nomad": 6},
+		"dungeons": ["sunken_palace"],  # design/dungeons.md
 		"inn": "res://assets/buildings/sandinn.glb", "houses": ["res://assets/buildings/domehouse.glb"],
 		"music": "desert", "village_music": "oasis", "names": "desert",
 		"fog": Color(0.92, 0.84, 0.7), "distance_fog": false, "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
@@ -55,6 +57,7 @@ const TYPES := {
 		"enemies": {"scarab": 10, "cobra": 10, "mummy": 10, "tomb_guardian": 5},
 		"inn": "res://assets/buildings/temple.glb", "houses": ["res://assets/buildings/mudhouse.glb"],
 		"landmarks": true,
+		"dungeons": ["pyramid"],        # design/dungeons.md: inside the great pyramid of the first group
 		"music": "ancient", "village_music": "oasis", "names": "ancient",
 		"fog": Color(0.95, 0.86, 0.68), "distance_fog": false, "sun": Color(1.0, 0.9, 0.72), "frozen_lakes": false,
 		"sky": [Color(0.28, 0.5, 0.85), Color(0.95, 0.85, 0.65)],
@@ -66,7 +69,8 @@ const TYPES := {
 		"ground_tint": Color(1, 1, 1), "snow": 0.5, "bare": 0.7, "tree_density": 0.6,
 		"trees": {"olive": 0.55, "cypress": 0.45},
 		"bushes": true, "bush_kind": "lavender",
-		"enemies": {"crab": 10, "wind_spirit": 8, "corsair": 6, "hoplite": 6},
+		"farms": 2, "enemies": {"crab": 10, "wind_spirit": 8, "corsair": 6, "hoplite": 6},
+		"dungeons": ["labyrinth"],      # design/dungeons.md: under a ruined palace
 		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb"],
 		"grime": 1.0,         # the whitewashed houses came out spotless: weathered hard (Placement.weather)
 		"distance_fog": false,  # clear Mediterranean air, like the deserts
@@ -84,7 +88,7 @@ const TYPES := {
 		"trees": {"deadtree": 0.4, "darkpine": 0.6},
 		"bushes": true, "bush_kind": "deadbush", "bush_density": 2.5, "eyes": true,
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
-		"enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
+		"farms": 1, "enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
 		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb"],
 		"music": "unholy", "village_music": "chapel", "names": "unholy",

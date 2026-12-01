@@ -1,0 +1,19 @@
+{
+  "job": "338434ec1d",
+  "files": [
+    "farm/barn.glb",
+    "farm/barn.preview.png",
+    "farm/barn.image.png"
+  ],
+  "seed": 1602,
+  "timings": {
+    "text-to-image": 32.5,
+    "check-image": 2.6,
+    "image-to-3d": 135.8,
+    "preview": 3.2,
+    "export-glb": 10.9,
+    "total": 184.9
+  },
+  "server_dir": "2026-11-30/131726-338434ec1d-3d-render-of-a-medieval-wooden-farm-barn",
+  "used_seed": 1602
+}

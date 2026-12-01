@@ -147,6 +147,15 @@ dungeons, treasure.
 - **Ground:** the terrain shader adds drier and darker grass patches, bare-soil spots and soil
   grit (zone key `bare`); **ground clutter** (`world/clutter.gd`) puts grass tufts, flowers and
   pebbles near the hero, more on High graphics quality.
+- **Farms** (`world/farm.gd`; grasslands 2 per zone, Mediterranean 2, North 1, Unholy 1):
+  150-330 m out, near a road, on open level ground. Two plowed fields in the middle, the
+  farmhouse (one of the land's houses) at their head and the barn on their right, both doors
+  toward the fields; on their left a fenced pig pen with 3-5 pigs. The pigs are monsters like
+  wild boars (`pig`: defensive, one group per pen, keeping to it): strike one and the whole pen
+  comes for you. The fields carry their crop in rows: wheat in the grasslands, lavender by the sea,
+  pumpkins in the Unholy lands (the wheat and the pumpkins built in code); the North has no
+  fields. Two farmers (friendly townsfolk) walk between the fields, the pen and the yard. No
+  other monsters camp within 42 m, no trees grow on it.
 - **Town names** (`ZoneNames.town`): every settlement has its own name from the land's
   syllables (Thornwick, Frostvik, Per-Merka, Ravenmora), shown as a banner on walking in through
   the palisade, on the minimap over the inn and on the notice board's messages.

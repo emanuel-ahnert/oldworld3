@@ -44,6 +44,9 @@ var _at_inn := false
 const WIZARD_AT := Vector3(-12.5, 0, -15.0)    ## zone-local, on the plaza by the notice board
 const WIZARD_REACH := 5.0
 var wizard_name := ""
+var merchant_name := ""
+const MERCHANT_AT := Vector3(8.0, 0, -18.5)    ## zone-local, beside the stall
+const MERCHANT_REACH := 5.0
 var _at_wizard := false
 var _in_town = null             ## null until first checked (starting in the town: no banner)
 var checkpoints: Array[Dictionary] = []     ## {name, pos, spawn}
@@ -141,12 +144,17 @@ func build(zone: Zone, seed: int) -> void:
 	_place("res://assets/props/noticeboard.glb", terrain, Vector3(-9, 0, -19), 2.6, PI / 2, true)
 	_place("res://assets/props/stall.glb", terrain, Vector3(11, 0, -17), 4.0, -0.4)
 	# Village people: the merchant beside the stall, two villagers strolling over the plaza.
-	var people := [["merchant", Vector3(8.0, 0, -18.5), false], ["villager", Vector3(-5, 0, -3), true], ["villager2", Vector3(4, 0, 5), true]]
+	var people := [["merchant", MERCHANT_AT, false], ["villager", Vector3(-5, 0, -3), true], ["villager2", Vector3(4, 0, 5), true]]
+	var mrng := RandomNumberGenerator.new()
+	mrng.seed = hash([seed, "merchant"])
+	merchant_name = Villager.MERCHANT_NAMES[mrng.randi() % Villager.MERCHANT_NAMES.size()]
 	for i in people.size():
 		var pp: Array = people[i]
 		if not ResourceLoader.exists("res://assets/characters/%s/%s_color.png" % [pp[0], pp[0]]):
 			continue
 		var v := Villager.new()
+		if pp[0] == "merchant":
+			v.title = "%s the Merchant" % merchant_name
 		v.setup(pp[0], pp[1], terrain, pp[2], seed + i)
 		add_child(v)
 	# The wizard (draws enchantments out of weapons into orbs: Player.extract_enchant), across
@@ -183,6 +191,8 @@ func build(zone: Zone, seed: int) -> void:
 		if zone.dungeons[i].kind == "mausoleum":
 			Graveyard.build_big(self, terrain, zone.dungeons[i].pos, seed + 360 + i)
 		DungeonEntrance.build(self, terrain, zone, i)
+	for i in zone.farms.size():
+		Farm.build(self, terrain, zone.farms[i], zone.type, zone.info, seed + 400 + i)
 	if zone.info.get("landmarks", false):
 		# Two obelisks in front of the temple (inn); each pyramid group: a big pyramid facing the
 		# settlement, two small ones beside it, a pharaoh statue or a sphinx in front.
@@ -198,7 +208,10 @@ func build(zone: Zone, seed: int) -> void:
 			_place(A + "pyramid.glb", terrain, c + side * 31.0 - fwd * 6.0, 16.0, yaw)
 			_place(A + "pyramid.glb", terrain, c - side * 31.0 - fwd * 6.0, 16.0, yaw)
 			if i == 0 or not ResourceLoader.exists(A + "statue.glb"):
-				_place(A + "sphinx.glb", terrain, c + fwd * 32.0, 10.0, yaw)
+				# (Off to the side when the pyramid tomb's gateway is in this pyramid: it lay
+				# across the way in.)
+				var tomb := i == 0 and zone.dungeons.any(func(dg): return dg.kind == "pyramid")
+				_place(A + "sphinx.glb", terrain, c + fwd * (34.0 if tomb else 32.0) + side * (16.0 if tomb else 0.0), 10.0, yaw)
 			else:
 				_place(A + "statue.glb", terrain, c + fwd * 28.0, 5.0, yaw, true)
 
@@ -221,11 +234,15 @@ func _process(_dt: float) -> void:
 	# The inn's merchant: buy and sell in the bags window (B) while close to the inn.
 	# The notice board: quests are handed in and taken on when arriving at the inn.
 	var near_inn := not checkpoints.is_empty() and p.global_position.distance_to(checkpoints[0].pos) < 24.0
-	if near_inn:
+	# The merchant: buy and sell in the bags window (B) while standing by him.
+	var mg := to_global(MERCHANT_AT)
+	if Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH:
 		if p.merchant_until < Combatant.now():
-			p.message.emit("Merchant: open your bags (B) to buy and sell")
+			p.message.emit("%s the Merchant: \"Welcome, traveller! Fine wares, fair prices. Anything to sell?\"" % merchant_name)
 		p.merchant_until = Combatant.now() + 0.5
 		p.merchant_key = Quests.key_of((get_parent() as Zone).cell)
+		p.merchant_name = merchant_name
+	if near_inn:
 		if not _at_inn:
 			p.visit_inn(get_parent() as Zone)
 	_at_inn = near_inn
@@ -240,7 +257,7 @@ func _process(_dt: float) -> void:
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
 	if near_wizard:
 		if not _at_wizard:
-			p.message.emit("%s the Wizard: open your bags (B), and I'll draw an enchantment back out into its orb" % wizard_name)
+			p.message.emit("%s the Wizard: \"Enchanted steel? I can draw the magic back out of it, into its orb. For a price.\"" % wizard_name)
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard

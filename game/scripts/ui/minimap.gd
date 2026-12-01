@@ -196,23 +196,46 @@ func _draw_dungeon(v: Control) -> void:
 	var k := SIZE_PX / SPAN * 2.0                 # twice as close as outside (the lair is small)
 	var w := func(q: Vector2) -> Vector2: return (o + q - _center) * k + Vector2(SIZE_PX, SIZE_PX) / 2
 	var rock := Color(0.42, 0.33, 0.24)
+	# The Labyrinth: only where the hero has been (a way half drawn into what he hasn't seen).
+	var fog: bool = dg.plan.get("maze", false)
 	for t in dg.plan.tunnels:
+		var tp: Array = t.pts
+		var tr: float = float(t.r[0]) if t.has("r") else Dungeon.TUNNEL_R
+		if fog and int(t.nodes[0]) >= 0:
+			var sa := dg.seen.has(int(t.nodes[0]))
+			var sb := dg.seen.has(int(t.nodes[1]))
+			if not sa and not sb:
+				continue
+			if not (sa and sb):
+				var a: Vector2 = tp[0] if sa else tp[1]
+				tp = [a, a.lerp(tp[1] if sa else tp[0], 0.5)]
 		var pts := PackedVector2Array()
-		for q: Vector2 in t.pts:
+		for q: Vector2 in tp:
 			pts.append(w.call(q))
-		v.draw_polyline(pts, rock, Dungeon.TUNNEL_R * 2.0 * k)
+		v.draw_polyline(pts, rock, tr * 2.0 * k)
 		for q in pts:
-			v.draw_circle(q, Dungeon.TUNNEL_R * k, rock)
+			v.draw_circle(q, tr * k, rock)
 	for c in dg.plan.caves:
+		if fog and not dg.seen.has(int(c.node)):
+			continue
 		v.draw_circle(w.call(c.c), float(c.r) * k, rock)
+	if dg.thread and dg.thread.points.size() > 1:
+		var tl := PackedVector2Array()
+		for q: Vector3 in dg.thread.points:
+			tl.append(w.call(Vector2(q.x, q.z)))
+		v.draw_polyline(tl, Color(0.85, 0.1, 0.08), 1.5)
 	v.draw_circle(w.call(Vector2(0, 2.0)), 5.0, Color(0.8, 0.88, 1.0))
 	for ch in dg.chests:
+		if fog and not dg.seen.has(_nearest_node(dg, Vector2(ch.position.x, ch.position.z))):
+			continue
 		if not ch.opened:
 			var cm: Vector2 = w.call(Vector2(ch.position.x, ch.position.z))
 			v.draw_rect(Rect2(cm - Vector2(3.5, 3.5), Vector2(7, 7)), Color(1, 0.8, 0.2))
 	var need := _needed()
 	for e in dg.enemies:
 		if not is_instance_valid(e) or e.stats.dead:
+			continue
+		if fog and e.state != Enemy.State.CHASE and not dg.seen.has(_nearest_node(dg, Vector2(e.position.x, e.position.z))):
 			continue
 		var em: Vector2 = w.call(Vector2(e.position.x, e.position.z))
 		if _wanted(e, need):
@@ -228,6 +251,18 @@ func _draw_dungeon(v: Control) -> void:
 	var r := Vector2(-f.y, f.x)
 	v.draw_colored_polygon(PackedVector2Array([p + f * 8.0, p - f * 5.0 + r * 5.0, p - f * 5.0 - r * 5.0]), Color(1, 1, 1))
 	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.55, 0.45, 0.3), false, 2.0)
+
+
+## The Labyrinth's plan node nearest a dungeon-local point (the map's fog).
+static func _nearest_node(dg: Dungeon, q: Vector2) -> int:
+	var best := -1
+	var bd := 1e9
+	for i in dg.plan.nodes.size():
+		var d := q.distance_squared_to(dg.plan.nodes[i])
+		if d < bd:
+			bd = d
+			best = i
+	return best
 
 
 ## Quest targets (enemies a quest still needs) are cyan on the map, and seen from further off.

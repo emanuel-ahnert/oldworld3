@@ -39,6 +39,17 @@ extends Node3D
 ##   --at-lair         test: start 14 m in front of the start zone's dungeon entrance, facing it
 ##   --dungeon         test: go into the start zone's first dungeon (--dungeon-at X,Z: then to
 ##                     that spot inside; --dungeon-boss N: in front of boss N's chamber)
+##   --crypt-view K    test (with --dungeon): in front of the Mausoleum's or the pyramid tomb's first niche of
+##                     kind K (loculi, ossuary, tomb; sarcophagus, false_door, canopic, statue,
+##                     chest) or number K, facing it (--crypt-side, --crypt-yaw; --crypt-back M:
+##                     that far in front of it, default 1.1)
+##   --dungeon-calm    test (with --dungeon): the dungeon's monsters stand still (stunned)
+##   --rush-dodge      test (with --dungeon): the hero steps aside before each Bull Rush
+##   --thread-test     test (Labyrinth): walks 10 m in and back, prints the thread's length
+##   --dungeon-log     test (with --dungeon): the hero's health and the nearest monster, every 100 frames
+##   --dungeon-mob K   test (with --dungeon): all the dungeon's monsters (not the bosses) of kind K
+##   --no-hero         test: the hero unseen (screenshots of a place)
+##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
 ##   --lair-quest      test: the start zone's lair quest is on
 ## Quality (defaults tuned for the Vega 8 laptop, see design/tech-stack.md):
 ##   --scale F         3D render scale with FSR upscaling (default 0.75; 1.0 = native)
@@ -65,6 +76,8 @@ var _last_save := 0.0
 var _saved_pos := Vector3.ZERO
 var _bench_start := -1.0
 var _tour_i := 0
+var _rupture_evis := 1.0
+var _rupture_hp := 0
 var _guard_test_e: Enemy
 var _tour_next := 150
 var _bench_frames := 0
@@ -171,6 +184,15 @@ func _ready() -> void:
 		var at := c + dir * 75.0
 		start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
 		face = atan2(dir.x, dir.z)
+	if args.has("at-farm") and not first.farms.is_empty():
+		# Test: --farm-dist m (default 30) in front of the zone's first farm (its town side),
+		# looking at it.
+		var ff: Dictionary = first.farms[0]
+		var fwd := Basis(Vector3.UP, float(ff.yaw)) * Vector3(0, 0, 1)
+		var at: Vector3 = Vector3(ff.pos) + fwd * float(args.get("farm-dist", 30.0))
+		start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
+		face = float(ff.yaw)
+		print("FARM at %s, %d in this zone" % [Vector3(ff.pos).snapped(Vector3.ONE), first.farms.size()])
 	if args.has("chest") and not first.chests.is_empty():
 		var cp := first.chests[clampi(int(args.chest) if args.chest is String else 0, 0, first.chests.size() - 1)].position + Vector3(5, 0, 0)
 		start = Vector3(cp.x + first.position.x, 0, cp.z + first.position.z)
@@ -868,7 +890,7 @@ func _process(_dt: float) -> void:
 		var dl := Vector3(0, 0.1, 0)
 		if args.has("dungeon-boss"):
 			var bc: Dictionary = World.dungeon.plan.bosses[clampi(int(args["dungeon-boss"]), 0, World.dungeon.plan.bosses.size() - 1)]
-			var q: Vector2 = bc.c - bc.dir * (Dungeon.BOSS_R + 2.5)
+			var q: Vector2 = bc.c - bc.dir * (float(bc.get("r", Dungeon.BOSS_R)) + 2.5)
 			dl = Vector3(q.x, 0.1, q.y)
 			player.rotation.y = atan2(-bc.dir.x, -bc.dir.y)
 		else:
@@ -877,6 +899,56 @@ func _process(_dt: float) -> void:
 		player.global_position = World.dungeon.to_global(dl)
 		if args.has("dungeon-face"):
 			player.rotation.y = deg_to_rad(float(args["dungeon-face"]))     # test: 180 faces the daylight
+		if args.has("cam-yaw"):
+			player.cam_yaw = deg_to_rad(float(args["cam-yaw"]))          # (entering set it back to 0)
+	var deco: CryptDecor = (World.dungeon.decor if World.dungeon.decor else (World.dungeon.tomb_decor if World.dungeon.tomb_decor else World.dungeon.hall_decor)) if World.dungeon else null
+	if args.has("crypt-view") and _frame == 41 and deco:
+		# Test: in front of the crypt's facade N (or the first of a kind), the camera facing it.
+		var sp: Array = deco.spots
+		var v := String(args["crypt-view"])
+		var pick: Array = sp[0]
+		for f in sp:
+			if f[0] == v:
+				pick = f
+				break
+		if v.is_valid_int():
+			pick = sp[clampi(int(v), 0, sp.size() - 1)]
+		var fy: float = pick[2]
+		var fw := Vector3(sin(fy), 0, cos(fy))
+		var side := Vector3(cos(fy), 0, -sin(fy))
+		var at: Vector3 = pick[1] + fw * float(args.get("crypt-back", "1.1")) + side * float(args.get("crypt-side", "1.7"))
+		player.global_position = World.dungeon.to_global(Vector3(at.x, 0.1, at.z))
+		player.rotation.y = fy + World.dungeon.global_rotation.y
+		player.cam_yaw = deg_to_rad(float(args.get("crypt-yaw", "0")))
+		print("CRYPT VIEW %s of %d at %s; kinds %s" % [pick[0], sp.size(), pick[1], sp.map(func(f): return f[0])])
+	if args.has("dungeon-log") and World.dungeon and _frame % 100 == 0:
+		# Test: the hero's health and the nearest monster's distance, every 100 frames.
+		var near := 1e9
+		var ne: Enemy = null
+		for e in World.dungeon.enemies:
+			if is_instance_valid(e) and not e.stats.dead and e.global_position.distance_to(player.global_position) < near:
+				near = e.global_position.distance_to(player.global_position)
+				ne = e
+		print("LOG frame %d hp %d nearest %.1f %s state %d still %s" % [_frame, player.stats.hp, near, ne.kind if ne else "", ne.state if ne else -1, ne._statue_still if ne else false])
+	if args.has("thread-test") and World.dungeon and World.dungeon.thread and _frame >= 60 and _frame <= 262:
+		# Test: the hero walks 10 m in along the entry and back; the thread grows, then winds up.
+		var k := _frame - 60
+		var z := -2.5 - (k if k <= 100 else 200 - k) * 0.1
+		player.global_position = World.dungeon.to_global(Vector3(0.3, 0.1, z))
+		if k == 100 or k == 202:
+			print("THREAD frame %d: %d points" % [_frame, World.dungeon.thread.points.size()])
+	if args.has("rush-dodge") and World.dungeon:
+		# Test: the hero steps aside just before a Bull Rush starts running.
+		for e in World.dungeon.enemies:
+			if is_instance_valid(e) and e._rush == 1 and e._rush_t - Combatant.now() < 0.25 and float(e.get_meta("dodged", -1.0)) != e._rush_t:
+				e.set_meta("dodged", e._rush_t)
+				player.global_position += Vector3(-e._rush_dir.z, 0, e._rush_dir.x) * 2.4
+				print("DODGE at frame %d" % _frame)
+	if args.has("dungeon-calm") and World.dungeon and _frame >= 41 and _frame <= 43:
+		for e in World.dungeon.enemies:
+			e.stats.stun_until = Combatant.now() + 300.0     # test: they stand (screenshots)
+	if args.has("no-hero") and _frame == 42:
+		player.visible = false                        # test: screenshots of the place alone
 	if args.has("ray-test") and World.dungeon and _frame == 60:
 		var sp := player.get_world_3d().direct_space_state
 		var from := player.global_position + Vector3(0, 1.6, 0)
@@ -1437,6 +1509,32 @@ func _process(_dt: float) -> void:
 			var chasing: Array = World.dungeon.enemies.filter(func(o): return o.state == Enemy.State.CHASE)
 			print("SOCIAL pulled %s; near it, other groups: %s; chasing now: %s; the sapped %s is %s" % [e.kind, others.map(func(o): return o.kind), chasing.map(func(o): return o.kind), sapped.kind, Enemy.State.keys()[sapped.state]])
 			break
+	if args.has("farm-aerial") and _frame == 30:
+		# Test (with --at-farm): a camera above the farm, looking down at it from its town side.
+		var fz: Zone = zones.zone_at(player.global_position)
+		if fz and not fz.farms.is_empty():
+			var ff: Dictionary = fz.farms[0]
+			var c: Vector3 = fz.position + Vector3(ff.pos) + Basis(Vector3.UP, float(ff.yaw)) * (Vector3(-19, 0, 6) if args.has("aerial-pen") else (Vector3(19, 0, 10) if args.has("aerial-barn") else Vector3(0, 0, 6)))
+			var cam := Camera3D.new()
+			add_child(cam)
+			var far := 0.25 if args.has("aerial-pen") else 1.0
+			cam.global_position = c + Basis(Vector3.UP, float(ff.yaw)) * Vector3(float(args.get("aerial-side", 0.0)), 0, 30 * far) + Vector3(0, 24 * far, 0)
+			if args.has("aerial-barn"):
+				cam.global_position = c + Basis(Vector3.UP, float(ff.yaw)) * Vector3(-16, 0, 2) + Vector3(0, 5, 0)
+			c.y = World.height_at(c.x, c.z)
+			cam.look_at(c, Vector3.UP)
+			cam.current = true
+	if args.has("pig-test") and player and _frame == 120:
+		# Test (with --at-farm): the hero strikes one of the farm's pigs: does the pen come?
+		var pigs: Array = World.enemies.filter(func(e): return e.kind == "pig")
+		if not pigs.is_empty():
+			var pg: Enemy = pigs.reduce(func(a, b): return a if a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b)
+			print("PIGS %d near the hero; levels %s; animated %s" % [pigs.size(), pigs.map(func(e): return e.stats.level), pg._canim != null])
+			pg.stats.take_damage(5, false, player.stats)
+			pg.engage()
+	if args.has("pig-test") and player and _frame == 160:
+		var pigs2: Array = World.enemies.filter(func(e): return e.kind == "pig" and e.global_position.distance_to(player.global_position) < 80.0)
+		print("PIGS chasing: %d of %d" % [pigs2.filter(func(e): return e.state == Enemy.State.CHASE).size(), pigs2.size()])
 	if args.has("walk-out") and World.dungeon:
 		# Test (with --dungeon): from 10 m in, the hero runs back out to the daylight.
 		if _frame == 60:
@@ -1535,6 +1633,29 @@ func _process(_dt: float) -> void:
 		for i in 3:
 			player.stats.take_damage(40, false, ce.stats)
 		print("CHEAT DEATH: alive %s hp %d -> after 3 hits %d, dodging %s" % [not player.stats.dead, hp0, player.stats.hp, player.stats.has_buff("cheat_death")])
+	if args.has("rupture-test") and player and _frame == 85 and not World.enemies.is_empty():
+		player.set_target(World.enemies.reduce(func(a, b): return a if a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b))
+	if args.has("rupture-test") and player and player.target:
+		# Test (rogue level 10+, --fight KIND --nobot): 5 combo points into Rupture; its whole bleed
+		# against Eviscerate's average hit with the same points (500 rolls, not dealt).
+		var rt: Enemy = player.target
+		if _frame == 90:
+			var sum := 0
+			for i in 500:
+				sum += int(player.stats.roll_damage(rt.stats, 27.0 * 5, false).amount)
+			_rupture_evis = sum / 500.0
+			player.loadout[5] = "rupture"
+			player.combo = 5
+			player.stats.energy = 100.0
+			_rupture_hp = rt.stats.hp
+			player.use_ability(6)
+			player.auto_attacking = false
+			var rsum := 0
+			for i in 500:
+				rsum += ceili(float(player.stats.roll_damage(rt.stats, 27.0 * 5, false).amount) * Player.RUPTURE_MULT / Player.RUPTURE_TICKS) * Player.RUPTURE_TICKS
+			print("RUPTURE on %s (hp %d): %s per tick; on average %.0f in all vs eviscerate's %.0f = x%.2f" % [rt.kind, rt.stats.max_hp, rt.stats.dots.get("rupture", {}).get("amount", "none"), rsum / 500.0, _rupture_evis, rsum / 500.0 / _rupture_evis])
+		if _frame == 90 + 16 * 60:
+			print("RUPTURE dealt %d over 15 s = %.2f x eviscerate's average; still bleeding %s" % [_rupture_hp - rt.stats.hp, (_rupture_hp - rt.stats.hp) / _rupture_evis, rt.stats.dots.has("rupture")])
 	if args.has("potion-test") and _frame == 60:
 		player.merchant_until = 1e9
 		player.merchant_key = "0,0"

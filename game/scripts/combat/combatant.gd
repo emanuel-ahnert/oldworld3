@@ -206,6 +206,12 @@ func add_dot(name: String, duration: float, fraction: float, source: Combatant, 
 	dots[name] = {"until": now() + duration, "next": now() + TICK, "amount": maxi(1, roundi(max_hp * fraction)), "source": source, "heal": heal, "drain": drain}
 
 
+## A damage over time of a set amount per tick (Rupture: rolled from the rogue's own hit),
+## `ticks` ticks of TICK s.
+func add_dot_amount(name: String, ticks: int, amount: int, source: Combatant) -> void:
+	dots[name] = {"until": now() + ticks * TICK, "next": now() + TICK, "amount": maxi(1, amount), "source": source, "heal": false, "drain": false}
+
+
 ## A stacking damage over time (the Poison Orb's venom): each application adds a stack (up to
 ## `max_stacks`, `fraction` of max health per tick each) and renews the duration; the ticks
 ## keep their rhythm.

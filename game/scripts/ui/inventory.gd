@@ -25,6 +25,7 @@ var _money: Label
 var _shop_box: VBoxContainer
 var _shop_list: VBoxContainer
 var _shop: Array = []
+var _shop_title: Label
 var _wiz_box: VBoxContainer
 var _wiz_title: Label
 var _wiz_list: VBoxContainer
@@ -76,7 +77,8 @@ func _ready() -> void:
 
 	_shop_box = VBoxContainer.new()
 	row.add_child(_shop_box)
-	_shop_box.add_child(_title("Merchant"))
+	_shop_title = _title("Merchant")
+	_shop_box.add_child(_shop_title)
 	_shop_list = VBoxContainer.new()
 	_shop_box.add_child(_shop_list)
 
@@ -336,6 +338,7 @@ func _rebuild() -> void:
 		_bag_grid.add_child(b)
 	_money.text = "Money: %s    Potions (G): %d" % [Items.money_text(player.money), player.potion_count()]
 
+	_shop_title.text = "%s the Merchant" % player.merchant_name if player.merchant_name != "" else "Merchant"
 	for c in _wiz_list.get_children():
 		c.queue_free()
 	_wiz_title.text = "%s the Wizard" % player.wizard_name if player.wizard_name != "" else "Wizard"

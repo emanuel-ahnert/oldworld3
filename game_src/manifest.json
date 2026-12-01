@@ -1454,6 +1454,38 @@
         }
       ],
       "post": "copied to game/assets/buildings/mausoleum.glb"
+    },
+    "raw/farm/pig.glb": {
+      "batch": "batch16.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a plump pink farm pig with a curly tail standing on all four legs, side three-quarter view, full body, stylized fantasy game creature, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, cropped, lying, boar, tusks",
+          "seed": 1601,
+          "faces": 8000,
+          "texture": 1024,
+          "job": "d5727230f4",
+          "server_dir": "2026-11-30/131357-d5727230f4-3d-render-of-a-plump-pink-farm-pig-with"
+        }
+      ],
+      "post": "copied to game/assets/creatures/pig.glb, rigged by tools/build_creatures.sh (pig_rig.glb)"
+    },
+    "raw/farm/barn.glb": {
+      "batch": "batch16.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a medieval wooden farm barn with dark weathered planks, a steep thatched roof and big double doors, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, cropped",
+          "seed": 1602,
+          "faces": 10000,
+          "texture": 1024,
+          "job": "338434ec1d",
+          "server_dir": "2026-11-30/131726-338434ec1d-3d-render-of-a-medieval-wooden-farm-barn"
+        }
+      ],
+      "post": "copied to game/assets/buildings/barn.glb"
     }
   }
 }

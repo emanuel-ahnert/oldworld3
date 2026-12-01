@@ -1,0 +1,19 @@
+{
+  "job": "a930bf866b",
+  "files": [
+    "frozen/mammoth.glb",
+    "frozen/mammoth.preview.png",
+    "frozen/mammoth.image.png"
+  ],
+  "seed": 1804,
+  "timings": {
+    "text-to-image": 32.6,
+    "check-image": 2.3,
+    "image-to-3d": 57.4,
+    "preview": 1.1,
+    "export-glb": 7.4,
+    "total": 100.8
+  },
+  "server_dir": "2026-11-30/234327-a930bf866b-3d-render-of-a-woolly-mammoth-standing-o",
+  "used_seed": 1804
+}

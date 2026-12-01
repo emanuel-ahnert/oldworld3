@@ -66,7 +66,18 @@ const WIZARD_LOOK := {"mh": "male", "dress": {
 	"shoes": Color(0.12, 0.09, 0.07), "gear/mage_head": Color(0.1, 0.13, 0.36), "beard_full": Color(0.7, 0.7, 0.72)}}
 const WIZARD_NAMES := ["Aldous", "Merrin", "Thalben", "Ozric", "Belamir", "Fennick", "Quillon", "Erasmus", "Tobias",
 	"Alaric", "Cornelius", "Ignatius", "Barnaby", "Lucan", "Mordecai", "Percival", "Septimus", "Wendel"]
-var title := ""                   ## a name over the head (the wizard)
+var title := ""
+var spots: Array = []             ## zone-local places it strolls between (a farmer), else round home
+const MERCHANT_NAMES := ["Godric", "Hamish", "Bertram", "Oswald", "Tobin", "Wilmot", "Ansel", "Crispin", "Dunstan",
+	"Edgar", "Fulke", "Gilbert", "Hubert", "Jasper", "Lambert", "Matthias", "Roderick", "Silas"]                   ## a name over the head (the wizard)
+
+
+## Farmers (Farm): plain linen and wool, work boots; men and women, hair from dark to fair.
+static func farmer_look(rng: RandomNumberGenerator) -> Dictionary:
+	var shirts := [Color(0.72, 0.66, 0.54), Color(0.55, 0.47, 0.34), Color(0.44, 0.38, 0.3), Color(0.6, 0.56, 0.5)]
+	return {"mh": "male" if rng.randf() < 0.6 else "female", "dress": {
+		"shirt": shirts[rng.randi() % shirts.size()], "trousers": Color(0.3, 0.24, 0.16).lerp(Color(0.24, 0.26, 0.2), rng.randf()),
+		"shoes": Color(0.2, 0.12, 0.06), "hair": HAIR[rng.randi() % HAIR.size()]}}
 
 
 static func townsfolk_look(rng: RandomNumberGenerator) -> Dictionary:
@@ -132,10 +143,14 @@ func _process(dt: float) -> void:
 		_model.anim.set_move("idle")
 		_wait -= dt
 		if _wait <= 0.0:
-			# Next spot: somewhere on the plaza around home.
-			var a := _rng.randf() * TAU
-			var r := _rng.randf_range(3.0, 12.0)
-			_target = home + Vector3(cos(a) * r, 0, sin(a) * r)
+			# Next spot: one of its places (a farmer), or somewhere on the plaza around home.
+			if not spots.is_empty():
+				var sp: Vector3 = spots[_rng.randi() % spots.size()]
+				_target = Vector3(sp.x, 0, sp.z)
+			else:
+				var a := _rng.randf() * TAU
+				var r := _rng.randf_range(3.0, 12.0)
+				_target = home + Vector3(cos(a) * r, 0, sin(a) * r)
 			_wait = _rng.randf_range(3.0, 10.0)
 		return
 	var step := to.normalized() * minf(WALK * dt, to.length())
