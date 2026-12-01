@@ -13,6 +13,10 @@ var tip := Vector3(0, 0.8, 0)
 var _arcs: MeshInstance3D
 var _light: OmniLight3D
 var _next := 0.0
+var _fall: CPUParticles3D          ## poison: the falling drops (hidden while the blade moves)
+var _last := Vector3.INF
+var _speed := 0.0                  ## m/s the blade moves, smoothed
+var _still := 0.0                  ## s it has been still
 static var _arc_mat: StandardMaterial3D
 
 
@@ -149,6 +153,7 @@ func _build() -> void:
 			cling.color_ramp = _drop_ramp([0.0, 0.2, 0.85, 1.0], [0.0, 0.95, 0.95, 0.0])
 			add_child(cling)
 			var fall := _drops(2, 0.5, false)
+			_fall = fall
 			fall.direction = Vector3.DOWN
 			fall.spread = 8.0
 			fall.gravity = Vector3(0, -1.8, 0)
@@ -220,9 +225,11 @@ func _glow(c: Color, energy: float, r: float, at: Vector3) -> OmniLight3D:
 	return l
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if _fall:
+		_fall_process(dt)
 	var t := Time.get_ticks_msec() / 1000.0
 	match kind:
 		"flame":
@@ -243,6 +250,26 @@ func _process(_dt: float) -> void:
 						var b := clampf(a + randf_range(0.3, 0.6), 0.0, 1.0)
 						add_bolt(st, base.lerp(tip, a), base.lerp(tip, b), 0.035, 0.007, 6)
 					_arcs.mesh = st.commit()
+
+
+## Poison: falling drops only while the blade is still. Once it moves (walking, a swing) they
+## are gone at once (drops left in the air behind it flew about), and come back when it has
+## been still a moment; the drops on the blade stay.
+func _fall_process(dt: float) -> void:
+	var p := global_position
+	if _last != Vector3.INF and dt > 0.0:
+		_speed = lerpf(_speed, p.distance_to(_last) / dt, 1.0 - exp(-12.0 * dt))
+	_last = p
+	if _speed > 0.8:
+		_still = 0.0
+		if _fall.visible:
+			_fall.visible = false
+			_fall.emitting = false
+	else:
+		_still += dt
+		if not _fall.visible and _still > 0.4:
+			_fall.visible = true
+			_fall.restart()
 
 
 ## A jagged bolt from a to b as two crossed ribbons (seen from any side): `jag` how far its

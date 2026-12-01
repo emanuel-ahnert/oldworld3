@@ -920,7 +920,6 @@ func _use_abilities(t: float, dist: float) -> void:
 			"pistol_shot":
 				if dist > 4.0 and dist < 25.0:
 					_cooldowns[a] = t + 30.0
-					callout("Pistol Shot", Color(1, 0.7, 0.4))
 					Audio.sfx("crit", -6.0)
 					_hit_player(60.0, a)
 			"dark_pact":
@@ -943,7 +942,6 @@ func _use_abilities(t: float, dist: float) -> void:
 						p.stats.add_dot(dot, Combatant.DISEASE_TIME, 0.025, stats)     # longer, weaker; halves healing
 					else:
 						p.stats.add_dot(dot, 15.0, 0.04, stats)
-					callout(String(a).replace("_", " ").capitalize(), Color(0.6, 1, 0.4) if a == "venom_bite" else Color(0.7, 0.8, 0.35) if a == "infected_bite" else Color(1, 0.55, 0.2))
 					var delay := _strike()
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
@@ -958,7 +956,6 @@ func _use_abilities(t: float, dist: float) -> void:
 						delay = CharAnimator.impact("strike")
 					else:
 						delay = _strike()
-					callout("Troll Smash" if a == "troll_smash" else "Cleave", Color(1, 0.6, 0.3))
 					_hit_later(delay, 60.0 if a == "troll_smash" else 55.0, a)
 			"berserk":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff("berserk"):
@@ -979,7 +976,6 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + 12.0
 					World.player.stats.slow(5.0, 0.7)
-					callout("Wrap", Color(0.9, 0.85, 0.6))
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
 					_hit_later(CharAnimator.impact("attack2") if humanoid else _strike(), 40.0, a)
@@ -996,7 +992,6 @@ func _use_abilities(t: float, dist: float) -> void:
 					_cooldowns[a] = t + 8.0
 					var r := stats.roll_damage_elem(World.player.stats, 50.0, "Holy")
 					World.player.stats.take_damage(r.amount, r.crit, stats)
-					callout("Sun Strike", Color(1, 0.9, 0.4))
 					if humanoid:
 						humanoid.anim.play_shot("strike")
 			"sandstorm":
@@ -1052,7 +1047,9 @@ func _use_abilities(t: float, dist: float) -> void:
 
 
 ## An ability's name over him, above the nameplate (apart from the combat numbers, which
-## rise and stack below it): what he's doing, the one thing to read in a fight. Pops in, holds,
+## rise and stack below it): what he's doing, the one thing to read in a fight. Only for what
+## the hero can answer (step out of, aside from, away from: a charge, Sandstorm, Avalanche,
+## Ring of Fire, Bull Rush, Smoke Screen); plain blows (bites, smashes, Cleave) go unsaid. Pops in, holds,
 ## fades; a new one replaces the last.
 var _callout: Label3D
 

@@ -2265,6 +2265,9 @@ func _camp_process(dt: float) -> void:
 
 # --- movement ----------------------------------------------------------------------------
 
+var _prints: Footprints          ## snow and sand keep the hero's footprints a while
+
+
 func _physics_process(dt: float) -> void:
 	var t := Combatant.now()
 	if stats.dead:
@@ -2276,6 +2279,11 @@ func _physics_process(dt: float) -> void:
 	_combat_process(t)
 	_camp_process(dt)
 	_lava_process(dt)
+	if _prints == null and World.root:
+		_prints = Footprints.new()
+		World.root.add_child(_prints)
+	if _prints:
+		_prints.step(global_position, is_on_floor(), stats.wading)
 	if World.zones and not World.zones.zones.has(World.zones.cell_of(global_position)):
 		if not World.zones.ensure_here(global_position):
 			velocity = Vector3.ZERO                       # a zone still building: wait, don't fall

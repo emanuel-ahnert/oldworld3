@@ -31,6 +31,10 @@
 - **Ground materials** blended in the terrain shader: grass, dirt (roads, camp grounds), rock
   (slopes steeper than ~35°), sand/mud by water. Textures are generated
   ([asset-pipeline.md](asset-pipeline.md)), made seamless, tiled every few meters.
+- **Footprints** (`world/footprints.gd`): in snow (the North, and snow caps above a zone's
+  snow line) and sand (Desert, Ancient Desert) the hero leaves a print every 0.72 m, left and
+  right, pressed into the slope; each lasts 12 s, fading over the last 5. Not in water, a
+  dungeon or on something standing on the ground. Test: `--prints-log`.
 - Walkable: slopes up to 45°; steeper is a wall.
 - Collision: Godot `HeightMapShape3D` per chunk.
 

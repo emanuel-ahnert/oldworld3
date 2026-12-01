@@ -29,7 +29,8 @@
   "(Champion)" and the orange health bar, but no names or modifiers of their own.
 - **About two levels above the zone**: the zone's enemies are levels 5d−4 … 5d (d = the zone's
   difficulty), its champion 5d+1; dungeon monsters are 5d … 5d+1.
-- **Smaller groups** because of that: 1–2 monsters, rarely 3. Inside a dungeon a pulled
+- **Smaller groups** because of that: 1–2 monsters, never 3, and no two groups closer than
+  14 m with open way between them (`Dungeon.GROUP_GAP`), so a pull brings one group, not 4-5. Inside a dungeon a pulled
   monster brings along **every monster within 10 m, of any kind**, with open way between them
   (not through the rock of the next tunnel), and they in turn theirs (`Enemy._social_peers`).
   A sapped or polymorphed monster is never pulled along, and calls nobody.
@@ -75,7 +76,7 @@
   **Torches** on the walls light it (flickering, warm), with darkness between them; crates and
   boulders lie about.
 - Monsters: goblins (55%), Goblin Brutes (25%: big, an axe, berserk when hurt) and Goblin
-  Hexers (20%: small, throwing dark bolts), in groups of 1–2 (rarely 3): one in the cave, then
+  Hexers (20%: small, throwing dark bolts), in groups of 1–2: one in the cave, then
   every 10–13 m along the tunnels, the first about 10 m in. The bosses are goblins or brutes.
 
 ## 6. The Mausoleum (Unholy lands)

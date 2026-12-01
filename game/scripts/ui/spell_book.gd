@@ -2,8 +2,8 @@ class_name SpellBook
 extends CanvasLayer
 ## The abilities menu (N; Oldworld2 game-design 7.3): on the left the 6 action-bar slots and the
 ## 3 passive slots, on the right the class's learned abilities and passives (the others appear
-## when their level is reached), then the perks (always on once learned, no slot); details of
-## the selected entry at the bottom. A passive works only while it is in a passive slot.
+## when their level is reached); the learned perks (always on, no slot) on the left under the
+## passive slots; details of the selected entry at the bottom. A passive works only while it is in a passive slot.
 ## Keyboard first: Up/Down (W/S) move, Left/Right (A/D) switch sides, Space/Enter: on a known
 ## ability or passive puts it into the first free slot of its kind, or (none free, or already
 ## slotted) lets you pick the slot (one already slotted swaps places); on a slot takes it out.
@@ -92,7 +92,7 @@ func close() -> void:
 	get_tree().paused = false
 
 
-## Right side: the class's abilities, then the passives, then the perks ([kind, data]).
+## Right side: the class's abilities, then the passives ([kind, data]).
 ## Learned abilities and passives only (the rest stays hidden until its level).
 func _entries() -> Array:
 	var out: Array = []
@@ -103,17 +103,19 @@ func _entries() -> Array:
 	for p: Array in AbilityText.PASSIVES.get(player.cls, []):
 		if lvl >= int(p[0]):
 			out.append(["passive", p])
-	for p: Array in player.perks():
-		if lvl >= int(p[0]):
-			out.append(["perk", p])
 	return out
 
 
+## The learned perks (left side, under the passive slots: always on, so always "selected").
+func _perks() -> Array:
+	return player.perks().filter(func(p): return player.stats.level >= int(p[0]))
+
+
 func _count(side: int) -> int:
-	return Player.SLOTS + Player.PASSIVE_SLOTS if side == 0 else _entries().size()
+	return Player.SLOTS + Player.PASSIVE_SLOTS + _perks().size() if side == 0 else _entries().size()
 
 
-## Left rows: 0..5 action slots, 6..8 passive slots. While picking, only the matching group.
+## Left rows: 0..5 action slots, 6..8 passive slots, then the perks. While picking, only the matching group.
 func _move(step: int) -> void:
 	if _side == 0 and _pending != "":
 		var lo := Player.SLOTS if _pending_passive else 0
@@ -143,11 +145,15 @@ func _refresh() -> void:
 	for j in Player.PASSIVE_SLOTS:
 		var nm: String = player.passive_loadout[j]
 		_left.add_child(_entry_row(0, Player.SLOTS + j, "◇   %s" % (nm if nm != "" else "—"), "", INK if nm != "" else FADED, nm))
+	var perks := _perks()
+	if not perks.is_empty():
+		_left.add_child(_label("Perks", 18, GILT))
+		for j in perks.size():
+			_left.add_child(_entry_row(0, Player.SLOTS + Player.PASSIVE_SLOTS + j, "◆   %s" % perks[j][1], "always on", INK, perks[j][1]))
 	_right.add_child(_label("Abilities", 18, GILT))
 	var lvl := player.stats.level
 	var entries := _entries()
 	var passive_header := false
-	var perk_header := false
 	for k in entries.size():
 		var e: Array = entries[k]
 		if e[0] == "active":
@@ -156,12 +162,6 @@ func _refresh() -> void:
 			var s := player.slot_of(a.id)
 			var where := ("key %d" % (s + 1)) if s >= 0 else ""
 			_right.add_child(_entry_row(1, k, a.name, where if learned else "level %d" % int(a.level), INK if learned else FADED))
-		elif e[0] == "perk":
-			if not perk_header:
-				perk_header = true
-				_right.add_child(_label("Perks", 18, GILT))
-			var pk: Array = e[1]
-			_right.add_child(_entry_row(1, k, pk[1], "always on", INK))
 		else:
 			if not passive_header:
 				passive_header = true
@@ -215,7 +215,10 @@ func _entry_row(side: int, i: int, text: String, value: String, color: Color, ic
 
 func _show_details() -> void:
 	var text := ""
-	if _side == 0 and _row[0] >= Player.SLOTS:
+	if _side == 0 and _row[0] >= Player.SLOTS + Player.PASSIVE_SLOTS:
+		var pk: Array = _perks()[_row[0] - Player.SLOTS - Player.PASSIVE_SLOTS]
+		text = "%s\nPerk, level %d (always on, no slot)\n%s" % [pk[1], int(pk[0]), AbilityText.fill(pk[2])]
+	elif _side == 0 and _row[0] >= Player.SLOTS:
 		var nm: String = player.passive_loadout[_row[0] - Player.SLOTS]
 		text = "Empty passive slot." if nm == "" else ""
 		for p: Array in player.passives():
@@ -228,9 +231,6 @@ func _show_details() -> void:
 		var e: Array = _entries()[_row[1]]
 		if e[0] == "active":
 			text = AbilityText.describe(player.cls, e[1], 0)
-		elif e[0] == "perk":
-			var pk: Array = e[1]
-			text = "%s\nPerk, level %d (always on, no slot)\n%s" % [pk[1], int(pk[0]), AbilityText.fill(pk[2])]
 		else:
 			var p: Array = e[1]
 			text = "%s\nPassive, level %d\n%s" % [p[1], int(p[0]), AbilityText.fill(p[2])]
@@ -244,6 +244,10 @@ func _show_details() -> void:
 
 func _select() -> void:
 	_status.text = ""
+	if _side == 0 and _row[0] >= Player.SLOTS + Player.PASSIVE_SLOTS:
+		if _pending == "":
+			_status.text = "%s is a perk: always on, it needs no slot." % _perks()[_row[0] - Player.SLOTS - Player.PASSIVE_SLOTS][1]
+		return
 	if _side == 0 and _row[0] >= Player.SLOTS:
 		var j: int = _row[0] - Player.SLOTS
 		var pl := player.passive_loadout.duplicate()
@@ -274,9 +278,6 @@ func _select() -> void:
 		player.loadout_changed.emit()
 		return
 	var e: Array = _entries()[_row[1]]
-	if e[0] == "perk":
-		_status.text = "%s is a perk: always on, it needs no slot." % e[1][1]
-		return
 	if e[0] == "passive":
 		var p: Array = e[1]
 		if player.stats.level < int(p[0]):

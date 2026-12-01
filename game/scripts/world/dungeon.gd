@@ -580,6 +580,15 @@ func sdf(q: Vector2) -> float:
 
 
 ## Whether the straight way between two world points runs through the open (no rock between).
+## open_between for two points in the dungeon's own plane (local x, z).
+func _open2(a: Vector2, b: Vector2) -> bool:
+	var steps := maxi(2, ceili(a.distance_to(b) / 0.7))
+	for k in range(1, steps):
+		if sdf(a.lerp(b, float(k) / steps)) > 0.0:
+			return false
+	return true
+
+
 func open_between(a: Vector3, b: Vector3) -> bool:
 	var la := to_local(a)
 	var lb := to_local(b)
@@ -1073,9 +1082,12 @@ func _prop(name: String, pos: Vector3, size: float, yaw: float, nature := false,
 	return n
 
 
-## Monsters: groups of 1-2 (rarely 3) every ~10 m along the tunnels and one in the hub, all of
-## champion strength, levels 5d..5d+1; a named boss in each boss chamber (5d+2) with his chest
+## Monsters: groups of 1-2 every ~10 m along the tunnels (at least GROUP_GAP apart) and one in
+## the hub, all of champion strength, levels 5d..5d+1; a named boss in each boss chamber (5d+2) with his chest
 ## behind him, locked until he dies. Bosses killed this round stay dead (Quests.lairs).
+const GROUP_GAP := 14.0           ## m at least between two groups' spots (Enemy.SOCIAL pulls within 10)
+
+
 func _build_monsters() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_of(zone, index, round), "monsters"])
@@ -1091,11 +1103,19 @@ func _build_monsters() -> void:
 			var ahead: Vector2 = (pts[mini(int(at) + 1, pts.size() - 1)] - q).normalized()
 			spots.append([q, ahead])
 			at += rng.randf_range(10.0, 13.0)
+	# Room between the groups: none within GROUP_GAP of another in the open (where tunnels leave
+	# a cave their first spots came close, and a pull brought 4-5 at once), so a pull brings one
+	# group; behind a wall (the maze's next corridor) they don't hear it (Enemy._social_peers).
+	var kept: Array = []
+	for sp in spots:
+		if kept.all(func(o): return (o[0] as Vector2).distance_to(sp[0]) >= GROUP_GAP or not _open2(o[0], sp[0])):
+			kept.append(sp)
+	spots = kept
 	if OS.get_cmdline_user_args().has("--dungeon-bosses"):
 		spots.clear()                    # test: only the bosses
 	for sp in spots:
 		var r := rng.randf()
-		var n := 1 if r < 0.45 else (2 if r < 0.9 else 3)
+		var n := 1 if r < 0.5 else 2          # (threes were too many at champion strength)
 		var members: Array[Enemy] = []
 		var across := Vector2(-sp[1].y, sp[1].x)
 		for m in n:
