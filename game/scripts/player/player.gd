@@ -193,6 +193,7 @@ var cam_pitch := deg_to_rad(-18.0)
 var zoom := 6.0
 
 var cls := "warrior"
+var hero_name := ""              ## the name given on the title screen (saved)
 var stats: Combatant
 var casting := {}                  ## {a, end, start, target} while a spell is being cast
 ## Rogue: combo points (0..COMBO_MAX), one from each attack in COMBO_GEN; Eviscerate spends

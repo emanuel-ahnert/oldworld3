@@ -253,6 +253,9 @@ func _ready() -> void:
 	player.global_position = Vector3(start.x, World.height_at(start.x, start.z) + 0.2, start.z)
 	player.checkpoint = player.global_position
 	player.rotation.y = face          # facing the plaza (south)
+	player.hero_name = String(Game.loaded.get("name", "")) if not Game.loaded.is_empty() else Game.hero_name
+	if player.hero_name == "":
+		player.hero_name = Game.random_name()        # (saves from before names, test runs)
 	_apply_save(Game.loaded)
 	if args.has("strip"):
 		# Test: all armor off (the plain clothes under it); weapons stay.

@@ -1,16 +1,19 @@
 extends Control
 ## Title screen in Oldworld2's style (design/game-design.md, 7.4), made for the keyboard:
-##   Main page: Continue (if a save exists), New game, Quit.
-##   New game:  Class < … >, Zone < … >, Seed, Start, Back, with the class's description,
-##              affinities and first abilities, and the class's hero standing on the right.
-##   Confirm:   starting a new game replaces the save.
+##   Main page: Continue (the hero played last), Load game (with more than one), New game, Quit.
+##   Load game: every class's hero (a save per class: Game.save_path), Back.
+##   New game:  Name (a made-up one to start with: type over it, Left/Right another), Class < … >,
+##              Zone < … >, Seed, Start, Back, with the class's description, affinities and
+##              first abilities, and the class's hero standing on the right.
+##   Confirm:   starting a new game replaces that class's save (only that one).
 ## Keys: Up/Down or W/S move the cursor, Left/Right or A/D change a value, Enter or Space
 ## selects, Escape or B goes back, digits type the seed (Backspace deletes). The mouse works too
 ## (hover moves the cursor, click selects). Test runs with command line arguments (see main.gd)
 ## skip this screen.
 
-enum Page { MAIN, SETUP, CONFIRM }
-const ROWS := ["Class", "Zone", "Seed", "Start", "Back"]
+enum Page { MAIN, SETUP, CONFIRM, LOAD }
+const ROWS := ["Name", "Class", "Zone", "Seed", "Start", "Back"]
+const NAME_MAX := 16
 const CLASS_IDS := ["warrior", "mage", "rogue", "priest", "paladin", "warlock", "hunter", "shaman", "druid"]
 const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
@@ -23,6 +26,9 @@ var _class := 0
 var _zone := 0
 var _seed := str(Game.DEFAULT_SEED)
 var _seed_typed := false          ## the first digit replaces the default seed
+var _name := Game.random_name()
+var _name_typed := false          ## the first letter replaces the made-up name
+var _saves: Array = []            ## Game.saves(): the most recently played first
 var _has_save := false
 var _shot := ""
 var _frames := 0
@@ -52,7 +58,8 @@ func _ready() -> void:
 		Game.loaded = {}
 		Game.home = Vector2i.ZERO
 		if "--continue" in args and Game.has_save():
-			Game.loaded = Game.read_save()
+			var cls_given := "--class" in args
+			Game.loaded = Game.read_save(Game.cls) if cls_given else Game.saves()[0].data
 			Game.seed = int(Game.loaded.get("seed", 1))
 			Game.cls = String(Game.loaded.get("class", "warrior"))
 		get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
@@ -72,7 +79,8 @@ func _ready() -> void:
 		tree_exiting.connect(func():       # a stream playing at exit leaks (engine warnings)
 			m.stop()
 			m.stream = null)
-	_has_save = Game.has_save()
+	_saves = Game.saves()
+	_has_save = not _saves.is_empty()
 	_class = maxi(0, CLASS_IDS.find(Game.cls))
 	_zone = maxi(0, ZoneTypes.START_TYPES.find(Game.start_type))
 	_build()
@@ -94,7 +102,8 @@ func _build() -> void:
 	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	add_child(_pic)
-	_has_save = Game.has_save()
+	_saves = Game.saves()
+	_has_save = not _saves.is_empty()
 	_set_background(_main_background())
 	var logo := Label.new()
 	logo.text = "Oldworld3"
@@ -179,9 +188,9 @@ func _build() -> void:
 
 
 ## Main page: the zone the saved game continues in (its type's picture), else the pyramids.
-func _main_background() -> String:
+func _main_background(i := 0) -> String:
 	if _has_save:
-		var save := Game.read_save()
+		var save: Dictionary = _saves[clampi(i, 0, _saves.size() - 1)].data
 		var p: Array = save.get("pos", [])
 		if p.size() == 3:
 			var cell := Vector2i(roundi(float(p[0]) / Terrain.SIZE), roundi(float(p[2]) / Terrain.SIZE))
@@ -223,9 +232,11 @@ func _fancy_panel() -> PanelContainer:
 func _items() -> Array:
 	match _page:
 		Page.MAIN:
-			return (["Continue"] if _has_save else []) + ["New game", "Options", "Quit"]
+			return (["Continue"] if _has_save else []) + (["Load game"] if _saves.size() > 1 else []) + ["New game", "Options", "Quit"]
 		Page.CONFIRM:
 			return ["Start the new game", "Back"]
+		Page.LOAD:
+			return _saves.map(func(sv): return _save_name(sv.data)) + ["Back"]
 	return ROWS
 
 
@@ -250,13 +261,18 @@ func _refresh() -> void:
 					value = _seed if _seed != "" else "random"
 					if i == _cursor and _frames % 60 < 30:
 						value += "_"
+				"Name":
+					value = _name
+					if i == _cursor and _frames % 60 < 30:
+						value += "_"
 		if _page == Page.MAIN and label == "Continue":
-			var save := Game.read_save()
-			value = "%s, level %d" % [String(save.get("class", "warrior")).capitalize(), int(save.get("level", 1))]
+			value = _save_text(_saves[0].data, true)
+		if _page == Page.LOAD and i < _saves.size():
+			value = _save_text(_saves[i].data, false)
 		_rows.add_child(_row(i, label, value))
 	_panel.custom_minimum_size = Vector2(520 if _page != Page.MAIN else 420, 0)
-	_set_background(_main_background() if _page == Page.MAIN else _background(ZoneTypes.START_TYPES[_zone], CLASS_IDS[_class]))
-	var show_hero := _page != Page.MAIN
+	_set_background(_main_background() if _page == Page.MAIN else _main_background(_cursor) if _page == Page.LOAD else _background(ZoneTypes.START_TYPES[_zone], CLASS_IDS[_class]))
+	var show_hero := _page != Page.MAIN and _page != Page.LOAD
 	_preview.get_parent().visible = show_hero
 	if _page == Page.SETUP:
 		var cid: String = CLASS_IDS[_class]
@@ -270,12 +286,29 @@ func _refresh() -> void:
 		_show_hero(cid)
 	elif _page == Page.CONFIRM:
 		_sep()
-		_line("This replaces your saved game.", Color(1, 0.6, 0.5), 18)
+		var old := Game.read_save(CLASS_IDS[_class])
+		_line("This replaces your saved %s, %s." % [Player.CLASSES[CLASS_IDS[_class]].name, _save_text(old, true)], Color(1, 0.6, 0.5), 18)
 	_hint.text = {
 		Page.MAIN: "Up/Down choose    Enter select",
-		Page.SETUP: "Up/Down choose    Left/Right change    digits type the seed    Enter select    Esc back",
+		Page.SETUP: ("type a name    Left/Right another one    Up/Down choose    Enter next    Esc back" if ROWS[_cursor] == "Name"
+			else "Up/Down choose    Left/Right change    digits type the seed    Enter select    Esc back"),
 		Page.CONFIRM: "Enter start    Esc back",
+		Page.LOAD: "Up/Down choose    Enter play    Esc back",
 	}[_page]
+
+
+## A save's hero: its name (saves from before names: the class).
+func _save_name(d: Dictionary) -> String:
+	var n := String(d.get("name", ""))
+	return n if n != "" else String(Player.CLASSES.get(String(d.get("class", "warrior")), {}).get("name", "Hero"))
+
+
+## "Brannoc, Warrior level 7" (with_name) or "Warrior, level 7".
+func _save_text(d: Dictionary, with_name: bool) -> String:
+	var cname := String(Player.CLASSES.get(String(d.get("class", "warrior")), {}).get("name", "?"))
+	if with_name:
+		return "%s, %s level %d" % [_save_name(d), cname, int(d.get("level", 1))]
+	return "%s, level %d" % [cname, int(d.get("level", 1))]
 
 
 func _zone_text() -> String:
@@ -296,7 +329,7 @@ func _row(i: int, label: String, value: String) -> Control:
 	h.add_child(gem)
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size = Vector2(110 if _page == Page.SETUP else 0, 0)
+	l.custom_minimum_size = Vector2(110 if _page == Page.SETUP else (180 if _page == Page.LOAD else 0), 0)
 	l.add_theme_font_size_override("font_size", 25)
 	l.add_theme_color_override("font_color", GILT if i == _cursor else INK)
 	h.add_child(l)
@@ -362,6 +395,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or (_opts and _opts.visible):
 		return
 	var k := (event as InputEventKey).keycode
+	if _page == Page.SETUP and ROWS[_cursor] == "Name" and _name_key(event as InputEventKey):
+		get_viewport().set_input_as_handled()
+		_refresh()
+		return
 	var handled := true
 	match k:
 		KEY_UP, KEY_W:
@@ -401,10 +438,39 @@ func _unhandled_input(event: InputEvent) -> void:
 		_refresh()
 
 
+## Typing the name (on its row): letters, a space, ' and - add (the first replaces the made-up
+## name), Backspace takes off; Left/Right make up another. True: the key was the name's.
+func _name_key(ev: InputEventKey) -> bool:
+	match ev.keycode:
+		KEY_BACKSPACE:
+			if not _name_typed:
+				_name = ""
+				_name_typed = true
+			_name = _name.substr(0, _name.length() - 1)
+			return true
+		KEY_LEFT, KEY_RIGHT:
+			_name = Game.random_name()
+			_name_typed = false
+			return true
+	var ch := ev.unicode
+	var c := char(ch) if ch > 0 else ""
+	if c != "" and (c.to_upper() != c.to_lower() or c in [" ", "'", "-"]):
+		if not _name_typed:
+			_name = ""
+			_name_typed = true
+		if _name.length() < NAME_MAX and not (c == " " and (_name == "" or _name.ends_with(" "))):
+			_name += c.to_upper() if _name == "" or _name.ends_with(" ") or _name.ends_with("-") else c
+		return true
+	return false
+
+
 func _change(d: int) -> void:
 	if _page != Page.SETUP:
 		return
 	match ROWS[_cursor]:
+		"Name":
+			_name = Game.random_name()
+			_name_typed = false
 		"Class":
 			_class = (_class + d + CLASS_IDS.size()) % CLASS_IDS.size()
 		"Zone":
@@ -417,8 +483,11 @@ func _select() -> void:
 		Page.MAIN:
 			match item:
 				"Continue":
-					_continue()
+					_continue(_saves[0].class)
 					return
+				"Load game":
+					_page = Page.LOAD
+					_cursor = 0
 				"New game":
 					_page = Page.SETUP
 					_cursor = 0
@@ -434,14 +503,22 @@ func _select() -> void:
 				"Quit":
 					Game.quit(get_tree())
 					return
+		Page.LOAD:
+			if item == "Back" and _cursor == _saves.size():
+				_back()
+				return
+			_continue(_saves[_cursor].class)
+			return
 		Page.SETUP:
 			match item:
+				"Name":
+					_cursor += 1
 				"Class":
 					_change(1)
 				"Zone":
 					_change(1)
 				"Start":
-					if _has_save:
+					if Game.has_save(CLASS_IDS[_class]):
 						_page = Page.CONFIRM
 						_cursor = 0
 					else:
@@ -463,14 +540,14 @@ func _back() -> void:
 	if _page == Page.CONFIRM:
 		_page = Page.SETUP
 		_cursor = ROWS.find("Start")
-	elif _page == Page.SETUP:
+	elif _page == Page.SETUP or _page == Page.LOAD:
 		_page = Page.MAIN
 		_cursor = 0
 	_refresh()
 
 
-func _continue() -> void:
-	var save := Game.read_save()
+func _continue(cls: String) -> void:
+	var save := Game.read_save(cls)
 	Game.seed = int(save.get("seed", 1))
 	Game.cls = String(save.get("class", "warrior"))
 	Game.loaded = save
@@ -483,7 +560,8 @@ func _new_game() -> void:
 	Game.seed = int(_seed) if _seed.is_valid_int() else randi() % 1000000
 	Game.home = ZoneTypes.nearest(Game.start_type, Game.seed)
 	Game.loaded = {}
-	Game.delete_save()
+	Game.hero_name = _name.strip_edges() if _name.strip_edges() != "" else Game.random_name()
+	Game.delete_save(Game.cls)
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
@@ -491,7 +569,7 @@ func _process(dt: float) -> void:
 	_frames += 1
 	if _hero:
 		_hero.rotation.y = sin(_frames / 120.0) * 0.35     # facing the camera, turning a little
-	if _page == Page.SETUP and ROWS[_cursor] == "Seed" and _frames % 30 == 0:
+	if _page == Page.SETUP and ROWS[_cursor] in ["Seed", "Name"] and _frames % 30 == 0:
 		_refresh()                    # blinking text cursor
 	if _shot != "":
 		# Test: TITLE_KEYS="enter,down,right,enter" presses keys before the screenshot.

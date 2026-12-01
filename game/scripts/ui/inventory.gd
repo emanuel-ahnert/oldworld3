@@ -10,6 +10,7 @@ var player: Player
 var _panel: PanelContainer
 var _slots := {}                ## slot -> its Button on the paper doll
 var _doll_vp: SubViewport
+var _name: Label                ## the hero's name over the doll
 var _doll_cam: Camera3D
 var _doll_light: DirectionalLight3D
 var _layer_at := 0.0
@@ -108,6 +109,12 @@ func _make_doll() -> Control:
 		col.add_theme_constant_override("separation", 8)
 	var mid := VBoxContainer.new()
 	mid.add_theme_constant_override("separation", 6)
+	# The hero's name over the doll.
+	_name = Label.new()
+	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name.add_theme_font_size_override("font_size", 20)
+	_name.add_theme_color_override("font_color", Color(0.95, 0.8, 0.45))
+	mid.add_child(_name)
 	var frame := PanelContainer.new()
 	var fs := StyleBoxFlat.new()
 	fs.bg_color = Color(0.12, 0.1, 0.08, 0.9)
@@ -303,6 +310,7 @@ func _rebuild() -> void:
 		b.tooltip_text = Items.describe(it, player.cls, player.stats.level) if not it.is_empty() else "%s: nothing" % Items.SLOT_NAMES[slot]
 		if it.is_empty():
 			b.add_theme_color_override("font_color", Color(0.45, 0.43, 0.4))
+	_name.text = "%s, %s level %d" % [player.hero_name, Player.CLASSES[player.cls].name, player.stats.level]
 	var s := player.stats
 	var first := "Health %d" % s.max_hp + ("   Mana %d" % roundi(s.max_mana) if s.uses_mana else "")
 	var off := Items.weapon_damage(player.equipped.get("off", {}))

@@ -1,10 +1,11 @@
 class_name Game
 extends RefCounted
 ## Game state between scenes and the autosave (design/game-design.md, section 8;
-## design/tech-stack.md, section 6): one save in user://save/, written when something changed.
+## design/tech-stack.md, section 6): a save per class in user://save/<class>.json (so every
+## class can have its own hero), written when something changed.
 
 const SAVE_DIR := "user://save"
-const SAVE_FILE := "user://save/hero.json"
+const OLD_SAVE := "user://save/hero.json"     ## the one save of 0.20 and before: moved to its class's
 
 const DEFAULT_SEED := 42
 static var seed := DEFAULT_SEED
@@ -12,6 +13,7 @@ static var start_type := "grassland"      ## the zone type a new game starts in 
 static var home := Vector2i.ZERO          ## the start zone (difficulty 1)
 static var cls := "warrior"              ## the hero's class for a new game
 static var loaded: Dictionary = {}      ## save data to apply when the world starts ({} = new game)
+static var hero_name := ""               ## the new hero's name (title screen); a save brings its own
 
 
 ## Quits the game cleanly (also on closing the window: title.gd and main.gd turn off
@@ -29,24 +31,57 @@ static func quit(tree: SceneTree) -> void:
 	tree.quit()
 
 
-static func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_FILE)
+static func save_path(cls: String) -> String:
+	return "%s/%s.json" % [SAVE_DIR, cls]
 
 
-static func read_save() -> Dictionary:
-	if not has_save():
+## The save from before saves per class: moved to its class's file (if that has none yet).
+static func _migrate() -> void:
+	if not FileAccess.file_exists(OLD_SAVE):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(OLD_SAVE))
+	var cls := String(d.get("class", "warrior")) if d is Dictionary else ""
+	if cls != "" and not FileAccess.file_exists(save_path(cls)):
+		DirAccess.rename_absolute(ProjectSettings.globalize_path(OLD_SAVE), ProjectSettings.globalize_path(save_path(cls)))
+
+
+## A save of this class (or, "", of any).
+static func has_save(cls := "") -> bool:
+	_migrate()
+	if cls != "":
+		return FileAccess.file_exists(save_path(cls))
+	return not saves().is_empty()
+
+
+static func read_save(cls: String) -> Dictionary:
+	if not has_save(cls):
 		return {}
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_FILE))
+	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path(cls)))
 	return d if d is Dictionary else {}
 
 
-## Writes the hero's state; a temp file renamed over the old one, so a crash can't corrupt it.
+## Every class's save, the most recently played first: [{class, data}].
+static func saves() -> Array:
+	_migrate()
+	var out: Array = []
+	for cls in Player.CLASSES:
+		var path := save_path(cls)
+		if FileAccess.file_exists(path):
+			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if d is Dictionary:
+				out.append({"class": cls, "data": d, "time": FileAccess.get_modified_time(path)})
+	out.sort_custom(func(x, y): return int(x.time) > int(y.time))
+	return out
+
+
+## Writes the hero's state into its class's save; a temp file renamed over the old one, so a
+## crash can't corrupt it.
 static func write_save(p: Player) -> void:
 	if p == null:
 		return
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var d := {
-		"version": 1, "seed": seed, "class": p.cls, "home": [home.x, home.y],
+		"version": 1, "seed": seed, "class": p.cls, "name": p.hero_name, "home": [home.x, home.y],
 		"level": p.stats.level, "xp": p.xp, "money": p.money,
 		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,
@@ -55,18 +90,35 @@ static func write_save(p: Player) -> void:
 		"yaw": p.rotation.y if World.dungeon == null else World.dungeon.outside_yaw,
 		"checkpoint": [p.checkpoint.x, p.checkpoint.y, p.checkpoint.z],
 	}
-	var tmp := SAVE_FILE + ".tmp"
+	var path := save_path(p.cls)
+	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_string(JSON.stringify(d, "  "))
 	f.close()
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(SAVE_FILE))
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
 
 
-static func delete_save() -> void:
-	if has_save():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_FILE))
+static func delete_save(cls: String) -> void:
+	if has_save(cls):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path(cls)))
+
+
+## A hero's name, made up from two parts (Brannoc, Aldric, Thorvald...): the title screen's
+## suggestion for a new hero.
+const NAME_START := ["Al", "Bran", "Cor", "Dar", "Ed", "Fen", "Gar", "Hal", "Ivo", "Jor", "Kel", "Leo", "Mor", "Ned", "Os",
+	"Per", "Ra", "Sig", "Tor", "Ul", "Val", "Wen", "Bal", "Ger", "Thor", "Al", "Ro", "Cad", "Ew", "Har"]
+const NAME_END := ["dric", "noc", "ric", "an", "win", "mund", "vald", "bert", "ald", "ard", "en", "ius", "mar", "wyn",
+	"stan", "gar", "ulf", "ric", "red", "ion", "rin", "olf", "mer", "dan", "ten"]
+
+
+static func random_name() -> String:
+	var a: String = NAME_START[randi() % NAME_START.size()]
+	var b: String = NAME_END[randi() % NAME_END.size()]
+	if a.right(1) == b.left(1):
+		b = b.substr(1)
+	return a + b
 
 
 ## The mouse cursor: a leather gauntlet, its fingertip on the hotspot (tools/icons/make_cursor.py).

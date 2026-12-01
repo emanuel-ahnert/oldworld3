@@ -649,7 +649,7 @@ func _process(_dt: float) -> void:
 			_hero.rage.add_theme_stylebox_override("fill", fill)
 	var t := Combatant.now()
 	var s := player.stats
-	_hero.name.text = "%s   level %d" % [s.display_name, s.level]
+	_hero.name.text = "%s   %s %d" % [player.hero_name, s.display_name, s.level] if player.hero_name != "" else "%s   level %d" % [s.display_name, s.level]
 	_hero.hp.value = float(s.hp) / s.max_hp
 	_hero.hp_text.text = "%d / %d" % [s.hp, s.max_hp]
 	_hero.rage.value = (s.mana / s.max_mana) if s.uses_mana else (s.energy / 100.0 if s.uses_energy else s.rage / 100.0)
