@@ -2,8 +2,8 @@ class_name SpellBook
 extends CanvasLayer
 ## The abilities menu (N; Oldworld2 game-design 7.3): on the left the 6 action-bar slots and the
 ## 3 passive slots, on the right the class's learned abilities and passives (the others appear
-## when their level is reached); details of the selected entry at the bottom. A passive works only
-## while it is in a passive slot.
+## when their level is reached), then the perks (always on once learned, no slot); details of
+## the selected entry at the bottom. A passive works only while it is in a passive slot.
 ## Keyboard first: Up/Down (W/S) move, Left/Right (A/D) switch sides, Space/Enter: on a known
 ## ability or passive puts it into the first free slot of its kind, or (none free, or already
 ## slotted) lets you pick the slot (one already slotted swaps places); on a slot takes it out.
@@ -92,7 +92,7 @@ func close() -> void:
 	get_tree().paused = false
 
 
-## Right side: the class's abilities, then the passives ([kind, data]).
+## Right side: the class's abilities, then the passives, then the perks ([kind, data]).
 ## Learned abilities and passives only (the rest stays hidden until its level).
 func _entries() -> Array:
 	var out: Array = []
@@ -103,6 +103,9 @@ func _entries() -> Array:
 	for p: Array in AbilityText.PASSIVES.get(player.cls, []):
 		if lvl >= int(p[0]):
 			out.append(["passive", p])
+	for p: Array in player.perks():
+		if lvl >= int(p[0]):
+			out.append(["perk", p])
 	return out
 
 
@@ -144,6 +147,7 @@ func _refresh() -> void:
 	var lvl := player.stats.level
 	var entries := _entries()
 	var passive_header := false
+	var perk_header := false
 	for k in entries.size():
 		var e: Array = entries[k]
 		if e[0] == "active":
@@ -152,6 +156,12 @@ func _refresh() -> void:
 			var s := player.slot_of(a.id)
 			var where := ("key %d" % (s + 1)) if s >= 0 else ""
 			_right.add_child(_entry_row(1, k, a.name, where if learned else "level %d" % int(a.level), INK if learned else FADED))
+		elif e[0] == "perk":
+			if not perk_header:
+				perk_header = true
+				_right.add_child(_label("Perks", 18, GILT))
+			var pk: Array = e[1]
+			_right.add_child(_entry_row(1, k, pk[1], "always on", INK))
 		else:
 			if not passive_header:
 				passive_header = true
@@ -218,6 +228,9 @@ func _show_details() -> void:
 		var e: Array = _entries()[_row[1]]
 		if e[0] == "active":
 			text = AbilityText.describe(player.cls, e[1], 0)
+		elif e[0] == "perk":
+			var pk: Array = e[1]
+			text = "%s\nPerk, level %d (always on, no slot)\n%s" % [pk[1], int(pk[0]), AbilityText.fill(pk[2])]
 		else:
 			var p: Array = e[1]
 			text = "%s\nPassive, level %d\n%s" % [p[1], int(p[0]), AbilityText.fill(p[2])]
@@ -261,6 +274,9 @@ func _select() -> void:
 		player.loadout_changed.emit()
 		return
 	var e: Array = _entries()[_row[1]]
+	if e[0] == "perk":
+		_status.text = "%s is a perk: always on, it needs no slot." % e[1][1]
+		return
 	if e[0] == "passive":
 		var p: Array = e[1]
 		if player.stats.level < int(p[0]):

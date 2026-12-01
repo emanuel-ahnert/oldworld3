@@ -103,9 +103,17 @@ Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; 
 
 | Orb | On a hit | Look on the weapon |
 |---|---|---|
-| Flame Orb | 25%: Fire Brand (the "burn" debuff: 3% of max health every 3 s for 9 s) | small flames licking up the blade, left behind as it swings; a warm glow |
-| Lightning Orb | 20%: a lightning strike from above, a Nature hit (power 40) | jagged pale-blue sparks crawling along the blade, flickering; a cold light |
-| Poison Orb | 40%: a stack of Venom (1.2% of max health per stack every 3 s for 12 s, up to 5 stacks; each stack renews it) | now and then a green drop runs off the blade and falls (subtle) |
+| Flame Orb | 25%: 1 R Fire damage at once, then Fire Brand (the "burn" debuff: 0.75 R Fire damage every 3 s for 9 s) | small flames burning evenly along the blade (they move with it: no sparks left in the air); a warm glow |
+| Lightning Orb | 20%: a lightning strike from above, 2 R Nature damage | jagged pale-blue sparks crawling along the blade, flickering; a cold light |
+| Poison Orb | 40%: a stack of Venom (0.4 R Nature damage per stack every 3 s for 12 s, up to 5 stacks; each stack renews it) | now and then a green drop runs off the blade and falls (subtle) |
+| Life Steal Orb ("Vampiric") | 20%: 1.33 R Dark damage (two thirds of Lightning's, the rest paid in healing), and the wielder is healed for the damage it did | a dark crimson haze clinging to the blade, red motes in it; a dim red light |
+
+- **Fixed amounts by the orb's level** (`Items.enchant_amount`): R is the reference weapon
+  Damage at the orb's item level (`Rules.weapon_ref`: 8 at level 1, +10% of that per level; a
+  same-level swing does about 3 R). Not the hero's stats, no crits, no defense: an orb from
+  further out is stronger, like the weapons found there. The weapon keeps the orb's level
+  (`item.enchant_lvl`; older saves: the weapon's own), the tooltips show the numbers, and an
+  orb drawn back out has that level. Lightning at levels 1 / 10 / 20: 16 / 30 / 46.
 
 Venom has its own icon (tools/icons, `venom`); its stacks show in the aura name ("Venom (3)").
 

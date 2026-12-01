@@ -125,7 +125,7 @@ static func type_at(cell: Vector2i, seed: int) -> String:
 	return "unholy" if cell.x > 0 else "mediterranean"
 
 
-## The zone the hero started in (difficulty 1); difficulty rises by one per ring around it
+## The zone the hero started in (difficulty 1); difficulty rises by one per step away from it
 ## (Oldworld2: the chosen start zone is difficulty 1).
 static var home := Vector2i.ZERO
 
@@ -142,8 +142,10 @@ static func outgrown(zone_difficulty: int, hero_level: int) -> bool:
 	return hero_level >= 5 * zone_difficulty + OUTGROWN
 
 
+## 1 + the steps from the start zone, the way the hero travels: across borders, east/west and
+## north/south only (no diagonal), so every zone further out is harder (a ring's corners too).
 static func difficulty(cell: Vector2i) -> int:
-	return 1 + maxi(absi(cell.x - home.x), absi(cell.y - home.y))
+	return 1 + absi(cell.x - home.x) + absi(cell.y - home.y)
 
 
 ## The zone of this type closest to the world's center (by ring, then from the north

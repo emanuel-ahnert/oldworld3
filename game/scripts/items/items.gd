@@ -165,16 +165,42 @@ const STAT_NAMES := {"damage": "Damage", "attack": "Attack", "defense": "Defense
 	"hp": "Health", "mana": "Mana", "crit": "% Crit"}
 
 ## Enchantments (design/items.md, 8): orbs from dungeon bosses' chests. Used from the bags, an
-## orb enchants the main-hand weapon (for good, until another orb replaces it; item.enchant):
-## its hits may set the foe ablaze, strike it with lightning or poison it.
+## orb enchants the main-hand weapon (for good, until another orb replaces it; item.enchant,
+## at the orb's item level: item.enchant_lvl). Its hits may set the foe ablaze, strike it with
+## lightning, poison it or steal its life, for fixed amounts set by that level (enchant_amount),
+## so an orb from further out is stronger, like the weapons found there. {n} in the text: the
+## amount.
 const ENCHANTS := {
 	"flame": {"orb": "Flame Orb", "name": "Flaming", "color": Color(1.0, 0.55, 0.15),
-		"text": "Hits have a 25% chance to set the foe ablaze (Fire Brand: Fire damage every 3 s for 9 s)."},
+		"text": "Hits have a 25% chance to set the foe ablaze: {h} Fire damage at once, then Fire Brand, {n} Fire damage every 3 s for 9 s."},
 	"lightning": {"orb": "Lightning Orb", "name": "Thundering", "color": Color(0.6, 0.85, 1.0),
-		"text": "Hits have a 20% chance to call down lightning (Nature damage)."},
+		"text": "Hits have a 20% chance to call down lightning ({n} Nature damage)."},
 	"poison": {"orb": "Poison Orb", "name": "Venomous", "color": Color(0.45, 0.95, 0.3),
-		"text": "Hits have a 40% chance to add a stack of Venom (Nature damage every 3 s for 12 s, up to 5 stacks)."},
+		"text": "Hits have a 40% chance to add a stack of Venom ({n} Nature damage per stack every 3 s for 12 s, up to 5 stacks)."},
+	"drain": {"orb": "Life Steal Orb", "name": "Vampiric", "color": Color(0.75, 0.15, 0.3),
+		"text": "Hits have a 20% chance to steal life: {n} Dark damage, and you are healed for as much."},
 }
+## Each enchantment's amount in reference weapon hits (Rules.weapon_ref: a common one-hander's
+## Damage at the orb's level; a same-level swing with it does about three of these): Lightning
+## a hit of 2; Life Steal two thirds of that (it heals as much); Flame a hit of 1 when it
+## catches (flame_hit: its burn takes time to tell), then per tick (3 ticks); Venom per stack
+## and tick (4 ticks, up to 5 stacks; doubled to 0.4, it builds up slowly).
+const ENCHANT_SCALE := {"lightning": 2.0, "drain": 1.33, "flame": 0.75, "flame_hit": 1.0, "poison": 0.4}
+
+
+static func enchant_amount(kind: String, lvl: int) -> int:
+	return maxi(1, roundi(Rules.weapon_ref(lvl) * float(ENCHANT_SCALE.get(kind, 1.0))))
+
+
+## The level a weapon's enchantment works at: the orb's (older saves: the weapon's).
+static func enchant_level(item: Dictionary) -> int:
+	return int(item.get("enchant_lvl", item.get("ilvl", 1)))
+
+
+static func enchant_text(kind: String, lvl: int) -> String:
+	return String(ENCHANTS[kind].text).format({"n": enchant_amount(kind, lvl), "h": enchant_amount(kind + "_hit", lvl)})
+
+
 const ORB_CHANCE := 0.3          ## of a dungeon boss's chest
 
 
@@ -418,8 +444,9 @@ static func extract_cost(item: Dictionary) -> int:
 	var en := String(item.get("enchant", ""))
 	if en == "":
 		return 0
-	var orb_value := sell_price(orb(en, int(item.ilvl)))
-	return maxi(int(item.ilvl) * EXTRACT_PER_LEVEL, 2 * orb_value)
+	var lvl := enchant_level(item)
+	var orb_value := sell_price(orb(en, lvl))
+	return maxi(lvl * EXTRACT_PER_LEVEL, 2 * orb_value)
 
 
 static func buy_price(item: Dictionary, level: int) -> int:
@@ -454,9 +481,9 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		lines.append("x%d" % int(item.get("count", 1)))
 		return "\n".join(lines)
 	if item.slot == "orb":
-		lines.append("Enchantment")
+		lines.append("Enchantment  (item level %d)" % int(item.ilvl))
 		lines.append("Use: enchants your main-hand weapon (replacing its enchantment).")
-		lines.append(String(ENCHANTS[item.kind].text))
+		lines.append(enchant_text(item.kind, int(item.ilvl)))
 		lines.append("Sells for %s" % money_text(sell_price(item)))
 		return "\n".join(lines)
 	lines.append("%s  %s%s  (item level %d)" % [SLOT_NAMES[item.slot], String(item.kind).replace("offdagger", "dagger").capitalize(), "  (two-handed)" if two_handed(item.kind) else "", int(item.ilvl)])
@@ -473,7 +500,7 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		lines.append("Dyed %s" % {"oxblood": "oxblood red", "forest": "forest green", "slate": "slate grey", "midnight": "midnight blue"}.get(String(item.dye), String(item.dye)))
 	if ENCHANTS.has(String(item.get("enchant", ""))):
 		var en: Dictionary = ENCHANTS[item.enchant]
-		lines.append("Enchanted: %s. %s" % [String(en.orb).trim_suffix(" Orb"), en.text])
+		lines.append("Enchanted: %s (level %d). %s" % [String(en.orb).trim_suffix(" Orb"), enchant_level(item), enchant_text(item.enchant, enchant_level(item))])
 	var p := problem(item, cls, level)
 	if p != "":
 		lines.append(p)

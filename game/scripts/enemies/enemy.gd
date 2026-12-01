@@ -890,7 +890,6 @@ func _use_abilities(t: float, dist: float) -> void:
 			"howl":
 				if not _howled:
 					_howled = true
-					World.float_text(global_position + Vector3(0, 1.6, 0), "Howl", Color(1, 0.6, 0.3), 36, self)
 					for m in group:
 						if not m.stats.dead:
 							m.stats.add_buff("howl", 15.0, {"attack": 1.25})
@@ -901,7 +900,7 @@ func _use_abilities(t: float, dist: float) -> void:
 					_charge_hit = false
 					var d := World.player.global_position - global_position
 					_charge_dir = Vector3(d.x, 0, d.z).normalized()
-					World.float_text(global_position + Vector3(0, 1.4, 0), "Tusk Charge", Color(1, 0.6, 0.3), 36, self)
+					callout("Tusk Charge", Color(1, 0.6, 0.3))
 			"sling_stone":
 				if dist > 10.0 and dist < 25.0:
 					_cooldowns[a] = t + 8.0
@@ -918,27 +917,23 @@ func _use_abilities(t: float, dist: float) -> void:
 				if stats.hp < stats.max_hp * 0.6 and not stats.has_buff(a):
 					_cooldowns[a] = t + 20.0
 					stats.add_buff(a, 8.0, {"defense": 2.0})
-					World.float_text(global_position + Vector3(0, 2.0, 0), "Hard Shell" if a == "hard_shell" else "Shield Wall", Color(0.8, 0.8, 1.0), 36, self)
 			"pistol_shot":
 				if dist > 4.0 and dist < 25.0:
 					_cooldowns[a] = t + 30.0
-					World.float_text(global_position + Vector3(0, 2.0, 0), "Pistol Shot", Color(1, 0.7, 0.4), 36, self)
+					callout("Pistol Shot", Color(1, 0.7, 0.4))
 					Audio.sfx("crit", -6.0)
 					_hit_player(60.0, a)
 			"dark_pact":
 				if not stats.has_buff(a):
 					stats.add_buff(a, 30.0, {"attack": 1.25, "magic": 1.25})
-					World.float_text(global_position + Vector3(0, 2.0, 0), "Dark Pact", Color(0.7, 0.3, 0.9), 36, self)
 			"life_drain":
 				if dist < 20.0:
 					_cooldowns[a] = t + 15.0
 					World.player.stats.add_dot("life_drain", 12.0, 0.04, stats, false, true)
-					World.float_text(global_position + Vector3(0, 2.2, 0), "Life Drain", Color(0.8, 0.2, 0.3), 36, self)
 			"mesmerize":
 				if dist < 10.0 and stats.hp < stats.max_hp * 0.8:
 					_cooldowns[a] = t + 25.0
 					World.player.stats.stun_until = t + 2.0
-					World.float_text(World.player.global_position + Vector3(0, 2.2, 0), "Mesmerized", Color(0.8, 0.3, 0.9), 40, World.player)
 			"venom_bite", "fire_brand", "savage_bite", "infected_bite":
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + (16.0 if a == "infected_bite" else 10.0)
@@ -948,7 +943,7 @@ func _use_abilities(t: float, dist: float) -> void:
 						p.stats.add_dot(dot, Combatant.DISEASE_TIME, 0.025, stats)     # longer, weaker; halves healing
 					else:
 						p.stats.add_dot(dot, 15.0, 0.04, stats)
-					World.float_text(global_position + Vector3(0, 1.6, 0), String(a).replace("_", " ").capitalize(), Color(0.6, 1, 0.4) if a == "venom_bite" else Color(0.7, 0.8, 0.35) if a == "infected_bite" else Color(1, 0.55, 0.2), 32, self)
+					callout(String(a).replace("_", " ").capitalize(), Color(0.6, 1, 0.4) if a == "venom_bite" else Color(0.7, 0.8, 0.35) if a == "infected_bite" else Color(1, 0.55, 0.2))
 					var delay := _strike()
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
@@ -963,12 +958,11 @@ func _use_abilities(t: float, dist: float) -> void:
 						delay = CharAnimator.impact("strike")
 					else:
 						delay = _strike()
-					World.float_text(global_position + Vector3(0, 2.4, 0), "Troll Smash" if a == "troll_smash" else "Cleave", Color(1, 0.6, 0.3), 36, self)
+					callout("Troll Smash" if a == "troll_smash" else "Cleave", Color(1, 0.6, 0.3))
 					_hit_later(delay, 60.0 if a == "troll_smash" else 55.0, a)
 			"berserk":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff("berserk"):
 					stats.add_buff("berserk", 30.0, {"attack": 1.5, "defense": 0.75})
-					World.float_text(global_position + Vector3(0, 2.4, 0), "Berserk!", Color(1, 0.3, 0.2), 44, self)
 			"web":
 				# Giant Spider: a web from up to 15 m roots the hero for 3 s.
 				if dist > 4.0 and dist < 15.0:
@@ -979,14 +973,13 @@ func _use_abilities(t: float, dist: float) -> void:
 						if pl.stats.dead:
 							return
 						pl.stats.root_until = Combatant.now() + 3.0
-						SpellFx.bind_feet(pl, 3.0, "web")
-						World.float_text(pl.global_position + Vector3(0, 2.2, 0), "Webbed", Color(0.9, 0.9, 0.85), 38, pl))
+						SpellFx.bind_feet(pl, 3.0, "web"))
 			"wrap":
 				# Mummy: bandages slow the hero by 30% for 5 s.
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + 12.0
 					World.player.stats.slow(5.0, 0.7)
-					World.float_text(global_position + Vector3(0, 2.0, 0), "Wrap", Color(0.9, 0.85, 0.6), 36, self)
+					callout("Wrap", Color(0.9, 0.85, 0.6))
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
 					_hit_later(CharAnimator.impact("attack2") if humanoid else _strike(), 40.0, a)
@@ -995,7 +988,6 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist < 15.0 and not World.player.stats.has_buff(a):
 					_cooldowns[a] = t + 20.0
 					World.player.stats.add_buff(a, 10.0, {"attack": 0.75})
-					World.float_text(World.player.global_position + Vector3(0, 2.2, 0), "Ancient Curse", Color(0.6, 0.4, 0.8), 36, World.player)
 					if humanoid:
 						humanoid.anim.play_shot("cast")
 			"sun_strike":
@@ -1004,7 +996,7 @@ func _use_abilities(t: float, dist: float) -> void:
 					_cooldowns[a] = t + 8.0
 					var r := stats.roll_damage_elem(World.player.stats, 50.0, "Holy")
 					World.player.stats.take_damage(r.amount, r.crit, stats)
-					World.float_text(global_position + Vector3(0, 2.4, 0), "Sun Strike", Color(1, 0.9, 0.4), 36, self)
+					callout("Sun Strike", Color(1, 0.9, 0.4))
 					if humanoid:
 						humanoid.anim.play_shot("strike")
 			"sandstorm":
@@ -1013,7 +1005,7 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist < SANDSTORM_R + 1.0:
 					_cooldowns[a] = t + 20.0
 					_sandstorm()
-					World.float_text(global_position + Vector3(0, 4.6, 0), "Sandstorm", Color(0.95, 0.8, 0.5), 40, self)
+					callout("Sandstorm", Color(0.95, 0.8, 0.5))
 					if humanoid:
 						humanoid.anim.play_shot("cast")
 			"avalanche":
@@ -1022,7 +1014,7 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist < 18.0:
 					_cooldowns[a] = t + 13.0
 					_avalanche()
-					World.float_text(global_position + Vector3(0, 4.6, 0), "Avalanche", Color(0.7, 0.9, 1.0), 40, self)
+					callout("Avalanche", Color(0.7, 0.9, 1.0))
 					if humanoid:
 						humanoid.anim.play_shot("cast")
 			"deep_chill":
@@ -1045,19 +1037,50 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist < 14.0:
 					_cooldowns[a] = t + 17.0
 					FireRing.spawn(self, World.player.global_position)
-					World.float_text(global_position + Vector3(0, 4.4, 0), "Ring of Fire", Color(1.0, 0.55, 0.2), 40, self)
+					callout("Ring of Fire", Color(1.0, 0.55, 0.2))
 					if humanoid:
 						humanoid.anim.play_shot("cast")
 			"sacred_ward":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff(a):
 					_cooldowns[a] = t + 25.0
 					stats.add_buff(a, 10.0, {"defense": 1.5})
-					World.float_text(global_position + Vector3(0, 2.4, 0), "Sacred Ward", Color(1, 0.9, 0.5), 36, self)
 			"smoke_screen":
 				if not _smoked and stats.hp < stats.max_hp * 0.7:
 					_smoked = true
 					World.add_smoke(global_position, 5.0, 9.0)
-					World.float_text(global_position + Vector3(0, 2.0, 0), "Smoke Screen", Color(0.8, 0.8, 0.8), 36, self)
+					callout("Smoke Screen", Color(0.8, 0.8, 0.8))
+
+
+## An ability's name over him, above the nameplate (apart from the combat numbers, which
+## rise and stack below it): what he's doing, the one thing to read in a fight. Pops in, holds,
+## fades; a new one replaces the last.
+var _callout: Label3D
+
+func callout(text: String, color: Color) -> void:
+	if _callout and is_instance_valid(_callout):
+		_callout.queue_free()
+	var l := Label3D.new()
+	l.text = text
+	l.modulate = color
+	l.font_size = 46
+	l.outline_size = 12
+	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true                 # readable near or far, like the combat text
+	l.pixel_size = 0.0012
+	l.render_priority = 3
+	l.outline_render_priority = 2
+	l.offset = Vector2(0, 46)           # (label px) clear above the name, the bar and the debuff row
+	l.position = nameplate.position + Vector3(0, 0.45, 0)
+	add_child(l)
+	_callout = l
+	l.scale = Vector3.ONE * 1.6
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.5)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(l.queue_free)
 
 
 ## Bull Rush (the Minotaur): 0 none, 1 winding up, 2 running.
@@ -1079,7 +1102,7 @@ func _rush_start(t: float) -> void:
 	_rush = 1
 	_rush_t = t + RUSH_WIND
 	_charge_hit = false
-	World.float_text(global_position + Vector3(0, 4.0, 0), "Bull Rush", Color(1.0, 0.45, 0.25), 40, self)
+	callout("Bull Rush", Color(1.0, 0.45, 0.25))
 	if humanoid:
 		humanoid.anim.play_shot("cast")
 	# The way he will run: his stamping cracks the floor ahead of him, a crack running out from
@@ -1240,7 +1263,6 @@ func _rush_impact(col: Object) -> void:
 	var daze := RUSH_DAZE if pillar else 2.5
 	stats.stun_until = Combatant.now() + daze
 	stats.add_buff("dazed", daze, {"defense": 0.6})
-	World.float_text(global_position + Vector3(0, 4.0, 0), "Dazed!", Color(1.0, 0.9, 0.4), 44, self)
 	Audio.sfx("stone_crash", 2.0)
 	if pillar:
 		pillar.crash(self, dir)
@@ -1327,7 +1349,6 @@ func _deep_chill(t: float) -> void:
 		_chill = 0
 		p.stats.buffs.erase("chill")
 		p.stats.stun_until = t + 2.5
-		World.float_text(p.global_position + Vector3(0, 2.2, 0), "Frozen Solid", Color(0.6, 0.85, 1.0), 42, p)
 		return
 	p.stats.add_buff("chill", 1.6, {"speed": 1.0 - 0.1 * _chill})
 
@@ -1490,13 +1511,11 @@ func _champion_process(t: float, dist: float) -> void:
 				_aura_at = t + 3.0
 				var r := stats.roll_spell(World.player.stats, 20.0, "Fire")
 				World.player.stats.take_damage(r.amount, r.crit, stats)
-				World.float_text(World.player.global_position + Vector3(0, 2.4, 0), "Burning", Color(1, 0.5, 0.2), 32, World.player)
 		"Shielded":
 			# A shield absorbing a quarter of the health, renewed every 30 s.
 			if t >= _shield_at:
 				_shield_at = t + 30.0
 				stats.absorb = roundi(stats.max_hp * 0.25)
-				World.float_text(global_position + Vector3(0, 2.6, 0), "Shield", Color(0.7, 0.85, 1.0), 36, self)
 
 
 ## Winged champions and flying creatures dodge half of all melee hits.

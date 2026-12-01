@@ -164,21 +164,34 @@ func _draw_map() -> void:
 			if dw.distance_to(_center) < 150.0 or dw == quest_to:
 				_cave_mark(v, _w(dw), dw == quest_to)
 	if quest_to != Vector2.INF:
-		var rel := _w(quest_to) - Vector2(SIZE_PX, SIZE_PX) / 2
-		var edge := SIZE_PX / 2 - 12.0
-		if maxf(absf(rel.x), absf(rel.y)) > edge:
-			var dir := rel.normalized()
-			var at := Vector2(SIZE_PX, SIZE_PX) / 2 + rel * (edge / maxf(absf(rel.x), absf(rel.y)))
-			var side := Vector2(-dir.y, dir.x)
-			var tri := PackedVector2Array([at + dir * 9.0, at - dir * 6.0 + side * 7.0, at - dir * 6.0 - side * 7.0])
-			v.draw_colored_polygon(tri, Color(1, 0.62, 0.15))
-			v.draw_polyline(tri + PackedVector2Array([tri[0]]), Color(0, 0, 0, 0.8), 1.5)
+		_rim_arrow(v, quest_to, Color(1, 0.62, 0.15))
+	# A champion a quest wants: an arrow the same way, cyan like the quest targets' dots.
+	if not need.champions.is_empty():
+		for z: Zone in zones:
+			for e in z.enemies:
+				if e.champion != "" and need.champions.has(e.champion) and e.is_inside_tree() and not e.stats.dead:
+					_rim_arrow(v, Vector2(e.global_position.x, e.global_position.z), Color(0.3, 0.95, 1.0))
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
 	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
 	var r := Vector2(-f.y, f.x)
 	v.draw_colored_polygon(PackedVector2Array([p + f * 8.0, p - f * 5.0 + r * 5.0, p - f * 5.0 - r * 5.0]), Color(1, 1, 1))
 	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.55, 0.45, 0.3), false, 2.0)
+
+
+## The way to something off the map (world x, z): an arrow at the rim pointing at it (nothing
+## while it is on the map: its own mark shows it).
+func _rim_arrow(v: Control, world: Vector2, c: Color) -> void:
+	var rel := _w(world) - Vector2(SIZE_PX, SIZE_PX) / 2
+	var edge := SIZE_PX / 2 - 12.0
+	if maxf(absf(rel.x), absf(rel.y)) <= edge:
+		return
+	var dir := rel.normalized()
+	var at := Vector2(SIZE_PX, SIZE_PX) / 2 + rel * (edge / maxf(absf(rel.x), absf(rel.y)))
+	var side := Vector2(-dir.y, dir.x)
+	var tri := PackedVector2Array([at + dir * 9.0, at - dir * 6.0 + side * 7.0, at - dir * 6.0 - side * 7.0])
+	v.draw_colored_polygon(tri, c)
+	v.draw_polyline(tri + PackedVector2Array([tri[0]]), Color(0, 0, 0, 0.8), 1.5)
 
 
 ## A dungeon entrance: a dark arch on a stone mound (orange-rimmed when it is the quest's).

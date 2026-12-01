@@ -213,12 +213,12 @@ func add_dot_amount(name: String, ticks: int, amount: int, source: Combatant) ->
 
 
 ## A stacking damage over time (the Poison Orb's venom): each application adds a stack (up to
-## `max_stacks`, `fraction` of max health per tick each) and renews the duration; the ticks
-## keep their rhythm.
-func add_stack_dot(name: String, duration: float, fraction: float, source: Combatant, max_stacks: int) -> int:
+## `max_stacks`, `per_stack` damage per tick each) and renews the duration; the ticks keep
+## their rhythm.
+func add_stack_dot(name: String, duration: float, per_stack: int, source: Combatant, max_stacks: int) -> int:
 	var old: Dictionary = dots.get(name, {})
 	var stacks := mini(max_stacks, int(old.get("stacks", 0)) + 1)
-	dots[name] = {"until": now() + duration, "next": float(old.get("next", now() + TICK)), "amount": maxi(1, roundi(max_hp * fraction * stacks)),
+	dots[name] = {"until": now() + duration, "next": float(old.get("next", now() + TICK)), "amount": maxi(1, per_stack * stacks),
 		"source": source, "heal": false, "drain": false, "stacks": stacks}
 	return stacks
 
@@ -316,8 +316,6 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		hp = maxi(1, max_hp / 10)
 		clear_debuffs()
 		add_buff("cheat_death", CHEAT_DEATH_DODGE, {})       # every hit dodged for 3 s
-		if body:
-			World.float_text(body.global_position + Vector3(0, 2.2, 0), "Cheat Death", Color(0.9, 0.9, 1.0), 44, body)
 	damaged.emit(amount, crit, source)
 	if hp == 0:
 		dead = true
@@ -397,7 +395,9 @@ func _process(dt: float) -> void:
 		if t > float(d.until):
 			dots.erase(k)
 	if not in_combat():
-		# Out of combat: health regenerates 2% per second (warriors 4%), rage decays.
+		# Out of combat only: health regenerates 2% per second (warriors 4%), rage decays. In a
+		# fight none comes back by itself, for the hero (in combat while anything is after him:
+		# Player._combat_end_check) or a monster (while it chases: Enemy).
 		if hp < max_hp:
 			_regen += max_hp * 0.02 * regen_mult * (0.5 if dots.has("disease") else 1.0) * dt
 			if _regen >= 1.0:

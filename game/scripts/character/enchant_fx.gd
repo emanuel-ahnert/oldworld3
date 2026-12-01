@@ -2,10 +2,10 @@ class_name EnchantFx
 extends Node3D
 ## An enchanted weapon's look (Items.ENCHANTS, Humanoid.set_enchant), along its blade from
 ## `base` to `tip` (in the weapon's attachment space):
-## - flame: small flames licking up from the blade, left behind in the air as it swings, and a
-##   warm glow;
+## - flame: small flames burning evenly along the blade, and a warm glow;
 ## - lightning: jagged sparks crawling along the blade, flickering, with a pale blue light;
-## - poison: now and then a green drop runs off the blade and falls (subtle).
+## - poison: green drops bead on the blade, now and then one falls (subtle);
+## - drain (Life Steal): a dark crimson haze clinging to the blade, red motes in it.
 
 var kind := ""
 var base := Vector3.ZERO
@@ -26,10 +26,12 @@ static func make(p_kind: String, p_base: Vector3, p_tip: Vector3) -> EnchantFx:
 	return fx
 
 
-func _blade_points(n: int) -> PackedVector3Array:
+## n points along the blade, strayed up to `jit` m off its line (so the tongues wrap round it).
+func _blade_points(n: int, jit := 0.0) -> PackedVector3Array:
 	var pts := PackedVector3Array()
 	for i in n:
-		pts.append(base.lerp(tip, (i + 0.5) / n))
+		var j := Vector3(randf_range(-jit, jit), randf_range(-jit, jit), randf_range(-jit, jit))
+		pts.append(base.lerp(tip, (i + 0.5) / n) + j)
 	return pts
 
 
@@ -37,19 +39,30 @@ func _build() -> void:
 	var mid := base.lerp(tip, 0.55)
 	match kind:
 		"flame":
-			var f := DungeonEntrance.flames(0.147)          # (0.42 at first, halved, then -30%: small, red flames)
-			f.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
-			f.emission_points = _blade_points(10)
-			f.amount = 34
-			f.lifetime = 0.158                 # (0.45 at first, halved, then -30%: a short trail when moving)
-			f.local_coords = false            # left behind in the air when the blade swings
-			f.initial_velocity_min = 0.15
-			f.initial_velocity_max = 0.45
-			var grad := Gradient.new()             # (the camp fire's colours came out white-yellow on a blade)
-			grad.set_color(0, Color(1.0, 0.36, 0.1, 1.0))
-			grad.set_color(1, Color(0.7, 0.05, 0.0, 0.0))
-			f.color_ramp = grad
-			add_child(f)
+			# The flame stays on the blade (local: it moves with it), each tongue living long
+			# enough to swell and die away softly, so standing still it burns evenly. (Tongues
+			# left behind in the air, even short-lived ones, flew about like sparks when running
+			# or swinging.)
+			var core := DungeonEntrance.flames(0.25)
+			core.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+			core.emission_points = _blade_points(28, 0.018)
+			core.amount = 64
+			core.lifetime = 0.42
+			core.local_coords = true
+			core.direction = Vector3.ZERO
+			core.spread = 180.0
+			core.gravity = Vector3.ZERO
+			core.initial_velocity_min = 0.0
+			core.initial_velocity_max = 0.06
+			core.scale_amount_min = 0.85
+			core.scale_amount_max = 1.15
+			var swell := Curve.new()                # grows in, holds, shrinks: no popping
+			swell.add_point(Vector2(0.0, 0.35))
+			swell.add_point(Vector2(0.3, 1.0))
+			swell.add_point(Vector2(1.0, 0.25))
+			core.scale_amount_curve = swell
+			core.color_ramp = _flame_ramp(0.5)
+			add_child(core)
 			_light = _glow(Color(1.0, 0.35, 0.15), 0.9, 3.0, mid)
 		"lightning":
 			_arcs = MeshInstance3D.new()
@@ -57,48 +70,143 @@ func _build() -> void:
 			_arcs.material_override = arc_material()
 			add_child(_arcs)
 			_light = _glow(Color(0.6, 0.8, 1.0), 0.7, 2.6, mid)
+		"drain":
+			# A dark crimson haze clinging to the blade (it moves with it), slowly curling and
+			# fading, with a few brighter red motes in it, and a dim red light.
+			var haze := CPUParticles3D.new()
+			haze.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+			haze.emission_points = _blade_points(20, 0.02)
+			haze.amount = 28
+			haze.lifetime = 0.9
+			haze.local_coords = true
+			haze.direction = Vector3.ZERO
+			haze.spread = 180.0
+			haze.gravity = Vector3.ZERO
+			haze.initial_velocity_min = 0.02
+			haze.initial_velocity_max = 0.08
+			haze.angular_velocity_min = -60.0
+			haze.angular_velocity_max = 60.0
+			haze.scale_amount_min = 0.7
+			haze.scale_amount_max = 1.2
+			var swell := Curve.new()
+			swell.add_point(Vector2(0.0, 0.4))
+			swell.add_point(Vector2(0.4, 1.0))
+			swell.add_point(Vector2(1.0, 0.7))
+			haze.scale_amount_curve = swell
+			var g := Gradient.new()
+			g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+			g.colors = PackedColorArray([Color(0.35, 0.02, 0.08, 0.0), Color(0.3, 0.02, 0.07, 0.55), Color(0.12, 0.0, 0.05, 0.0)])
+			haze.color_ramp = g
+			var q := QuadMesh.new()
+			q.size = Vector2(0.09, 0.09)
+			var hm := StandardMaterial3D.new()
+			hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			hm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			hm.vertex_color_use_as_albedo = true
+			hm.albedo_texture = SpellFx.glow_tex()
+			q.material = hm
+			haze.mesh = q
+			add_child(haze)
+			var motes := CPUParticles3D.new()
+			motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+			motes.emission_points = _blade_points(16, 0.015)
+			motes.amount = 12
+			motes.lifetime = 0.7
+			motes.local_coords = true
+			motes.direction = Vector3.ZERO
+			motes.spread = 180.0
+			motes.gravity = Vector3.ZERO
+			motes.initial_velocity_min = 0.0
+			motes.initial_velocity_max = 0.05
+			var mg := Gradient.new()
+			mg.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+			mg.colors = PackedColorArray([Color(1.0, 0.15, 0.2, 0.0), Color(1.0, 0.12, 0.18, 0.9), Color(0.6, 0.0, 0.1, 0.0)])
+			motes.color_ramp = mg
+			var mq := QuadMesh.new()
+			mq.size = Vector2(0.03, 0.03)
+			var mm := StandardMaterial3D.new()
+			mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			mm.vertex_color_use_as_albedo = true
+			mm.albedo_texture = SpellFx.glow_tex()
+			mq.material = mm
+			motes.mesh = mq
+			add_child(motes)
+			_light = _glow(Color(0.8, 0.1, 0.2), 0.45, 2.2, mid)
 		"poison":
-			var d := CPUParticles3D.new()
-			d.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
-			d.emission_points = _blade_points(6)
-			# Half as many drops and half as fast as at first (5 per 1.1 s, gravity 5.5): the
-			# same 5 alive over twice the lifetime is half the rate.
-			d.amount = 5
-			d.lifetime = 2.2
-			d.randomness = 1.0
-			d.explosiveness = 0.0
-			d.local_coords = false
-			d.direction = Vector3.DOWN
-			d.spread = 8.0
-			d.gravity = Vector3(0, -2.75, 0)
-			d.initial_velocity_min = 0.0
-			d.initial_velocity_max = 0.04
-			d.scale_amount_min = 0.6
-			d.scale_amount_max = 1.0
-			var curve := Curve.new()                # a drop swells on the edge, then falls
-			curve.add_point(Vector2(0, 0.3))
-			curve.add_point(Vector2(0.25, 1.0))
-			curve.add_point(Vector2(1, 0.8))
-			d.scale_amount_curve = curve
-			var grad := Gradient.new()
-			grad.set_color(0, Color(0.45, 0.95, 0.2, 0.95))
-			grad.set_color(1, Color(0.25, 0.6, 0.1, 0.0))
-			d.color_ramp = grad
-			var s := SphereMesh.new()
-			s.radius = 0.014
-			s.height = 0.04
-			s.radial_segments = 6
-			s.rings = 3
-			var m := StandardMaterial3D.new()
-			m.vertex_color_use_as_albedo = true
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.emission_enabled = true
-			m.emission = Color(0.25, 0.7, 0.1)
-			m.emission_energy_multiplier = 0.6
-			m.roughness = 0.15
-			s.material = m
-			d.mesh = s
-			add_child(d)              # (no light: a green one tinted the whole body in the dark)
+			# Drops bead on the blade and swell there (local: they move with it), and now and
+			# then one falls, gone again within half a second, so running or swinging leaves no
+			# drops hanging about in the air behind.
+			var cling := _drops(4, 1.8, true)
+			var swell := Curve.new()
+			swell.add_point(Vector2(0, 0.2))
+			swell.add_point(Vector2(0.7, 1.0))
+			swell.add_point(Vector2(1, 1.0))
+			cling.scale_amount_curve = swell
+			cling.color_ramp = _drop_ramp([0.0, 0.2, 0.85, 1.0], [0.0, 0.95, 0.95, 0.0])
+			add_child(cling)
+			var fall := _drops(2, 0.5, false)
+			fall.direction = Vector3.DOWN
+			fall.spread = 8.0
+			fall.gravity = Vector3(0, -1.8, 0)
+			fall.color_ramp = _drop_ramp([0.0, 0.6, 1.0], [0.95, 0.8, 0.0])
+			add_child(fall)              # (no light: a green one tinted the whole body in the dark)
+
+
+## Red-orange flame colours (the camp fire's came out white-yellow on a blade): fading in,
+## then out, at most `alpha`.
+static func _flame_ramp(alpha: float) -> Gradient:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+	g.colors = PackedColorArray([Color(1.0, 0.4, 0.1, 0.0), Color(1.0, 0.3, 0.07, alpha), Color(0.65, 0.04, 0.0, 0.0)])
+	return g
+
+
+## Poison drops along the blade: `amount` alive over `life` s, local (on the blade) or not.
+func _drops(amount: int, life: float, local: bool) -> CPUParticles3D:
+	var d := CPUParticles3D.new()
+	d.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	d.emission_points = _blade_points(6)
+	d.amount = amount
+	d.lifetime = life
+	d.randomness = 1.0
+	d.local_coords = local
+	d.direction = Vector3.DOWN
+	d.spread = 0.0
+	d.gravity = Vector3.ZERO
+	d.initial_velocity_min = 0.0
+	d.initial_velocity_max = 0.02
+	d.scale_amount_min = 0.6
+	d.scale_amount_max = 1.0
+	var s := SphereMesh.new()
+	s.radius = 0.014
+	s.height = 0.04
+	s.radial_segments = 6
+	s.rings = 3
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.emission_enabled = true
+	m.emission = Color(0.25, 0.7, 0.1)
+	m.emission_energy_multiplier = 0.6
+	m.roughness = 0.15
+	s.material = m
+	d.mesh = s
+	return d
+
+
+## Green, at these alphas at these points of a drop's life.
+static func _drop_ramp(at: Array, alpha: Array) -> Gradient:
+	var g := Gradient.new()
+	var cols := PackedColorArray()
+	for k in at.size():
+		cols.append(Color(0.42, 0.92, 0.2, alpha[k]).lerp(Color(0.25, 0.6, 0.1, alpha[k]), float(at[k])))
+	g.offsets = PackedFloat32Array(at)
+	g.colors = cols
+	return g
 
 
 func _glow(c: Color, energy: float, r: float, at: Vector3) -> OmniLight3D:
@@ -118,7 +226,7 @@ func _process(_dt: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	match kind:
 		"flame":
-			_light.light_energy = 0.8 + 0.25 * sin(t * 13.0) * sin(t * 5.1)
+			_light.light_energy = 0.85 + 0.08 * sin(t * 7.0) * sin(t * 2.3)     # a slow, gentle waver
 		"lightning":
 			if t >= _next:
 				# New sparks every few frames: one or two arcs between points of the blade, and

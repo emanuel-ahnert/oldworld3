@@ -133,7 +133,9 @@ From Oldworld2, with rounds replaced by ticks every 3 s. Damage and healing over
 ## 9. Regeneration and Resting
 
 - Out of combat, after 5 s: health regenerates 2% of max HP per second (Warriors 4%, from
-  Oldworld2's double regeneration).
+  Oldworld2's double regeneration). None in combat, for the hero or the monsters: the hero is
+  in combat as long as a monster is after him (however long since the last blow), a monster
+  while it chases. Abilities, potions, Demon Armor and the like still heal.
 - **Camp:** press C while standing still out of combat: a fire is lit and health regenerates
   10% per second until the hero moves (from Oldworld2). One fire a minute (60 s cooldown from
   lighting it, shown by the camp button in the bottom left corner with its clock). A hit on a

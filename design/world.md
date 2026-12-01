@@ -10,7 +10,8 @@
 - **Zone grid** (from Oldworld2): each zone is a roughly square cell. The Grassland is in the
   middle; north leads to the North, east to the Unholy lands, west to the Mediterranean, south
   to the Mediterranean or the Desert, with a chance to stay the same type. Difficulty is
-  1 + the zone's ring around the start; enemy levels at difficulty d are 5d−4 to 5d.
+  1 + the zone's steps from the start (east/west plus north/south: the zones meet only at
+  their sides, so a diagonal is two steps); enemy levels at difficulty d are 5d−4 to 5d.
 - **Zone size:** a cell is **512 × 512 m** (starting guess; Oldworld2 used 512 tiles of 1 m).
   At 7 m/s that is about 75 s to cross, a bit less than a small WoW zone. TODO: tune.
 - **Borders** (from Oldworld2): zones are separated by natural barriers (dense forest, cliffs,
@@ -101,7 +102,7 @@ dungeons, treasure.
 - **Zone grid** (`game/scripts/world/zones.gd`, `zone.gd`, `zone_types.gd`): 512 m zones, the
   start zone at (0, 0). North of the start lies the **North**, south the **Desert**, west the
   **Mediterranean**, east the **Unholy lands** (the first ring stays Grassland with 30% chance,
-  as in Oldworld2). Difficulty = 1 + ring; enemy levels 5d−4 to 5d.
+  as in Oldworld2). Difficulty = 1 + steps from the start (|dx| + |dy|); enemy levels 5d−4 to 5d.
 - **Crossings:** one per border, placed along the border from `hash(seed, zone A, zone B)`, so
   both zones agree. Every crossing has a road to the settlement; the rim is lowered along roads,
   and near a crossing both zones meet at the same height (`Terrain.CROSS_H`).

@@ -78,7 +78,7 @@ const ABILITIES_ROGUE := [
 	{"id": "eviscerate", "name": "Eviscerate", "key": 3, "level": 2, "energy": 20, "cd": 0.0, "power_per_cp": 27.0},
 	{"id": "knife_throw", "name": "Knife Throw", "key": 7, "level": 4, "energy": 30, "cd": 4.0, "power": 45.0, "range": 25.0, "min_range": 5.0, "element": "Physical"},
 	{"id": "poisoned_blade", "name": "Poisoned Blade", "key": 4, "level": 3, "energy": 30, "cd": 0.0, "power": 20.0},
-	{"id": "cheap_shot", "name": "Cheap Shot", "key": 5, "level": 6, "energy": 40, "cd": 20.0, "power": 10.0},
+	{"id": "cheap_shot", "name": "Cheap Shot", "key": 5, "level": 6, "energy": 25, "cd": 20.0, "power": 10.0},
 	{"id": "gut_slash", "name": "Gut Slash", "key": 6, "level": 8, "energy": 30, "cd": 0.0, "power": 75.0},
 	{"id": "gouge", "name": "Gouge", "key": 8, "level": 5, "energy": 40, "cd": 10.0},
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},
@@ -849,7 +849,17 @@ func passive_level(name: String) -> int:
 	return 999
 
 
+## [level, name, text] of every perk of the class (AbilityText.PERKS: no slot, always on once
+## learned).
+func perks() -> Array:
+	return AbilityText.PERKS.get(cls, [])
+
+
+## A passive in a slot, or a perk, learned.
 func has_passive(name: String) -> bool:
+	for pk: Array in perks():
+		if pk[1] == name:
+			return stats.level >= int(pk[0])
 	return name in passive_loadout and stats.level >= passive_level(name)
 
 
@@ -1075,7 +1085,6 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 
 func _stun(e: Enemy, seconds: float) -> void:
 	e.stats.stun_until = Combatant.now() + seconds
-	World.float_text(e.global_position + Vector3(0, 1.6, 0), "Stunned", Color(1, 0.8, 0.3), 36, e)
 
 
 func _execute(a: Dictionary) -> void:
@@ -1093,7 +1102,6 @@ func _execute(a: Dictionary) -> void:
 			# seconds enemies hear it from half again as far (Enemy._aggro_radius).
 			stats.rage = minf(100.0, stats.rage + float(a.gain))
 			horn_until = Combatant.now() + HORN_TIME
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Battle Horn", Color(1, 0.8, 0.3), 40, self)
 			Audio.sfx("battle_cry")
 		"thunder_clap":
 			model.anim.play_shot("strike")
@@ -1127,7 +1135,6 @@ func _execute(a: Dictionary) -> void:
 		"mark_prey":
 			model.anim.play_shot("release")
 			target.stats.add_buff("mark_prey", 30.0, {"defense": 0.75})
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Marked", Color(1, 0.6, 0.3), 34, target)
 			target.engage()
 		"volley":
 			model.anim.play_shot("release")
@@ -1148,7 +1155,6 @@ func _execute(a: Dictionary) -> void:
 					target.stats.add_dot("burn", 24.0, 0.04, stats)
 				"stone_shock":
 					target.silenced_until = Combatant.now() + 4.0
-					World.float_text(target.global_position + Vector3(0, 1.8, 0), "Silenced", Color(0.8, 0.7, 0.5), 34, target)
 				"frost_shock":
 					target.stats.slow(8.0, 0.5)
 			Audio.sfx("magic", -4.0)
@@ -1167,20 +1173,17 @@ func _execute(a: Dictionary) -> void:
 				e.engage()
 		"rejuvenate":
 			stats.add_dot("rejuvenate", 24.0, 0.04, stats, true)
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Rejuvenate", Color(0.5, 1, 0.5), 36, self)
 			Audio.sfx("heal", -4.0)
 		"insect_swarm":
 			model.anim.play_shot("release")
 			target.stats.add_dot("insect_swarm", 24.0, 0.04, stats)
 			target.stats.add_buff("insect_swarm", 24.0, {"attack": 0.75})
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Insect Swarm", Color(0.6, 0.9, 0.3), 34, target)
 			target.engage()
 		"grasping_roots":
 			model.anim.play_shot("release")
 			_spell_hit(target, float(a.power), "Nature")
 			target.stats.root_until = Combatant.now() + 6.0
 			SpellFx.bind_feet(target, 6.0, "roots", target.foot_size())
-			World.float_text(target.global_position + Vector3(0, 1.6, 0), "Rooted", Color(0.5, 0.8, 0.3), 34, target)
 			target.engage()
 		"bear_form":
 			_set_bear(not bear)
@@ -1199,22 +1202,18 @@ func _execute(a: Dictionary) -> void:
 					e.engage()
 		"ward_of_light":
 			stats.absorb = roundi(stats.max_hp * 0.25)
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Ward of Light", Color(1, 0.95, 0.6), 40, self)
 			Audio.sfx("magic")
 		"renewal":
 			stats.add_dot("renewal", 24.0, 0.04, stats, true)
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Renewal", Color(0.5, 1, 0.5), 36, self)
 			Audio.sfx("heal", -4.0)
 		"mind_pain", "wither":
 			model.anim.play_shot("release")
 			target.stats.add_dot(a.id, 30.0 if a.id == "wither" else 24.0, 0.04, stats)
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), a.name, Color(0.7, 0.4, 1.0), 34, target)
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"siphon_life":
 			model.anim.play_shot("release")
 			target.stats.add_dot("siphon_life", 15.0, 0.05, stats, false, true)
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Siphon Life", Color(0.6, 1.0, 0.4), 34, target)
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"hellfire_rain":
@@ -1242,13 +1241,11 @@ func _execute(a: Dictionary) -> void:
 		"curse_of_weakness":
 			model.anim.play_shot("release")
 			target.stats.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Weakened", Color(0.7, 0.4, 1.0), 34, target)
 			target.engage()
 		"fear":
 			# Fear (like WoW's): the target runs about in panic for FEAR_TIME s, no attacks.
 			model.anim.play_shot("release")
 			target.fear(FEAR_TIME)
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Feared", Color(0.6, 0.3, 0.9), 36, target)
 			Audio.sfx("magic", -4.0)
 		"righteous_strike":
 			_melee_hit(float(a.power), "strike", 1.0, false, 0.0, "Holy")
@@ -1256,15 +1253,12 @@ func _execute(a: Dictionary) -> void:
 			_melee_hit(float(a.power), "attack2", 1.0, false, 0.0, "Holy", _stun.bind(2.5))
 		"holy_seal":
 			stats.add_buff("holy_seal", 30.0, {})
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Holy Seal", Color(1, 0.95, 0.6), 40, self)
 			Audio.sfx("stat_up")
 		"devotion":
 			stats.add_buff("devotion", 60.0, {"defense": 1.25})
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Devotion", Color(1, 0.95, 0.6), 40, self)
 			Audio.sfx("stat_up")
 		"divine_shield":
 			stats.immune_until = Combatant.now() + 6.0
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Divine Shield", Color(1, 0.95, 0.6), 44, self)
 			Audio.sfx("heal")
 		"eviscerate":
 			# Eviscerate: power_per_cp for every combo point, all of them spent.
@@ -1289,7 +1283,6 @@ func _execute(a: Dictionary) -> void:
 			# (still hidden); any damage wakes it.
 			model.anim.play_shot("attack1")
 			target.sap(SAP_TIME)
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Sapped", Color(1, 0.8, 0.3), 34, target)
 			Audio.hit("club", false, -10.0, target.surface())
 		"gouge":
 			# Gouge: the target is out of the fight GOUGE_TIME s (any damage wakes it), and the
@@ -1299,7 +1292,6 @@ func _execute(a: Dictionary) -> void:
 			_break_stealth()
 			target.gouge(GOUGE_TIME)
 			auto_attacking = false
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Gouged", Color(1, 0.8, 0.3), 34, target)
 			Audio.hit("dagger", false, -6.0, target.surface())
 		"quick_stab":
 			_melee_hit(float(a.power), "attack1", 1.0, false, 0.25)
@@ -1356,16 +1348,13 @@ func _execute(a: Dictionary) -> void:
 				_sheeped.end_polymorph()
 			target.polymorph(POLYMORPH_TIME)
 			_sheeped = target
-			World.float_text(target.global_position + Vector3(0, 1.6, 0), "Polymorph", Color(1, 0.65, 0.95), 34, target)
 			Audio.sfx("magic")
 		"mana_shield":
 			stats.add_buff("mana_shield", 20.0, {})
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Mana Shield", Color(0.6, 0.7, 1.0), 40, self)
 			Audio.sfx("magic")
 		"ignite":
 			model.anim.play_shot("release")
 			target.stats.add_dot("ignite", 24.0, 0.05, stats)
-			World.float_text(target.global_position + Vector3(0, 1.8, 0), "Ignite", Color(1, 0.55, 0.2), 36, target)
 			Audio.sfx("fireball", -4.0)
 			target.engage()
 		"blink":
@@ -1794,9 +1783,10 @@ var _was_fighting := false
 var _combat_check_at := 0.0
 
 
-## Combat ends as soon as no living enemy is after the hero (not only 5 s after the last hit):
-## after the last kill, Charge and camping are free again. A short grace after a hit, while a
-## missile is on its way or the struck enemy turns to fight.
+## Combat lasts while a living enemy is after the hero, however long since the last blow (no
+## health coming back by itself meanwhile: Combatant), and ends as soon as none is: after the
+## last kill, Charge and camping are free again. A short grace after a hit, while a missile is
+## on its way or the struck enemy turns to fight.
 func _combat_end_check(t: float) -> void:
 	if t < _combat_check_at or not stats.in_combat():
 		return
@@ -1805,6 +1795,8 @@ func _combat_end_check(t: float) -> void:
 		return
 	for e in World.enemies:
 		if e.state == Enemy.State.CHASE and not e.stats.dead:
+			if e.guard_foe == null:
+				stats.mark_combat()           # still after the hero: still fighting
 			return
 	stats.last_combat = -100.0
 
@@ -1886,7 +1878,6 @@ func _combat_process(t: float) -> void:
 func _combat_spec(gain: float) -> void:
 	if has_passive("Combat Specialization") and stats.uses_energy:
 		stats.energy = minf(100.0, stats.energy + gain)
-		World.float_text(global_position + Vector3(0, 2.3, 0), "+%d energy" % roundi(gain), Color(1.0, 0.85, 0.2), 30, self)
 
 
 ## A dagger in the off hand (and not a bear): both hands strike.
@@ -1950,15 +1941,12 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		var from := source.body.global_position - global_position
 		if from.dot(-global_transform.basis.z) < 0.0:
 			stats.slow(DAZE_TIME, 0.5, "Dazed")
-			World.float_text(global_position + Vector3(0, 2.3, 0), "Dazed", Color(0.95, 0.85, 0.5), 38, self)
 	if randf() < 0.25:
 		model.anim.play_shot("hit")
 	# Dark Ward (warlock, level 10): a melee attacker that hits is cursed (Curse of Weakness).
 	if has_passive("Dark Ward") and amount > 0 and source and source.body is Enemy and not source.dead:
 		var de := source.body as Enemy
 		if not de.data.has("ranged") and de.global_position.distance_to(global_position) < 5.0:
-			if not source.has_buff("curse_of_weakness"):
-				World.float_text(de.global_position + Vector3(0, 1.8, 0), "Weakened", Color(0.7, 0.4, 1.0), 30, de)
 			source.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
 
 
@@ -2064,7 +2052,6 @@ func on_kill(e: Enemy) -> void:
 		# Rogue (level 12): a kill fills the energy and gives 5 s of +50% speed and +30% damage.
 		stats.energy = 100.0
 		stats.add_buff("killing_spree", KILLING_SPREE_TIME, {"damage": 1.3, "speed": 1.5})
-		World.float_text(global_position + Vector3(0, 2.6, 0), "Killing Spree", Color(1.0, 0.35, 0.3), 36, self)
 	var gained := Rules.enemy_xp(e.stats.level, stats.level, e.stats.tier)
 	money += e.stats.level * ({"elite": 8, "champion": 40 if e.champion != "" else 12, "boss": 60}.get(e.stats.tier, 3) as int)
 	_loot(e)
@@ -2115,12 +2102,14 @@ func _gain_xp(gained: int) -> void:
 			if int(ps[0]) == stats.level:
 				_slot_passive(ps[1])
 				learned.append(("New passive: %s" % ps[1]) if ps[1] in passive_loadout else "New passive: %s  (put it in a passive slot in the abilities menu, N)" % ps[1])
+		for pk: Array in perks():
+			if int(pk[0]) == stats.level:
+				learned.append("New perk: %s" % pk[1])
 		_level_passives()
 		leveled_up.emit(stats.level)
 		loadout_changed.emit()            # newly learned abilities appear on the bar
 		level_banner.emit(stats.level, learned)
 		Audio.sfx("level_up")
-		World.float_text(global_position + Vector3(0, 2.6, 0), "Level %d!" % stats.level, Color(1, 0.85, 0.2), 64, self)
 
 
 func knockback(v: Vector3) -> void:
@@ -2366,7 +2355,6 @@ func _do_charge(dt: float) -> void:
 		_charge_until = 0.0
 		_charge_target.stats.stun_until = Combatant.now() + 1.5
 		_charge_target.engage()
-		World.float_text(_charge_target.global_position + Vector3(0, 1.6, 0), "Stunned", Color(1, 0.8, 0.3), 36, _charge_target)
 		return
 	# Over the ground, whatever its slope: the height followed directly (at 22 m/s a bump
 	# lifted the hero off a slope, and in the air the slope stopped him like a wall).
@@ -2581,6 +2569,7 @@ func use_orb(i: int) -> void:
 	var en: Dictionary = Items.ENCHANTS[it.kind]
 	var was := String(main.get("enchant", ""))
 	main["enchant"] = String(it.kind)
+	main["enchant_lvl"] = int(it.ilvl)          # works at the orb's level (Items.enchant_amount)
 	bag.remove_at(i)
 	message.emit("%s is enchanted: %s%s" % [main.name, String(en.orb).trim_suffix(" Orb"), "" if was == "" or was == it.kind else " (instead of %s)" % String(Items.ENCHANTS[was].orb).trim_suffix(" Orb")])
 	World.float_text(global_position + Vector3(0, 2.4, 0), String(en.name) + "!", en.color, 44, self)
@@ -2590,37 +2579,52 @@ func use_orb(i: int) -> void:
 	saved_point.emit()
 
 
-## The main-hand weapon's enchantment on a hit (melee or arrow) that landed on e.
+## The main-hand weapon's enchantment on a hit (melee or arrow) that landed on e: fixed
+## amounts by the enchantment's level (Items.enchant_amount), not the hero's stats.
 func _enchant_hit(e: Enemy) -> void:
-	var en := String(equipped.get("main", {}).get("enchant", ""))
+	var main: Dictionary = equipped.get("main", {})
+	var en := String(main.get("enchant", ""))
 	if en == "" or e.stats.dead:
 		return
+	var n := Items.enchant_amount(en, Items.enchant_level(main))
 	var at := e.global_position + Vector3(0, 1.8, 0)
 	var log := OS.get_cmdline_user_args().has("--dmg-log")
 	match en:
 		"flame":
 			if randf() < 0.25:
-				var fresh := not e.stats.dots.has("burn")
-				e.stats.add_dot("burn", 9.0, 0.03, stats)
-				if fresh:
-					World.float_text(at, "Fire Brand", Color(1, 0.55, 0.2), 32, e)
+				var h := Items.enchant_amount("flame_hit", Items.enchant_level(main))
+				e.stats.take_damage(h, false, stats)          # it catches: a hit at once
+				if not e.stats.dead:
+					e.stats.add_dot_amount("burn", 3, n, stats)
+				SpellFx.impact(e.global_position + Vector3(0, 1.0, 0), "Fire", 0.5)
 				if log:
-					print("PROC flame")
+					print("PROC flame %d, then %d per tick" % [h, n])
 				Audio.sfx("fire_crackle1", -6.0)
 		"lightning":
 			if randf() < 0.2:
-				var r := stats.roll_damage_elem(e.stats, 40.0, "Nature")
-				e.stats.take_damage(r.amount, r.crit, stats)
+				e.stats.take_damage(n, false, stats)
 				SpellFx.lightning_strike(e.global_position)
 				World.float_text(at + Vector3(0, 0.3, 0), "Lightning", Color(0.65, 0.88, 1.0), 32, e)
 				if log:
-					print("PROC lightning %d" % r.amount)
+					print("PROC lightning %d" % n)
+		"drain":
+			# Life Steal: two thirds of Lightning (the same chance), the rest paid in the
+			# healing: the wielder gets back what it dealt.
+			if randf() < 0.2:
+				var before := e.stats.hp
+				e.stats.take_damage(n, false, stats)
+				var dealt := before - e.stats.hp
+				if dealt > 0:
+					stats.heal(dealt)
+					World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % dealt, Color(0.4, 1, 0.4), 36, self)
+				SpellFx.impact(e.global_position + Vector3(0, 1.0, 0), "Dark", 0.5)
+				if log:
+					print("PROC drain %d, healed %d" % [n, dealt])
 		"poison":
 			if randf() < 0.4:
-				var n := e.stats.add_stack_dot("venom", 12.0, 0.012, stats, 5)
-				World.float_text(at, "Venom x%d" % n if n > 1 else "Venom", Color(0.5, 1.0, 0.35), 28, e)
+				var k := e.stats.add_stack_dot("venom", 12.0, n, stats, 5)
 				if log:
-					print("PROC venom %d stacks, %d per tick" % [n, int(e.stats.dots.venom.amount)])
+					print("PROC venom %d stacks, %d per tick" % [k, int(e.stats.dots.venom.amount)])
 
 
 func unequip(slot: String) -> void:
@@ -2655,12 +2659,13 @@ func extract_enchant(i: int) -> void:
 	if money < cost:
 		message.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(cost), Items.money_text(money)])
 		return
-	var orb := Items.orb(en, int(it.ilvl))
+	var orb := Items.orb(en, Items.enchant_level(it))
 	if not add_item(orb):
 		message.emit("%s: you've no room in your bags for the orb" % wizard_name)
 		return
 	money -= cost
 	it.erase("enchant")
+	it.erase("enchant_lvl")
 	message.emit("%s draws the %s out of your %s (%s)" % [wizard_name, orb.name, it.name, Items.money_text(cost)])
 	World.float_text(global_position + Vector3(0, 2.4, 0), String(orb.name), Items.ENCHANTS[en].color, 40, self)
 	Audio.sfx("coins", -4.0)

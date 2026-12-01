@@ -438,7 +438,7 @@ func attach_to_bone(bone: String, node: Node3D, offset := Vector3.ZERO) -> BoneA
 	return att
 
 
-## The main weapon's enchantment (Items.ENCHANTS: "flame", "lightning", "poison", "" none): its
+## The main weapon's enchantment (Items.ENCHANTS: "flame", "lightning", "poison", "drain", "" none): its
 ## look on the blade (EnchantFx). Not on a bow: there its arrows carry it (Projectile.arrow).
 var enchant := ""
 

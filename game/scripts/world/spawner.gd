@@ -275,7 +275,7 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 		var p := center + off
 		p.y = terrain.height_at(p.x, p.z) + 0.3
 		var e := Enemy.new()
-		e.setup(kind, clampi(lvl + rng.randi_range(-1, 0), lo, lo + 4), p + zone.position)
+		e.setup(_member_kind(kind, i, rng), clampi(lvl + rng.randi_range(-1, 0), lo, lo + 4), p + zone.position)
 		add_child(e)
 		e.position = p
 		members.append(e)
@@ -285,6 +285,18 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 	if kind in ["bandit", "goblin", "berserker", "nomad", "corsair", "cultist", "cultist_zealot"]:
 		_camp(center, rng, terrain, kind != "goblin")
 	groups.append({"kind": kind, "pos": center, "members": members})
+
+
+## Cultist camps are mixed: acolytes and zealots together (the camp's own kind first, then
+## one of the other, the rest either).
+func _member_kind(kind: String, i: int, rng: RandomNumberGenerator) -> String:
+	const CULT := ["cultist", "cultist_zealot"]
+	if kind not in CULT or i == 0:
+		return kind
+	var other: String = CULT[1 - CULT.find(kind)]
+	if i == 1:
+		return other
+	return CULT[rng.randi_range(0, 1)]
 
 
 ## Nobody camps right in front of a dungeon's entrance.

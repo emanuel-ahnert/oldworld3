@@ -55,8 +55,11 @@ against two or more enemies. Battle Cry before pulling.
 ### 2.4 Action Bar
 
 - Abilities sit on a bar of 9 slots (keys 1–9); new abilities go into the first free slot.
-- Passives are listed in the spell book (key P) but take no slot. The spell book and the action
-  bar tooltips are generated from this document (`tools/docs/ability_text.py`).
+- Three kinds (abilities menu, N): **actives** on the action bar (6 slots), **passives** that
+  work only in one of the 3 passive slots, and **perks** (`AbilityText.PERKS`): smaller passives
+  gained at their level and kept for good, always on, no slot, so they aren't crowded out of the
+  passive slots by the strong ones. Perks are listed after the passives. The tooltips are
+  generated from this document (`tools/docs/ability_text.py`).
 
 ## 3. Mage (implemented 2026-11-13)
 
@@ -99,15 +102,16 @@ leather, Physical/Dark affinities. Resource: **energy** (0–100, +5 per second)
 | 1 | Stealth | Out of combat: aggro radii ×0.3, 70% speed; the first hit out of stealth deals +50%; any action or damage breaks it | 0 | 6 s |
 | 2 | Knife Throw | Ranged 25 m, power 45 | 20 | GCD |
 | 3 | Poisoned Blade | Power 20 + Poison (1/32 max HP every 3 s, 15 s) | 30 | GCD |
-| 6 | Cheap Shot | Power 10, stuns 3 s | 40 | 20 s |
+| 6 | Cheap Shot | Power 10, stuns 3 s | 25 | 20 s |
 | 8 | Gut Slash | Power 75 | 30 | GCD |
 
 **Rupture** (level 10, 25 energy): a finisher like Eviscerate, spending all combo points: it
 rolls Eviscerate's hit for those points and bleeds the target for twice that over 15 s
 (5 ticks, `Combatant.add_dot_amount`).
 
-Passives (the levels and texts in `AbilityText.PASSIVES`): **Improved Sprint**, **Poison
-Resistance**, **Master of Subtlety**, **Combat Specialization**, **Prey on the Weak**, and:
+Perks (always on, `AbilityText.PERKS`): **Improved Sprint** (2), **Poison Resistance** (3).
+
+Passives (the levels and texts in `AbilityText.PASSIVES`): **Master of Subtlety**, **Combat Specialization**, **Prey on the Weak**, and:
 - **Cheat Death** (10): once every 2 minutes, a lethal hit leaves 10% health instead and
   clears every debuff; then every direct hit is dodged for 3 s (the `cheat_death` aura).
 - **Killing Spree** (12): a kill fills the energy and gives +50% speed and +30% damage for 5 s.

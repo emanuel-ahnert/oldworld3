@@ -131,13 +131,13 @@ func _process(dt: float) -> void:
 	if close and to.length() < 0.5 or (close and not wander):
 		# Face the hero.
 		var d := p.global_position - global_position
-		_face(Vector3(d.x, 0, d.z), dt)
-		_model.anim.set_move("idle")
+		_turn_steps(_face(Vector3(d.x, 0, d.z), dt), dt)
 		return
 	if not wander:
-		_model.anim.set_move("idle")
+		var was := rotation.y
 		if not is_nan(face):
 			rotation.y = lerp_angle(rotation.y, face, minf(1.0, dt * 3.0))      # back to the post
+		_turn_steps(absf(angle_difference(was, rotation.y)), dt)
 		return
 	if to.length() < 0.3:
 		_model.anim.set_move("idle")
@@ -160,11 +160,26 @@ func _process(dt: float) -> void:
 	_model.anim.set_move("walk", WALK / float(CharAnimator.CLIP_SPEED.walk))
 
 
-func _face(dir: Vector3, dt: float) -> void:
+## Turns toward dir; returns how far it turned (radians).
+func _face(dir: Vector3, dt: float) -> float:
 	if dir.length() < 0.01:
-		return
+		return 0.0
 	var want := atan2(-dir.x, -dir.z)        # units face -Z
+	var was := rotation.y
 	rotation.y = lerp_angle(rotation.y, want, minf(1.0, dt * 5.0))
+	return absf(angle_difference(was, rotation.y))
+
+
+## Standing, turned by `turned` radians this frame: turning on the spot takes small shuffling
+## steps, the hero's own (the walk cycle, slowly: Player's turn on the spot); else idle.
+var _yaw_rate := 0.0                   ## rad/s, smoothed (as Player's)
+
+func _turn_steps(turned: float, dt: float) -> void:
+	_yaw_rate = lerpf(_yaw_rate, turned / maxf(dt, 0.001), 1.0 - exp(-10.0 * dt))
+	if _yaw_rate > 0.6:
+		_model.anim.set_move("walk", clampf(_yaw_rate / Player.TURN_SPEED, 0.4, 1.0) * 0.9)
+	else:
+		_model.anim.set_move("idle")
 
 
 ## The post in world space (home is zone-local).

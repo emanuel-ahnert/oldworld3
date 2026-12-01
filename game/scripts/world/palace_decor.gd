@@ -326,7 +326,6 @@ class PalaceLamp extends Node3D:
 		var boss: Enemy = dg.bosses[boss_index] if boss_index < dg.bosses.size() else null
 		if boss and is_instance_valid(boss) and not boss.stats.dead:
 			boss.stats.add_buff("lamp_bound", 3600.0, {"attack": pow(0.82, n), "defense": pow(0.85, n)})
-			World.float_text(boss.global_position + Vector3(0, 4.2, 0), "Lamp-Bound", Color(1.0, 0.8, 0.4), 40, boss)
 			World.player.message.emit("A lamp flares up: %s is bound a little more (%d/%d)." % [boss.champion, n, PalaceDecor.LAMPS])
 		else:
 			World.player.message.emit("A lamp flares up (%d/%d)." % [n, PalaceDecor.LAMPS])
