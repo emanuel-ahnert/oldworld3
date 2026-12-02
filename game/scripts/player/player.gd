@@ -116,8 +116,8 @@ const ABILITIES_PALADIN := [
 ## Warlock: the strongest damage over time and life drain (Oldworld2).
 const ABILITIES_WARLOCK := [
 	{"id": "hex_bolt", "name": "Hex Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Dark", "range": 30.0},
-	{"id": "siphon_life", "name": "Siphon Life", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0},
-	{"id": "wither", "name": "Wither", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0},
+	{"id": "siphon_life", "name": "Siphon Life", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "wither", "name": "Wither", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
 	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 4, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
 	{"id": "life_tap", "name": "Life Tap", "key": 5, "level": 3, "mana": 0, "cd": 0.0, "self": true},
 	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 7, "level": 4, "mana": 20, "cd": 0.0, "cast": 0.0, "range": 30.0},
@@ -280,7 +280,7 @@ var _jugg_t := 0.0                  ## Juggernaut: rage gained so far this secon
 func _ready() -> void:
 	BlobShadow.attach(self, 0.55)
 	collision_layer = 4      # the hero; nothing collides with it, enemies walk through
-	collision_mask = 1 | Terrain.BORDER_LAYER     # the ground, buildings, trees; the zone's border
+	collision_mask = 1 | Terrain.BORDER_LAYER | Terrain.LOW_LAYER     # the ground, buildings, trees; the zone's border; gravestones
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.35
@@ -979,7 +979,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	var t := Combatant.now()
 	if stats.level < int(a.level):
 		return "Learned at level %d" % a.level
-	if stats.dead or stats.stunned():
+	if stats.dead or (stats.stunned() and a.id != "blink"):      # (Blink breaks out of a stun too)
 		return "Can't do that now"
 	if t < float(cooldowns.get(a.id, 0.0)):
 		return "Not ready yet"
@@ -1026,8 +1026,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 			return "Out of range"
 		if d < float(a.get("min_range", 0.0)):
 			return "Too close (at least %d m)" % roundi(float(a.min_range))
-		if not _facing_target(90.0):
-			return "You must face the target"
+		if not a.get("any_facing", false) and not _facing_target(90.0):
+			return "You must face the target"    # (any_facing: the warlock's instant dots, behind him too)
 		if float(a.range) > 6.0 and not in_sight(global_position, target):
 			return "Target not in line of sight"         # (a wall, the dungeon's rock, a hill between)
 		return ""
@@ -1261,16 +1261,15 @@ func _execute(a: Dictionary) -> void:
 		"renewal":
 			stats.add_dot("renewal", 24.0, 0.04, stats, true)
 			Audio.sfx("heal", -4.0)
-		"mind_pain", "wither":
+		"mind_pain":
 			model.anim.play_shot("release")
-			target.stats.add_dot(a.id, 30.0 if a.id == "wither" else 24.0, 0.04, stats)
+			target.stats.add_dot(a.id, 24.0, 0.04, stats)
 			Audio.sfx("magic", -4.0)
 			target.engage()
-		"siphon_life":
+		"wither", "siphon_life":
 			model.anim.play_shot("release")
-			target.stats.add_dot("siphon_life", 15.0, 0.05, stats, false, true)
+			warlock_dot(target, a.id)
 			Audio.sfx("magic", -4.0)
-			target.engage()
 		"hellfire_rain":
 			# Meteors fall into the circle shown while casting; whoever stands in it when the
 			# first ones land burns.
@@ -1432,9 +1431,11 @@ func _execute(a: Dictionary) -> void:
 			if OS.get_cmdline_user_args().has("--dungeon"):
 				var lt := World.dungeon.to_local(to) if World.dungeon else to
 				print("BLINK %.1f m, %.2f m from the rock" % [Vector2(to.x - _blink_from.x, to.z - _blink_from.z).length(), -World.dungeon.sdf(Vector2(lt.x, lt.z)) if World.dungeon else 0.0])      # test
+			# Out of every hold: stuns (Mesmerize, Frozen Solid...), roots and slows.
+			stats.stun_until = 0.0
 			stats.root_until = 0.0
 			stats.slow_until = 0.0
-			Audio.sfx("magic", 0.0, 1.3)
+			Audio.sfx("magic", 0.0, 1.6)
 	if target and (cls in ["warrior", "rogue", "paladin", "hunter"] or bear) and not a.get("self", false) and not (a.id in ["battle_horn", "stealth"] or a.id in NO_AUTO):
 		auto_attacking = true
 
@@ -1615,7 +1616,9 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 				print("EVOCATION tick %d: +%d mana, now %d / %d" % [n, roundi(add), roundi(stats.mana), roundi(stats.max_mana)])      # test
 		"blizzard":
 			for e in World.enemies:
-				if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < BLIZZARD_RADIUS and in_sight(c, e):
+				# (No line of sight per tick: it falls from the sky on the whole circle; a target
+				# running behind a rock in it was spared and the storm looked broken off.)
+				if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < BLIZZARD_RADIUS:
 					_spell_hit(e, float(a.power), "Ice", false)
 					e.stats.slow(2.0, 0.5, "Chilled")
 					_frostbite(e)
@@ -1642,7 +1645,7 @@ func _hellfire_tick(c: Vector3, power: float) -> void:
 	if stats.dead:
 		return
 	for e in World.enemies:
-		if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < HELLFIRE_RADIUS and in_sight(c, e):
+		if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < HELLFIRE_RADIUS:      # (from the sky: no line of sight per tick)
 			_spell_hit(e, power, "Fire", false)
 			e.engage()
 const HEAL_ELEMENT := {"priest": "Holy", "paladin": "Holy", "shaman": "Water", "druid": "Nature", "hunter": "Nature"}
@@ -1747,6 +1750,19 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 			stats.auto_hit = false)
 
 
+## Sudden Death (warrior, level 12), on every hit that lands: 10% of the time a blow of 10% of
+## the target's max health on top; and a target left below 20% of its health dies at once.
+func _sudden_death(e: Enemy) -> void:
+	if not has_passive("Sudden Death") or e.stats.dead:
+		return
+	if randf() < 0.1:
+		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * 0.1)), false, stats)
+	if not e.stats.dead and e.stats.hp < e.stats.max_hp * 0.2:
+		e.stats.take_damage(e.stats.hp, false, stats)
+		World.float_text(e.global_position + Vector3(0, 2.0, 0), "Sudden Death", Color(1.0, 0.3, 0.2), 40, e)
+		Audio.sfx("crit", -2.0)
+
+
 ## Melee reach against e: like WoW's leeway, while either of the two is moving it reaches
 ## LEEWAY m farther (running alongside or after a target, the swings kept stopping just out of
 ## range).
@@ -1790,6 +1806,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		e.stats.take_damage(hs.amount, hs.crit, stats)
 	e.stats.take_damage(r.amount, r.crit, stats)
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
+	_sudden_death(e)
 	_blade_flurry(e, power, extra)
 	if anim != "offhand":
 		_enchant_hit(e)                   # the main-hand weapon's enchantment
@@ -1956,8 +1973,8 @@ func _tips_process() -> void:
 func _combat_process(t: float) -> void:
 	_combat_end_check(t)
 	_tips_process()
-	# Demon Armor (warlock, level 4): regenerates 2% max HP every 3 s while fighting.
-	if has_passive("Demon Armor") and stats.in_combat() and not stats.dots.has("demon_armor"):
+	# Demon Armor (warlock, level 4): regenerates 2% max HP every 3 s, always (in combat or not).
+	if has_passive("Demon Armor") and not stats.dots.has("demon_armor"):
 		stats.add_dot("demon_armor", 9.0, 0.02, stats, true)
 	if target and (target.stats.dead or not target.visible):
 		set_target(null)
@@ -2043,6 +2060,7 @@ func _whirl_hit() -> void:
 			continue
 		var r := stats.roll_damage(e.stats, float(a.power), false, _enrage())
 		e.stats.take_damage(r.amount, r.crit, stats)
+		_sudden_death(e)
 		e.engage()
 		Audio.hit(weapon_sound(), r.crit, -2.0, e.surface())
 		hit = true
@@ -2082,7 +2100,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		stats.add_buff("enrage", 12.0, {})
 	# Second Wind (level 8): 30% (crits always) to heal 4% max HP every 3 s for 9 s.
 	if has_passive("Second Wind") and (crit or randf() < 0.3):
-		stats.add_dot("second_wind", 9.0, 0.04, stats, true)
+		stats.add_dot("second_wind", 9.0, 0.03, stats, true)
 	# Dazed: a direct hit from behind by an enemy, 30%: half speed for 4 s (like WoW's daze).
 	if not stats.ticking and source and source.body is Enemy and randf() < 0.3:
 		var from := source.body.global_position - global_position
@@ -2095,6 +2113,45 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		var de := source.body as Enemy
 		if not de.data.has("ranged") and de.global_position.distance_to(global_position) < 5.0:
 			source.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
+
+
+## The warlock's damage over time: id -> [seconds, share of the target's max health per tick,
+## drains (heals the warlock by as much)].
+const WARLOCK_DOTS := {"wither": [30.0, 0.06, false], "siphon_life": [15.0, 0.04, true]}
+const PLAGUE_REACH := 10.0         ## m: Plaguebringer spreads to enemies this near the one that died
+const PLAGUE_TARGETS := 2
+
+
+## Wither or Siphon Life on `e`, its full duration (cast, or spread by Plaguebringer).
+func warlock_dot(e: Enemy, id: String) -> void:
+	var d: Array = WARLOCK_DOTS[id]
+	e.stats.add_dot(id, float(d[0]), float(d[1]), stats, false, bool(d[2]))
+	e.engage()
+
+
+## Plaguebringer (warlock, level 6): an enemy dying with the hero's Wither or Siphon Life on it
+## passes each on to up to PLAGUE_TARGETS enemies near it (those in sight of it, the nearest
+## first, the ones already fighting before the others), at full duration.
+func plague_spread(dead: Enemy, ids: Array) -> void:
+	if not has_passive("Plaguebringer") or ids.is_empty():
+		return
+	var near: Array = World.enemies.filter(func(e: Enemy) -> bool:
+		return is_instance_valid(e) and e != dead and not e.stats.dead and e.visible \
+			and e.global_position.distance_to(dead.global_position) < PLAGUE_REACH \
+			and in_sight(dead.global_position + Vector3(0, 1.0, 0), e))
+	near.sort_custom(func(a: Enemy, b: Enemy) -> bool:
+		var fa := a.state == Enemy.State.CHASE
+		var fb := b.state == Enemy.State.CHASE
+		if fa != fb:
+			return fa
+		return a.global_position.distance_to(dead.global_position) < b.global_position.distance_to(dead.global_position))
+	if OS.get_cmdline_user_args().has("--plague-log"):
+		print("PLAGUE %s from %s -> %s" % [ids, dead.kind, near.slice(0, PLAGUE_TARGETS).map(func(e): return "%s %s" % [e.kind, e.global_position.distance_to(dead.global_position)])])     # test
+	for e: Enemy in near.slice(0, PLAGUE_TARGETS):
+		for id: String in ids:
+			warlock_dot(e, id)
+		SpellFx.impact(e.global_position + Vector3(0, 1.0, 0), "Dark", 0.8)
+		World.float_text(e.global_position + Vector3(0, 2.2, 0), "Plaguebringer", Color(0.6, 0.9, 0.4), 26, e)
 
 
 ## Who killed the hero, for the message and the banner: a champion or boss by name, anything
@@ -2149,12 +2206,14 @@ func _respawn() -> void:
 	global_position = checkpoint
 	velocity = Vector3.ZERO
 	_dead_at = -1.0
+	respawned_at = Combatant.now()        # (the town's and zone's banners stay quiet: the death banner shows)
 	set_target(null)
 	model.anim.set_move("idle")
 	saved_point.emit()
 
 
 var kills := 0
+var respawned_at := -100.0          ## when the hero last woke at a checkpoint
 
 
 const KILLING_SPREE_TIME := 5.0
@@ -2166,8 +2225,14 @@ const FLURRY_RANGE := 6.0            ## m from the struck enemy
 ## Blade Flurry (rogue, level 14): the blow that landed on e strikes the nearest other enemy
 ## within FLURRY_RANGE m of it too (its own roll, the same power); never one that is sapped,
 ## gouged or a sheep (it would wake it).
+## Blade Flurry (rogue, level 14; BLADE_FLURRY) and Rampage (warrior, level 16; RAMPAGE): a hit
+## may strike the nearest other enemy too.
+const RAMPAGE := 0.25
+
+
 func _blade_flurry(e: Enemy, power: float, extra: float) -> void:
-	if not has_passive("Blade Flurry") or randf() >= BLADE_FLURRY:
+	var chance := BLADE_FLURRY if has_passive("Blade Flurry") else (RAMPAGE if has_passive("Rampage") else 0.0)
+	if chance <= 0.0 or randf() >= chance:
 		return
 	var best: Enemy = null
 	var bd := FLURRY_RANGE
@@ -2184,7 +2249,8 @@ func _blade_flurry(e: Enemy, power: float, extra: float) -> void:
 	best.stats.take_damage(r.amount, r.crit, stats)
 	best.engage()
 	flurries += 1
-	World.float_text(best.global_position + Vector3(0, 2.0, 0), "Blade Flurry", Color(0.85, 0.9, 1.0), 28, best)
+	World.float_text(best.global_position + Vector3(0, 2.0, 0), "Blade Flurry" if has_passive("Blade Flurry") else "Rampage", Color(0.85, 0.9, 1.0), 28, best)
+	_sudden_death(best)
 	Audio.hit(weapon_sound(), r.crit, -4.0, best.surface())
 
 
@@ -2195,6 +2261,8 @@ func on_kill(e: Enemy) -> void:
 		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	kills += 1
 	_combat_spec(40.0)
+	if has_passive("Rampage"):
+		stats.rage = minf(100.0, stats.rage + 25.0)       # warrior (level 16): a kill fires him up
 	if has_passive("Arcane Domination"):
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
@@ -2289,8 +2357,7 @@ var _crackle_at := 0.0
 
 func toggle_camp() -> void:
 	if camp:
-		break_camp()
-		return
+		return                     # (C again doesn't put the fire out: moving, an ability or a hit end the rest)
 	if stats.dead or bear or not is_on_floor() or Vector2(velocity.x, velocity.z).length() > 0.1 or not casting.is_empty():
 		return
 	if Combatant.now() < camp_ready_at:
@@ -2389,6 +2456,34 @@ func break_camp() -> void:
 	tw.tween_callback(c.queue_free)
 
 
+## By a road shrine (Settlement sets shrine_until), out of combat and not at a fire: health,
+## mana and energy come back as at a camp fire, from the moment the hero is there.
+var shrine_until := 0.0
+var _shrine_since := -1.0
+var _shrine_hp := 0.0
+
+
+func _shrine_process(dt: float) -> void:
+	var t := Combatant.now()
+	if t >= shrine_until or stats.dead or stats.in_combat() or camp != null:
+		_shrine_since = -1.0
+		return
+	if _shrine_since < 0.0:
+		_shrine_since = t
+		if stats.hp < stats.max_hp:
+			message.emit("The shrine's peace settles over you.")
+	var since := t - _shrine_since
+	var rate := 0.0 if since < CAMP_DELAY else 0.5 + 0.5 * clampf((since - CAMP_DELAY) / CAMP_RAMP, 0.0, 1.0)
+	_shrine_hp += stats.max_hp * CAMP_HP * rate * dt
+	if _shrine_hp >= 1.0:
+		stats.hp = mini(stats.max_hp, stats.hp + int(_shrine_hp))
+		_shrine_hp -= int(_shrine_hp)
+	if stats.uses_mana:
+		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * CAMP_MANA * rate * dt)
+	if stats.uses_energy:
+		stats.energy = minf(100.0, stats.energy + CAMP_ENERGY * rate * dt)
+
+
 func _camp_process(dt: float) -> void:
 	if camp == null:
 		return
@@ -2429,6 +2524,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_combat_process(t)
 	_camp_process(dt)
+	_shrine_process(dt)
 	_lava_process(dt)
 	if _prints == null and World.root:
 		_prints = Footprints.new()
@@ -2465,7 +2561,8 @@ func _physics_process(dt: float) -> void:
 	if local.length() > 1.0:
 		local = local.normalized()
 	stats.check_wading(global_position)
-	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed")
+	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed") \
+		* (1.2 if has_passive("Superior Specimen") else 1.0)       # warrior perk: 20% faster
 	# Sprint forward or sideways (strafing), not backward.
 	var moving := local.length() > 0.01 and fwd >= 0.0
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
@@ -2476,6 +2573,8 @@ func _physics_process(dt: float) -> void:
 		speed *= SPRINT_FACTOR
 		# Improved Sprint (rogue, level 2): stamina lasts five times as long (Oldworld2).
 		var drain := 0.2 if has_passive("Improved Sprint") else 1.0
+		if has_passive("Superior Specimen"):
+			drain *= 0.5                # warrior perk (level 4): sprinting tires half as fast
 		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)
 	else:
 		var refill := dt / STAMINA_REFILL * (2.0 if local.length() < 0.01 else 1.0)
@@ -2578,7 +2677,73 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 		_bear_model.rotation.y = PI + model.rotation.y
 
 
+## What holds the hero (a stun, a root, a slow): its icon and name over his head, with the
+## seconds left, for as long as it lasts; the strongest one when there are several.
+var _cc_node: Node3D
+var _cc_icon: Sprite3D
+var _cc_text: Label3D
+var _cc_shown := ""
+
+
+func _cc_process() -> void:
+	var t := Combatant.now()
+	var what := ""
+	var icon := ""
+	var left := 0.0
+	if stats.dead:
+		pass
+	elif stats.stunned():
+		what = stats.stun_name
+		icon = "stunned"
+		left = stats.stun_until - t
+	elif t < stats.root_until:
+		what = stats.root_name
+		icon = "rooted"
+		left = stats.root_until - t
+	elif t < stats.slow_until:
+		what = stats.slow_name
+		icon = "dazed" if what == "Dazed" else "slowed"
+		left = stats.slow_until - t
+	if what == "":
+		if _cc_node:
+			_cc_node.visible = false
+		_cc_shown = ""
+		return
+	if _cc_node == null:
+		_cc_node = Node3D.new()
+		add_child(_cc_node)
+		_cc_node.position = Vector3(0, 2.45, 0)
+		_cc_icon = Sprite3D.new()
+		_cc_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_cc_icon.fixed_size = true
+		_cc_icon.pixel_size = 0.0007
+		_cc_icon.no_depth_test = true
+		_cc_icon.render_priority = 3
+		_cc_icon.offset = Vector2(0, 120)          # (texture px) above the name
+		_cc_node.add_child(_cc_icon)
+		_cc_text = Label3D.new()
+		_cc_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_cc_text.fixed_size = true
+		_cc_text.pixel_size = 0.0012
+		_cc_text.font_size = 40
+		_cc_text.outline_size = 12
+		_cc_text.outline_modulate = Color(0, 0, 0, 0.85)
+		_cc_text.modulate = Color(1.0, 0.55, 0.35)
+		_cc_text.no_depth_test = true
+		_cc_text.render_priority = 3
+		_cc_text.outline_render_priority = 2
+		_cc_node.add_child(_cc_text)
+	_cc_node.visible = true
+	if what != _cc_shown:
+		_cc_shown = what
+		_cc_icon.texture = Icons.get_icon(what) if Icons.get_icon(what) else Icons.get_icon(icon)
+		_cc_node.scale = Vector3.ONE * 1.5
+		_cc_node.create_tween().tween_property(_cc_node, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_cc_text.text = "%s  %.1f" % [what, maxf(left, 0.0)]
+
+
 func _process(dt: float) -> void:
+	_cc_process()
 	_hover_process(dt)
 	_ground_tilt(dt)
 	model.anim.set_cast(not casting.is_empty(), dt)
@@ -3146,9 +3311,21 @@ func _camera_room() -> float:
 	var from := _arm.global_position
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * (zoom + 0.5), _arm.collision_mask, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty():
-		return zoom
-	return maxf(0.3, from.distance_to(hit.position) - 0.35)
+	var room := zoom if hit.is_empty() else maxf(0.3, from.distance_to(hit.position) - 0.35)
+	var dg := World.dungeon
+	if dg:
+		# In a dungeon also by its own rock (the ray slipped through the seams between the wall
+		# pieces and the ceiling, and the camera showed the next corridors): out along the arm
+		# until the rock or the ceiling comes within a hand's breadth.
+		var k := 0.15
+		while k < room:
+			var p := dg.to_local(from + dir * k)
+			var q2 := Vector2(p.x, p.z)
+			var d := dg.sdf(q2)
+			if d > -0.15 or p.y > dg._ceil_y(q2, d) - 0.3:
+				return maxf(0.3, k - 0.2)
+			k += 0.15
+	return room
 
 
 ## Sitting at a camp fire or lying dead on a hill: the body tilted with the slope and down onto

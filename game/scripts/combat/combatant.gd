@@ -61,6 +61,8 @@ var wading := false                  # knee-deep in water: half speed
 var _wade_check := 0.0
 var slow_factor := 1.0
 var slow_name := "Slowed"             ## shown on the HUD ("Dazed")
+var stun_name := "Stunned"            ## what holds it (Mesmerized, Frozen Solid...): the HUD and the hero's warning
+var root_name := "Rooted"             ## (Webbed...)
 var buffs := {}                       ## name -> {until, attack, damage, attack_speed}
 var dots := {}                        ## name -> {until, next, amount, source, heal}
 var body: Node3D                      ## the unit this belongs to
@@ -126,6 +128,17 @@ func check_wading(feet: Vector3) -> void:
 
 
 ## Slowed to `factor` of the speed for `duration` s (a later slow replaces it).
+## Stunned (or rooted) for `duration` s, under that name (the hero's warning, the HUD).
+func stun(duration: float, name := "Stunned") -> void:
+	stun_until = maxf(stun_until, now() + duration)
+	stun_name = name
+
+
+func root(duration: float, name := "Rooted") -> void:
+	root_until = maxf(root_until, now() + duration)
+	root_name = name
+
+
 func slow(duration: float, factor: float, name := "Slowed") -> void:
 	slow_until = now() + duration
 	slow_factor = factor
@@ -164,9 +177,9 @@ func auras() -> Array:
 		var st := int(d.get("stacks", 0))
 		out.append({"name": k.capitalize() + (" (%d)" % st if st > 1 else ""), "id": k, "left": float(d.until) - t, "debuff": not d.heal, "stacks": st})
 	if t < stun_until and not buffs.has("gouge") and not buffs.has("sap"):    # (they show as themselves)
-		out.append({"name": "Stunned", "id": "stunned", "left": stun_until - t, "debuff": true})
+		out.append({"name": stun_name, "id": "stunned", "left": stun_until - t, "debuff": true})
 	if t < root_until:
-		out.append({"name": "Rooted", "id": "rooted", "left": root_until - t, "debuff": true})
+		out.append({"name": root_name, "id": "rooted", "left": root_until - t, "debuff": true})
 	if t < slow_until:
 		out.append({"name": slow_name, "id": "slowed", "left": slow_until - t, "debuff": true})
 	if t < immune_until:

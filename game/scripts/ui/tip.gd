@@ -7,7 +7,7 @@ extends CanvasLayer
 
 static var instance: Tip
 
-const GAP := Vector2(20, -10)        ## from the cursor to the panel's top left corner
+const GAP := Vector2(54, -10)        ## from the cursor to the panel's top left corner (clear of the long-sleeved glove, 50 px)
 const WIDTH := 340.0
 
 var _panel: PanelContainer

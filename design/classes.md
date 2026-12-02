@@ -34,12 +34,15 @@ From Oldworld2 (HP × 4, see [mechanics.md](mechanics.md#3-stats)); growth per l
 | 1 | **Battle Cry** | Attack +1 stage | Attack +25% for 2 min; usable out of combat. Costs nothing and gives 10 rage, so a fight can start with a Heavy Strike sooner | 0, gives 10 rage | 2 min |
 | 2 | **Overwhelm** | After a dodge or miss | Usable for 5 s after the target dodges or a Smoke miss; power 100, can't be dodged | 5 rage | GCD |
 | 2 | **Rend** | Bleed 10 rounds | Bleed: 1/32 of max HP every 3 s for 15 s | 10 rage | GCD |
-| 3 | **Enrage** (passive) | On crits taken | Taking a crit (or 30% on any hit) gives +25% damage for 12 s | — | — |
+| 3 | **Enrage** (perk: always on) | On crits taken | Taking a crit (or 30% on any hit) gives +25% damage for 12 s | — | — |
+| 4 | **Superior Specimen** (perk, new) | — | 20% faster movement; sprinting drains stamina half as fast | — | — |
 | 4 | **Thunder Clap** (new) | — | Area: power 25 to all enemies within 8 m, slows their attacks by 20% for 10 s. Answer to packs | 20 rage | 6 s |
 | 6 | **Charge** | First round, stun, +15 rage | Rush to the target from 8–25 m, stun 1.5 s, +15 rage; out of combat only | 0, gives 15 rage | 15 s |
-| 8 | **Second Wind** (passive) | Regen on hit | 30% chance when hit (always on a crit taken): heals 1/32 of max HP every 3 s for 9 s; refreshes, doesn't stack | — | — |
+| 8 | **Second Wind** (passive) | Regen on hit | 30% chance when hit (always on a crit taken): heals 3% of max HP every 3 s for 9 s; refreshes, doesn't stack | — | — |
 | 10 | **Juggernaut** (passive, new) | — | Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting | — | — |
 | 12 | **Whirlwind** (new) | — | Spin with the blade out: power 40 to every enemy within 4 m once a second, 10 rage a second until rage runs out or pressed again; every kill by it takes 5 s off its cooldown; moving allowed, no other abilities (but Battle Cry) and no auto-attack meanwhile. Not on the bar by default (abilities menu, N) | 10 rage per second | 1 min |
+| 12 | **Sudden Death** (passive, new) | — | Any hit kills a target below 20% of its health at once; 10% of hits also deal 10% of the target's max health on top (melee hits and Whirlwind) | — | — |
+| 16 | **Rampage** (passive, new) | — | 25% of attacks also strike the nearest other enemy within 6 m; every kill gives 25 rage | — | — |
 
 - **Thunder Clap** is new: real-time combat brings packs, and a pure single-target kit made
   packs too punishing in testing on paper. Its level-4 slot was empty in Oldworld2.
@@ -79,7 +82,7 @@ interrupts them. Magic damage uses Magic vs. Resistance and the element chart.
 | 2 | Frost Ring | Instant, all enemies within 8 m: power 22 Ice, rooted 8 s | 30 | 20 s |
 | 3 | Mana Shield | 20 s: half of the damage taken is paid with mana | 30 | 30 s |
 | 4 | Ignite | Instant, Fire burn: 1/32 max HP every 3 s for 24 s | 24 | GCD |
-| 6 | Blink | Teleport 15 m forward, breaks roots and slows | 15 | 15 s |
+| 6 | Blink | Teleport 15 m forward (stops at walls), breaks stuns, roots and slows; usable while stunned | 15 | 15 s |
 | 8 | Blizzard (new) | Channelled 6 s: snow and ice on an 8 m circle at the target, Ice damage (power 22) every second to each enemy in it and a 50% slow for 2 s; moving or a stun breaks it. Not on the bar by default (abilities menu, N) | 45 | — |
 | 3 | Evocation | Channelled 8 s: 80% of the max mana back, tick k of 8 giving k/36 of it (little at first, most at the end); moving or a stun breaks it | 0 | 60 s |
 | 12 | Blastwave | Instant, all enemies within 7 m (in sight): power 63 Fire, and a 70% slow for 3 s | 35 | 12 s |
@@ -138,7 +141,7 @@ All nine classes of Oldworld2 are playable (choose on the title screen). Health 
 |---|---|---|
 | Priest | mace | Smite (Holy bolt, free filler), Mend (cast heal 25%), Holy Burst (2, Holy area), Ward of Light (3, absorbs 25% max HP), Renewal (4, heal over time), Mind Pain (6, Dark damage over time) |
 | Paladin | mace, shield | Righteous Strike (Holy melee), Holy Seal (every hit adds a Holy hit, 30 s), Judgment Hammer (2, stun 2.5 s), Devotion (4, Defense +25%), Healing Light (6, cast heal 30%), Divine Shield (8, immune 6 s) |
-| Warlock | staff | Hex Bolt (Dark bolt, free filler), Drain Life (drain over time, heals you), Wither (Dark damage over time), Hellfire Rain (2, Fire area at the target), Curse of Weakness (3, target Attack −25%), Dread (6, target attacks half as often); passive Demon Armor (4, regeneration in combat) |
+| Warlock | staff | Hex Bolt (Dark bolt, free filler), Drain Life (drain over time, heals you), Wither (Dark damage over time; it and Drain Life need no facing: cast on enemies behind), Hellfire Rain (2, Fire area at the target), Curse of Weakness (3, target Attack −25%), Dread (6, target attacks half as often); passive Demon Armor (4, regeneration, in combat or out), Plaguebringer (6: an enemy dying with Wither or Siphon Life on it passes each to up to 2 enemies within 10 m, full duration) |
 | Hunter | bow | Auto Shot (arrows from 5–30 m on the swing timer), Steady Shot (instant arrow, power 50, 30 m), Venom Arrow (poison), Mark Prey (2, target Defense −25%), Concussive Shots (passive, 2: every arrow slows its target by 60% for 4 s), Volley (6, Nature area), First Aid (8, cast heal 30%) |
 | Shaman | mace, shield | Storm Bolt (Air bolt, free filler), Flame Shock (Fire + burn), Chain Lightning (2, up to 3 targets), Healing Wave (3, cast heal 25%), Stone Shock (4, silences: no special abilities 4 s), Frost Shock (6, slow); passive totems (4): entering combat places a Wrath Totem (Magic +25% nearby) and a Healing Stream Totem for 30 s |
 | Druid | staff | Thorn Lash (Nature bolt, free filler), Rejuvenate (heal over time), Insect Swarm (2, damage over time + Attack −25%), Grasping Roots (3, root 6 s), Moonbeam (4, Holy cast), Bear Form (6): the druid becomes a bear (melee with Magic as Attack, Defense ×2, heals 25% on shifting; spells unavailable until shifting back) |

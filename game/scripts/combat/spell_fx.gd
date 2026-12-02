@@ -330,12 +330,14 @@ static func hand_glow(element: String) -> Node3D:
 	return n
 
 
-## A rune circle lying on the ground, `radius` m, turning.
+## A rune circle lying on the ground, `radius` m, turning. It lies on the ground's shape (a flat
+## plane had rises in the ground poking through it: Blizzard, Hellfire Rain on a slope).
 static func rune(c: Color, radius: float, fill := 0.12, spin := 0.3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
+	var mi := GroundRune.new()
+	mi.size = radius * 2.0
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(radius * 2.0, radius * 2.0)
-	mi.mesh = pm
+	mi.mesh = pm                         # (until it is in the world: then the draped grid)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/rune.gdshader")
 	m.set_shader_parameter("tint", c)
@@ -345,6 +347,56 @@ static func rune(c: Color, radius: float, fill := 0.12, spin := 0.3) -> MeshInst
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
+
+
+## A square laid over the ground (World.height_at) a little above it, its UVs as a PlaneMesh's
+## (the rune shader draws on them); laid again when it moves (a marker following its target, the
+## rune under a caster) or turns. Local y of the node itself is ignored: the grid takes the
+## ground's height wherever it is.
+class GroundRune extends MeshInstance3D:
+	const LIFT := 0.1
+	var size := 2.0
+	var _at := Transform3D()
+	var _laid := false
+
+	func _process(_dt: float) -> void:
+		var xf := global_transform
+		if _laid and xf.origin.distance_to(_at.origin) < 0.15 and xf.basis.is_equal_approx(_at.basis):
+			return
+		_at = xf
+		_laid = true
+		_lay()
+
+	func _lay() -> void:
+		var n := clampi(int(size * 1.5), 6, 32)
+		var inv := global_transform.affine_inverse()
+		var verts := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var norms := PackedVector3Array()
+		var idx := PackedInt32Array()
+		for j in n + 1:
+			for i in n + 1:
+				var u := float(i) / n
+				var v := float(j) / n
+				var w := global_transform * Vector3((u - 0.5) * size, 0, (v - 0.5) * size)
+				w.y = World.height_at(w.x, w.z) + LIFT
+				verts.append(inv * w)
+				uvs.append(Vector2(u, v))
+				norms.append(Vector3.UP)
+		for j in n:
+			for i in n:
+				var a := j * (n + 1) + i
+				idx.append_array([a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = verts
+		arr[Mesh.ARRAY_TEX_UV] = uvs
+		arr[Mesh.ARRAY_NORMAL] = norms
+		arr[Mesh.ARRAY_INDEX] = idx
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		mesh = am
+		custom_aabb = AABB(Vector3(-size, -50, -size), Vector3(size * 2, 100, size * 2))
 
 
 ## Moonbeam: a column of pale light falling onto `pos`, a flash where it lands.
@@ -1106,3 +1158,55 @@ static func puff(at: Vector3, c: Color) -> void:
 	var t := n.create_tween()
 	t.tween_interval(1.5)
 	t.tween_callback(n.queue_free)
+
+
+## A spirit falling to pieces (Enemy: wisps, ember and wind spirits on death): glowing shards of
+## its colour burst out from `at`, tumbling, bounce once on the ground and fade.
+class Shatter extends Node3D:
+	var _parts: Array = []           ## [MeshInstance3D, velocity, spin axis, spin speed]
+	var _age := 0.0
+	const LIFE := 1.8
+
+	static func burst(at: Vector3, c: Color, size: float) -> void:
+		var sh := Shatter.new()
+		World.root.add_child(sh)
+		sh.global_position = at
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(c, 0.85)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 1.4
+		m.roughness = 0.3
+		for k in 16:
+			var pm := PrismMesh.new()
+			var r := randf_range(0.08, 0.22) * size
+			pm.size = Vector3(r, r * randf_range(1.2, 2.2), r * 0.8)
+			var mi := MeshInstance3D.new()
+			mi.mesh = pm
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sh.add_child(mi)
+			mi.position = Vector3(randf_range(-0.3, 0.3), randf_range(-0.4, 0.4), randf_range(-0.3, 0.3)) * size
+			var v := (mi.position.normalized() + Vector3(0, 0.6, 0)) * randf_range(2.0, 4.5)
+			sh._parts.append([mi, v, Vector3(randf(), randf(), randf()).normalized(), randf_range(4.0, 10.0)])
+		SpellFx.impact(at, "Ice" if c.b > c.r else "Fire", 0.8)
+
+	func _process(dt: float) -> void:
+		_age += dt
+		for p: Array in _parts:
+			var mi: MeshInstance3D = p[0]
+			var v: Vector3 = p[1]
+			v.y -= 9.0 * dt
+			mi.position += v * dt
+			var gy := World.height_at(mi.global_position.x, mi.global_position.z) + 0.05
+			if mi.global_position.y < gy:
+				mi.global_position.y = gy
+				v = Vector3(v.x * 0.4, absf(v.y) * 0.3, v.z * 0.4)        # a bounce, then it lies
+			p[1] = v
+			mi.rotate(p[2], float(p[3]) * dt * (1.0 if v.length() > 0.5 else 0.1))
+		var fade := clampf((_age - 0.9) / (LIFE - 0.9), 0.0, 1.0)
+		if not _parts.is_empty():
+			((_parts[0][0] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.a = 0.85 * (1.0 - fade)
+		if _age >= LIFE:
+			queue_free()

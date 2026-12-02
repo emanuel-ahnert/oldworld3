@@ -63,6 +63,8 @@ var player: Player
 var hud: Hud
 var _frame := 0
 var _fighting := false
+var _maze_chaser: Node = null         ## test (--maze-chase)
+var _lineup_e: Array = []              ## test (--enemy-lineup)
 var _boulder := Vector3.INF            ## test (--boulder-test)
 var _min_hp := 1.0            ## test fights: the hero's lowest health (fraction)
 var _chaser: Enemy                ## test (--chase-from)
@@ -213,6 +215,7 @@ func _ready() -> void:
 		var dg: Dictionary = first.dungeons[0]
 		var fwd := Basis(Vector3.UP, float(dg.yaw)) * Vector3(0, 0, 1)
 		var at: Vector3 = Vector3(dg.pos) + fwd * float(args.get("lair-dist", 14.0))
+		at += Basis(Vector3.UP, float(dg.yaw)) * Vector3(float(args.get("lair-side", 0.0)), 0, 0)    # test: off to the side
 		start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
 		face = float(dg.yaw)                 # facing the entrance (units face -Z)
 	if args.has("to-north"):
@@ -664,7 +667,8 @@ func _on_entered_zone(z: Zone) -> void:
 	for q in player.quests.sync_lairs(z):
 		player.message.emit("%s: complete! Return to the inn." % q.title)
 	player.quests_changed.emit()
-	hud.show_zone(z.zone_name, "%s — difficulty %d" % [z.info.name, z.difficulty])
+	if Combatant.now() - player.respawned_at > 3.0:          # (not when waking at a checkpoint after a death)
+		hud.show_zone(z.zone_name, "%s — difficulty %d" % [z.info.name, z.difficulty])
 	_daynight.set_zone(z.info)
 	if Audio.instance:
 		Audio.instance.zone_music = z.info.music
@@ -1339,8 +1343,8 @@ func _process(_dt: float) -> void:
 		player.gambler_until = 1e9
 		player.gambler_name = "Test"
 		var grng := RandomNumberGenerator.new()
-		for i in 5:
-			var base := Items.gamble_base("main", player.stats.level, player.cls, grng)
+		for i in (12 if args.has("gamble-heads") else 5):
+			var base := Items.gamble_base("head" if args.has("gamble-heads") else "main", player.stats.level, player.cls, grng)
 			player.gamble(base)
 			var it: Dictionary = player.bag[player.bag.size() - 1]
 			print("GAMBLE %s (%s) for %s -> %s, %s, %s" % [base.name, base.kind, Items.money_text(Items.gamble_price(base)), it.name, it.rarity, it.stats])
@@ -1380,6 +1384,112 @@ func _process(_dt: float) -> void:
 			print("BOULDER at %s; sight through it: %s" % [best.snapped(Vector3.ONE * 0.1), "clear" if player.in_sight(player.global_position, probe) else "blocked"])
 		if _frame == 160 and _boulder != Vector3.INF:
 			print("BOULDER hero now %.2f m from its middle (started 4 m off)" % Vector2(player.global_position.x - _boulder.x, player.global_position.z - _boulder.z).length())
+	if args.has("chest-report") and player and _frame == 30:
+		# Test: every chest of the start zone, the nearest monster to it.
+		var cz: Zone = zones.zone_at(player.global_position)
+		for ch in cz.chests:
+			var near := INF
+			for e in cz.enemies:
+				near = minf(near, Vector2(e.global_position.x - ch.global_position.x, e.global_position.z - ch.global_position.z).length())
+			print("CHEST at %s: nearest monster %.1f m" % [ch.global_position.snapped(Vector3.ONE), near])
+	if args.has("grave-test") and player and _frame == 40:
+		# Test: a gravestone of the start zone's graveyard: across it the line of sight is clear,
+		# walking into it is blocked (its collider on Terrain.LOW_LAYER).
+		var gz: Zone = zones.zone_at(player.global_position)
+		for gy in gz.find_children("*", "Graveyard", true, false):
+			for body: StaticBody3D in gy.find_children("*", "StaticBody3D", true, false):
+				if body.collision_layer != Terrain.LOW_LAYER or body.get_child_count() != 1:
+					continue
+				var c := body.global_position
+				var a3 := c + Vector3(-3, 0.4, 0)
+				var b3 := c + Vector3(3, 0.4, 0)
+				var sp := get_world_3d().direct_space_state
+				var sight := sp.intersect_ray(PhysicsRayQueryParameters3D.create(a3, b3, 1)).is_empty()
+				var walk := not sp.intersect_ray(PhysicsRayQueryParameters3D.create(a3, b3, player.collision_mask)).is_empty()
+				print("GRAVE at %s: sight across it %s, blocks walking %s" % [c.snapped(Vector3.ONE * 0.1), "clear" if sight else "blocked", walk])
+				return
+	if args.has("patrol-log") and player and _frame < 5:
+		player.stealthed = true                           # test: unnoticed, the patrols go on
+	if args.has("patrol-log") and player and World.dungeon and _frame % 120 == 0:
+		# Test: the dungeon's patrols, where each is and how far from the nearest boss.
+		for e in World.dungeon.enemies:
+			if not e.patrol.is_empty():
+				var nb := INF
+				for b in World.dungeon.bosses:
+					if b:
+						nb = minf(nb, b.global_position.distance_to(e.global_position))
+				var lp := World.dungeon.to_local(e.global_position)
+				print("PATROL f%d %s state %d parked %s stunned %s at %s, %.1f m from the boss, leg %d, %.1f m from its goal" % [_frame, e.kind, e.state, e._parked, e.stats.stunned(), Vector2(lp.x, lp.z).snapped(Vector2.ONE), nb, e._patrol_i, (e.patrol[e._patrol_i] as Vector3).distance_to(e.global_position)])
+	if args.has("cc-test") and player and _frame == int(args.get("cc-at", 60)) + 20:
+		print("CC after %s: stunned %s" % [args.get("press-id", "nothing"), player.stats.stunned()])
+	if args.has("cc-test") and player and _frame == int(args.get("cc-at", 60)):
+		player.stats.stun(4.0, String(args["cc-test"]))      # test: the warning over the hero's head
+	if args.has("lineup-kill") and _frame == int(args["lineup-kill"]):
+		for e in _lineup_e:
+			e.stats.stun_until = 0.0
+			e.stats.take_damage(e.stats.hp, false, player.stats)      # test: they die (spirits fall to pieces)
+	if args.has("aggro-sweep") and player and World.dungeon and _frame >= 60 and _frame % 25 == 0:
+		# Test: the hero stepping from cell to cell of the dungeon's first rows (every 25 frames):
+		# how many monsters are after him by the end.
+		var nodes: Array = World.dungeon.plan.get("nodes", [])
+		var k := (_frame - 60) / 25
+		if k < mini(nodes.size(), int(args.get("aggro-cells", 8))):
+			var q: Vector2 = nodes[k]
+			player.global_position = World.dungeon.to_global(Vector3(q.x, 0.3, q.y))
+			player.stats.hp = player.stats.max_hp
+		else:
+			var n := World.dungeon.enemies.filter(func(e): return is_instance_valid(e) and e.state == Enemy.State.CHASE).size()
+			print("AGGRO after %d cells: %d of %d monsters after the hero" % [k, n, World.dungeon.enemies.size()])
+			var off_floor := World.dungeon.enemies.filter(func(e): return is_instance_valid(e) and not e.stats.dead and absf(e.global_position.y - World.dungeon.floor_at(e.global_position.x, e.global_position.z)) > 0.15)
+			print("FLOOR %d monsters more than 15 cm off the floor" % off_floor.size())
+			get_tree().quit()
+	if args.has("maze-chase") and player and World.dungeon:
+		# Test: a monster of the maze set chasing the hero from a few cells off; how close it gets.
+		if _frame == 60:
+			var far: Enemy = null
+			for e in World.dungeon.enemies:
+				if e.rank != "boss" and not e.data.get("statue", false) and (far == null or e.global_position.distance_to(player.global_position) > far.global_position.distance_to(player.global_position)):
+					far = e
+			_maze_chaser = far
+			if far:
+				far.engage()
+				print("CHASE start %s %.1f m off (path), open line %s" % [far.kind, far.global_position.distance_to(player.global_position), World.dungeon.open_between(far.global_position, player.global_position)])
+				var hl := World.dungeon.to_local(player.global_position)
+				print("CHASE hero's cell %d" % World.dungeon._near_cell(Vector2(hl.x, hl.z)))
+		if _maze_chaser and _frame % 40 == 0 and _frame > 600:
+			player.stats.hp = player.stats.max_hp
+			var mc := _maze_chaser as Enemy
+			var rq := PhysicsRayQueryParameters3D.create(mc.global_position + Vector3(0, 0.6, 0), player.global_position + Vector3(0, 0.6, 0), 1, [mc.get_rid()])
+			var rh := get_world_3d().direct_space_state.intersect_ray(rq)
+			if not rh.is_empty():
+				var hl2 := World.dungeon.to_local(rh.position)
+				print("CHASE blocked by %s at %s" % [rh.collider.name, Vector2(hl2.x, hl2.z).snapped(Vector2.ONE * 0.1)])
+			var ml := World.dungeon.to_local(mc.global_position)
+			var pl2 := World.dungeon.to_local(player.global_position)
+			var samples := []
+			for k in 9:
+				var q2 := Vector2(ml.x, ml.z).lerp(Vector2(pl2.x, pl2.z), k / 8.0)
+				samples.append(snappedf(World.dungeon.sdf(q2), 0.1))
+			print("CHASE open2 %s way %s sdf along %s links %s" % [World.dungeon._open2(Vector2(ml.x, ml.z), Vector2(pl2.x, pl2.z), 0.7), World.dungeon.to_local(World.dungeon.way_to(mc.global_position, player.global_position)), samples, World.dungeon.plan.has("links")])
+			var wl := World.dungeon.to_local(mc._way)
+			print("CHASE f%d state %d patrol %s %.1f m off, at %s heading %s, cell %d" % [_frame, mc.state, mc.patrol.size(), mc.global_position.distance_to(player.global_position), Vector2(ml.x, ml.z).snapped(Vector2.ONE * 0.1), Vector2(wl.x, wl.z).snapped(Vector2.ONE * 0.1), World.dungeon._near_cell(Vector2(ml.x, ml.z))])
+	if args.has("pyramid-walk") and player:
+		# Test: the hero 25 m from the first group's small pyramid (16 m), walking straight at its
+		# middle: where he stops.
+		var pz: Zone = zones.zone_at(player.global_position)
+		if not pz.landmarks.is_empty():
+			var c: Vector3 = pz.landmarks[0]
+			var yaw := atan2(-c.x, -c.z)
+			var fwd := Vector3(sin(yaw), 0, cos(yaw))
+			var side := Vector3(fwd.z, 0, -fwd.x)
+			var sp := pz.position + c + side * 31.0 - fwd * 6.0
+			if _frame == 40:
+				var at := sp + side * 25.0
+				player.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.3, at.z)
+				player.rotation.y = atan2(side.x, side.z)       # facing -side: toward it
+				player.auto_forward = true
+			if _frame == 360:
+				print("PYRAMID hero stopped %.1f m from the small pyramid's middle" % Vector2(player.global_position.x - sp.x, player.global_position.z - sp.z).length())
 	if args.has("guard-test") and player and _frame == 60:
 		# Test: the hero just inside the start village's first gate, a monster chasing it from
 		# 14 m outside: the gate guards go for it.
@@ -1550,6 +1660,16 @@ func _process(_dt: float) -> void:
 			if _frame == int(fk[0]):
 				player.use_ability(int(fk[1]))
 				print("PRESS %s -> stealthed %s target %s" % [fk[1], player.stealthed, player.target.stats.auras().map(func(x): return x.id) if player.target else []])
+	if args.has("back-turned") and player and _frame == int(args["back-turned"]):
+		if player.target == null:
+			var near: Enemy = null
+			for e in World.enemies:
+				if not e.stats.dead and (near == null or e.global_position.distance_to(player.global_position) < near.global_position.distance_to(player.global_position)):
+					near = e
+			player.set_target(near)
+		var away := player.global_position - player.target.global_position
+		player.rotation.y = atan2(-away.x, -away.z)       # test: the back to the target (units face -Z)
+		print("BACK TURNED, facing the target: %s" % player._facing_target(90.0))
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
@@ -1578,6 +1698,7 @@ func _process(_dt: float) -> void:
 				e.sap(60.0)                          # test: sapped (swaying)
 			if args.has("lineup-plates"):
 				e.state = Enemy.State.CHASE          # test: their nameplates shown (in a fight)
+			_lineup_e.append(e)
 	if args.has("stealth-test") and player:
 		# Test: a target and auto-attack on, then Stealth (key 2): auto-attack must go off and stay off.
 		if _frame == 100:
@@ -1751,6 +1872,9 @@ func _process(_dt: float) -> void:
 			print("RUPTURE on %s (hp %d): %s per tick; on average %.0f in all vs eviscerate's %.0f = x%.2f" % [rt.kind, rt.stats.max_hp, rt.stats.dots.get("rupture", {}).get("amount", "none"), rsum / 500.0, _rupture_evis, rsum / 500.0 / _rupture_evis])
 		if _frame == 90 + 16 * 60:
 			print("RUPTURE dealt %d over 15 s = %.2f x eviscerate's average; still bleeding %s" % [_rupture_hp - rt.stats.hp, (_rupture_hp - rt.stats.hp) / _rupture_evis, rt.stats.dots.has("rupture")])
+	if args.has("drink") and _frame == int(args.get("drink", 60)):
+		player.stats.hp = player.stats.max_hp / 2
+		player.use_potion()                              # test: a potion drunk (its cooldown on the HUD)
 	if args.has("potion-test") and _frame == 60:
 		player.merchant_until = 1e9
 		player.merchant_key = "0,0"

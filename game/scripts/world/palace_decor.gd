@@ -17,6 +17,7 @@ const SAND := Color(0.78, 0.63, 0.4)
 const LAMPS := 3
 
 var _body_lamps: Array = []
+var _sand := SurfaceTool.new()      ## the sand heaps (their own material)
 
 
 func build(p_dg: Dungeon, rng: RandomNumberGenerator) -> void:
@@ -24,6 +25,7 @@ func build(p_dg: Dungeon, rng: RandomNumberGenerator) -> void:
 	_rng = rng
 	_stone.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_props.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_sand.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for t in dg.torches:
 		if not t is OmniLight3D:
 			_taken.append([Vector2(t.position.x, t.position.z), 0.55])
@@ -42,6 +44,25 @@ func build(p_dg: Dungeon, rng: RandomNumberGenerator) -> void:
 	_heap_in_cave(hub, 0)
 	_urns()
 	_finish()
+	if spots.any(func(sp): return sp[0] == "heap"):
+		_sand.set_material(sand_material())
+		var mi := MeshInstance3D.new()
+		mi.mesh = _sand.commit()
+		add_child(mi)
+
+
+## The heaps' sand: the desert's ground texture laid on in world space (the terrain's scale), so
+## they look like the dunes outside (a plain colour looked like clay).
+static func sand_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/terrain/sand.png")
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / 2.2
+	m.albedo_color = Color(1.3, 1.2, 1.05)    # (the texture is the dunes' in sunlight: under torches it read dark)
+	m.roughness = 1.0
+	m.metallic_specular = 0.2
+	return m
 
 
 func stone_material() -> Material:
@@ -162,7 +183,7 @@ func _lantern(q: Vector2, light: bool) -> void:
 func _sand_heap(p: Vector2, r: float) -> void:
 	var y: float = dg._floor_y(p, dg.sdf(p)) - 0.05
 	var h := r * 0.55
-	heap(_props, Vector3(p.x, y, p.y), r, h)
+	heap(_sand, Vector3(p.x, y, p.y), r, h)
 	var top: float = dg._ceil_y(p, dg.sdf(p))
 	var s := CPUParticles3D.new()
 	s.amount = 60
@@ -189,29 +210,50 @@ func _sand_heap(p: Vector2, r: float) -> void:
 	facades += 1
 
 
-## A mound of sand (base centre, radius r, height h), a little uneven, in SAND.
+## A smooth bell rising from 0 at u = 1 to 1 at u = 0, flat at both ends.
+static func bell(u: float) -> float:
+	if u >= 1.0:
+		return 0.0
+	var k := 1.0 - u * u
+	return k * k
+
+
+## A mound of sand (base centre, radius r, height h): a smooth bell, a little uneven, in SAND;
+## 40 around, 12 rings, normals from its shape.
 static func heap(st: SurfaceTool, base: Vector3, r: float, h: float) -> void:
-	var n := 14
-	var rings := [[0.0, 1.0], [0.45, 0.72], [0.8, 0.35], [1.0, 0.0]]
-	var prev: Array = []
-	for ri in rings.size():
-		var cur: Array = []
+	var n := 40
+	var rings := 12
+	var pt := func(t: float, a: float) -> Vector3:
+		var rr := r * t * (1.0 + 0.08 * sin(a * 3.0 + base.x) + 0.04 * sin(a * 5.0 + base.z))
+		return base + Vector3(cos(a) * rr, h * bell(t) * (1.0 + 0.05 * sin(a * 2.0 + base.z)), sin(a) * rr)
+	var grid := []
+	var nrm := []
+	for ri in rings + 1:
+		var t := float(ri) / rings
+		var row := []
+		var nrow := []
 		for i in n:
 			var a := TAU * i / n
-			var rr := r * float(rings[ri][1]) * (1.0 + 0.08 * sin(a * 3.0 + base.x))
-			cur.append(base + Vector3(cos(a) * rr, h * float(rings[ri][0]), sin(a) * rr))
-		if ri > 0:
-			for i in n:
-				var a0: Vector3 = prev[i]
-				var a1: Vector3 = prev[(i + 1) % n]
-				var b0: Vector3 = cur[i]
-				var b1: Vector3 = cur[(i + 1) % n]
-				var nn := (a1 - a0).cross(b0 - a0).normalized()
-				if nn.y < 0.0:
-					nn = -nn
-				_tri(st, a0, a1, b1, nn, nn, nn, SAND)
-				_tri(st, a0, b1, b0, nn, nn, nn, SAND)
-		prev = cur
+			var p: Vector3 = pt.call(t, a)
+			row.append(p)
+			var dt: Vector3 = pt.call(minf(t + 0.02, 1.0), a) - pt.call(maxf(t - 0.02, 0.0), a)
+			var da: Vector3 = pt.call(maxf(t, 0.05), a + 0.02) - pt.call(maxf(t, 0.05), a - 0.02)
+			var nn := dt.cross(da).normalized()
+			if nn.y < 0.0:
+				nn = -nn
+			nrow.append(Vector3.UP if ri == 0 else nn)
+		grid.append(row)
+		nrm.append(nrow)
+	for ri in rings:
+		for i in n:
+			var k := (i + 1) % n
+			var a0: Vector3 = grid[ri][i]
+			var a1: Vector3 = grid[ri][k]
+			var b0: Vector3 = grid[ri + 1][i]
+			var b1: Vector3 = grid[ri + 1][k]
+			if ri > 0:
+				_tri(st, a0, a1, b1, nrm[ri][i], nrm[ri][k], nrm[ri + 1][k], SAND)
+			_tri(st, a0, b1, b0, nrm[ri][i], nrm[ri + 1][k], nrm[ri + 1][i], SAND)
 
 
 func _heap_in_cave(c: Vector2, ci: int) -> void:

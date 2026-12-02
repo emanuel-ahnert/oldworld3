@@ -34,6 +34,10 @@
   monster brings along **every monster within 10 m, of any kind**, with open way between them
   (not through the rock of the next tunnel), and they in turn theirs (`Enemy._social_peers`).
   A sapped or polymorphed monster is never pulled along, and calls nobody.
+- **Patrols by the bosses:** a group within 12 m of a boss chamber's edge walks back and forth
+  between its spot and one 11 m further from the chamber, a few seconds' look round at each end
+  (`Dungeon._patrol_out`), so it can be pulled out there; a pull never brings a boss along (a
+  boss is only fought by going for it).
 - Idle monsters stroll only to open spots with a clear way there (they used to walk into the
   rock and stick); bosses stay within 2.5 m of their place in the chamber.
 - Killed monsters stay dead until the hero leaves the dungeon (no respawns behind him); a new
@@ -223,7 +227,8 @@
   and a dropped torch; scattered along the ways), big **storage jars** in corners, torches on
   about half the cells.
 - Monsters: **hoplites** (40%), **living statues** (35%) and **corsairs** (25%: treasure hunters
-  who got lost), all of champion strength, in groups placed in cells two steps in and further.
+  who got lost), all of champion strength, in at most 7 groups, in cells three steps in and further,
+  three cells apart.
   - **Living statues** are marble hoplites (club and shield of stone too): idle they stand like
     statues, unmoving; in a fight they **move only while the hero isn't looking** (off the
     screen or behind a wall). Seen, they freeze mid-step, but in reach they still strike.

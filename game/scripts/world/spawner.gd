@@ -158,10 +158,17 @@ func _place_chests(rng: RandomNumberGenerator, terrain: Terrain) -> void:
 			break
 		if EnemyData.get_kind(g.kind).tier == "elite" and not g.has("champion"):
 			# In the camp, a few metres from its middle, on level ground.
-			for k in 8:
+			# Clear of the camp's monsters (they stand in a ring 2.5 m out: one was born inside the
+			# chest and stuck there), its fire, tent and crates (_camp's offsets).
+			var keep: Array = [[Vector3.ZERO, 2.0], [Vector3(4.5, 0, -2.0), 3.4], [Vector3(-3.0, 0, 2.5), 1.6], [Vector3(-3.6, 0, 1.6), 1.6]]
+			for m in g.members:
+				if is_instance_valid(m):
+					keep.append([(m as Node3D).position - g.pos, 1.9])
+			for k in 16:
 				var a := rng.randf() * TAU
-				var q: Vector3 = g.pos + Vector3(cos(a), 0, sin(a)) * rng.randf_range(2.5, 4.5)
-				if terrain.normal_at(q.x, q.z).y > 0.9 and terrain.lake_distance(q.x, q.z) > 3.0:
+				var q: Vector3 = g.pos + Vector3(cos(a), 0, sin(a)) * rng.randf_range(3.5, 5.5)
+				var free := keep.all(func(kp): return Vector2(q.x - g.pos.x - kp[0].x, q.z - g.pos.z - kp[0].z).length() > float(kp[1]))
+				if free and terrain.normal_at(q.x, q.z).y > 0.9 and terrain.lake_distance(q.x, q.z) > 3.0:
 					spots.append(q)
 					break
 	var camps := spots.size()

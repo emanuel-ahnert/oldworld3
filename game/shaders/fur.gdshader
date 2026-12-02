@@ -2,8 +2,8 @@
 // highlights (a glossy sheen) and smooth skin. Here the painted color is flattened toward its
 // blurred average (the highlights go), and fine hair strands are drawn over it: thin dark gaps
 // between long strands that flow from the head back to the tail and down the flanks (object
-// space: the models face +Z). Fully rough, almost no specular, a soft rim of light on the edges
-// (light caught in the fur).
+// space: the models face +Z). Fully rough, almost no specular, a soft rim of light on the edges in
+// the fur's own colour (light caught in the fur); on dark fur less of both (it looked glossy).
 shader_type spatial;
 render_mode cull_back;
 
@@ -62,9 +62,12 @@ void fragment() {
 	ALBEDO = mix(c, c * vec3(0.18, 0.2, 0.3), stealth);
 	METALLIC = 0.0;
 	ROUGHNESS = 1.0;
-	SPECULAR = 0.12;
+	// Dark fur (the dire wolf) less: a white rim and sheen on near-black fur read as gloss.
+	float lum = dot(c, vec3(0.3, 0.55, 0.15));
+	float dark = 1.0 - smoothstep(0.08, 0.3, lum);
+	SPECULAR = mix(0.12, 0.03, dark);
 	AO = mix(1.0, hair, 0.5);
 	AO_LIGHT_AFFECT = 0.3;
-	RIM = 0.12;
-	RIM_TINT = 0.6;
+	RIM = mix(0.12, 0.04, dark);
+	RIM_TINT = 1.0;                      // the rim in the fur's own colour, not white
 }

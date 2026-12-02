@@ -765,7 +765,6 @@ func _staff_update() -> void:
 	out.y = 0.0
 	out = (out - fwd * out.dot(fwd)).normalized() if out.length() > 0.01 else Vector3.ZERO
 	var up := (Vector3.UP * cos(STAFF_LEAN) - out * sin(STAFF_LEAN)).normalized()
-	grip += out * 0.07 + fwd * 0.08        # the shaft beside and before the fist, clear of the robe
 	up = (up * cos(STAFF_FORWARD) + fwd * sin(STAFF_FORWARD)).normalized()
 	var z := fwd - up * fwd.dot(up)
 	z = z.normalized()
@@ -773,7 +772,10 @@ func _staff_update() -> void:
 	var target := Basis(x, up, z)
 	var q := held.basis.orthonormalized().get_rotation_quaternion().slerp(target.get_rotation_quaternion(), _staff_up)
 	var b := Basis(q).scaled(scale_v)
-	m.global_transform = Transform3D(b, grip - b * local_grip)
+	# The shaft's axis (the model's x = z = 0) through the fist, so the hand closes round it (the
+	# fist's own offset from the axis, and a push out from the robe, left it floating beside it).
+	var on_axis := Vector3(0, local_grip.y, 0).lerp(local_grip, 1.0 - _staff_up)
+	m.global_transform = Transform3D(b, grip - b * on_axis)
 
 
 var _bow_aim := 0.0

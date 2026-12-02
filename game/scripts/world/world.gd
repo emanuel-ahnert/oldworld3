@@ -128,7 +128,9 @@ static func tilt_to(n: Vector3, yaw: float, limit := 0.6) -> Vector2:
 ## Terrain height at a world position (whichever zone it is in).
 static func height_at(x: float, z: float) -> float:
 	if dungeon:
-		return dungeon.global_position.y          # the dungeon's floor (it is flat)
+		# The dungeon's floor where it is: bumpy and curving up toward the walls (taken as flat,
+		# monsters by a wall were snapped down into it and stuck).
+		return dungeon.floor_at(x, z)
 	return zones.height_at(x, z) if zones else 0.0
 
 

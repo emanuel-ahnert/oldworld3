@@ -61,6 +61,7 @@ var _steer_frame := 0
 var _progress_at := 0.0          ## stuck check: where it was, and when
 var _progress_pos := Vector3.ZERO
 var _detour_until := 0.0
+var _steer_last := 0.0            ## when it last steered (moving): a pause restarts the stuck check
 var _shield_at := 0.0
 
 
@@ -130,7 +131,7 @@ func prepare() -> void:
 	_prepared = true
 	BlobShadow.attach(self, float(data.radius) * 1.4 * float(data.get("scale", 1.0)) * (1.2 if champion != "" else 1.0))
 	collision_layer = 2      # enemies (picking); they don't block the hero or each other
-	collision_mask = 1 | Terrain.BORDER_LAYER       # terrain and trees; the zone's border
+	collision_mask = 1 | Terrain.BORDER_LAYER | Terrain.LOW_LAYER       # terrain and trees; the zone's border; gravestones
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = data.radius
@@ -145,6 +146,12 @@ func prepare() -> void:
 	if data.get("swarm", false):
 		# A swarm of small animated bats (built in code), its health counted in bats.
 		_visual = BatSwarm.new()
+		_model.add_child(_visual)
+	elif m == "serpent":
+		# A long snake built in code that slithers straight (the cobra: Serpent).
+		_visual = Serpent.new()
+		_visual.rotation.y = PI          # (built facing +Z like the generated creatures)
+		_visual.scale = Vector3.ONE * 1.4    # (a giant cobra: the old model stood 1.5 m tall reared up)
 		_model.add_child(_visual)
 	elif m.begins_with("creature:"):
 		var path := m.trim_prefix("creature:")
@@ -596,8 +603,26 @@ func _physics_process(dt: float) -> void:
 		State.IDLE:
 			if stats.stunned():
 				_wander_to = global_position     # sapped: stands, notices no one
-			elif p and not p.stats.dead and _aggro_radius() > 0.0 and dist < _aggro_radius():
-				engage()
+			elif p and not p.stats.dead and _aggro_radius() > 0.0 and dist < _aggro_radius() \
+					and (World.dungeon == null or _sees_player(t)):
+				engage()                        # (in a dungeon only seen: not through the rock to the next corridor)
+			elif not patrol.is_empty():
+				# A patrol: to one end, a short look round, back to the other.
+				var goal: Vector3 = patrol[_patrol_i]
+				if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 0.9:
+					if _patrol_wait <= 0.0:
+						_patrol_wait = t + randf_range(2.0, 4.0)
+					elif t > _patrol_wait:
+						_patrol_wait = 0.0
+						_patrol_i = 1 - _patrol_i
+				_wander_to = patrol[_patrol_i]
+				if t > _wander_check:
+					# No headway (a crate, a boulder in the way): back the other way.
+					if global_position.distance_to(_wander_from) < 0.3 and _patrol_wait <= 0.0:
+						_patrol_i = 1 - _patrol_i
+						_wander_to = patrol[_patrol_i]
+					_wander_check = t + 1.5
+					_wander_from = global_position
 			elif t > _wander_at:
 				_wander_at = t + randf_range(6, 16)
 				_wander_to = _wander_spot()
@@ -683,6 +708,8 @@ func _physics_process(dt: float) -> void:
 							reach = float(data.reach) + 0.45      # no clear shot (a wall between): come round it
 					if dist > reach:
 						want = Vector3(to_player.x, 0, to_player.z).normalized()
+						if World.dungeon and World.dungeon.plan.has("links"):
+							want = _maze_way(p.global_position, t)       # the Labyrinth: round its walls
 					else:
 						# In reach: face the hero and swing (or shoot) on the swing timer.
 						speed = 0.0
@@ -708,6 +735,8 @@ func _physics_process(dt: float) -> void:
 				stats.buffs.clear()
 			else:
 				want = h.normalized()
+				if World.dungeon and World.dungeon.plan.has("links"):
+					want = _maze_way(home, t)          # home round the Labyrinth's walls
 				speed = data.speed * 1.2
 	if data.get("statue", false):
 		_statue_process(t)
@@ -776,7 +805,14 @@ static var steering := true           ## off: straight at the goal (test: --no-s
 
 
 func _steer(want: Vector3, speed: float, t: float) -> Vector3:
-	# Stuck check: less than a quarter of the expected way in half a second.
+	# Stuck check: less than a quarter of the expected way in half a second. Counted from when
+	# it set off: after standing (idle, or in reach of the hero) the last check was long ago at
+	# the same spot, which looked like being stuck, and every start began with a sidestep (a
+	# little circle before running at the hero; into the wall in a narrow cave).
+	if t - _steer_last > 0.2:
+		_progress_at = t
+		_progress_pos = global_position
+	_steer_last = t
 	if t - _progress_at > 0.5:
 		var moved := Vector2(global_position.x - _progress_pos.x, global_position.z - _progress_pos.z).length()
 		if _progress_at > 0.0 and moved < speed * 0.5 * 0.25 and t > _detour_until:
@@ -784,6 +820,8 @@ func _steer(want: Vector3, speed: float, t: float) -> Vector3:
 				_steer_side = 1 if randf() < 0.5 else -1
 			_side_until = t + 2.0
 			_detour_until = t + 0.8
+			if OS.get_cmdline_user_args().has("--detour-log"):
+				print("DETOUR %s moved %.2f in %.1f s (state %d)" % [kind, moved, t - _progress_at, state])      # test
 		_progress_at = t
 		_progress_pos = global_position
 	if t < _detour_until:
@@ -824,11 +862,29 @@ func _clear(dir: Vector3) -> bool:
 	var side := Vector3(-dir.z, 0, dir.x) * r * 0.8
 	var reach := r + 1.4
 	for off: Vector3 in [Vector3.ZERO, side, -side]:
-		var q := PhysicsRayQueryParameters3D.create(from + off, from + off + dir * reach, 1, [get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(from + off, from + off + dir * reach, 1 | Terrain.LOW_LAYER, [get_rid()])      # (gravestones too)
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty() and (hit.normal as Vector3).y < 0.6:
 			return false
 	return true
+
+
+## The way toward `goal` through the maze (Dungeon.way_to), asked again every 0.3 s.
+var _way_at := 0.0
+var _way := Vector3.ZERO
+
+
+func _maze_way(goal: Vector3, t: float) -> Vector3:
+	if t >= _way_at:
+		_way_at = t + 0.3
+		_way = World.dungeon.way_to(global_position, goal)
+	var d := _way - global_position
+	d.y = 0.0
+	if d.length() < 1.8:
+		_way_at = t                       # there (near enough: an altar or a column may stand in a cell's middle): the next stretch
+		d = goal - global_position if World.dungeon.way_to(global_position, goal) == goal else _way - global_position
+		d.y = 0.0
+	return d.normalized()
 
 
 ## A clear line from this monster to the hero (no wall, rock or the dungeon's rock between),
@@ -911,12 +967,20 @@ func _social_peers() -> Array:
 	var inside := dg != null and dg.enemies.has(self)
 	if inside:
 		pool = dg.enemies
+	elif data.has("faction"):
+		# A faction (the cultists: acolytes and zealots) comes to each other's call, whatever the
+		# group or the kind.
+		for o in World.enemies:
+			if o != self and not pool.has(o) and o.data.get("faction", "") == data.faction:
+				pool.append(o)
 	for m in pool:
 		var reach := 30.0 if data.get("herd", false) else SOCIAL       # a herd (a pen of pigs) comes all together
 		if m == self or not is_instance_valid(m) or m.state != State.IDLE or m.global_position.distance_to(global_position) >= reach:
 			continue
 		if m.stats.has_buff("sap") or m.is_sheep():
 			continue
+		if inside and m.rank == "boss" and rank != "boss":
+			continue                     # (a boss is fought on its own: its guards are pulled without it)
 		if inside and not dg.open_between(global_position, m.global_position):
 			continue
 		out.append(m)
@@ -986,7 +1050,7 @@ func _use_abilities(t: float, dist: float) -> void:
 			"mesmerize":
 				if dist < 10.0 and stats.hp < stats.max_hp * 0.8:
 					_cooldowns[a] = t + 25.0
-					World.player.stats.stun_until = t + 2.0
+					World.player.stats.stun(2.0, "Mesmerized")
 			"venom_bite", "fire_brand", "savage_bite", "infected_bite":
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + (16.0 if a == "infected_bite" else 10.0)
@@ -1023,13 +1087,13 @@ func _use_abilities(t: float, dist: float) -> void:
 					SpellFx.web_shot(global_position + Vector3(0, 0.5, 0) - global_basis.z * 0.6, pl, func() -> void:
 						if pl.stats.dead:
 							return
-						pl.stats.root_until = Combatant.now() + 3.0
+						pl.stats.root(3.0, "Webbed")
 						SpellFx.bind_feet(pl, 3.0, "web"))
 			"wrap":
 				# Mummy: bandages slow the hero by 30% for 5 s.
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + 12.0
-					World.player.stats.slow(5.0, 0.7)
+					World.player.stats.slow(5.0, 0.7, "Wrapped")
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
 					_hit_later(CharAnimator.impact("attack2") if humanoid else _strike(), 40.0, a)
@@ -1302,7 +1366,7 @@ func _rush_hit_player() -> void:
 	if side.dot(p.global_position - global_position) < 0.0:
 		side = -side
 	p.knockback((_rush_dir + side * 0.8).normalized() * 9.0)
-	p.stats.stun_until = maxf(p.stats.stun_until, Combatant.now() + 1.0)
+	p.stats.stun(1.0, "Knocked Down")
 	_rush_end()
 
 
@@ -1399,7 +1463,7 @@ func _deep_chill(t: float) -> void:
 	if _chill >= CHILL_MAX:
 		_chill = 0
 		p.stats.buffs.erase("chill")
-		p.stats.stun_until = t + 2.5
+		p.stats.stun(2.5, "Frozen Solid")
 		return
 	p.stats.add_buff("chill", 1.6, {"speed": 1.0 - 0.1 * _chill})
 
@@ -1668,6 +1732,15 @@ func _on_died(killer: Combatant) -> void:
 		humanoid.anim.set_move("death")
 	if _canim:
 		_canim.die()
+	# Plaguebringer: the hero's Wither and Siphon Life on it pass on to enemies near it (whoever
+	# struck the last blow).
+	var plague := {}
+	for id in Player.WARLOCK_DOTS:
+		var dd: Dictionary = stats.dots.get(id, {})
+		if not dd.is_empty() and is_instance_valid(dd.source) and dd.source.body is Player:
+			plague[dd.source.body] = plague.get(dd.source.body, []) + [id]
+	for p: Player in plague:
+		p.plague_spread(self, plague[p])
 	if killer and killer.body is Player and not guard_hit:
 		(killer.body as Player).on_kill(self)
 	elif guard_hit:
@@ -1687,6 +1760,9 @@ const BOSS_WANDER_R := 2.5        ## a dungeon boss stays in his chamber
 ## Where an idle monster strolls next: somewhere round its home. In a dungeon only a spot in
 ## the open, a metre off the walls, with the straight way there clear (it walked into the rock
 ## and stuck); none found: it stays.
+var patrol: Array = []             ## [a, b] global: idle, it walks between them (Dungeon._patrol_out)
+var _patrol_i := 1
+var _patrol_wait := 0.0
 var wander_r := -1.0              ## >= 0: its own stroll radius (a farm's pigs keep to their pen)
 
 
@@ -1737,16 +1813,25 @@ func _dead_process(t: float) -> void:
 	var fl: float = data.get("float", 0.0)
 	if _visual is BatSwarm:
 		pass                                   # the bats fall one by one (BatSwarm)
+	elif _visual is Serpent:
+		var sp := _visual as Serpent           # it slumps flat and lies in a loose S
+		sp.dead = true
+		if since < 2.0:
+			sp.animate(get_process_delta_time(), 0.0, 0.0, 0.0)
 	elif _visual and fl > 0.0:
 		# Flying creatures drop out of the air, tumbling, and land on their side. Bats lie there
 		# like any corpse; spirits and wisps (no body) then shrink away.
+		if not data.get("flying", false):
+			# Spirits and wisps (no body) fall to pieces: shards of their colour burst apart.
+			if _model.visible:
+				var col := SpellFx.color(String(data.get("element", "Ice")))
+				SpellFx.Shatter.burst(_visual.global_position + Vector3(0, 0.6, 0), col, float(data.get("scale", 1.0)) * 1.3)
+				_model.visible = false
+			return
 		var fall := clampf(since / 0.7, 0.0, 1.0)
 		_visual.position.y = lerpf(fl, 0.15, fall * fall)
 		_visual.rotation.x = fall * 1.3
 		_model.rotation.z = lerpf(0.0, PI / 2, fall)
-		if not data.get("flying", false):
-			var gone := clampf((since - 2.0) / 1.2, 0.0, 1.0)
-			_model.scale = _base_scale * maxf(0.001, 1.0 - gone)
 	elif _visual and _canim == null and since < 1.0:
 		# Creatures: the blow jerks the head up and the body hops, then the legs give and it
 		# drops onto its side (falling faster and faster), bounces once and lies still.
@@ -1797,6 +1882,9 @@ func _respawn() -> void:
 	if _visual:
 		_model.scale = _base_scale
 		_visual.rotation.x = 0.0
+	_model.visible = true                 # (a spirit fell to pieces: whole again)
+	if _visual is Serpent:
+		(_visual as Serpent).dead = false
 	if _visual is BatSwarm:
 		(_visual as BatSwarm).reset()
 	_howled = false
@@ -1838,6 +1926,9 @@ func _animate(dt: float, speed: float) -> void:
 		if st == "idle" and state == State.CHASE:
 			st = "ready"          # fighting: the combat stance
 		humanoid.anim.set_move(st, rate)
+		return
+	if _visual is Serpent:
+		(_visual as Serpent).animate(dt, speed, _lunge, _flinch)
 		return
 	if _canim:
 		# Rigged creature: its clips. Turning on the spot (facing the hero) walks slowly.

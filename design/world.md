@@ -28,6 +28,8 @@
   - flattened areas for the settlement, roads and camps
   - steep rims at the zone border (cliffs / mountains) where there is no crossing
 - **Water:** a river or lakes where the terrain is carved below the water level.
+  In the Desert and the Ancient Desert the lakes are oases: palms grow only within 25 m of
+  the water, and each water hole gets a ring of 8–14 of them (`Scatter._oases`, zone `oasis`).
 - **Ground materials** blended in the terrain shader: grass, dirt (roads, camp grounds), rock
   (slopes steeper than ~35°), sand/mud by water. Textures are generated
   ([asset-pipeline.md](asset-pipeline.md)), made seamless, tiled every few meters.
@@ -48,7 +50,9 @@
   curves, from Oldworld2), flattened into the terrain and painted with the dirt material.
 - **Settlement:** one per zone, near the center: a plaza, an **inn** (checkpoint, heals) and
   3–5 houses. No enemies within 60 m; no elite groups within 170 m and the champion beyond 190 m, so the ring around the settlement (about 10–20 groups of normal enemies, levels 5d-4 to 5d-2) is for levelling first.
-- **Shrines:** a checkpoint shrine halfway along roads longer than 180 m, 6–8 m beside the road.
+- **Shrines:** a shrine halfway along roads longer than 180 m, 6–8 m beside the road. No
+  checkpoint: standing by one (6 m) out of combat restores health, mana and energy like a camp
+  fire (`Player._shrine_process`); only the inn is a checkpoint.
 - Zone name generated in the style of English place names, shown on entering (from Oldworld2).
 
 ## 4. Enemies
@@ -135,7 +139,8 @@ dungeons, treasure.
   30 m): a big pyramid facing the settlement, two small ones beside it, a sphinx or a pharaoh
   statue in front. Obelisks before the temple (inn), mud-brick houses. Enemies
   (`EnemyData.ANCIENT`): Scarab (swarms of 2–3, aggressive, Hard Shell), Cobra (spits venom
-  from 12 m, Venom Bite), Mummy (slow; Wrap: 30% slow for 5 s; Ancient Curse: −25% Attack for
+  from 12 m, Venom Bite; built in code, `enemies/serpent.gd`: reared up with its hood spread
+  when still, slithering stretched out when it moves), Mummy (slow; Wrap: 30% slow for 5 s; Ancient Curse: −25% Attack for
   10 s), Tomb Guardian (elite, 32–55 m from a pyramid; Sun Strike: Holy blow; Sacred Ward).
 - **Sky** colors are part of the zone type (murky grey-green in the Unholy lands, pale gold over
   the deserts); so is the fog density (`fog_density`, default 0.002).
@@ -154,7 +159,7 @@ dungeons, treasure.
   pebbles near the hero, more on High graphics quality.
 - **Farms** (`world/farm.gd`; grasslands 2 per zone, Mediterranean 2, North 1, Unholy 1):
   150-330 m out, near a road, on open level ground. Two plowed fields in the middle, the
-  farmhouse (one of the land's houses) at their head and the barn on their right, both doors
+  farmhouse (a home of the land: `farmhouses`, never a crypt or a villa) at their head and the barn on their right, both doors
   toward the fields; on their left a fenced pig pen with 3-5 pigs. The pigs are monsters like
   wild boars (`pig`: defensive, one group per pen, keeping to it): strike one and the whole pen
   comes for you. The fields carry their crop in rows: wheat in the grasslands, lavender by the sea,

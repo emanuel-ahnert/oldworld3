@@ -111,6 +111,7 @@ func _ready() -> void:
 	_target_auras = _aura_row(Vector2.ZERO, _target.root)
 	_dock_frames()
 	_build_camp()
+	_build_potion()
 	_msg = _label(Vector2(0, 0), 26)
 	_msg.anchor_left = 0.5
 	_msg.anchor_right = 0.5
@@ -247,6 +248,60 @@ func _build_camp() -> void:
 	var key := _label(Vector2(4, 1), 13, _camp)
 	key.text = "C"
 	Tip.attach(_camp, func(): return "Camp Fire (C)\nRest by a fire: health, mana and energy come back fast. Moving, an ability or a hit ends it; a hit on a hero sitting by the fire is always critical.\nCooldown %d s." % int(Player.CAMP_COOLDOWN))
+
+
+## The healing potion's button beside the camp fire's: its icon, the cooldown's sweep and
+## seconds, how many are in the bags; dim with none.
+var _potion: Panel
+var _potion_sweep: Sweep
+var _potion_cd: Label
+var _potion_n: Label
+var _potion_icon: TextureRect
+
+
+func _build_potion() -> void:
+	_potion = Panel.new()
+	_potion.add_theme_stylebox_override("panel", _camp_style.duplicate())
+	_potion.anchor_top = 1.0
+	_potion.anchor_bottom = 1.0
+	_potion.offset_left = 18 + 60 + 8
+	_potion.offset_right = 18 + 60 + 8 + 60
+	_potion.offset_top = -18 - 60
+	_potion.offset_bottom = -18
+	add_child(_potion)
+	_potion_icon = TextureRect.new()
+	_potion_icon.texture = Icons.get_icon("healing_potion")
+	_potion_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_potion_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_potion_icon.position = Vector2(2, 2)
+	_potion_icon.size = Vector2(56, 56)
+	_potion_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_potion.add_child(_potion_icon)
+	_potion_sweep = Sweep.new()
+	_potion_sweep.position = Vector2(2, 2)
+	_potion_sweep.size = Vector2(56, 56)
+	_potion_sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_potion.add_child(_potion_sweep)
+	_potion_cd = _label(Vector2(0, 16), 20, _potion)
+	_potion_cd.size = Vector2(60, 24)
+	_potion_cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var key := _label(Vector2(4, 1), 13, _potion)
+	key.text = "G"
+	_potion_n = _label(Vector2(0, 38), 14, _potion)
+	_potion_n.size = Vector2(54, 18)
+	_potion_n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	Tip.attach(_potion, func(): return "Healing Potion (G)\nRestores %d%% of your health.\nCooldown %d s. In your bags: %d." % [roundi(Items.POTION_HEAL * 100), roundi(Items.POTION_CD), player.potion_count()])
+
+
+func _update_potion() -> void:
+	if _potion == null:
+		return
+	var left := player.potion_ready - Combatant.now()
+	_potion_sweep.frac = clampf(left / Items.POTION_CD, 0.0, 1.0) if left > 0.0 else 0.0
+	_potion_cd.text = "%d" % ceili(left) if left > 0.0 else ""
+	var n := player.potion_count()
+	_potion_n.text = "%d" % n
+	_potion_icon.modulate = Color.WHITE if n > 0 else Color(0.4, 0.4, 0.4)
 
 
 func _update_camp() -> void:
@@ -606,6 +661,7 @@ func _process(_dt: float) -> void:
 	if player == null:
 		return
 	_update_camp()
+	_update_potion()
 	if _slots.is_empty():
 		_build_action_bar()
 	if _map == null:
@@ -635,7 +691,9 @@ func _process(_dt: float) -> void:
 		player.quests_changed.connect(_update_quests)
 		player.level_banner.connect(show_level)
 		player.death_banner.connect(show_death)
-		player.entered_town.connect(func(town: String, zone: String): show_zone(town, "a town of %s" % zone))
+		player.entered_town.connect(func(town: String, zone: String):
+			if Combatant.now() - player.respawned_at > 3.0:          # (waking there after a death: not over the death banner)
+				show_zone(town, "(%s)" % zone))
 		_combat = CombatIcon.new()
 		_combat.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_combat.offset_left = -26

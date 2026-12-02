@@ -144,7 +144,7 @@ const ANCIENT := {
 	"cobra": {
 		"name": "Cobra", "types": ["Nature"], "resistance": 9, "tier": "trash", "hp": 180, "attack": 9, "magic": 9, "defense": 8,
 		"behavior": "normal", "speed": 6.5, "swing": 2.2, "reach": 1.4, "radius": 0.45,
-		"model": "creature:res://assets/creatures/cobra.glb", "fallback": "res://assets/creatures/sandsnake.glb",
+		"model": "serpent", "fallback": "res://assets/creatures/sandsnake.glb",
 		"group": Vector2i(1, 2), "abilities": ["venom_bite"], "ranged": 12.0, "element": "Nature",
 	},
 	"mummy": {"dodge": 0.0, 
@@ -214,13 +214,13 @@ const WEST_EAST := {
 		"name": "Cultist Acolyte", "types": ["Dark", "Fire"], "resistance": 11, "tier": "elite", "hp": 320, "attack": 8, "magic": 14,
 		"defense": 8, "behavior": "normal", "speed": 6.0, "swing": 2.2, "reach": 1.2, "radius": 0.4,
 		"model": "humanoid:cultist", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["dark_pact"], "ranged": 14.0,
-		"element": "Dark", "weapon": "dagger",
+		"element": "Dark", "weapon": "dagger", "faction": "cult",
 	},
 	"cultist_zealot": {
 		"name": "Cultist Zealot", "types": ["Dark", "Fire"], "resistance": 10, "tier": "elite", "hp": 380, "attack": 13, "magic": 8,
 		"defense": 11, "behavior": "normal", "speed": 6.6, "swing": 2.0, "reach": 1.4, "radius": 0.45,
 		"model": "humanoid:cultist", "scale": 1.05, "group": Vector2i(2, 3), "abilities": ["dark_pact", "fire_brand"],
-		"weapon": "mace",
+		"weapon": "mace", "faction": "cult",
 	},
 	"vampire": {
 		"name": "Vampire", "types": ["Dark"], "resistance": 11, "tier": "elite", "hp": 400, "attack": 14, "magic": 12,

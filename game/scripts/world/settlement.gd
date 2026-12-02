@@ -41,14 +41,23 @@ const GUARD_LOOKS := {
 }
 
 var _at_inn := false
-const WIZARD_AT := Vector3(-12.5, 0, -15.0)    ## zone-local, on the plaza by the notice board
+## The plaza's people spread round it (Terrain.TOWN_KEEP keeps the roads off them): the merchant
+## by his stall (north-east), the wizard on the west side, the gambler south-east, room left
+## round the notice board (north-west) for those reading it.
+const WIZARD_AT := Vector3(-15.0, 0, -2.0)     ## zone-local, the plaza's west side
+const BOARD_AT := Vector3(-9.0, 0, -19.0)      ## the notice board (quests)
+const BOARD_REACH := 6.0
+const BOARD_TURN_IN := 10.0           ## (the new game's start, by the inn, is just inside)
 const WIZARD_REACH := 5.0
-const GAMBLER_AT := Vector3(14.0, 0, -5.0)     ## zone-local, on the plaza's east side
+const GAMBLER_AT := Vector3(13.0, 0, 7.0)      ## zone-local, the plaza's south-east
 const GAMBLER_REACH := 5.0
 ## The grassland start town's gambler (in every other town a name drawn like the others').
 const GAMBLER_HOME_NAME := "Mirco Chudoba"
 var gambler_name := ""
 var _at_gambler := false
+var _at_board := false
+var _shrines: Array[Vector3] = []        ## zone-local
+const SHRINE_REACH := 6.0
 var wizard_name := ""
 var merchant_name := ""
 const MERCHANT_AT := Vector3(8.0, 0, -18.5)    ## zone-local, beside the stall
@@ -147,7 +156,20 @@ func build(zone: Zone, seed: int) -> void:
 			spots.append(p)
 			placed += 1
 	# The inn's notice board (quests) and the merchant's stall, on the plaza in front of the inn.
-	_place("res://assets/props/noticeboard.glb", terrain, Vector3(-9, 0, -19), 2.6, PI / 2, true)
+	# The notice board, big and with its name over it: where the quests are.
+	_place("res://assets/props/noticeboard.glb", terrain, BOARD_AT, 3.8, atan2(-BOARD_AT.x, -BOARD_AT.z), true)     # its face toward the plaza's middle
+	var bl := Label3D.new()
+	bl.text = "Notice Board\n<Quests>"
+	bl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	bl.fixed_size = true
+	bl.pixel_size = 0.0011
+	bl.font_size = 24
+	bl.outline_size = 8
+	bl.modulate = Color(1.0, 0.85, 0.4)
+	bl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	bl.visibility_range_end = 45.0
+	add_child(bl)
+	bl.position = BOARD_AT + Vector3(0, terrain.height_at(BOARD_AT.x, BOARD_AT.z) + 4.1, 0)
 	_place("res://assets/props/stall.glb", terrain, Vector3(11, 0, -17), 4.0, -0.4)
 	# Village people: the merchant beside the stall, two villagers strolling over the plaza.
 	var people := [["merchant", MERCHANT_AT, false], ["villager", Vector3(-5, 0, -3), true], ["villager2", Vector3(4, 0, 5), true]]
@@ -202,9 +224,11 @@ func build(zone: Zone, seed: int) -> void:
 			gv.guard = true
 			gv.setup("guard", Vector3(g.pos) + side * k * (Palisade.GATE * 0.5 - 0.6), terrain, false, seed + 40 + gi * 2 + int(k))
 			add_child(gv)
+	# Road shrines: no checkpoints any more; resting by one out of combat restores the hero like
+	# a camp fire (Player._shrine_process; Settlement._process).
 	for s in shrine_spots(terrain):
 		_place("res://assets/buildings/shrine.glb", terrain, s, 2.8, rng.randf() * TAU, true)
-		checkpoints.append({"name": "the shrine", "pos": s + origin, "spawn": s + Vector3(2.5, 0, 0) + origin})
+		_shrines.append(s)
 	for i in zone.graveyards.size():
 		Graveyard.build(self, terrain, zone.graveyards[i], seed + 300 + i)
 	for i in zone.dungeons.size():
@@ -242,7 +266,10 @@ func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: floa
 	var n: Node3D = load(path).instantiate()
 	add_child(n)
 	Placement.put_on_ground(n, terrain, pos, size, yaw, by_height, 0.15)
-	Placement.add_box_collision(n)
+	if path.get_file() == "pyramid.glb":
+		Placement.add_hull_collision(n)        # its sloping sides right to the foot
+	else:
+		Placement.add_box_collision(n)
 	Placement.weather(n, path, _grime)
 	return n
 
@@ -253,7 +280,10 @@ func _process(_dt: float) -> void:
 		return
 	# The inn's merchant: buy and sell in the bags window (B) while close to the inn.
 	# The notice board: quests are handed in and taken on when arriving at the inn.
-	var near_inn := not checkpoints.is_empty() and p.global_position.distance_to(checkpoints[0].pos) < 24.0
+	# Quests are handed in and taken on at the notice board (within BOARD_TURN_IN m of it; it was
+	# anywhere within 24 m of the inn).
+	var bt := to_global(BOARD_AT)
+	var near_inn := Vector2(p.global_position.x - bt.x, p.global_position.z - bt.z).length() < BOARD_TURN_IN
 	# The merchant: buy and sell in the bags window (B) while standing by him.
 	var mg := to_global(MERCHANT_AT)
 	if Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH:
@@ -281,6 +311,20 @@ func _process(_dt: float) -> void:
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard
+	# By a road shrine: the hero rests as at a camp fire (out of combat only: Player).
+	for sh in _shrines:
+		var sg := to_global(sh)
+		if Vector2(p.global_position.x - sg.x, p.global_position.z - sg.z).length() < SHRINE_REACH:
+			p.shrine_until = Combatant.now() + 0.3
+			break
+	# At the notice board with nothing on it for the hero: it says so (once per visit).
+	var bg := to_global(BOARD_AT)
+	var at_board := Vector2(p.global_position.x - bg.x, p.global_position.z - bg.z).length() < BOARD_REACH
+	if at_board and not _at_board:
+		var key := Quests.key_of((get_parent() as Zone).cell)
+		if not p.quests.closed and not p.quests.active.any(func(q): return q.zone == key):      # (outgrown: the board's own message)
+			p.message.emit("The notice board is empty: no work posted here for now.")
+	_at_board = at_board
 	var gg := to_global(GAMBLER_AT)
 	var near_gambler := gambler_name != "" and Vector2(p.global_position.x - gg.x, p.global_position.z - gg.z).length() < GAMBLER_REACH
 	if near_gambler:

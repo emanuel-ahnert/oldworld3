@@ -35,9 +35,10 @@ static func _aabb(n: Node3D) -> AABB:
 
 
 ## Box collision over a placed model's footprint (a bit smaller than its bounds).
-static func add_box_collision(n: Node3D, shrink := 0.8) -> void:
+static func add_box_collision(n: Node3D, shrink := 0.8, layer := 1) -> void:
 	var aabb := _aabb(n)
 	var body := StaticBody3D.new()
+	body.collision_layer = layer
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(aabb.size.x * shrink, aabb.size.y, aabb.size.z * shrink) * n.scale.x
@@ -46,6 +47,20 @@ static func add_box_collision(n: Node3D, shrink := 0.8) -> void:
 	n.add_child(body)
 	body.position = aabb.get_center()
 	body.scale = Vector3.ONE / n.scale.x
+
+
+## Collision the shape of the model itself (its convex hull): for the pyramids, whose sloping
+## sides a box inside the footprint left open at the foot (the hero walked in and saw inside).
+static func add_hull_collision(n: Node3D) -> void:
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var cs := CollisionShape3D.new()
+		cs.shape = mi.mesh.create_convex_shape(true, false)
+		body.add_child(cs)
+		cs.global_transform = mi.global_transform
 
 
 static var _weathered := {}

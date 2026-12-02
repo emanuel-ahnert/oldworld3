@@ -50,7 +50,7 @@ func _make(terrain: Terrain, center: Vector3, yaw: float, seed: int) -> void:
 		_pyramid_gate(terrain, center, yaw)
 		return
 	if String(zone.dungeons[index].kind) == "sunken_palace":
-		_palace_gate(terrain, center)
+		_palace_gate(terrain, center, yaw)
 		return
 	if String(zone.dungeons[index].kind) == "labyrinth":
 		_maze_gate(terrain, center, seed)
@@ -222,10 +222,12 @@ static func _crystal(st: SurfaceTool, xf: Transform3D, r: float, h: float) -> vo
 		CryptDecor._tri(st, xf * a1, xf * b1, tip, n, n, n, null)
 
 
-## The Sunken Palace's way in: the top of a palace wall standing out of a dune, a horseshoe arch
-## in it going dark inside, sand heaped against it; its onion dome rising behind, green-glazed
-## with a golden finial; a torch either side.
-func _palace_gate(terrain: Terrain, center: Vector3) -> void:
+## The Sunken Palace's way in: a gatehouse standing out of the dunes, a horseshoe arch in its
+## front going dark inside; walls and a flat roof all round under a band of blue tiles and stepped
+## merlons; a green-glazed onion dome on a drum over it with a golden finial; sand drifted high
+## against its sides and back (a heightfield over the terrain, in the terrain's own material, so
+## it runs into the ground without a seam, and solid: one walks up it); a torch either side.
+func _palace_gate(terrain: Terrain, center: Vector3, yaw: float) -> void:
 	var g := terrain.height_at(center.x, center.z) - center.y
 	var stone := SurfaceTool.new()
 	stone.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -233,41 +235,50 @@ func _palace_gate(terrain: Terrain, center: Vector3) -> void:
 	props.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var xf := Transform3D(Basis(), Vector3(0, g - 0.4, -0.6))
 	var r := 1.55
+	var top := g + 5.2
+	var back := -8.8                 # the back wall's middle (the building: z 0 .. -9.2)
+	var mid := -5.2
 	PalaceDecor.arch(stone, props, xf, 6.0, r, 2.4, 5.6, 1.2)
-	# The dome behind: an onion of green glaze on a drum, half sunk in the sand.
-	var prof := [[0.0, 4.2], [1.2, 4.4], [2.6, 4.9], [4.0, 4.2], [5.2, 2.6], [6.1, 1.0], [6.6, 0.15], [6.75, 0.0]]
-	var dc := Vector3(0, g + 4.2, -6.5)
-	var n := 20
-	for i in prof.size() - 1:
-		for j in n:
-			var a0 := TAU * j / n
-			var a1 := TAU * (j + 1) / n
-			var p := []
-			for q in [[i, a0], [i, a1], [i + 1, a1], [i + 1, a0]]:
-				var rr: float = prof[q[0]][1]
-				p.append(dc + Vector3(cos(q[1]) * rr, float(prof[q[0]][0]), sin(q[1]) * rr))
-			var nn: Vector3 = ((p[0] + p[1] + p[2] + p[3]) * 0.25 - dc - Vector3(0, 2.0, 0)).normalized()
-			var col := Color(0.16, 0.48, 0.44) if (i + j) % 2 == 0 else Color(0.2, 0.55, 0.5)
-			CryptDecor._tri(props, p[0], p[1], p[2], nn, nn, nn, col)
-			CryptDecor._tri(props, p[0], p[2], p[3], nn, nn, nn, col)
-	CryptDecor.ellipsoid(props, Transform3D(), dc + Vector3(0, 7.0, 0), Vector3(0.22, 0.4, 0.22), Color(0.85, 0.65, 0.2), 4, 8)
-	CryptDecor.box(props, Transform3D(), dc + Vector3(0, 7.6, 0), Vector3(0.06, 0.9, 0.06), Color(0.85, 0.65, 0.2))
-	# A band of blue tiles along the wall's top, stepped merlons over it.
-	CryptDecor.box(props, Transform3D(), Vector3(0, g + 5.05, -0.6), Vector3(12.1, 0.3, 1.26), Color(0.12, 0.3, 0.55))
+	# The sides, the back and the roof (deep into the ground: the dunes run up against them).
+	var o := Transform3D()
+	for s in [-1.0, 1.0]:
+		CryptDecor.box(stone, o, Vector3(s * 5.6, top - 3.3, mid), Vector3(0.8, 6.6, 8.0))
+	CryptDecor.box(stone, o, Vector3(0, top - 3.3, back), Vector3(12.0, 6.6, 0.8))
+	CryptDecor.box(stone, o, Vector3(0, top - 0.2, mid), Vector3(11.2, 0.4, 8.0))
+	# A band of blue tiles all round the top, stepped merlons over it.
+	var blue := Color(0.12, 0.3, 0.55)
+	var lime := Color(0.8, 0.72, 0.56)
+	CryptDecor.box(props, o, Vector3(0, top - 0.15, -0.6), Vector3(12.1, 0.3, 1.26), blue)
+	CryptDecor.box(props, o, Vector3(0, top - 0.15, back), Vector3(12.1, 0.3, 0.86), blue)
+	for s in [-1.0, 1.0]:
+		CryptDecor.box(props, o, Vector3(s * 5.6, top - 0.15, mid), Vector3(0.86, 0.3, 8.06), blue)
+	var merlon := func(c: Vector3, along_x: bool) -> void:
+		var big := Vector3(0.7, 0.5, 1.0) if along_x else Vector3(0.7, 0.5, 0.7)
+		var cap := Vector3(0.36, 0.2, 0.8) if along_x else Vector3(0.36, 0.2, 0.36)
+		CryptDecor.box(props, o, c + Vector3(0, 0.25, 0), big, lime)
+		CryptDecor.box(props, o, c + Vector3(0, 0.6, 0), cap, lime)
 	for k in 9:
-		var mx := -5.6 + k * 1.4
-		CryptDecor.box(props, Transform3D(), Vector3(mx, g + 5.45, -0.6), Vector3(0.7, 0.5, 1.0), Color(0.8, 0.72, 0.56))
-		CryptDecor.box(props, Transform3D(), Vector3(mx, g + 5.8, -0.6), Vector3(0.36, 0.2, 0.8), Color(0.8, 0.72, 0.56))
-	# Sand heaped against the wall either side and over its foot.
-	for hp in [[Vector3(-4.6, 0, 0.6), 3.4, 2.2], [Vector3(4.8, 0, 0.4), 3.2, 2.0], [Vector3(-8.5, 0, -1.5), 3.6, 2.6], [Vector3(8.4, 0, -1.8), 3.4, 2.5]]:
-		var b: Vector3 = hp[0]
-		PalaceDecor.heap(props, b + Vector3(0, g - 0.3, 0), hp[1], hp[2])
+		merlon.call(Vector3(-5.6 + k * 1.4, top, -0.6), true)
+		merlon.call(Vector3(-5.6 + k * 1.4, top, back), false)
+	for s in [-1.0, 1.0]:
+		for k in 5:
+			merlon.call(Vector3(s * 5.6, top, -2.0 - k * 1.4), false)
+	# The dome: a drum, then an onion of green glaze in gores, smooth.
+	var dc := Vector3(0, top, mid)
+	_lathe(props, dc, [[0.0, 3.3], [1.1, 3.3]], 48, func(_i: int, _j: int) -> Color: return Color(0.86, 0.79, 0.64))
+	_lathe(props, dc + Vector3(0, 0.85, 0), [[0.0, 3.4], [0.35, 3.4]], 48, func(_i: int, _j: int) -> Color: return blue)
+	var onion := [[0.0, 3.1], [0.7, 3.55], [1.7, 3.85], [2.8, 3.6], [3.9, 2.7], [4.8, 1.55], [5.5, 0.6], [5.9, 0.12], [6.0, 0.0]]
+	_lathe(props, dc + Vector3(0, 1.1, 0), _smooth_profile(onion, 5), 48, func(_i: int, j: int) -> Color:
+		return Color(0.16, 0.48, 0.44) if (j / 2) % 2 == 0 else Color(0.2, 0.56, 0.5))
+	CryptDecor.ellipsoid(props, o, dc + Vector3(0, 7.25, 0), Vector3(0.24, 0.36, 0.24), Color(0.85, 0.65, 0.2), 8, 12)
+	CryptDecor.box(props, o, dc + Vector3(0, 7.9, 0), Vector3(0.06, 1.0, 0.06), Color(0.85, 0.65, 0.2))
 	stone.set_material(Dungeon._material("wall", "palace_out"))
 	props.set_material(CryptDecor.prop_material())
 	for st in [stone, props]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		add_child(mi)
+	_palace_dunes(terrain, center, yaw)
 	var dark := MeshInstance3D.new()
 	var dq := QuadMesh.new()
 	dq.size = Vector2(2 * r + 0.2, 4.2)
@@ -280,20 +291,131 @@ func _palace_gate(terrain: Terrain, center: Vector3) -> void:
 	dark.position = Vector3(0, g + 1.6, -1.1)
 	add_child(dark)
 	var body := StaticBody3D.new()
-	var x0 := r * cos(deg_to_rad(25.0))
-	for s in [-1.0, 1.0]:
+	var solid := func(c: Vector3, size: Vector3) -> void:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
-		bs.size = Vector3(6.0 - x0, 6.0, 1.2)
+		bs.size = size
 		cs.shape = bs
-		cs.position = Vector3(s * (6.0 + x0) * 0.5, g + 2.6, -0.6)
+		cs.position = c
 		body.add_child(cs)
+	var x0 := r * cos(deg_to_rad(25.0))
+	for s in [-1.0, 1.0]:
+		solid.call(Vector3(s * (6.0 + x0) * 0.5, g + 2.6, -0.6), Vector3(6.0 - x0, 6.0, 1.2))
+		solid.call(Vector3(s * 5.6, top - 3.3, mid), Vector3(0.8, 6.6, 8.0))
+	solid.call(Vector3(0, top - 3.3, back), Vector3(12.0, 6.6, 0.8))
+	solid.call(Vector3(0, g + 2.0, -1.7), Vector3(2 * r + 0.4, 4.0, 0.4))      # behind the dark: no walking into the building
 	add_child(body)
 	mouth = Vector3(0, g, -0.4)
 	for x in [-2.7, 2.7]:
 		var t := torch_post(2.2)
 		t.position = Vector3(x, g - 0.25, 1.1)
 		add_child(t)
+
+
+## A surface of revolution round c: `prof` [height, radius] from the bottom up, n around; smooth
+## normals (from the profile's slope); col(ring, segment) the colour of each quad.
+static func _lathe(st: SurfaceTool, c: Vector3, prof: Array, n: int, col: Callable) -> void:
+	var m := prof.size()
+	var nrm := []                     # per profile point: (radial, up)
+	for i in m:
+		var a: Array = prof[maxi(i - 1, 0)]
+		var b: Array = prof[mini(i + 1, m - 1)]
+		var t := Vector2(float(b[1]) - float(a[1]), float(b[0]) - float(a[0]))
+		nrm.append(Vector2(t.y, -t.x).normalized())
+	for i in m - 1:
+		for j in n:
+			var q := []
+			var qn := []
+			for k in [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]:
+				var ang := TAU * float(k[1]) / n
+				var d := Vector3(cos(ang), 0, sin(ang))
+				var pr: Array = prof[int(k[0])]
+				q.append(c + d * float(pr[1]) + Vector3(0, float(pr[0]), 0))
+				var nn: Vector2 = nrm[int(k[0])]
+				qn.append((d * nn.x + Vector3(0, nn.y, 0)).normalized())
+			var cc: Color = col.call(i, j)
+			if q[2].distance_to(q[3]) > 1e-4:
+				CryptDecor._tri(st, q[0], q[1], q[2], qn[0], qn[1], qn[2], cc)
+			CryptDecor._tri(st, q[0], q[2], q[3], qn[0], qn[2], qn[3], cc)
+
+
+## A profile ([height, radius] points) made smooth: `sub` points per segment along a Catmull-Rom
+## curve through them.
+static func _smooth_profile(p: Array, sub: int) -> Array:
+	var out := []
+	var v := []
+	for e in p:
+		v.append(Vector2(float(e[0]), float(e[1])))
+	for i in v.size() - 1:
+		var p0: Vector2 = v[maxi(i - 1, 0)]
+		var p1: Vector2 = v[i]
+		var p2: Vector2 = v[i + 1]
+		var p3: Vector2 = v[mini(i + 2, v.size() - 1)]
+		for k in sub:
+			var t := float(k) / sub
+			var q := p1.cubic_interpolate(p2, p0, p3, t)
+			out.append([q.x, maxf(q.y, 0.0)])
+	out.append([v[-1].x, v[-1].y])
+	return out
+
+
+## The dunes drifted against the gatehouse: bell-shaped rises (local x, z, radius x, radius z,
+## height) over the terrain, built as one heightfield 0.5 m apart where they stand out of it;
+## the terrain's material (vertex colour black: plain sand), so the texture runs on across.
+const PALACE_DUNES := [[0.0, -11.0, 13.0, 9.0, 3.5], [-9.0, -5.5, 7.0, 8.0, 3.0], [9.0, -5.5, 7.0, 8.0, 3.0],
+	[-6.6, 0.4, 3.6, 3.6, 1.4], [6.6, 0.2, 3.6, 3.6, 1.3]]
+
+
+func _palace_dunes(terrain: Terrain, center: Vector3, yaw: float) -> void:
+	var basis := Basis(Vector3.UP, yaw)
+	var rise := func(x: float, z: float) -> float:
+		var h := 0.0
+		for d in PALACE_DUNES:
+			var u := Vector2((x - d[0]) / d[2], (z - d[1]) / d[3]).length()
+			h += float(d[4]) * PalaceDecor.bell(u)
+		return h * (1.0 + 0.06 * sin(x * 0.55 + 1.3) * cos(z * 0.47))
+	var height := func(x: float, z: float) -> float:
+		var w := center + basis * Vector3(x, 0, z)
+		return terrain.height_at(w.x, w.z) - center.y + float(rise.call(x, z)) - 0.06
+	var step := 0.5
+	var nx := 70
+	var nz := 54
+	var x0 := -17.5
+	var z0 := -21.5
+	var pts := []
+	var nrm := []
+	var on := []
+	for i in nx + 1:
+		for j in nz + 1:
+			var x := x0 + i * step
+			var z := z0 + j * step
+			pts.append(Vector3(x, height.call(x, z), z))
+			var e := 0.3
+			var dx: float = height.call(x + e, z) - height.call(x - e, z)
+			var dz: float = height.call(x, z + e) - height.call(x, z - e)
+			nrm.append(Vector3(-dx, 2.0 * e, -dz).normalized())
+			on.append(float(rise.call(x, z)) > 0.1)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var black := Color(0, 0, 0)
+	for i in nx:
+		for j in nz:
+			var a := i * (nz + 1) + j
+			var b := a + nz + 1
+			if not (on[a] or on[a + 1] or on[b] or on[b + 1]):
+				continue
+			CryptDecor._tri(st, pts[a], pts[b], pts[b + 1], nrm[a], nrm[b], nrm[b + 1], black)
+			CryptDecor._tri(st, pts[a], pts[b + 1], pts[a + 1], nrm[a], nrm[b + 1], nrm[a + 1], black)
+	var mesh := st.commit()
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = terrain.material if terrain.material else CryptDecor.prop_material()
+	add_child(mi)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = mesh.create_trimesh_shape()
+	body.add_child(cs)
+	add_child(body)
 
 
 ## The Labyrinth's way in: the ruin of a palace front. A stepped platform, a broken wall of
@@ -317,6 +439,10 @@ func _maze_gate(terrain: Terrain, center: Vector3, seed: int) -> void:
 		cs.shape = bs
 		cs.position = c + Vector3(0, g, 0)
 		body.add_child(cs)
+	# The foundation: masonry under the whole ruin, deep into the ground (on uneven ground the
+	# platform and the walls behind floated over the dips).
+	CryptDecor.box(stone, o, Vector3(0, -1.6, -4.2), Vector3(13.0, 3.3, 13.6))
+	solid.call(Vector3(0, -1.6, -4.2), Vector3(13.0, 3.3, 13.6))
 	# The platform: two steps.
 	CryptDecor.box(stone, o, Vector3(0, -0.1, -0.6), Vector3(13.0, 0.5, 6.4))
 	CryptDecor.box(stone, o, Vector3(0, 0.12, -1.0), Vector3(11.6, 0.3, 5.0))
@@ -351,6 +477,8 @@ func _maze_gate(terrain: Terrain, center: Vector3, seed: int) -> void:
 	var cz := -7.5
 	for x2 in range(-4, 5):
 		var h := rng.randf_range(0.4, 1.6)
+		if absf(x2 * 1.2) < door + 1.2:
+			continue                               # (the stairwell runs there)
 		if rng.randf() < 0.6:
 			CryptDecor.box(stone, o, Vector3(x2 * 1.2, h * 0.5 - 0.1, cz), Vector3(1.21, h, 1.0))
 	# Blocks fallen from the walls, in the grass.
@@ -385,6 +513,25 @@ func _maze_gate(terrain: Terrain, center: Vector3, seed: int) -> void:
 	# The way down: dark, the first steps showing.
 	for k in 3:
 		CryptDecor.box(stone, o, Vector3(0, 0.12 - 0.22 * k, -2.2 - 0.45 * k), Vector3(2 * door, 0.22, 0.45))
+	# The stairwell behind the gate: the stairs go down under a stone roof sloping from the
+	# lintel into the ground, walls either side stepping down with it (seen from behind, the way
+	# down is housed; through the door there was sky).
+	var well_end := -9.2
+	var top := 4.3
+	var slope_len := Vector2(well_end - (-3.2), top - 0.35).length()
+	var ang := atan2(top - 0.35, -3.2 - well_end)
+	var roof := Transform3D(Basis(Vector3.RIGHT, -ang), Vector3(0, g + 0.27 + (top + 0.35) * 0.5, (-3.2 + well_end) * 0.5))
+	CryptDecor.box(stone, roof, Vector3.ZERO, Vector3(2 * door + 1.5, 0.45, slope_len + 0.4))
+	for sx in [-1.0, 1.0]:
+		var zz := -3.2
+		while zz > well_end + 0.01:
+			var f := (zz - 0.6 - (-3.2)) / (well_end - (-3.2))          # 0 at the gate, 1 at the end
+			var hh := lerpf(top, 0.35, clampf(f, 0.0, 1.0))
+			CryptDecor.box(stone, o, Vector3(sx * (door + 0.45), 0.27 + hh * 0.5, zz - 0.6), Vector3(0.7, hh, 1.21))
+			solid.call(Vector3(sx * (door + 0.45), hh * 0.5, zz - 0.6), Vector3(0.7, hh, 1.2))
+			zz -= 1.2
+	CryptDecor.box(stone, o, Vector3(0, 0.27 + 0.25, well_end - 0.1), Vector3(2 * door + 1.5, 0.5, 0.5))
+	solid.call(Vector3(0, top * 0.5, (-3.2 + well_end) * 0.5), Vector3(2 * door + 1.5, top, absf(well_end + 3.2)))     # (no walking in)
 	var dark := MeshInstance3D.new()
 	var dq := QuadMesh.new()
 	dq.size = Vector2(2 * door, 3.8)

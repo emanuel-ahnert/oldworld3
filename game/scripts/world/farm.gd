@@ -88,8 +88,9 @@ func _make(f: Dictionary, info: Dictionary, seed: int) -> void:
 	var yaw := float(f.yaw)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed, _center.x, "farm"])
-	# The farmhouse: one of the land's houses; the barn beside it; both facing the yard.
-	var houses: Array = info.get("houses", [])
+	# The farmhouse: a home of the land ("farmhouses", else its houses: never the Unholy lands'
+	# crypt or the sea's villa); the barn beside it; both facing the yard.
+	var houses: Array = info.get("farmhouses", info.get("houses", []))
 	if not houses.is_empty():
 		_put(String(houses[rng.randi() % houses.size()]), _at(HOUSE_AT), 11.0 * (1.3 if info.get("names", "") == "north" else 1.0), yaw + PI)
 	_put(BARN, _at(BARN_AT), 9.5, yaw + PI / 2)        # its doors toward the fields (-X)

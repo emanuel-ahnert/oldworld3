@@ -399,18 +399,19 @@ static func _maze_plan(rng: RandomNumberGenerator) -> Dictionary:
 			continue
 		courts.append({"c": nodes[i], "r": COURT_R, "node": i, "cell": i, "court": true})
 	caves.append_array(courts)
-	# Monsters: up to 12 spots in cells two steps in and further, apart; lined up along the way.
+	# Monsters: up to 7 spots in cells three steps in and further, three cells apart (12 spots
+	# from two steps in: walking in, six came at once); lined up along the way.
 	var cand: Array = []
 	for i in n:
-		if int(dist[i]) >= 2:
+		if int(dist[i]) >= 3:
 			cand.append(i)
 	var mob_spots: Array = []
 	var taken: Array = []
 	for t in 200:
-		if mob_spots.size() >= 12 or cand.is_empty():
+		if mob_spots.size() >= 7 or cand.is_empty():
 			break
 		var i: int = cand[rng.randi() % cand.size()]
-		if taken.any(func(o): return absi(i % W - o % W) + absi(i / W - o / W) < 2):
+		if taken.any(func(o): return absi(i % W - o % W) + absi(i / W - o / W) < 3):
 			continue
 		taken.append(i)
 		var ways: Array = linked.call(i)
@@ -581,10 +582,10 @@ func sdf(q: Vector2) -> float:
 
 ## Whether the straight way between two world points runs through the open (no rock between).
 ## open_between for two points in the dungeon's own plane (local x, z).
-func _open2(a: Vector2, b: Vector2) -> bool:
-	var steps := maxi(2, ceili(a.distance_to(b) / 0.7))
+func _open2(a: Vector2, b: Vector2, margin := 0.0) -> bool:
+	var steps := maxi(2, ceili(a.distance_to(b) / 0.5))
 	for k in range(1, steps):
-		if sdf(a.lerp(b, float(k) / steps)) > 0.0:
+		if sdf(a.lerp(b, float(k) / steps)) > -margin:
 			return false
 	return true
 
@@ -613,6 +614,79 @@ func _wall_point(p: Vector2, g: Vector2, y: float) -> Vector3:
 	var bump := _bumps.get_noise_3d(p.x, y * 0.8, p.y) * _bump_amp * sin(PI * t)
 	var q := p + g * (-_lean * t * t + bump)
 	return Vector3(q.x, y, q.y)
+
+
+const WAY_CLEAR := 0.7            ## m a way keeps clear of the rock (a body's width: grazing a corner, they stuck)
+
+
+## The way from a global point toward another in the maze (plan "nodes" and "links": its cells):
+## the goal itself when the way there is open, else the furthest cell along the shortest route
+## that is in the open from here (chasing straight at the hero, monsters ran into the walls).
+## Elsewhere (tunnels and caves) the goal.
+func way_to(from: Vector3, to: Vector3) -> Vector3:
+	var lf0 := to_local(from)
+	var lt0 := to_local(to)
+	if not plan.has("links") or _open2(Vector2(lf0.x, lf0.z), Vector2(lt0.x, lt0.z), WAY_CLEAR):
+		return to
+	var lf := to_local(from)
+	var lt := to_local(to)
+	var a := _near_cell(Vector2(lf.x, lf.z))
+	var b := _near_cell(Vector2(lt.x, lt.z))
+	if a < 0 or b < 0 or a == b:
+		return to                                # (the same cell: straight on)
+	# Breadth first over the cells.
+	var nodes: Array = plan.nodes
+	var links: Array = plan.links
+	var prev := {a: -1}
+	var queue := [a]
+	while not queue.is_empty() and not prev.has(b):
+		var c: int = queue.pop_front()
+		for o: int in links[c]:
+			if not prev.has(o):
+				prev[o] = c
+				queue.append(o)
+	if not prev.has(b):
+		return to
+	var route: Array = [b]
+	while route[0] != a:
+		route.push_front(prev[route[0]])
+	var here := Vector2(lf.x, lf.z)
+	var best: Vector2 = nodes[route[0]]
+	if route.size() > 1 and here.distance_to(best) < 2.0:
+		best = nodes[route[1]]                   # at a cell already: on to the next (linked: open)
+	for k in range(1, mini(route.size(), 5)):
+		var q: Vector2 = nodes[route[k]]
+		if _open2(here, q, WAY_CLEAR):
+			best = q
+		else:
+			break
+	return to_global(Vector3(best.x, lf.y, best.y))
+
+
+## The maze cell nearest to q with an open way to it; else (the entry passage, a chamber off
+## the edge, the entry passage) simply the nearest cell.
+func _near_cell(q: Vector2) -> int:
+	var nodes: Array = plan.nodes
+	var best := -1
+	var bd := INF
+	var any := -1
+	var ad := INF
+	for i in mini(nodes.size(), (plan.links as Array).size()):        # (only the linked cells: not the entry's node)
+		var d := q.distance_to(nodes[i])
+		if d < ad:
+			ad = d
+			any = i
+		if d < bd and d < 14.0 and _open2(q, nodes[i]):
+			bd = d
+			best = i
+	return best if best >= 0 else any
+
+
+## The floor's height (global) at a global x, z: bumpy, and curving up toward the walls.
+func floor_at(x: float, z: float) -> float:
+	var l := to_local(Vector3(x, 0, z))
+	var q := Vector2(l.x, l.z)
+	return global_position.y + _floor_y(q, sdf(q))
 
 
 func _floor_y(q: Vector2, d: float) -> float:
@@ -875,6 +949,11 @@ func _build_light() -> void:
 	day.mesh = q
 	var dm := ShaderMaterial.new()
 	dm.shader = load("res://shaders/daylight.gdshader")
+	# The zone outside, blurred, in the glow (tools/dungeon_outside.sh makes the pictures).
+	var outside := "res://assets/dungeon/outside_%s.png" % (zone.type if zone else "grassland")
+	if ResourceLoader.exists(outside):
+		dm.set_shader_parameter("outside_tex", load(outside))
+		dm.set_shader_parameter("has_outside", 1.0)
 	day.material_override = dm
 	day.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	day.position = Vector3(0, 1.9, 2.75)
@@ -1128,6 +1207,7 @@ func _build_monsters() -> void:
 			members.append(_spawn(k, level + rng.randi_range(0, 1), q, "", "", "champion", rng))
 		for e in members:
 			e.group = members
+		_patrol_out(members, sp)
 	var dead: Array = World.player.quests.lair_dead(Quests.key_of(zone.cell), round) if World.player else []
 	# Names and titles drawn without repeats (a lair had two bosses "the Fat").
 	var names: Array = info.boss_names.duplicate()
@@ -1158,6 +1238,40 @@ func _build_monsters() -> void:
 		ch.rotation.y = atan2(-dir.x, -dir.y)            # its front (+Z) toward the tunnel
 		add_child(ch)
 		chests.append(ch)
+
+
+## A group near a boss chamber (within its radius + PATROL_NEAR) patrols out of it: back and
+## forth to a spot PATROL_OUT m down the way it came (toward the hub), so it can be pulled out
+## there without the boss.
+const PATROL_NEAR := 12.0
+const PATROL_OUT := 11.0
+
+
+func _patrol_out(members: Array, sp: Array) -> void:
+	var q: Vector2 = sp[0]
+	var near := false
+	for c: Dictionary in plan.bosses:
+		if (c.c as Vector2).distance_to(q) < float(c.r) + PATROL_NEAR:
+			near = true
+	if not near:
+		return
+	var ahead: Vector2 = sp[1]
+	# Away from the nearest chamber: the way along the spot's direction that leads off from it.
+	var nearest: Vector2 = plan.bosses[0].c
+	for c: Dictionary in plan.bosses:
+		if (c.c as Vector2).distance_to(q) < nearest.distance_to(q):
+			nearest = c.c
+	var away := -ahead if (q + ahead).distance_to(nearest) < q.distance_to(nearest) else ahead
+	for d in [PATROL_OUT, PATROL_OUT * 0.7]:
+		var to: Vector2 = q + away * d
+		if sdf(to) < -1.2 and _open2(q, to) and to.distance_to(nearest) > q.distance_to(nearest):
+			for e: Enemy in members:
+				var off := Vector2(e.position.x, e.position.z) - q
+				var end := to + off
+				if sdf(end) > -0.8:
+					end = to
+				e.patrol = [e.home, to_global(Vector3(end.x, 0.05, end.y))]
+			return
 
 
 static func _pick(weights: Dictionary, rng: RandomNumberGenerator) -> String:

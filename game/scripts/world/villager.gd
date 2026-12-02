@@ -124,7 +124,7 @@ func _ready() -> void:
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.fixed_size = true
 		l.pixel_size = 0.0011
-		l.font_size = 26
+		l.font_size = 22
 		l.outline_size = 8
 		l.modulate = Color(0.65, 0.75, 1.0)
 		l.position.y = 2.15

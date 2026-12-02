@@ -477,8 +477,16 @@ const GAMBLE_SLOTS := ["main", "off", "chest", "legs", "head", "hands", "feet", 
 
 ## A base item to gamble on: its plain name, slot, kind and level, nothing more known.
 static func gamble_base(slot: String, ilvl: int, cls: String, rng: RandomNumberGenerator) -> Dictionary:
+	if slot == "head" and CLASS_HEADS.has(cls) and CLASS_ARMOR.has(cls) and rng.randf() < 0.4:
+		# The class's own headgear, by name (a Pointed Hat for a mage): gambled for itself.
+		var tier := 0 if ilvl < 8 else (1 if ilvl < 16 else 2)
+		return {"name": CLASS_HEAD_TIERS[tier] + String(CLASS_HEADS[cls]), "slot": slot, "kind": CLASS_ARMOR[cls], "ilvl": ilvl,
+			"rarity": "common", "stats": {}, "gamble": true, "class_head": true}
 	var it := make(slot, ilvl, "common", cls, rng, true)
-	return {"name": it.name, "slot": slot, "kind": it.kind, "ilvl": ilvl, "rarity": "common", "stats": {}, "gamble": true}
+	var base := {"name": it.name, "slot": slot, "kind": it.kind, "ilvl": ilvl, "rarity": "common", "stats": {}, "gamble": true}
+	if it.has("style"):
+		base["style"] = it.style            # the concrete piece: a cap, not just any cloth headgear
+	return base
 
 
 static func gamble_price(base: Dictionary) -> int:
@@ -495,7 +503,19 @@ static func gamble(base: Dictionary, cls: String, rng: RandomNumberGenerator) ->
 		if r <= 0:
 			rarity = names[i]
 			break
-	return make(String(base.slot), int(base.ilvl), rarity, cls, rng, false, String(base.kind))
+	# Made until it is the piece offered: the class's headgear for one offered as such, never for
+	# a plain one (made outside a shop, a head item becomes it a third of the time).
+	var want_class := bool(base.get("class_head", false))
+	var it := {}
+	for k in 60:
+		it = make(String(base.slot), int(base.ilvl), rarity, cls, rng, false, String(base.kind))
+		if it.has("class") == want_class:
+			break
+	if base.has("style") and it.has("style") and it.style != base.style:
+		# The piece gambled on, not another of its kind (a cap stays a cap).
+		it.style = base.style
+		it.name = String(it.name).replace("Hood", "Cap") if base.style == "jellycap" else String(it.name).replace("Cap", "Hood")
+	return it
 
 
 static func buy_price(item: Dictionary, level: int) -> int:

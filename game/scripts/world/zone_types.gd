@@ -38,7 +38,7 @@ const TYPES := {
 		"name": "Desert",
 		"ground": {"grass": "res://assets/terrain/sand.png", "dirt": "res://assets/terrain/sandpath.png", "rock": "res://assets/terrain/desertrock.png"},
 		"ground_tint": Color(1, 1, 1), "snow": 1.0, "tree_density": 0.3,
-		"trees": {"palm": 0.45, "cactus": 0.35, "drybush": 0.2},
+		"oasis": true, "trees": {"palm": 0.45, "cactus": 0.35, "drybush": 0.2},
 		"bushes": false,
 		"enemies": {"sand_snake": 12, "scorpion": 12, "ember_spirit": 8, "nomad": 6},
 		"dungeons": ["sunken_palace"],  # design/dungeons.md
@@ -50,9 +50,9 @@ const TYPES := {
 	"ancient": {
 		"clouds": 0.0,
 		"name": "Ancient Desert",
-		"ground": {"grass": "res://assets/terrain/sand.png", "dirt": "res://assets/terrain/sandpath.png", "rock": "res://assets/terrain/desertrock.png"},
+		"ground": {"grass": "res://assets/terrain/sand_ancient.png", "dirt": "res://assets/terrain/sandpath.png", "rock": "res://assets/terrain/desertrock.png"},
 		"ground_tint": Color(1, 0.97, 0.9), "snow": 1.0, "tree_density": 0.15,
-		"trees": {"palm": 0.7, "drybush": 0.3},
+		"oasis": true, "trees": {"palm": 0.7, "drybush": 0.3},
 		"bushes": false,
 		"enemies": {"scarab": 10, "cobra": 10, "mummy": 10, "tomb_guardian": 5},
 		"inn": "res://assets/buildings/temple.glb", "houses": ["res://assets/buildings/mudhouse.glb"],
@@ -71,7 +71,7 @@ const TYPES := {
 		"bushes": true, "bush_kind": "lavender",
 		"farms": 2, "enemies": {"crab": 10, "wind_spirit": 8, "corsair": 6, "hoplite": 6},
 		"dungeons": ["labyrinth"],      # design/dungeons.md: under a ruined palace
-		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb"],
+		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb"], "farmhouses": ["res://assets/buildings/whitehouse.glb"],
 		"grime": 1.0,         # the whitewashed houses came out spotless: weathered hard (Placement.weather)
 		"distance_fog": false,  # clear Mediterranean air, like the deserts
 		"music": "mediterranean", "village_music": "harbor", "names": "mediterranean",
@@ -90,7 +90,7 @@ const TYPES := {
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
 		"farms": 1, "enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
-		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb"],
+		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb"], "farmhouses": ["res://assets/buildings/gothichouse.glb"],
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
 		"fog": Color(0.34, 0.37, 0.33), "fog_density": 0.011, "fog_end": 170.0, "sun": Color(0.8, 0.88, 0.66), "sun_energy": 0.68, "frozen_lakes": false,
 		"sky": [Color(0.16, 0.12, 0.2), Color(0.36, 0.42, 0.3)],

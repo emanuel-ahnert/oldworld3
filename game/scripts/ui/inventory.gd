@@ -341,11 +341,12 @@ func _tip_process() -> void:
 		_tip_text.text = text
 		_tip.reset_size()
 	var vs := _panel.get_viewport_rect().size
-	var at := mouse + Vector2(18, 18)
+	var at := mouse + Tip.GAP              # (the same place as the other tooltips: clear of the cursor)
 	if at.x + _tip.size.x > vs.x - 8:
 		at.x = mouse.x - _tip.size.x - 12
 	if at.y + _tip.size.y > vs.y - 8:
 		at.y = vs.y - 8 - _tip.size.y
+	at.y = maxf(at.y, 4.0)
 	_tip.position = at
 
 

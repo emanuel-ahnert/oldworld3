@@ -169,13 +169,14 @@ func _make(terrain: Terrain, center: Vector3, seed: int) -> void:
 
 
 func _put(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: float, by_height: bool, collide: bool) -> Node3D:
+	## (Gravestones block the way but not line of sight: Terrain.LOW_LAYER.)
 	if not ResourceLoader.exists(path):
 		return null
 	var n: Node3D = load(path).instantiate()
 	add_child(n)
 	Placement.put_on_ground(n, terrain, pos, size, yaw, by_height, 0.08)
 	if collide:
-		Placement.add_box_collision(n)
+		Placement.add_box_collision(n, 0.8, Terrain.LOW_LAYER if path == STONE else 1)
 	return n
 
 
@@ -191,6 +192,7 @@ func _fence(terrain: Terrain, center: Vector3, basis: Basis) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var body := StaticBody3D.new()
+	body.collision_layer = Terrain.LOW_LAYER          # (iron bars: seen through, not walked through)
 	add_child(body)
 	var hw := _w / 2.0
 	var hd := _d / 2.0

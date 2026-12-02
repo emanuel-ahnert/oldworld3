@@ -79,6 +79,7 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 	var bush_density: float = info.get("bush_density", 1.0)
 	var forest_min: float = info.get("forest_min", 0.62)       ## forest noise above this grows trees
 	_eyes = info.get("eyes", false)
+	var oasis: bool = info.get("oasis", false)        ## palms only by the water holes (and rings of them there)
 	forest = FastNoiseLite.new()
 	forest.seed = seed + 10
 	forest.frequency = 1.0 / 90.0
@@ -128,6 +129,8 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 			var kind := ""
 			if f > forest_min and r < (f - forest_min) * 1.6 * density:
 				kind = _pick_tree(rng.randf())
+				if oasis and kind == "palm" and terrain.lake_distance(px, pz) > OASIS_REACH:
+					kind = _pick_other("palm", rng.randf())          # palms only by the water
 			elif bushes and r < (0.012 + f * 0.03) * bush_density:
 				kind = bush_kind if bush_kind is String else _pick(bush_kind, rng.randf())
 			elif r > 0.995:
@@ -160,6 +163,8 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 			if spec.trunk > 0.0:
 				_trunks.append([t.origin, hgt, float(spec.trunk)])
 		z += step
+	if oasis:
+		_oases(terrain, rng, placed)
 
 
 ## Multimeshes and colliders from compute()'s data: on the main thread.
@@ -309,6 +314,58 @@ func _narrowest() -> String:
 		if best == "" or float(BASE.get(k, 0.0)) < float(BASE.get(best, 0.0)):
 			best = k
 	return best
+
+
+## The desert's oases: palms in a ring round every water hole, 2-12 m from its edge, on the
+## level and off the roads.
+const OASIS_REACH := 25.0
+
+
+func _oases(terrain: Terrain, rng: RandomNumberGenerator, placed: Dictionary) -> void:
+	if not KINDS.has("palm"):
+		return
+	var spec: Dictionary = KINDS.palm
+	for l: Dictionary in terrain.lakes:
+		var c: Vector2 = l.center
+		var r := float(l.radius)
+		var n := rng.randi_range(8, 14)
+		for k in n * 3:
+			if n <= 0:
+				break
+			var a := rng.randf() * TAU
+			var d := r + rng.randf_range(2.0, 12.0)
+			var px := c.x + cos(a) * d
+			var pz := c.y + sin(a) * d
+			var ld := terrain.lake_distance(px, pz)
+			if ld < 2.0 or ld > 14.0 or terrain.road_distance(px, pz) < Terrain.ROAD_WIDTH + 2.0 or terrain.normal_at(px, pz).y < 0.85:
+				continue
+			var hgt := rng.randf_range(spec.h.x, spec.h.y)
+			var ground := terrain.height_at(px, pz)
+			var key := Vector2i(floori(px / CHUNK), floori(pz / CHUNK))
+			if not placed.palm.has(key):
+				placed.palm[key] = []
+			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.08, 0.08)), Vector3(px, ground - spec.sink, pz))
+			placed.palm[key].append([t, hgt])
+			_trunks.append([t.origin, hgt, float(spec.trunk)])
+			n -= 1
+
+
+## A tree of the zone's kinds other than `not_kind` (weights among the rest).
+func _pick_other(not_kind: String, r: float) -> String:
+	var total := 0.0
+	for kind in _trees:
+		if kind != not_kind:
+			total += float(_trees[kind])
+	if total <= 0.0:
+		return not_kind
+	r *= total
+	for kind in _trees:
+		if kind == not_kind:
+			continue
+		if r < float(_trees[kind]):
+			return kind
+		r -= float(_trees[kind])
+	return not_kind
 
 
 func _pick_tree(r: float) -> String:
