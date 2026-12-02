@@ -115,16 +115,21 @@ leather, Physical/Dark affinities. Resource: **energy** (0–100, +5 per second)
 | 1 | Stealth | Out of combat: aggro radii ×0.3, 70% speed; the first hit out of stealth deals +50%; any action or damage breaks it | 0 | 6 s |
 | 2 | Knife Throw | Ranged 25 m, power 45 | 20 | GCD |
 | 3 | Poisoned Blade | Power 20 + Poison (1/32 max HP every 3 s, 15 s) | 30 | GCD |
-| 6 | Cheap Shot | Power 10, stuns 3 s | 25 | 20 s |
+| 5 | Gouge | Takes the target out for 6 s (any damage wakes it) | 15 | 10 s |
+| 5 | Vanish | In combat, even stunned: clears every debuff, the enemies lose the rogue and go back, the fight ends, into stealth | 20 | 60 s |
 | 8 | Gut Slash | Power 75 | 30 | GCD |
+| 10 | Cheap Shot | Power 10, stuns 3 s | 25 | 20 s |
 
 **Rupture** (level 10, 25 energy): a finisher like Eviscerate, spending all combo points: it
 rolls Eviscerate's hit for those points and bleeds the target for twice that over 15 s
 (5 ticks, `Combatant.add_dot_amount`).
 
+An ability pressed in stealth starts the auto-attack only when it goes off: started on the press
+a step out of reach, the first white swing broke the stealth before the Ambush could land.
+
 Perks (always on, `AbilityText.PERKS`): **Improved Sprint** (2), **Poison Resistance** (3).
 
-Passives (the levels and texts in `AbilityText.PASSIVES`): **Master of Subtlety**, **Combat Specialization**, **Prey on the Weak**, and:
+Passives (the levels and texts in `AbilityText.PASSIVES`): **Master of Subtlety** (6; a kill also makes Vanish ready), **Combat Specialization** (6), **Prey on the Weak**, and:
 - **Cheat Death** (10): once every 2 minutes, a lethal hit leaves 10% health instead and
   clears every debuff; then every direct hit is dodged for 3 s (the `cheat_death` aura).
 - **Killing Spree** (12): a kill fills the energy and gives +50% speed and +30% damage for 5 s.

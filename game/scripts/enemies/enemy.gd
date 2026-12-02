@@ -147,11 +147,19 @@ func prepare() -> void:
 		# A swarm of small animated bats (built in code), its health counted in bats.
 		_visual = BatSwarm.new()
 		_model.add_child(_visual)
-	elif m == "serpent":
-		# A long snake built in code that slithers straight (the cobra: Serpent).
-		_visual = Serpent.new()
+	elif m == "serpent" or m == "serpent:sand":
+		# A long snake built in code that slithers straight (Serpent): the cobra, and the sand
+		# snake in pale sand colours without a hood (the generated ones were all coiled up).
+		var sn := Serpent.new()
+		if m == "serpent:sand":
+			sn.band = Color(0.74, 0.6, 0.38)
+			sn.dark_band = Color(0.5, 0.36, 0.2)
+			sn.belly = Color(0.88, 0.8, 0.62)
+			sn.hooded = false
+			sn.rear_height = 0.12
+		_visual = sn
 		_visual.rotation.y = PI          # (built facing +Z like the generated creatures)
-		_visual.scale = Vector3.ONE * 1.4    # (a giant cobra: the old model stood 1.5 m tall reared up)
+		_visual.scale = Vector3.ONE * (1.4 if m == "serpent" else 1.1)    # (a giant cobra: the old model stood 1.5 m tall reared up)
 		_model.add_child(_visual)
 	elif m.begins_with("creature:"):
 		var path := m.trim_prefix("creature:")
@@ -985,6 +993,13 @@ func _social_peers() -> Array:
 			continue
 		out.append(m)
 	return out
+
+
+## The hero vanished (the rogue's Vanish): it lost him and goes back where it came from, the
+## way it does when it gives up a chase (no "Evade", the hero keeps it targeted).
+func lose_hero() -> void:
+	_rush_end()
+	state = State.RETURN
 
 
 func _go_home() -> void:

@@ -84,11 +84,12 @@ const ABILITIES_ROGUE := [
 	{"id": "eviscerate", "name": "Eviscerate", "key": 3, "level": 2, "energy": 20, "cd": 0.0, "power_per_cp": 27.0},
 	{"id": "knife_throw", "name": "Knife Throw", "key": 7, "level": 4, "energy": 30, "cd": 4.0, "power": 45.0, "range": 25.0, "min_range": 5.0, "element": "Physical"},
 	{"id": "poisoned_blade", "name": "Poisoned Blade", "key": 4, "level": 3, "energy": 30, "cd": 0.0, "power": 20.0},
-	{"id": "cheap_shot", "name": "Cheap Shot", "key": 5, "level": 6, "energy": 25, "cd": 20.0, "power": 10.0},
+	{"id": "cheap_shot", "name": "Cheap Shot", "key": 5, "level": 10, "energy": 25, "cd": 20.0, "power": 10.0},
 	{"id": "gut_slash", "name": "Gut Slash", "key": 6, "level": 8, "energy": 30, "cd": 0.0, "power": 75.0},
-	{"id": "gouge", "name": "Gouge", "key": 8, "level": 5, "energy": 40, "cd": 10.0},
+	{"id": "gouge", "name": "Gouge", "key": 8, "level": 5, "energy": 15, "cd": 10.0},
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
+	{"id": "vanish", "name": "Vanish", "key": 12, "level": 5, "energy": 20, "cd": 60.0, "self": true},
 	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 25, "cd": 0.0, "power_per_cp": 27.0},
 ]
 
@@ -979,7 +980,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	var t := Combatant.now()
 	if stats.level < int(a.level):
 		return "Learned at level %d" % a.level
-	if stats.dead or (stats.stunned() and a.id != "blink"):      # (Blink breaks out of a stun too)
+	if stats.dead or (stats.stunned() and a.id != "blink" and a.id != "vanish"):      # (Blink and Vanish break out of a stun too)
 		return "Can't do that now"
 	if t < float(cooldowns.get(a.id, 0.0)):
 		return "Not ready yet"
@@ -1063,7 +1064,11 @@ func use_ability(key: int) -> void:
 	# Any attack on a live target starts auto-attack (like WoW), even when the ability itself
 	# can't be used yet (not enough rage, cooldown, out of range).
 	var was_auto := auto_attacking
-	if not a.get("self", false) and not a.id in NOT_ATTACKS and not a.id in NO_AUTO and target and not target.stats.dead and stats.level >= int(a.level):
+	var starts_auto: bool = not a.get("self", false) and not a.id in NOT_ATTACKS and not a.id in NO_AUTO and target and not target.stats.dead and stats.level >= int(a.level)
+	# In stealth not on the press: still a step out of reach of an Ambush, the first white swing
+	# went out instead and broke the stealth before the Ambush could land. It starts when the
+	# ability actually goes off (below).
+	if starts_auto and not stealthed:
 		auto_attacking = true
 	if a.id == "whirlwind" and whirling:
 		# Pressed again: stop spinning, but not in the first WHIRL_LOCK s (no tap-cancel).
@@ -1076,6 +1081,8 @@ func use_ability(key: int) -> void:
 		return
 	if a.id != "stealth":
 		break_camp()                      # (going into stealth at the fire keeps the rest)
+	if starts_auto and stealthed:
+		auto_attacking = true             # (out of stealth: the ability's own blow comes first)
 	var t := Combatant.now()
 	if auto_attacking and not was_auto:
 		# Auto-attack switched on by this ability: the ability's blow lands first (on a gouged
@@ -1377,14 +1384,18 @@ func _execute(a: Dictionary) -> void:
 				Audio.hit("dagger", r.crit, 0.0, e.surface())
 				e.engage())
 		"stealth":
-			stealthed = not stealthed
-			if stealthed:
-				auto_attacking = false            # (left on, the next swing broke the stealth again)
-			if model.mat:
-				model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
-			model.set_fade(0.5 if stealthed else 0.0)
-			model.set_sneak(stealthed and camp == null)      # sitting at the fire: the crouch when he gets up
-			message.emit("Stealth" if stealthed else "")
+			_set_stealth(not stealthed)
+		"vanish":
+			# Into the shadows mid-fight: every debuff gone, the enemies lose him (they go back
+			# where they came from), the fight over, and he is in stealth.
+			stats.clear_debuffs()
+			for e in World.enemies:
+				if is_instance_valid(e) and not e.stats.dead and e.state == Enemy.State.CHASE:
+					e.lose_hero()
+			stats.last_combat = -100.0
+			_set_stealth(true)
+			SpellFx.impact(global_position + Vector3(0, 1.0, 0), "Dark", 1.2)
+			Audio.sfx("magic", -6.0)
 		"frost_ring":
 			model.anim.play_shot("release")
 			SpellFx.frost_nova(Vector3(global_position.x, World.height_at(global_position.x, global_position.z), global_position.z), 8.0)
@@ -1913,6 +1924,18 @@ func _ambush() -> float:
 	return 1.5 if _from_stealth() else 1.0
 
 
+## Into stealth (on) or out of it, the look with it.
+func _set_stealth(on: bool) -> void:
+	stealthed = on
+	if stealthed:
+		auto_attacking = false            # (left on, the next swing broke the stealth again)
+	if model.mat:
+		model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
+	model.set_fade(0.5 if stealthed else 0.0)
+	model.set_sneak(stealthed and camp == null)      # sitting at the fire: the crouch when he gets up
+	message.emit("Stealth" if stealthed else "")
+
+
 ## Whether the hit being made opens from stealth (an ability out of stealth, or an
 ## auto-attack swing while still stealthed): +50% (_ambush) and always a critical hit.
 var _opener := false
@@ -2033,7 +2056,7 @@ func _combat_process(t: float) -> void:
 			stats.auto_hit = false
 
 
-## Combat Specialization (rogue, level 8): energy back when an attack is dodged (20) and for a
+## Combat Specialization (rogue, level 6): energy back when an attack is dodged (20) and for a
 ## kill (40).
 func _combat_spec(gain: float) -> void:
 	if has_passive("Combat Specialization") and stats.uses_energy:
@@ -2267,6 +2290,8 @@ func on_kill(e: Enemy) -> void:
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
 		cooldowns.erase("blink")
+	if has_passive("Master of Subtlety"):
+		cooldowns.erase("vanish")          # rogue (level 6): a kill makes Vanish ready again
 	if has_passive("Killing Spree"):
 		# Rogue (level 12): a kill fills the energy and gives 5 s of +50% speed and +30% damage.
 		stats.energy = 100.0

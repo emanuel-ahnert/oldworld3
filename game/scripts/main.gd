@@ -1679,6 +1679,8 @@ func _process(_dt: float) -> void:
 			player.stats.mana = 0.0                      # test: out of mana first (Evocation)
 		player.loadout[0] = String(args["press-id"])     # test: this ability on key 1, pressed (until it goes)
 		player.use_ability(1)
+		print("PRESS-ID %s -> stealthed %s, in combat %s, chasing %d, auras %s" % [args["press-id"], player.stealthed, player.stats.in_combat(),
+			World.enemies.filter(func(e): return e.state == Enemy.State.CHASE and not e.stats.dead).size(), player.stats.auras().map(func(x): return x.id)])     # test
 	if args.has("enemy-lineup") and player and _frame == 20:
 		# Test: these enemy kinds in a row in front of the hero, facing him, held still.
 		var kinds := String(args["enemy-lineup"]).split(",")

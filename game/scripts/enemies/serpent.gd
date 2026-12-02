@@ -16,6 +16,13 @@ const DARK := Color(0.2, 0.14, 0.08)
 const BELLY := Color(0.74, 0.65, 0.46)
 
 var dead := false
+## The look (set before it is added): the cobra's by default; the sand snake is pale and sandy,
+## without a hood, and rears only a little.
+var band := BAND
+var dark_band := DARK
+var belly := BELLY
+var hooded := true
+var rear_height := 0.38            ## m the head rises over its body, reared up (cobra)
 var _phase := 0.0
 var _slither := 0.0                ## 0 still .. 1 moving (eased)
 var _rear := 1.0                   ## 0 low .. 1 reared up (eased)
@@ -33,7 +40,7 @@ func _ready() -> void:
 	_mat = StandardMaterial3D.new()
 	_mat.vertex_color_use_as_albedo = true
 	_mat.vertex_color_is_srgb = true
-	_mat.roughness = 0.6
+	_mat.roughness = 0.9               # (at 0.6 the sand snake took on the sky's blue)
 	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_body = MeshInstance3D.new()
 	_body.mesh = _mesh
@@ -49,7 +56,7 @@ func _ready() -> void:
 	skull.scale = Vector3(1.15, 0.8, 1.7)
 	skull.position = Vector3(0, 0.01, 0.07)
 	var hm := StandardMaterial3D.new()
-	hm.albedo_color = BAND.darkened(0.15)
+	hm.albedo_color = band.darkened(0.15)
 	hm.roughness = 0.5
 	skull.material_override = hm
 	_head.add_child(skull)
@@ -73,7 +80,8 @@ func _ready() -> void:
 	fm.height = 1.0
 	flap.mesh = fm
 	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = BAND
+	fmat.albedo_color = band
+	flap.visible = hooded
 	fmat.roughness = 0.6
 	flap.material_override = fmat
 	add_child(flap)
@@ -95,7 +103,7 @@ func animate(dt: float, speed: float, lunge: float, flinch: float) -> void:
 
 func _build_spine(flinch: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
-	var rise := 0.22 + 0.38 * _rear            # the head's height
+	var rise := 0.22 + rear_height * _rear            # the head's height
 	var neck := 0.24                           # the raised part (share of the length)
 	var strike := sin(_lunge * PI)
 	for i in N:
@@ -103,8 +111,9 @@ func _build_spine(flinch: float) -> void:
 		var z := LENGTH * (0.38 - s) + strike * 0.45 * maxf(0.0, 1.0 - s / neck) - flinch * 0.1
 		# The wave: grows from the neck back, runs toward the tail; still, a slow sway of the
 		# raised neck and a lazy S in the body.
-		var amp := lerpf(0.06, 0.26, _slither) * smoothstep(0.05, 0.45, s)
-		var x := amp * sin(_phase * 2.2 - s * 9.0)
+		# (moving: a shallow wave, the tail lying out behind; a deep one read as a coil)
+		var amp := lerpf(0.06, 0.11, _slither) * smoothstep(0.05, 0.45, s) * (1.0 - 0.4 * s * _slither)
+		var x := amp * sin(_phase * 2.2 - s * 6.0)
 		x += (1.0 - _slither) * 0.06 * sin(t * 1.3 + _seed) * (1.0 - s)
 		if dead:
 			x = 0.12 * sin(s * 7.0)
@@ -146,8 +155,8 @@ func _build_mesh() -> void:
 			n = Vector3(n.x, n.y * 0.85, n.z)        # a little flatter than round
 			verts.append(p + n * r)
 			norms.append(n.normalized())
-			var belly := clampf(-n.normalized().y * 1.6, 0.0, 1.0)       # what faces down (a raised neck's front: banded)
-			cols.append((DARK if dark else BAND).lerp(BELLY, belly))
+			var bel := clampf(-n.normalized().y * 1.6, 0.0, 1.0)       # what faces down (a raised neck's front: banded)
+			cols.append((dark_band if dark else band).lerp(belly, bel))
 	for i in N - 1:
 		for k in SIDES:
 			var a := i * SIDES + k

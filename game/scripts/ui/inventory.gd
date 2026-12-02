@@ -12,7 +12,6 @@ var _slots := {}                ## slot -> its Button on the paper doll
 var _doll_vp: SubViewport
 var _name: Label                ## the hero's name over the doll
 var _doll_cam: Camera3D
-var _doll_light: DirectionalLight3D
 var _layer_at := 0.0
 ## The hero on the paper doll: a second camera that sees only this render layer (the hero's
 ## meshes get it too), lit by its own ambient light so it reads at night.
@@ -162,26 +161,28 @@ func _make_doll() -> Control:
 	_doll_cam = Camera3D.new()
 	_doll_cam.cull_mask = 1 << (DOLL_LAYER - 1)
 	_doll_cam.fov = 30.0
+	# The doll's light comes from its camera's own environment: a sky lighting it from all round,
+	# bright and warm above and to one side, dim below (its shape shows), the background
+	# still clear. (A lamp on the doll's layer lit the hero out in the world as well while the
+	# bags were open: the doll's viewport draws the same world, the hero's meshes in both views.)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.85, 0.8, 0.72)
-	env.ambient_light_energy = 0.55
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(1.0, 0.97, 0.9)
+	sky_mat.sky_energy_multiplier = 1.6
+	sky_mat.sky_horizon_color = Color(0.78, 0.72, 0.64)
+	sky_mat.ground_horizon_color = Color(0.42, 0.38, 0.33)
+	sky_mat.ground_bottom_color = Color(0.18, 0.16, 0.14)
+	sky_mat.sun_angle_max = 40.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 1.7
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_doll_cam.environment = env
 	_doll_vp.add_child(_doll_cam)
-	# A key light for the doll (only while the bags are open, only the hero's layer): the doll's
-	# camera draws only the hero's layer, and a camera uses only the lights on its layers, so the
-	# sun never reached it: lit by the ambient light alone, cloth and leather looked flat.
-	_doll_light = DirectionalLight3D.new()
-	_doll_light.light_cull_mask = 1 << (DOLL_LAYER - 1)
-	_doll_light.layers = 1 << (DOLL_LAYER - 1)       # (a camera only uses the lights on layers it draws: the doll's only its own)
-	_doll_light.light_energy = 1.6
-	_doll_light.light_color = Color(1.0, 0.95, 0.88)
-	_doll_light.shadow_enabled = false
-	_doll_light.visible = false
-	_doll_light.rotation_degrees = Vector3(-20, 25, 0)      # (from above and the side, for some modelling)
-	_doll_cam.add_child(_doll_light)
 	svc.add_child(_doll_vp)
 	frame.add_child(svc)
 	mid.add_child(frame)
@@ -279,8 +280,6 @@ func _process(_dt: float) -> void:
 	if not player.inventory_changed.is_connected(_mark):
 		player.inventory_changed.connect(_mark)
 		player.leveled_up.connect(func(_l): _mark())
-	if _doll_light:
-		_doll_light.visible = visible
 	if not visible:
 		return
 	_doll_process()

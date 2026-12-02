@@ -109,7 +109,7 @@ const DESERT := {
 	"sand_snake": {
 		"name": "Sand Snake", "types": ["Nature"], "resistance": 8, "tier": "trash", "hp": 180, "attack": 9, "defense": 9,
 		"behavior": "normal", "speed": 7.0, "swing": 1.8, "reach": 1.3, "radius": 0.45,
-		"model": "creature:res://assets/creatures/sandsnake.glb", "fallback": "res://assets/creatures/boar.glb",
+		"model": "serpent:sand", "fallback": "res://assets/creatures/sandsnake.glb",
 		"group": Vector2i(1, 2), "abilities": ["venom_bite"],
 	},
 	"scorpion": {
