@@ -1999,6 +1999,7 @@ func _combat_process(t: float) -> void:
 	# Demon Armor (warlock, level 4): regenerates 2% max HP every 3 s, always (in combat or not).
 	if has_passive("Demon Armor") and not stats.dots.has("demon_armor"):
 		stats.add_dot("demon_armor", 9.0, 0.02, stats, true)
+	_imp_process(t)
 	if target and (target.stats.dead or not target.visible):
 		set_target(null)
 	if target:
@@ -2136,6 +2137,25 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		var de := source.body as Enemy
 		if not de.data.has("ranged") and de.global_position.distance_to(global_position) < 5.0:
 			source.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
+
+
+## Demonic Mastery (warlock, level 12): in combat an imp comes every IMP_EVERY s (the first at
+## once), at most IMP_MAX at a time, each for Imp.LIFE s (Imp).
+const IMP_EVERY := 5.0
+const IMP_MAX := 3
+var _imps: Array[Imp] = []
+var _imp_next := 0.0
+
+
+func _imp_process(t: float) -> void:
+	if not stats.in_combat() or stats.dead or not has_passive("Demonic Mastery"):
+		_imp_next = 0.0
+		return
+	_imps = _imps.filter(func(i): return is_instance_valid(i) and not i.is_queued_for_deletion())
+	if t >= _imp_next:
+		_imp_next = t + IMP_EVERY
+		if _imps.size() < IMP_MAX:
+			_imps.append(Imp.summon(self))
 
 
 ## The warlock's damage over time: id -> [seconds, share of the target's max health per tick,
@@ -2290,8 +2310,8 @@ func on_kill(e: Enemy) -> void:
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
 		cooldowns.erase("blink")
-	if has_passive("Master of Subtlety"):
-		cooldowns.erase("vanish")          # rogue (level 6): a kill makes Vanish ready again
+	if has_passive("Master of Subtlety") and float(cooldowns.get("vanish", 0.0)) > Combatant.now():
+		cooldowns["vanish"] = float(cooldowns["vanish"]) - 10.0      # rogue (level 6): each kill takes 10 s off Vanish
 	if has_passive("Killing Spree"):
 		# Rogue (level 12): a kill fills the energy and gives 5 s of +50% speed and +30% damage.
 		stats.energy = 100.0
@@ -2494,9 +2514,11 @@ func _shrine_process(dt: float) -> void:
 		_shrine_since = -1.0
 		return
 	if _shrine_since < 0.0:
+		# Arriving (or the fight over, still at it): always greeted, hurt or not, with the chime
+		# the shrines had as checkpoints (it was gone with them).
 		_shrine_since = t
-		if stats.hp < stats.max_hp:
-			message.emit("The shrine's peace settles over you.")
+		message.emit("A feeling of serenity washes over you.")
+		Audio.sfx("heal")
 	var since := t - _shrine_since
 	var rate := 0.0 if since < CAMP_DELAY else 0.5 + 0.5 * clampf((since - CAMP_DELAY) / CAMP_RAMP, 0.0, 1.0)
 	_shrine_hp += stats.max_hp * CAMP_HP * rate * dt

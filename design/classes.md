@@ -129,7 +129,7 @@ a step out of reach, the first white swing broke the stealth before the Ambush c
 
 Perks (always on, `AbilityText.PERKS`): **Improved Sprint** (2), **Poison Resistance** (3).
 
-Passives (the levels and texts in `AbilityText.PASSIVES`): **Master of Subtlety** (6; a kill also makes Vanish ready), **Combat Specialization** (6), **Prey on the Weak**, and:
+Passives (the levels and texts in `AbilityText.PASSIVES`): **Master of Subtlety** (6; each killing blow takes 10 s off Vanish's cooldown), **Combat Specialization** (6), **Prey on the Weak**, and:
 - **Cheat Death** (10): once every 2 minutes, a lethal hit leaves 10% health instead and
   clears every debuff; then every direct hit is dodged for 3 s (the `cheat_death` aura).
 - **Killing Spree** (12): a kill fills the energy and gives +50% speed and +30% damage for 5 s.

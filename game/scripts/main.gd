@@ -1660,6 +1660,15 @@ func _process(_dt: float) -> void:
 			if _frame == int(fk[0]):
 				player.use_ability(int(fk[1]))
 				print("PRESS %s -> stealthed %s target %s" % [fk[1], player.stealthed, player.target.stats.auras().map(func(x): return x.id) if player.target else []])
+	if args.has("at-shrine") and player and _frame == 40:
+		# Test: the hero by the start town's first road shrine; the messages printed.
+		var sz: Zone = zones.zone_at(player.global_position)
+		if sz and sz.settlement and not sz.settlement._shrines.is_empty():
+			var sg: Vector3 = sz.settlement.to_global(sz.settlement._shrines[0]) + Vector3(2.0, 0, 0)
+			player.global_position = Vector3(sg.x, World.height_at(sg.x, sg.z) + 0.3, sg.z)
+			player.message.connect(func(m: String): print("MSG f%d: %s" % [_frame, m]))
+		else:
+			print("AT-SHRINE: no shrine here")
 	if args.has("back-turned") and player and _frame == int(args["back-turned"]):
 		if player.target == null:
 			var near: Enemy = null

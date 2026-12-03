@@ -55,7 +55,7 @@ func build(p_dg: Dungeon, rng: RandomNumberGenerator) -> void:
 ## they look like the dunes outside (a plain colour looked like clay).
 static func sand_material() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/terrain/sand.png")
+	m.albedo_texture = load("res://assets/terrain/sand_ancient.png")
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_scale = Vector3.ONE / 2.2

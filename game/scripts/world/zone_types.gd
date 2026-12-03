@@ -36,7 +36,7 @@ const TYPES := {
 	"desert": {
 		"clouds": 0.0,
 		"name": "Desert",
-		"ground": {"grass": "res://assets/terrain/sand.png", "dirt": "res://assets/terrain/sandpath.png", "rock": "res://assets/terrain/desertrock.png"},
+		"ground": {"grass": "res://assets/terrain/sand_ancient.png", "dirt": "res://assets/terrain/sandpath.png", "rock": "res://assets/terrain/desertrock.png"},
 		"ground_tint": Color(1, 1, 1), "snow": 1.0, "tree_density": 0.3,
 		"oasis": true, "trees": {"palm": 0.45, "cactus": 0.35, "drybush": 0.2},
 		"bushes": false,
