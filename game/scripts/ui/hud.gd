@@ -586,9 +586,10 @@ func show_zone(name: String, subtitle: String) -> void:
 	t.text = name
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_color", Color(0.98, 0.88, 0.55))
-	var st := _label(Vector2.ZERO, 22, box)
-	st.text = subtitle
-	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if subtitle != "":
+		var st := _label(Vector2.ZERO, 22, box)
+		st.text = subtitle
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.modulate.a = 0.0
 	var tw := box.create_tween()
 	tw.tween_property(box, "modulate:a", 1.0, 0.8)
@@ -691,9 +692,9 @@ func _process(_dt: float) -> void:
 		player.quests_changed.connect(_update_quests)
 		player.level_banner.connect(show_level)
 		player.death_banner.connect(show_death)
-		player.entered_town.connect(func(town: String, zone: String):
+		player.entered_town.connect(func(town: String, _zone: String):
 			if Combatant.now() - player.respawned_at > 3.0:          # (waking there after a death: not over the death banner)
-				show_zone(town, "(%s)" % zone))
+				show_zone(town, ""))                       # (the town's name alone: the zone's was shown on entering it)
 		_combat = CombatIcon.new()
 		_combat.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		_combat.offset_left = -26
@@ -709,12 +710,22 @@ func _process(_dt: float) -> void:
 			var fill := StyleBoxFlat.new()
 			fill.bg_color = Color(0.25, 0.45, 0.95) if player.stats.uses_mana else Color(0.95, 0.85, 0.2)
 			_hero.rage.add_theme_stylebox_override("fill", fill)
+		if player.stats.uses_mana:
+			# The mana in numbers on its bar, like the health on its (the bar a little taller).
+			_hero.rage.size.y = 15
+			(_hero.root.get_child(0) as ColorRect).size.y = 68
+			var mt := _label(Vector2(8, 45), 11, _hero.root)
+			mt.size = Vector2(284, 15)
+			mt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_hero["mana_text"] = mt
 	var t := Combatant.now()
 	var s := player.stats
 	_hero.name.text = "%s   %s %d" % [player.hero_name, s.display_name, s.level] if player.hero_name != "" else "%s   level %d" % [s.display_name, s.level]
 	_hero.hp.value = float(s.hp) / s.max_hp
 	_hero.hp_text.text = "%d / %d" % [s.hp, s.max_hp]
 	_hero.rage.value = (s.mana / s.max_mana) if s.uses_mana else (s.energy / 100.0 if s.uses_energy else s.rage / 100.0)
+	if _hero.has("mana_text"):
+		_hero.mana_text.text = "%d / %d" % [int(s.mana), int(s.max_mana)]
 	if _stealth:
 		_stealth.visible = player.stealthed
 		if _stealth.visible:

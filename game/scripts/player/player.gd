@@ -118,7 +118,9 @@ const ABILITIES_PALADIN := [
 const ABILITIES_WARLOCK := [
 	{"id": "hex_bolt", "name": "Hex Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Dark", "range": 30.0},
 	{"id": "siphon_life", "name": "Siphon Life", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "drain_life", "name": "Drain Life", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "element": "Dark", "glow": "Nature", "range": 30.0},
 	{"id": "wither", "name": "Wither", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 8, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 70.0, "element": "Dark", "range": 30.0},
 	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 4, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
 	{"id": "life_tap", "name": "Life Tap", "key": 5, "level": 3, "mana": 0, "cd": 0.0, "self": true},
 	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 7, "level": 4, "mana": 20, "cd": 0.0, "cast": 0.0, "range": 30.0},
@@ -868,7 +870,7 @@ func set_loadout(ids: Array) -> void:
 	if ids.size() != SLOTS:
 		return
 	var known := abilities().map(func(a): return a.id)
-	const RENAMED := {"battle_cry": "battle_horn", "drain_life": "siphon_life", "dread": "fear"}      # saves from before an ability was renamed
+	const RENAMED := {"battle_cry": "battle_horn", "dread": "fear"}      # saves from before an ability was renamed ("drain_life" is its own again: Drain Life)
 	for i in SLOTS:
 		var id := String(RENAMED.get(String(ids[i]), String(ids[i])))
 		loadout[i] = id if id in known else ""
@@ -1099,6 +1101,8 @@ func use_ability(key: int) -> void:
 			"next": t + 0.4, "center": c}
 		if a.id == "blizzard":
 			_channel_fx = SpellFx.Blizzard.start(Vector3(c.x, World.height_at(c.x, c.z), c.z), BLIZZARD_RADIUS)
+		elif a.id == "drain_life":
+			_channel_fx = SpellFx.DrainRay.start(self, target)
 		elif a.id == "evocation":
 			casting.next = t + float(a.tick)
 			casting.n = 0
@@ -1190,7 +1194,7 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("attack1")
 			target.stats.add_dot("rend", 30.0, 0.05, stats)
 			target.engage()
-		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "storm_bolt", "thorn_lash", "moonbeam":
+		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "shadow_bolt", "storm_bolt", "thorn_lash", "moonbeam":
 			_bolt(a)
 		"steady_shot", "venom_arrow":
 			_arrow(target, float(a.power), String(a.element), a.id)
@@ -1511,6 +1515,9 @@ func _bolt(a: Dictionary) -> void:
 		if ice:
 			e.stats.slow(6.0, 0.6)
 			_frostbite(e)
+		if a.id == "shadow_bolt" and not e.stats.dead:
+			# Shadow Bolt: the target takes 20% more damage from everything for 12 s.
+			e.stats.add_buff("shadow_vulnerability", 12.0, {"dmg_taken": 1.2})
 		if a.id == "fireball" and not e.stats.dead:
 			# Fireball: sets the target alight (Ignite's burn).
 			e.stats.add_dot("ignite", 24.0, 0.05, stats)
@@ -1580,6 +1587,8 @@ func _cast_process(t: float, moving: bool) -> void:
 			message.emit("Interrupted")
 		elif t >= float(casting.end):
 			_end_channel()
+		elif casting.a.id == "drain_life" and not _drain_holds(casting.target):
+			_end_channel()                  # (the target dead, gone out of range or behind a wall)
 		elif t >= float(casting.next):
 			casting.next = float(casting.next) + float(casting.a.tick)
 			_channel_tick(casting.a, casting.center)
@@ -1625,6 +1634,16 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			stats.mana = minf(stats.max_mana, stats.mana + add)
 			if OS.get_cmdline_user_args().has("--dmg-log"):
 				print("EVOCATION tick %d: +%d mana, now %d / %d" % [n, roundi(add), roundi(stats.mana), roundi(stats.max_mana)])      # test
+		"drain_life":
+			# Drain Life: 2% of the target's max health a second, the warlock healed as much.
+			var e: Enemy = casting.target
+			if _drain_holds(e):
+				var amt := maxi(1, roundi(e.stats.max_hp * DRAIN_SHARE))
+				e.stats.take_damage(amt, false, stats)
+				stats.mark_combat()
+				e.engage()
+				stats.heal(amt)
+				World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % amt, Color(0.45, 1.0, 0.45), 32, self)
 		"blizzard":
 			for e in World.enemies:
 				# (No line of sight per tick: it falls from the sky on the whole circle; a target
@@ -1634,6 +1653,15 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 					e.stats.slow(2.0, 0.5, "Chilled")
 					_frostbite(e)
 					e.engage()
+
+
+const DRAIN_SHARE := 0.02            ## Drain Life: of the target's max health per second
+
+
+## Drain Life goes on while its target lives, is in range (a little slack) and in sight.
+func _drain_holds(e: Variant) -> bool:
+	return e is Enemy and is_instance_valid(e) and not e.stats.dead \
+		and e.global_position.distance_to(global_position) < 33.0 and in_sight(global_position, e)
 
 
 func _end_channel() -> void:
@@ -2350,9 +2378,11 @@ var _xp_bits := 0.0                   ## the fractions of XP left over (XP_RATE,
 func _gain_xp(gained: int) -> void:
 	# An outgrown zone (ZoneTypes.outgrown) gives a hundredth of the XP: its kills, its lair,
 	# its quests (fractions are kept, so it adds up).
-	# Every gain at Rules.XP_RATE.
+	# Every gain at Rules.XP_RATE (and Rules.XP_LATE past level 8).
 	var z := World.zones.zone_at(global_position) if World.zones else null
 	var rate := Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if z and ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0)
+	if stats.level > Rules.XP_LATE_LEVEL:
+		rate *= Rules.XP_LATE
 	_xp_bits += gained * rate
 	gained = int(_xp_bits)
 	_xp_bits -= gained
@@ -2398,6 +2428,7 @@ func knockback(v: Vector3) -> void:
 const CAMP_HP := 0.10
 const CAMP_MANA := 0.20
 const CAMP_ENERGY := 20.0
+const CAMP_STAMINA := 0.2           ## of the sprint stamina per second (full in 5 s)
 const CAMP_COOLDOWN := 60.0         ## s from lighting a fire until the next one (the HUD's camp button)
 var camp_ready_at := 0.0            ## Combatant.now() when a fire can be lit again
 var camp: Node3D                    ## the fire while camping
@@ -2539,6 +2570,7 @@ func _shrine_process(dt: float) -> void:
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * CAMP_MANA * rate * dt)
 	if stats.uses_energy:
 		stats.energy = minf(100.0, stats.energy + CAMP_ENERGY * rate * dt)
+	stamina = minf(1.0, stamina + CAMP_STAMINA * rate * dt)       # (sprint stamina too)
 
 
 func _camp_process(dt: float) -> void:
@@ -2557,6 +2589,7 @@ func _camp_process(dt: float) -> void:
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * CAMP_MANA * rate * dt)
 	if stats.uses_energy:
 		stats.energy = minf(100.0, stats.energy + CAMP_ENERGY * rate * dt)
+	stamina = minf(1.0, stamina + CAMP_STAMINA * rate * dt)       # (sprint stamina too)
 	var light: OmniLight3D = camp.get_meta("light")
 	if light.light_energy > 1.5:          # flicker once the fire is lit
 		light.light_energy = 2.2 + 0.35 * sin(Combatant.now() * 17.0) * sin(Combatant.now() * 5.3)

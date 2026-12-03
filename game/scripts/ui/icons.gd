@@ -5,7 +5,7 @@ class_name Icons
 ## the caller shows the name instead.
 
 const DIR := "res://assets/ui/icons/%s.png"
-const ALIASES := {"dazed": "slowed", "chilled": "slowed", "frozen": "slowed", "slow": "slowed",
+const ALIASES := {"shadow_vulnerability": "shadow_bolt", "dazed": "slowed", "chilled": "slowed", "frozen": "slowed", "slow": "slowed",
 	"stun": "stunned", "root": "rooted"}
 
 static var _cache := {}

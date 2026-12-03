@@ -102,6 +102,8 @@ wrath_totem | a carved wooden totem pole with an angry red glowing carved face a
 life_tap | a glowing red drop of blood turning into a swirl of blue mana energy above an open palm, dark purple background
 dark_ward | a dark purple rune shield with a withered skull sigil, ghostly purple chains around it, black background
 plaguebringer | a rotting green plague skull breathing sickly green miasma that splits into three swirling tendrils, black-green background
+shadow_bolt | a crackling bolt of violet-black shadow energy streaking forward with dark wisps trailing behind, deep purple background
+drain_life | a wavy glowing green ray of life energy flowing from a withering skull into an open clawed hand, black-green background
 demonic_mastery | a small grinning red fire imp with tiny horns and burning hands, surrounded by embers, dark red-black background
 eviscerate | a curved dagger slashing with a bright red arc of blood and five glowing golden sparks, dark red background
 gouge | a dagger pommel striking an eye with a burst of white stars, dazed swirl, dark yellow background

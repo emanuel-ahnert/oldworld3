@@ -1210,3 +1210,92 @@ class Shatter extends Node3D:
 			((_parts[0][0] as MeshInstance3D).material_override as StandardMaterial3D).albedo_color.a = 0.85 * (1.0 - fade)
 		if _age >= LIFE:
 			queue_free()
+
+
+## Drain Life's ray: one thin wobbly green beam from the caster's hand to the target, glowing,
+## for as long as the channel lasts (stop() fades it).
+class DrainRay extends Node3D:
+	const SEGS := 28
+	var caster: Node3D
+	var target: Node3D
+	var _mesh := ImmediateMesh.new()
+	var _mat: StandardMaterial3D
+	var _fade := 1.0
+	var _stopping := false
+
+	static func start(p_caster: Node3D, p_target: Node3D) -> DrainRay:
+		var r := DrainRay.new()
+		r.caster = p_caster
+		r.target = p_target
+		World.root.add_child(r)
+		return r
+
+	func _ready() -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _mesh
+		_mat = StandardMaterial3D.new()
+		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat.vertex_color_use_as_albedo = true
+		_mat.no_depth_test = false
+		mi.material_override = _mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		var l := OmniLight3D.new()
+		l.name = "Glow"
+		l.light_color = Color(0.4, 1.0, 0.45)
+		l.light_energy = 1.5
+		l.omni_range = 4.0
+		add_child(l)
+
+	func stop() -> void:
+		_stopping = true
+
+	func _process(dt: float) -> void:
+		if _stopping:
+			_fade -= dt * 4.0
+			if _fade <= 0.0:
+				queue_free()
+				return
+		if not is_instance_valid(caster) or not is_instance_valid(target):
+			queue_free()
+			return
+		var a := caster.global_position + Vector3(0, 1.35, 0) - caster.global_basis.z * 0.45
+		var b := target.global_position + Vector3(0, 0.8, 0)
+		var cam := get_viewport().get_camera_3d()
+		var t := Time.get_ticks_msec() / 1000.0
+		_mesh.clear_surfaces()
+		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		# One strand, thin and glowing, wobbling along its length.
+		for k in 1:
+			var width := 0.035
+			var amp := 0.12
+			var ph := 0.0
+			var col := Color(0.5, 1.0, 0.55, 0.9)
+			var prev_l := Vector3.ZERO
+			var prev_r := Vector3.ZERO
+			for i in SEGS + 1:
+				var s := float(i) / SEGS
+				var dir := (b - a).normalized()
+				var side := dir.cross(Vector3.UP).normalized()
+				var up := side.cross(dir).normalized()
+				var env := sin(s * PI)                         # (still at both ends, widest between)
+				var w1 := sin(s * 9.0 - t * 7.0 + ph) * amp * env
+				var w2 := cos(s * 7.0 - t * 5.5 + ph) * amp * env
+				var p := a.lerp(b, s) + side * w1 + up * w2
+				var view := (cam.global_position - p).normalized() if cam else Vector3.UP
+				var across := dir.cross(view).normalized() * width * (0.6 + 0.4 * env) * _fade
+				var pl := p + across - global_position
+				var pr := p - across - global_position
+				if i > 0:
+					var c := Color(col.r, col.g, col.b, col.a * _fade)
+					for v in [prev_l, prev_r, pr, prev_l, pr, pl]:
+						_mesh.surface_set_color(c)
+						_mesh.surface_add_vertex(v)
+				prev_l = pl
+				prev_r = pr
+		_mesh.surface_end()
+		(get_node("Glow") as OmniLight3D).global_position = b
+

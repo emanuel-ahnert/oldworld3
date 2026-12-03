@@ -170,6 +170,8 @@ func auras() -> Array:
 		for v in b.values():
 			if v is float and v < 1.0 and v != b.until:
 				debuff = true
+		if float(b.get("dmg_taken", 1.0)) > 1.0:
+			debuff = true                   # (more damage taken: a debuff though the number is up)
 		var left := float(b.until) - t
 		out.append({"name": k.capitalize(), "id": k, "left": left if left < 600.0 else -1.0, "debuff": debuff})
 	for k: String in dots:
@@ -292,6 +294,10 @@ var last_hit_auto := false
 func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	if dead:
 		return
+	# More damage taken from everything while a vulnerability lasts (Shadow Bolt: "dmg_taken").
+	var vul := buff_mult("dmg_taken")
+	if vul != 1.0 and amount > 0:
+		amount = maxi(1, roundi(amount * vul))
 	last_hit_auto = source != null and source.auto_hit
 	if source:
 		attacked.emit(source)

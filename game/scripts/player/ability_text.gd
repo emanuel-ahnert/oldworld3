@@ -66,6 +66,8 @@ const TEXT := {
 	"warlock:Hellfire Rain": "Cast 2.0 s, 30 m: meteors rain into an 8 m circle at the target (marked on the ground while casting) for 5 s: every second Fire damage (power 20{spell:20:Fire}) to every enemy in it",
 	"warlock:Life Tap": "Instant: turns 10% of your max health{hp:0.1} into as much mana. Not when it would leave you with almost no health",
 	"warlock:Hex Bolt": "Cast 1.6 s, 30 m, no mana: a Dark bolt (power 40{spell:40:Dark})",
+	"warlock:Shadow Bolt": "Cast 2 s, 30 m: a Dark bolt (power 70{spell:70:Dark}); the target then takes 20% more damage from everything for 12 s",
+	"warlock:Drain Life": "Channelled 6 s, 30 m: drains 2% of the target's max health every second (12% in all) and heals you by as much. Moving ends it",
 	"warlock:Wither": "Instant, 30 m: Dark damage over time, 6% of the target's max health every 3 s for 30 s (60% in all)",
 	"warrior:Auto-attack": "Swing timer from the weapon (2H 2.6 s, 1H 1.8 s); hits give rage",
 	"warrior:Battle Horn": "Blow the war horn: gain 20 rage at once, and for 5 s enemies notice you from 50% further off (pulls more of them). Usable out of combat and outside the global cooldown, so a fight can open with a Heavy Strike",
