@@ -1684,7 +1684,7 @@ func _cast_fx_process() -> void:
 		var el := String(a.get("glow", a.get("element", HEAL_ELEMENT.get(cls, "Holy"))))
 		_cast_glow = model.attach_to_bone("LeftHand", SpellFx.hand_glow(el), Vector3(0, -0.08, 0.04))
 		# The rune at the feet only for the big ones: channels and casts of 2.5 s or more.
-		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5) and a.id != "evocation":     # (Evocation: its own)
+		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5) and not a.id in ["evocation", "blizzard"]:     # (Evocation: its own; Blizzard: only its circle on the area)
 			_cast_rune = SpellFx.rune(SpellFx.color(el), 1.1, 0.25, 0.5)
 			add_child(_cast_rune)
 			_cast_rune.position.y = 0.06
@@ -2148,14 +2148,24 @@ var _imp_next := 0.0
 
 
 func _imp_process(t: float) -> void:
-	if not stats.in_combat() or stats.dead or not has_passive("Demonic Mastery"):
-		_imp_next = 0.0
-		return
+	if stats.dead or not has_passive("Demonic Mastery") or not _fight_on():
+		return                            # (the timer keeps running: a gap of a moment, the bolt in flight, doesn't summon at once)
 	_imps = _imps.filter(func(i): return is_instance_valid(i) and not i.is_queued_for_deletion())
 	if t >= _imp_next:
 		_imp_next = t + IMP_EVERY
 		if _imps.size() < IMP_MAX:
 			_imps.append(Imp.summon(self))
+
+
+## A fight is on: the hero in combat, an enemy after him, or a spell being cast at one (the
+## imps come from its start, not from the first blow he takes).
+func _fight_on() -> bool:
+	if stats.in_combat() or (not casting.is_empty() and casting.get("target") is Enemy):
+		return true
+	for e in World.enemies:
+		if e.state == Enemy.State.CHASE and not e.stats.dead and e.guard_foe == null:
+			return true
+	return false
 
 
 ## The warlock's damage over time: id -> [seconds, share of the target's max health per tick,

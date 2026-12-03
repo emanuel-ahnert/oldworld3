@@ -20,6 +20,9 @@ declare -A ARGS=(
   [scarab]="bug limbs=6"
   [cobra]="snake"
   [sandsnake]="snake"
+  [imp_a]="biped"
+  [imp_b]="biped"
+  [imp_c]="biped"
 )
 names=("$@")
 [ ${#names[@]} -eq 0 ] && names=("${!ARGS[@]}")

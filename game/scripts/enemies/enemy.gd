@@ -670,7 +670,14 @@ func _physics_process(dt: float) -> void:
 					_face(tg, dt, 10.0)
 					if t >= _swing_at:
 						_swing_at = t + stats.swing_time
-						_strike()
+						var lands := _strike()
+						if guard_foe is Imp:
+							# An imp has health: the blow lands on it.
+							var imp := guard_foe as Imp
+							get_tree().create_timer(lands, false).timeout.connect(func():
+								if is_instance_valid(imp) and not imp.stats.dead and not stats.dead:
+									var r := stats.roll_damage(imp.stats, Rules.swing_power(stats.swing_time), true)
+									imp.stats.take_damage(r.amount, r.crit, stats))
 						if humanoid:
 							humanoid.anim.play_shot(["attack1", "attack2", "attack3"][randi() % 3])
 			elif p == null or p.stats.dead or (global_position.distance_to(home) > LEASH and t - _last_hurt > LEASH_GRACE):
@@ -1688,7 +1695,7 @@ func _swarm_count() -> void:
 ## A town guard struck it: its death gives the hero nothing (Villager guards). Its health bar
 ## turns grey to show it.
 var guard_hit := false
-var guard_foe: Node3D             ## the guard it fights instead of the hero (Villager), or null
+var guard_foe: Node3D             ## the guard it fights instead of the hero (Villager), or a warlock's imp, or null
 
 
 func turn_on_guard(g: Node3D) -> void:

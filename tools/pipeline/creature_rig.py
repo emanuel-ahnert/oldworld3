@@ -11,6 +11,7 @@ family: quad  (four legs: wolf, boar, bear)     style=bite|swipe|gore, lie=side 
               limbs=N (legs + claws + tail: how many limbs to find), claws=N (the N biggest
               front limbs are claws), tail=1 (a raised back limb)
         snake (coiled body with a raised neck: cobra, sand snake)
+        biped (two legs and two arms, standing: the imps)
 options: turn=deg (rotate first: the crab's claws pointed sideways), preview=<dir> (strips of
 every clip), blend=<path> (save the .blend).
 Writes <out>.json beside the glb: the walk and run speeds (m/s at playback rate 1).
@@ -881,8 +882,112 @@ def snake():
 
 
 # ============================================================================================
+# Two-legged creatures (the warlock's imps)
+# ============================================================================================
 
-rig, speeds = {"quad": quad, "bug": bug, "snake": snake}[FAMILY]()
+def biped():
+    """Standing on two legs, arms out: the feet from the lowest band left and right, the hands
+    the outermost points at arm height; hips, chest and head on the middle line. Bones: Hips
+    (root), Spine, Head, arm and leg chains, a Hand bone at each hand (the game hangs the
+    flames on them)."""
+    global ROOT, FEET, FEET_Z, CO, WCO, LO, HI, H, LEN, WID
+    # Feet on the ground, the middle over the origin.
+    off = np.array([-(LO[0] + HI[0]) / 2, -(LO[1] + HI[1]) / 2, -LO[2]])
+    mesh_obj.data.transform(Matrix.Translation(Vector(off)))
+    mesh_obj.data.update()
+    CO = CO + off
+    WCO = WCO + off
+    LO, HI = CO.min(axis=0), CO.max(axis=0)
+    H, LEN, WID = HI[2], HI[1] - LO[1], HI[0] - LO[0]
+    foot = {}
+    low = WCO[WCO[:, 2] < 0.08 * H]
+    for sx, n in ((1, "L"), (-1, "R")):
+        m = low[:, 0] * sx > 0
+        foot[n] = low[m].mean(axis=0) if m.any() else np.array([sx * 0.15 * WID, 0, 0.02 * H])
+    cy = float(np.median(WCO[:, 1]))
+    front = WCO[:, 1] < cy + 0.08 * LEN          # (a tail curls out behind: not a hand)
+    arm = WCO[(WCO[:, 2] > 0.3 * H) & (WCO[:, 2] < 0.75 * H) & front]
+    hand = {"L": arm[np.argmax(arm[:, 0])], "R": arm[np.argmin(arm[:, 0])]}
+    hip_z, chest_z, neck_z = 0.42 * H, 0.6 * H, 0.7 * H
+    print(f"BIPED feet {[np.round(f, 2).tolist() for f in foot.values()]} hands {[np.round(h, 2).tolist() for h in hand.values()]}")
+    bones = [("Hips", (0, cy, hip_z), (0, cy, chest_z), None),
+             ("Spine", (0, cy, chest_z), (0, cy, neck_z), "Hips"),
+             ("Head", (0, cy, neck_z), (0, cy, H), "Spine")]
+    for n, sx in (("L", 1), ("R", -1)):
+        f, hd = foot[n], hand[n]
+        hip = np.array([f[0] * 0.7, cy, hip_z])
+        knee = np.array([f[0] * 0.9, f[1] - 0.04 * H, 0.22 * H])
+        bones += [(f"Thigh{n}", hip, knee, "Hips"), (f"Shin{n}", knee, (f[0], f[1], 0.03 * H), f"Thigh{n}")]
+        sh = np.array([hd[0] * 0.38, cy, chest_z + 0.04 * H])
+        el = (sh + hd) / 2 + np.array([0, 0, -0.03 * H])
+        tip = hd + (hd - el) / max(np.linalg.norm(hd - el), 1e-6) * 0.05 * H
+        bones += [(f"UpperArm{n}", sh, el, "Spine"), (f"Forearm{n}", el, hd, f"UpperArm{n}"),
+                  (f"Hand{n}", hd, tip, f"Forearm{n}")]
+    rig = build_armature(bones)
+    ROOT = "Hips"
+    FEET = ["ShinL", "ShinR"]
+    FEET_Z = min(foot["L"][2], foot["R"][2], 0.03 * H)
+    x, z = WCO[:, 0], WCO[:, 2]
+    tail = WCO[:, 1] > cy + 0.15 * LEN               # behind the body: moves with the hips only
+    allowed = {}
+    for n, sx in (("L", 1), ("R", -1)):
+        sh_x = abs(hand[n][0]) * 0.3
+        legs = (z < 0.47 * H) & (x * sx > -0.02 * WID) & ~tail
+        arms = (z > 0.25 * H) & (z < 0.8 * H) & (x * sx > sh_x) & front
+        allowed[f"Thigh{n}"] = legs
+        allowed[f"Shin{n}"] = legs & (z < 0.3 * H)
+        allowed[f"UpperArm{n}"] = arms
+        allowed[f"Forearm{n}"] = arms & (x * sx > sh_x * 1.6)
+        allowed[f"Hand{n}"] = arms & (x * sx > abs(hand[n][0]) * 0.8)
+    allowed["Head"] = z > 0.6 * H
+    allowed["Hips"] = z < 0.62 * H
+    skin(rig, bones, allowed, smooth=4)
+
+    def limbs(leg, knee, arm, elbow=0.0):
+        """leg swing (deg, + = the left leg forward), knee bend, arm swing (opposite)."""
+        return {"ThighL": [(X, -leg)], "ThighR": [(X, leg)],
+                "ShinL": [(X, knee * max(0.0, -math.sin(math.radians(leg)) + 0.3))],
+                "ShinR": [(X, knee * max(0.0, math.sin(math.radians(leg)) + 0.3))],
+                "UpperArmL": [(X, arm)], "UpperArmR": [(X, -arm)],
+                "ForearmL": [(X, -elbow)], "ForearmR": [(X, -elbow)]}
+
+    def gait(name, frames, amp, knee, arm, bob, lean):
+        keys = []
+        for f in range(0, frames + 1, 2):
+            ph = f / frames * 2 * math.pi
+            s = math.sin(ph)
+            pose = merge(limbs(amp * s, knee, arm * s, 15), {"Spine": [(X, lean), (Z, 4 * s)], "Hips": [(Z, -5 * s)]})
+            keys.append((f, pose, (0, 0, bob * H * abs(math.cos(ph)))))
+        clip(rig, name, keys)
+    keys = []
+    for f in range(0, 49, 6):
+        s = math.sin(f / 48 * 2 * math.pi)
+        keys.append((f, {"Spine": [(X, 3 * s)], "Head": [(X, -2 * s), (Z, 5 * s)],
+                         "UpperArmL": [(Y, -4 * s)], "UpperArmR": [(Y, 4 * s)],
+                         "ForearmL": [(X, -10 - 5 * s)], "ForearmR": [(X, -10 - 5 * s)]}, (0, 0, 0)))
+    clip(rig, "idle", keys)
+    gait("walk", 20, 28, 40, 30, 0.03, 6)
+    gait("run", 14, 38, 60, 40, 0.06, 14)
+    # The cast: both arms drawn back and up, then thrust forward at the target.
+    draw = {"Spine": [(X, -12)], "UpperArmL": [(X, 60), (Y, 20)], "UpperArmR": [(X, 60), (Y, -20)],
+            "ForearmL": [(X, -50)], "ForearmR": [(X, -50)], "Head": [(X, -8)]}
+    throw = {"Spine": [(X, 18)], "UpperArmL": [(X, -85)], "UpperArmR": [(X, -85)],
+             "ForearmL": [(X, -5)], "ForearmR": [(X, -5)], "Head": [(X, 6)]}
+    clip(rig, "attack", [(0, {}, (0, 0, 0)), (6, draw, (0, 0, 0)), (10, throw, (0, 0, 0)),
+                         (14, throw, (0, 0, 0)), (22, {}, (0, 0, 0))])
+    clip(rig, "hit", [(0, {}, (0, 0, 0)), (3, {"Spine": [(X, -15)], "Head": [(X, -12)]}, (0, 0, 0)), (10, {}, (0, 0, 0))])
+    for name, s in (("death", 1), ("death2", -1)):
+        fall = {"Hips": [(X, -80 * s)], "ThighL": [(X, -20 * s)], "ThighR": [(X, -10 * s)],
+                "UpperArmL": [(Y, -40)], "UpperArmR": [(Y, 40)]}
+        clip(rig, name, [(0, {}, (0, 0, 0)), (8, merge({"Hips": [(X, -40 * s)]}), (0, 0, 0)),
+                         (16, fall, (0, 0, 0)), (30, fall, (0, 0, 0))], ground="body")
+    step = 2 * 0.42 * H * math.sin(math.radians(28))
+    return rig, {"walk": round(2 * step / (20 / FPS), 3), "run": round(2 * 2 * 0.42 * H * math.sin(math.radians(38)) / (14 / FPS), 3)}
+
+
+# ============================================================================================
+
+rig, speeds = {"quad": quad, "bug": bug, "snake": snake, "biped": biped}[FAMILY]()
 # Preview strips: every clip at a few frames, side view.
 if OPT.get("preview"):
     out = Path(OPT["preview"])
