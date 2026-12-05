@@ -754,6 +754,7 @@ func _parse_args() -> void:
 
 
 var _wall_zone: Zone                  # test (--wall-test)
+var _slope_corpse: Enemy              # test (--slope-kill)
 
 
 func _setup_input() -> void:
@@ -1816,8 +1817,25 @@ func _process(_dt: float) -> void:
 				if not near._prepared:
 					near.prepare()
 					near.visible = true
+				if args.has("slope-kind"):
+					for e in World.enemies:
+						if e.kind == String(args["slope-kind"]) and not e.stats.dead:
+							near = e
+							break
+					near.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.1, at.z)
+					if not near._prepared:
+						near.prepare()
+						near.visible = true
 				near.stats.take_damage(near.stats.hp + 1, false, null)
 				print("SLOPE killed ", near.kind)
+				_slope_corpse = near
+	if args.has("slope-kill") and _slope_corpse and _frame == 210:
+		# Test: how the corpse lies 3 s on: its up against the ground's up there.
+		var c := _slope_corpse
+		var n := World.ground_normal(c.global_position.x, c.global_position.z, 1.0)
+		var up := c.global_basis.y.normalized()
+		print("CORPSE %s: slope %.0f deg, body tilt %.0f deg, off the slope by %.0f deg, rot %s" % [c.kind,
+			rad_to_deg(acos(n.y)), rad_to_deg(acos(up.y)), rad_to_deg(acos(clampf(up.dot(n), -1, 1))), c.rotation.snapped(Vector3.ONE * 0.01)])
 	if args.has("wizard-test") and player:
 		# Test (with --enchant K, --pos by the start town's wizard): money, the bags open, at
 		# frame 100 the main weapon's enchantment drawn out.

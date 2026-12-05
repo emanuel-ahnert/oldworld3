@@ -1826,9 +1826,11 @@ func _park_check() -> void:
 func _dead_process(t: float) -> void:
 	var since := t - _died_at
 	# Lying on a hill: the body tilted with the slope (upright, its downhill side hung in the air).
+	# The slope taken over the body's length (a long corpse lies on the hill, not on a bump under
+	# its middle), up to 55 degrees (at most 34, a corpse on a steep hillside half floated).
 	if since < 2.0 and data.get("float", 0.0) == 0.0:
-		var r: float = clampf(float(data.radius) * 1.6, 0.6, 1.4)
-		var want := World.tilt_to(World.ground_normal(global_position.x, global_position.z, r), rotation.y)
+		var r: float = clampf(float(data.radius) * 2.2 * float(data.get("scale", 1.0)), 0.8, 2.0)
+		var want := World.tilt_to(World.ground_normal(global_position.x, global_position.z, r), rotation.y, 0.95)
 		var k := clampf(since / 0.6, 0.0, 1.0)
 		rotation.x = want.x * k
 		rotation.z = want.y * k

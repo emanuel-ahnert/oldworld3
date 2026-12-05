@@ -525,7 +525,7 @@ const CLASS_HEAD_LOOKS := {
 	"paladin": {"gear/paladin_mantle": Color(0.86, 0.84, 0.78), "gear/paladin_head": Color(0.78, 0.6, 0.24)},
 	"mage": {"gear/mage_head": null},
 	"priest": {"gear/priest_head": Color(0.86, 0.84, 0.78), "gear/priest_trim": Color(0.72, 0.56, 0.22)},
-	"warlock": {"gear/warlock_head": null, "gear/warlock_horns": Color(0.2, 0.17, 0.15)},
+	"warlock": {"gear/cloth_head": null, "gear/warlock_horns": Color(0.2, 0.17, 0.15)},     # (the plain hood: its own one stood out too wide)
 	"rogue": {"gear/rogue_head": Color(0.1, 0.1, 0.1), "gear/rogue_veil": Color(0.015, 0.015, 0.018)},
 	"hunter": {"gear/hunter_head": Color(0.18, 0.3, 0.14)},
 	"shaman": {"gear/shaman_band": Color(0.55, 0.16, 0.1)},
@@ -651,10 +651,11 @@ const AUTORUN_KEEPS := ["strafe_left", "strafe_right", "turn_left", "turn_right"
 
 
 func _autorun_input(event: InputEvent) -> void:
-	# Mouse button 4 (the back side button) toggles it too; other mouse buttons leave it be.
+	# Mouse button 4 (the back side button) toggles it too, and the middle button (which also
+	# puts the camera back behind the hero); other mouse buttons leave it be.
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1:
+		if mb.pressed and mb.button_index in [MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_MIDDLE]:
 			autorun = not autorun
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
@@ -2024,9 +2025,9 @@ func _tips_process() -> void:
 func _combat_process(t: float) -> void:
 	_combat_end_check(t)
 	_tips_process()
-	# Demon Armor (warlock, level 4): regenerates 2% max HP every 3 s, always (in combat or not).
+	# Demon Armor (warlock, level 4): regenerates 1% max HP every 3 s, always (in combat or not).
 	if has_passive("Demon Armor") and not stats.dots.has("demon_armor"):
-		stats.add_dot("demon_armor", 9.0, 0.02, stats, true)
+		stats.add_dot("demon_armor", 9.0, 0.01, stats, true)
 	_imp_process(t)
 	if target and (target.stats.dead or not target.visible):
 		set_target(null)
@@ -2196,9 +2197,10 @@ func _fight_on() -> bool:
 	return false
 
 
-## The warlock's damage over time: id -> [seconds, share of the target's max health per tick,
-## drains (heals the warlock by as much)].
-const WARLOCK_DOTS := {"wither": [30.0, 0.06, false], "siphon_life": [15.0, 0.04, true]}
+## The warlock's damage over time: id -> [ticks (of Combatant.TICK s), spell power per tick,
+## drains (heals the warlock by as much)]. Dark spell damage like a bolt's, rolled once when it
+## lands (a share of the target's max health made big enemies melt as fast as small ones).
+const WARLOCK_DOTS := {"wither": [10, 14.0, false], "siphon_life": [5, 18.0, true]}
 const PLAGUE_REACH := 10.0         ## m: Plaguebringer spreads to enemies this near the one that died
 const PLAGUE_TARGETS := 2
 
@@ -2206,7 +2208,8 @@ const PLAGUE_TARGETS := 2
 ## Wither or Siphon Life on `e`, its full duration (cast, or spread by Plaguebringer).
 func warlock_dot(e: Enemy, id: String) -> void:
 	var d: Array = WARLOCK_DOTS[id]
-	e.stats.add_dot(id, float(d[0]), float(d[1]), stats, false, bool(d[2]))
+	var per_tick: int = stats.roll_spell(e.stats, float(d[1]), "Dark").amount
+	e.stats.add_dot_amount(id, int(d[0]), per_tick, stats, bool(d[2]))
 	e.engage()
 
 
@@ -3022,7 +3025,6 @@ func _enchant_hit(e: Enemy) -> void:
 			if randf() < MELEE_PROC:
 				e.stats.take_damage(n, false, stats)
 				SpellFx.lightning_strike(e.global_position)
-				World.float_text(at + Vector3(0, 0.3, 0), "Lightning", Color(0.65, 0.88, 1.0), 32, e)
 				if log:
 					print("PROC lightning %d" % n)
 		"drain":

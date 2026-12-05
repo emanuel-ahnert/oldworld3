@@ -10,6 +10,8 @@ extends RefCounted
 const BLEND := 0.2
 const LOOPS := ["idle", "walk", "run"]
 const SHOTS := ["attack", "hit"]
+const EXTRA_ATTACKS := ["attack2", "attack3"]   ## other attacks a model may have (the bear's): one picked each time
+var _shots: Array = []
 ## Bones that stay on the gait while a one-shot plays on the move: the roots (quadruped Hips,
 ## bug Body, snake Root) and the legs (quadruped FL_up..HR_lo, bug Leg0L_0..).
 const ROOTS := ["Hips", "Body", "Root"]
@@ -102,15 +104,20 @@ func _build_tree(scene: Node) -> void:
 
 
 func _shot_node(bt: AnimationNodeBlendTree, pick_name: String) -> AnimationNodeOneShot:
+	if _shots.is_empty():
+		_shots = SHOTS.duplicate()
+		for x in EXTRA_ATTACKS:
+			if player.has_animation(x):
+				_shots.append(x)
 	var pick := AnimationNodeTransition.new()
-	for i in SHOTS.size():
-		pick.add_input(SHOTS[i])
+	for i in _shots.size():
+		pick.add_input(_shots[i])
 		var a := AnimationNodeAnimation.new()
-		a.animation = SHOTS[i]
-		bt.add_node(pick_name + "_" + SHOTS[i], a)
+		a.animation = _shots[i]
+		bt.add_node(pick_name + "_" + _shots[i], a)
 	bt.add_node(pick_name, pick)
-	for i in SHOTS.size():
-		bt.connect_node(pick_name, i, pick_name + "_" + SHOTS[i])
+	for i in _shots.size():
+		bt.connect_node(pick_name, i, pick_name + "_" + _shots[i])
 	var one := AnimationNodeOneShot.new()
 	one.fadein_time = 0.08
 	one.fadeout_time = 0.15
@@ -177,7 +184,10 @@ func impact(clip: String) -> float:
 func shot(clip: String) -> void:
 	if dead or tree == null or not player.has_animation(clip):
 		return
-	if clip == "hit" and _shot == "attack" and _now() < _shot_until:
+	if clip == "attack":
+		# One of its attacks, at random (the bear: a left swipe, a right swipe, a bite).
+		clip = _shots.filter(func(c): return String(c).begins_with("attack")).pick_random()
+	if clip == "hit" and String(_shot).begins_with("attack") and _now() < _shot_until:
 		return
 	_shot = clip
 	_shot_until = _now() + player.get_animation(clip).length - 0.12

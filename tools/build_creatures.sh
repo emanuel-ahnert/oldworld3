@@ -8,12 +8,12 @@ set -e
 cd "$(dirname "$0")/.."
 D=game/assets/creatures
 declare -A ARGS=(
-  [wolf]="quad style=bite"
-  [direwolf]="quad style=bite"
-  [snowwolf]="quad style=bite"
+  [wolf]="quad style=bite jaw=1"
+  [direwolf]="quad style=bite jaw=1"
+  [snowwolf]="quad style=bite jaw=1"
   [boar]="quad style=gore"
   [pig]="quad style=gore"
-  [bear]="quad style=swipe lie=side"
+  [bear]="quad style=swipe lie=side jaw=1"
   [crab]="bug limbs=10 claws=2 turn=90 core=0.42 spread=50"
   [spider]="bug limbs=8 turn=90"
   [scorpion]="bug limbs=11 claws=2 tail=1"

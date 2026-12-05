@@ -185,6 +185,7 @@ def rot(rig, bone, axis, deg):
 def set_pose(rig, pose, loc=(0, 0, 0)):
     """pose: {bone: [(axis, deg), ...]} (others at rest); loc moves the root bone (armature
     space, meters)."""
+    mouth = float(pose["_mouth"][-1][1]) if pose.get("_mouth") else MOUTH_SHUT
     for pb in rig.pose.bones:
         pb.rotation_mode = "QUATERNION"
         q = Quaternion()
@@ -192,14 +193,21 @@ def set_pose(rig, pose, loc=(0, 0, 0)):
             q = rot(rig, pb.name, axis, deg) @ q
         pb.rotation_quaternion = q
         pb.location = (0, 0, 0)
+        if pb.name.startswith("Mouth"):
+            pb.scale = (mouth, mouth, mouth)
     root = rig.pose.bones[ROOT]
     root.location = rig.data.bones[ROOT].matrix_local.to_3x3().inverted() @ Vector(loc)
     bpy.context.view_layer.update()
 
 
+MOUTH_SHUT = 0.01     # the mouth's inside, shrunk into the head while the jaws are closed
+
+
 def key(rig, frame):
     for pb in rig.pose.bones:
         pb.keyframe_insert("rotation_quaternion", frame=frame)
+        if pb.name.startswith("Mouth"):
+            pb.keyframe_insert("scale", frame=frame)
     rig.pose.bones[ROOT].keyframe_insert("location", frame=frame)
 
 
@@ -283,6 +291,101 @@ def merge(*poses):
 # Four-legged animals
 # ============================================================================================
 
+MOUTH_OBJS = []      # extra meshes skinned to the rig (the mouth inside), exported with it
+
+
+def build_mouth(rig, hinge, tip, mouth_z, snout_h):
+    """The inside of a biter's mouth (generated heads are closed shells): a dark red palate on the
+    head bone and a floor on the jaw bone, and a row of pale teeth along each side of both jaws,
+    the canines at the front longest. Closed, it all sits inside the head; the jaw opening
+    shows it. Built along the snout's own width at the mouth line."""
+    # Along the head's own axis (hinge to snout tip, level): a generated head is often turned a
+    # little, and a mouth laid along the world's forward axis stuck out past the nose.
+    fwd = np.array([tip[0] - hinge[0], tip[1] - hinge[1], 0.0])
+    reach = float(np.linalg.norm(fwd))
+    fwd /= max(reach, 1e-6)
+    lat = np.array([-fwd[1], fwd[0], 0.0])
+    rel = WCO - np.array([hinge[0], hinge[1], 0.0])
+    along, side = rel @ fwd, rel @ lat
+    ts = np.linspace(0.88, 0.1, 9)                       # from behind the tip back toward the hinge
+    half = []
+    for t in ts:
+        # The snout's width there, just above the mouth line (below it hangs the ruff of fur
+        # under a wolf's head), the inner 90%, a little inside the cheeks.
+        m = (np.abs(along - t * reach) < 0.01 * LEN) & (WCO[:, 2] > mouth_z) & (WCO[:, 2] < mouth_z + 0.4 * snout_h) \
+            & (np.abs(side) < 0.12 * LEN)
+        w = float(np.quantile(np.abs(side[m]), 0.9)) if m.sum() > 3 else 0.3 * snout_h
+        half.append(0.55 * min(w, 0.05 * LEN))             # (well inside the lips: closed, they hide the teeth)
+    half = np.maximum.accumulate(np.array(half))        # (widening toward the back)
+    pts = [np.array([hinge[0], hinge[1], 0.0]) + fwd * t * reach for t in ts]
+    verts, faces, cols, grp, fmat = [], [], [], [], []
+    RED, TOOTH = (0.32, 0.05, 0.05, 1.0), (0.92, 0.88, 0.76, 1.0)
+
+    def quad_strip(z, g):
+        base = len(verts)
+        for c0, w in zip(pts, half):
+            for sx in (-1, 1):
+                q = c0 + lat * sx * w
+                verts.append((q[0], q[1], z))
+                cols.append(RED)
+                grp.append(g)
+        for i in range(len(pts) - 1):
+            a = base + 2 * i
+            faces.append((a, a + 1, a + 3, a + 2))
+            fmat.append(0)
+    # The rows set back from the mouth line (the upper one higher, the lower one lower), so a
+    # closed mouth keeps them inside: at rest they stood out along the lips.
+    gap = 0.2 * snout_h
+    quad_strip(mouth_z + gap, "MouthUp")
+    quad_strip(mouth_z - gap, "MouthLow")
+    tl = 0.15 * snout_h                                    # (teeth sized by the muzzle; closed, their tips stay above the lips)
+    for i, (c0, w) in enumerate(zip(pts, half)):
+        if i == len(pts) - 1:
+            break
+        long_ = tl * (1.3 if i == 1 else 1.0)
+        r = 0.07 * snout_h * (1.4 if i == 1 else 1.0)
+        for sx in (-1, 1):
+            for up, g in ((1, "MouthUp"), (-1, "MouthLow")):
+                base = len(verts)
+                q = c0 + lat * sx * w * 0.92
+                cxz = (q[0], q[1], mouth_z + up * gap)
+                for k in range(4):
+                    ang = k * math.pi / 2
+                    verts.append((cxz[0] + r * math.cos(ang), cxz[1] + r * math.sin(ang), cxz[2]))
+                    cols.append(TOOTH)
+                    grp.append(g)
+                verts.append((cxz[0], cxz[1], cxz[2] - up * long_))
+                cols.append(TOOTH)
+                grp.append(g)
+                for k in range(4):
+                    faces.append((base + k, base + (k + 1) % 4, base + 4))
+                    fmat.append(1)
+    me = bpy.data.meshes.new("Mouth")
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    me.update()
+    # Two plain materials (the game's glTF import shows them as they are): the mouth, the teeth.
+    for nm, c, rough in (("Mouth", RED, 0.55), ("Teeth", TOOTH, 0.4)):
+        mat = bpy.data.materials.new(nm)
+        mat.use_nodes = True
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Base Color"].default_value = c
+        bsdf.inputs["Roughness"].default_value = rough
+        mat.diffuse_color = c
+        me.materials.append(mat)
+    for poly, mi in zip(me.polygons, fmat):
+        poly.material_index = mi
+    ob = bpy.data.objects.new("Mouth", me)
+    bpy.context.scene.collection.objects.link(ob)
+    for g in ("MouthUp", "MouthLow"):
+        vg = ob.vertex_groups.new(name=g)
+        vg.add([i for i, x in enumerate(grp) if x == g], 1.0, "REPLACE")
+    mod = ob.modifiers.new("Armature", "ARMATURE")
+    mod.object = rig
+    ob.parent = rig
+    MOUTH_OBJS.append(ob)
+    print(f"MOUTH {len(verts)} verts, half-widths {np.round(half, 3).tolist()}")
+
+
 def quad():
     global ROOT, FEET, FEET_Z
     cx = float(np.median(CO[:, 0]))
@@ -339,6 +442,24 @@ def quad():
     hbase = hc + (hc - snout) * 0.6
     bones = [("Hips", sp_h, midp, None), ("Chest", midp, sp_f, "Hips"),
              ("Neck", sp_f, hbase, "Chest"), ("Head", hbase, snout, "Neck")]
+    # The lower jaw (jaw=1: the biters), so the mouth can open: the snout below the mouth line,
+    # hinged a little over halfway back to the head's base. The mouth line: a third of the way up
+    # the snout's tip (generated heads come with the mouth closed).
+    has_jaw = OPT.get("jaw") == "1"
+    if has_jaw:
+        sn = WCO[(WCO[:, 1] < ymin + 0.06 * LEN) & (np.abs(WCO[:, 0] - cx) < 0.2 * WID)]
+        z_lo, z_hi = float(sn[:, 2].min()), float(sn[:, 2].max())
+        mouth_z = z_lo + 0.38 * (z_hi - z_lo)
+        hinge = np.array([cx, snout[1] + 0.85 * (hbase[1] - snout[1]), mouth_z])
+        jaw_tip = np.array([cx, ymin + 0.01 * LEN, z_lo + 0.2 * (z_hi - z_lo)])
+        bones.append(("Jaw", hinge, jaw_tip, "Head"))
+        # The mouth inside (build_mouth) hangs on two bones of its own, the upper half on the head,
+        # the lower on the jaw: shrunk to a point inside the head except while the jaws are open
+        # (POSE key "_mouth"), so a closed mouth never shows the teeth.
+        mid_in = hinge + (jaw_tip - hinge) * 0.3
+        bones.append(("MouthUp", hinge, mid_in, "Head"))
+        bones.append(("MouthLow", hinge, mid_in, "Jaw"))
+        print(f"JAW hinge {np.round(hinge, 2).tolist()} tip {np.round(jaw_tip, 2).tolist()} mouth_z {mouth_z:.2f}")
     tail_v = WCO[(WCO[:, 1] > yh + 0.12 * LEN) & (WCO[:, 2] > 0.6 * zb)]
     has_tail = len(tail_v) > 30
     if has_tail:
@@ -372,17 +493,29 @@ def quad():
         allowed[name + "_up"] = m
         allowed[name + "_lo"] = m & (WCO[:, 2] < at(name, 0.5 * zb)[2] + 0.12 * H)
     allowed["Head"] = WCO[:, 1] < sp_f[1] - 0.02 * LEN
+    if has_jaw:
+        # The jaw: in front of the hinge and below the mouth line (rising a little toward the
+        # hinge), and nothing else; the head keeps the rest of the snout.
+        rise = (hinge[1] - WCO[:, 1]) / max(hinge[1] - ymin, 1e-6)
+        line = mouth_z + 0.04 * H * np.clip(1.0 - rise, 0.0, 1.0)
+        jaw_m = (WCO[:, 1] < hinge[1]) & (WCO[:, 2] < line) & (np.abs(WCO[:, 0] - cx) < 0.25 * WID)
+        allowed["Jaw"] = jaw_m
+        allowed["MouthUp"] = np.zeros(NW, bool)          # (only the mouth's own mesh)
+        allowed["MouthLow"] = np.zeros(NW, bool)
+        allowed["Head"] = allowed["Head"] & ~(jaw_m & (WCO[:, 1] < hinge[1] - 0.02 * LEN))
     allowed["Neck"] = WCO[:, 1] < midp[1]
     if has_tail:
         allowed["Tail1"] = WCO[:, 1] > sp_h[1]
         allowed["Tail2"] = WCO[:, 1] > sp_h[1]
     W = skin(rig, bones, allowed)
+    if has_jaw:
+        build_mouth(rig, hinge, snout, mouth_z, z_hi - z_lo)
     # Lying, the torso rests on the ground; the folded legs (thick on generated meshes) may sink
     # into it a little (the terrain hides them) instead of propping the body up.
     global GROUND_MASK
     leg_cols = [i for i, b in enumerate(bones) if b[0][:2] in legs]
     GROUND_MASK = (W[:, leg_cols].sum(axis=1) < 0.5)[WELD]
-    speeds = quad_clips(rig, has_tail, OPT.get("style", "bite"))
+    speeds = quad_clips(rig, has_tail, OPT.get("style", "bite"), has_jaw)
     return rig, speeds
 
 
@@ -396,40 +529,47 @@ def legs_pose(swing, bend, names=("FL", "FR", "HL", "HR")):
     return p
 
 
-def quad_gait(rig, name, frames, amp, lift, phases, bob, has_tail, head=3.0):
+def quad_gait(rig, name, frames, amp, lift, phases, bob, has_tail, head=3.0, stance=0.62, roll=3.0, sway=3.0,
+              flex=0.0, gallop=False):
+    """A loop of `frames`. phases: when each leg's cycle starts (0..1). The body is not a plank:
+    shoulders (Chest) and hips roll and sway against each other with the steps, the spine bends
+    and stretches (flex, a gallop's bound), the head bobs a little behind the body, the tail
+    lags. Swing: the foot lifts and folds, eased in and out; stance: it moves back evenly."""
     keys = []
+    beats = 1.0 if gallop else 2.0           # body bobs per cycle: a gallop bounds once, a walk twice
     for f in range(frames + 1):
         ph = f / frames
         swing, bend = {}, {}
         for leg, off in phases.items():
             x = (ph + off) % 1.0
-            # Stance (first 60%): the foot moves back under the body; swing: forward, lifted.
-            st = 0.6
-            if x < st:
-                swing[leg] = -amp + 2 * amp * (x / st)
-                bend[leg] = 0.0
+            if x < stance:
+                swing[leg] = -amp + 2 * amp * (x / stance)
+                bend[leg] = lift * 0.08 * math.sin(x / stance * math.pi)      # (a little give as it bears weight)
             else:
-                s = (x - st) / (1 - st)
-                swing[leg] = amp - 2 * amp * (0.5 - 0.5 * math.cos(s * math.pi))
-                bend[leg] = lift * math.sin(s * math.pi)
+                s = (x - stance) / (1 - stance)
+                e = 0.5 - 0.5 * math.cos(s * math.pi)
+                swing[leg] = amp - 2 * amp * e
+                bend[leg] = lift * math.sin(s * math.pi) ** 0.7                # (folds early, opens late: reaching)
         p = legs_pose(swing, bend)
-        w = math.sin(ph * 4 * math.pi)
-        p["Hips"] = [(Y, 1.5 * math.sin(ph * 2 * math.pi))]
-        p["Neck"] = [(X, head * w)]
-        p["Head"] = [(X, -head * 0.6 * w)]
+        t = ph * 2 * math.pi
+        w = math.sin(ph * beats * 2 * math.pi)
+        wl = math.sin(ph * beats * 2 * math.pi - 0.9)           # (the head, a beat behind)
+        p["Hips"] = [(Y, roll * math.sin(t)), (Z, sway * math.sin(t)), (X, flex * math.cos(t))]
+        p["Chest"] = [(Y, -roll * 1.3 * math.sin(t + 0.5)), (Z, -sway * 1.2 * math.sin(t + 0.4)), (X, -flex * 1.6 * math.cos(t))]
+        p["Neck"] = [(X, head * wl), (Z, sway * 0.6 * math.sin(t + 0.9))]
+        p["Head"] = [(X, -head * 0.7 * wl)]
         if has_tail:
-            p["Tail1"] = [(Z, 10 * math.sin(ph * 2 * math.pi))]
-            p["Tail2"] = [(Z, 12 * math.sin(ph * 2 * math.pi - 0.8))]
+            p["Tail1"] = [(Z, 12 * math.sin(t - 0.6)), (X, 4 * w)]
+            p["Tail2"] = [(Z, 16 * math.sin(t - 1.4))]
         keys.append((f, p, (0, 0, bob * w)))
     clip(rig, name, keys)
     # Speed: how far a planted foot travels back per second.
     set_pose(rig, keys[0][1])
-    leg_len = LEG_LEN
-    stride = 2 * leg_len * math.sin(math.radians(amp))
-    return stride / (frames / FPS * 0.6)
+    stride = 2 * LEG_LEN * math.sin(math.radians(amp))
+    return stride / (frames / FPS * stance)
 
 
-def quad_clips(rig, has_tail, style):
+def quad_clips(rig, has_tail, style, has_jaw=False):
     global LEG_LEN
     b = rig.data.bones
     LEG_LEN = (b["FL_up"].length + b["FL_lo"].length + b["HL_up"].length + b["HL_lo"].length) / 2
@@ -444,22 +584,71 @@ def quad_clips(rig, has_tail, style):
                   tail(8 * s, 10 * math.sin(f / 72 * 2 * math.pi - 0.7)))
         keys.append((f, p, (0, 0, 0)))
     clip(rig, "idle", keys)
-    walk = quad_gait(rig, "walk", 24, 18, 45, {"HL": 0.0, "FL": 0.25, "HR": 0.5, "FR": 0.75}, 0.01 * H, has_tail)
-    run = quad_gait(rig, "run", 14, 30, 70, {"FL": 0.0, "HR": 0.05, "FR": 0.5, "HL": 0.55}, 0.03 * H, has_tail, 6.0)
+    # Walk: one foot after the other (hind, fore, hind, fore), the body rolling with them.
+    walk = quad_gait(rig, "walk", 24, 20, 55, {"HL": 0.0, "FL": 0.25, "HR": 0.5, "FR": 0.75}, 0.012 * H, has_tail,
+                     head=4.0, stance=0.64, roll=3.0, sway=3.5)
+    # Run: a gallop (the forefeet a fifth of a stride apart, never together; the hind feet half a
+    # stride later), the spine bending and stretching, the body bounding once a stride.
+    run = quad_gait(rig, "run", 16, 30, 75, {"FL": 0.0, "FR": 0.2, "HL": 0.5, "HR": 0.68}, 0.035 * H, has_tail,
+                    head=7.0, stance=0.42, roll=2.0, sway=2.0, flex=7.0, gallop=True)
     L = LEN
     rest = {}
+    jaw = (lambda d: {"Jaw": [(X, d)], "_mouth": [(None, 1.0 if d >= 10 else MOUTH_SHUT)]}) if has_jaw else (lambda d: {})
+
+    def bite():
+        """A bite with force behind it: a short gather, then the whole body surges forward with
+        the jaws thrown wide and the head held level (not dipped: that read as a headbutt), the
+        jaws snap shut on impact, a tug to the side, a pull back with a snarl."""
+        gather = merge({"Hips": [(X, -5)], "Chest": [(X, -3)], "Neck": [(X, -8)], "Head": [(X, -6)]},
+                       legs_pose({"HL": -14, "HR": -11, "FL": 4, "FR": 2}, {"HL": 40, "HR": 34, "FL": 10, "FR": 8}),
+                       jaw(6), tail(-6, -14))
+        surge = merge({"Hips": [(X, 4)], "Chest": [(X, 3)], "Neck": [(X, 4)], "Head": [(X, -14)]},
+                      legs_pose({"HL": 34, "HR": 28, "FL": -12, "FR": -5}, {"FL": 18, "FR": 8}),
+                      jaw(55), tail(6, 16))
+        snap = merge(surge, {"Head": [(X, 18), (Z, 8)], "Neck": [(Z, 6)]})
+        snap["Jaw"] = [(X, 0)] if has_jaw else []
+        snap["_mouth"] = [(None, 1.0)]                    # (still there as they close: shrunk after)
+        tug = merge(surge, {"Head": [(X, 14), (Z, -14)], "Neck": [(Z, -8)], "Chest": [(Z, -4)]}, tail(-12, -18))
+        tug["Jaw"] = [(X, 2)] if has_jaw else []
+        tug["_mouth"] = [(None, 1.0)]
+        back = merge({"Neck": [(X, -6)], "Head": [(X, -4)]},
+                     legs_pose({"HL": 4, "HR": 2, "FL": 0, "FR": 2}, {}), jaw(12), tail(3, 6))
+        return [(0, rest, (0, 0, 0)), (6, gather, (0, 0.05 * L, 0)), (10, surge, (0, -0.3 * L, 0)),
+                (12, snap, (0, -0.36 * L, 0)), (15, tug, (0, -0.33 * L, 0)), (20, back, (0, -0.08 * L, 0)),
+                (28, rest, (0, 0, 0))]
+
+    def swipe(s_):
+        """A forepaw swung sideways in a wide arc (s_ = 1 the left paw, -1 the right): the leg nearly
+        straight (folded, turning it hardly moved the paw), raised to shoulder height out to its
+        own side with the body rising on the other three legs and leaning away, then swept in
+        across the front of the chest in steps (an arc, not a jump), the chest turning with it
+        and the body lunging after it, a roar on the way; it follows through low and across."""
+        side, other = ("FL", "FR") if s_ > 0 else ("FR", "FL")
+        base = {"HL": -10, "HR": -10, other: 6}
+
+        def paw(lift, out, bend, chest_turn, lean, loc):
+            p = merge({"Hips": [(X, -10)], "Chest": [(Z, chest_turn * s_), (Y, -lean * s_), (X, -6)],
+                       "Neck": [(Z, 0.6 * chest_turn * s_), (X, 6)], "Head": [(X, -8)]},
+                      legs_pose(dict(base, **{side: -lift}), {side: bend, other: 6, "HL": 12, "HR": 12}), jaw(30))
+            p[side + "_up"].append((Z, out * s_))
+            return (p, loc)
+        wind = paw(80, 70, 15, -10, 10, (0, 0.05 * L, 0))       # up and out to its side
+        sw1 = paw(78, 35, 12, 0, 6, (0, -0.04 * L, 0))          # sweeping in...
+        sw2 = paw(72, -5, 10, 10, 2, (0, -0.1 * L, 0))          # ...past the middle (the blow)...
+        sw3 = paw(60, -40, 12, 18, -2, (0, -0.14 * L, 0))       # ...across the chest
+        follow = paw(35, -55, 25, 16, -4, (0, -0.15 * L, 0))   # following through, low
+        recover = merge({"Chest": [(Z, 4 * s_)], "Neck": [(Z, 3 * s_)]},
+                        legs_pose({side: -10, other: 0}, {side: 15}), jaw(6))
+        return [(0, rest, (0, 0, 0)), (7, wind[0], wind[1]), (9, sw1[0], sw1[1]), (11, sw2[0], sw2[1]),
+                (13, sw3[0], sw3[1]), (16, follow[0], follow[1]), (21, recover, (0, -0.04 * L, 0)),
+                (27, rest, (0, 0, 0))]
+
     if style == "swipe":
-        # Rear up on the hind legs, swipe a front paw across, slam back down.
-        rear = merge({"Hips": [(X, -28)], "Chest": [(X, -8)], "Neck": [(X, 10)], "Head": [(X, 8)]},
-                     legs_pose({"HL": 30, "HR": 30, "FL": -50, "FR": -80}, {"FL": 40, "FR": 30, "HL": 20, "HR": 20}),
-                     tail(0))
-        swipe = merge({"Hips": [(X, -18)], "Chest": [(X, 6), (Z, 14)], "Neck": [(X, 22)], "Head": [(X, 6)]},
-                      legs_pose({"HL": 20, "HR": 20, "FL": -40, "FR": -35}, {"FL": 40, "FR": 10, "HL": 15, "HR": 15}))
-        swipe["FR_up"].append((Z, 35))
-        slam = merge({"Hips": [(X, 3)], "Chest": [(X, 6)], "Neck": [(X, 16)], "Head": [(X, 5)]},
-                     legs_pose({"FL": -8, "FR": -10, "HL": 6, "HR": 6}, {"FL": 15, "FR": 15}))
-        keys = [(0, rest, (0, 0, 0)), (9, rear, (0, 0.04 * L, 0)), (13, swipe, (0, -0.06 * L, 0)),
-                (17, slam, (0, -0.08 * L, 0)), (26, rest, (0, 0, 0))]
+        # The bear: a swipe with the left paw, one with the right, and a bite (CreatureAnim picks
+        # one of attack, attack2, attack3 each time).
+        clip(rig, "attack2", swipe(-1))
+        clip(rig, "attack3", bite())
+        keys = swipe(1)
     elif style == "gore":
         # Head down, charge a step and toss the tusks up.
         down = merge({"Neck": [(X, 22)], "Head": [(X, 15)]},
@@ -471,17 +660,7 @@ def quad_clips(rig, has_tail, style):
         keys = [(0, rest, (0, 0, 0)), (5, down, (0, 0.05 * L, 0)), (9, thrust, (0, -0.14 * L, 0)),
                 (12, toss, (0, -0.16 * L, 0)), (19, rest, (0, 0, 0))]
     else:
-        # Bite: crouch, lunge with the head low, snap and shake.
-        crouch = merge({"Hips": [(X, -5)], "Neck": [(X, -12)], "Head": [(X, -10)]},
-                       legs_pose({"HL": -10, "HR": -10, "FL": -8, "FR": -8}, {"HL": 40, "HR": 40, "FL": 15, "FR": 15}),
-                       tail(0, -10))
-        lunge = merge({"Hips": [(X, 6)], "Chest": [(X, 4)], "Neck": [(X, 24)], "Head": [(X, 18)]},
-                      legs_pose({"HL": 32, "HR": 28, "FL": -38, "FR": -30}, {"FL": 40, "FR": 30}),
-                      tail(5, 15))
-        snap = merge(lunge, {"Head": [(X, -14), (Z, 14)], "Neck": [(Z, 6)]})
-        shake = merge(lunge, {"Head": [(X, -8), (Z, -16)], "Neck": [(Z, -6)]})
-        keys = [(0, rest, (0, 0, 0)), (6, crouch, (0, 0.07 * L, 0)), (10, lunge, (0, -0.14 * L, 0)),
-                (12, snap, (0, -0.15 * L, 0)), (14, shake, (0, -0.14 * L, 0)), (21, rest, (0, 0, 0))]
+        keys = bite()
     clip(rig, "attack", keys)
     hit = merge({"Hips": [(Z, 4)], "Neck": [(X, -10), (Z, -8)], "Head": [(X, -12)]},
                 legs_pose({"FL": -6, "FR": -6, "HL": -4, "HR": -4}, {"HL": 15, "HR": 15}), tail(-12))
@@ -952,11 +1131,18 @@ def biped():
                 "ForearmL": [(X, -elbow)], "ForearmR": [(X, -elbow)]}
 
     def gait(name, frames, amp, knee, arm, bob, lean):
+        """A step loop: the hips roll and turn with the legs, the shoulders against them, the
+        head bobbing a beat behind, the forearms trailing the swing of the upper arms."""
         keys = []
         for f in range(0, frames + 1, 2):
             ph = f / frames * 2 * math.pi
             s = math.sin(ph)
-            pose = merge(limbs(amp * s, knee, arm * s, 15), {"Spine": [(X, lean), (Z, 4 * s)], "Hips": [(Z, -5 * s)]})
+            lag = math.sin(ph - 0.7)
+            pose = merge(limbs(amp * s, knee, arm * s, 15),
+                         {"Spine": [(X, lean + 2 * math.cos(2 * ph)), (Z, 6 * s), (Y, -5 * s)],
+                          "Hips": [(Z, -7 * s), (Y, 5 * s)],
+                          "Head": [(X, -3 * math.cos(2 * ph - 0.8)), (Z, -3 * s)],
+                          "ForearmL": [(X, -8 * lag)], "ForearmR": [(X, 8 * lag)]})
             keys.append((f, pose, (0, 0, bob * H * abs(math.cos(ph)))))
         clip(rig, name, keys)
     keys = []
@@ -973,8 +1159,11 @@ def biped():
             "ForearmL": [(X, -50)], "ForearmR": [(X, -50)], "Head": [(X, -8)]}
     throw = {"Spine": [(X, 18)], "UpperArmL": [(X, -85)], "UpperArmR": [(X, -85)],
              "ForearmL": [(X, -5)], "ForearmR": [(X, -5)], "Head": [(X, 6)]}
+    recoil = {"Spine": [(X, -6)], "UpperArmL": [(X, -40)], "UpperArmR": [(X, -40)],
+              "ForearmL": [(X, -25)], "ForearmR": [(X, -25)], "Head": [(X, -4)]}
+    settle = {"Spine": [(X, 2)], "ForearmL": [(X, -8)], "ForearmR": [(X, -8)]}
     clip(rig, "attack", [(0, {}, (0, 0, 0)), (6, draw, (0, 0, 0)), (10, throw, (0, 0, 0)),
-                         (14, throw, (0, 0, 0)), (22, {}, (0, 0, 0))])
+                         (13, throw, (0, 0, 0)), (17, recoil, (0, 0, 0)), (21, settle, (0, 0, 0)), (25, {}, (0, 0, 0))])
     clip(rig, "hit", [(0, {}, (0, 0, 0)), (3, {"Spine": [(X, -15)], "Head": [(X, -12)]}, (0, 0, 0)), (10, {}, (0, 0, 0))])
     for name, s in (("death", 1), ("death2", -1)):
         fall = {"Hips": [(X, -80 * s)], "ThighL": [(X, -20 * s)], "ThighR": [(X, -10 * s)],
@@ -1031,7 +1220,7 @@ for pb in rig.pose.bones:
 rig.animation_data.action = None
 if OPT.get("blend"):
     bpy.ops.wm.save_as_mainfile(filepath=OPT["blend"])
-common.select_only([rig, mesh_obj])
+common.select_only([rig, mesh_obj] + MOUTH_OBJS)
 bpy.ops.export_scene.gltf(filepath=DST, export_format="GLB", use_selection=True, export_animations=True,
                           export_yup=True, export_animation_mode="ACTIONS", export_force_sampling=True,
                           export_def_bones=False, export_tangents=True)

@@ -17,6 +17,7 @@ var _xp: ProgressBar
 var _cast: ProgressBar
 var _cast_label: Label
 var _map: Minimap
+var _clock: Label
 var _xp_label: Label
 var _xp_text: Label
 var _quests: RichTextLabel
@@ -92,8 +93,8 @@ class CombatIcon extends Control:
 
 
 const HELP := """W/S forward/back   A/D turn (strafe with right mouse)   Q/E strafe   Space jump   Shift sprint
-left drag look   right drag steer   middle button re-center   both buttons run   wheel or - / . zoom   Tab target
-T auto-attack   F2 or mouse 4 autorun   1–6 abilities (F, R: 5, 6)   G potion   C camp   B bags   M map   N abilities
+left drag look   right drag steer   middle button re-center + autorun   both buttons run   wheel or - / . zoom   Tab target
+T auto-attack   F2, middle or mouse 4 autorun   1–6 abilities (F, R: 5, 6)   G potion   C camp   B bags   M map   N abilities
 right-click enemy attack   F1 hide help   Esc clear target / menu"""
 
 
@@ -672,6 +673,25 @@ func _process(_dt: float) -> void:
 		_map.offset_left = -Minimap.SIZE_PX - 16
 		_map.offset_top = 14
 		add_child(_map)
+		# The time of day (DayNight), a digital clock over the map's top edge, half on the map.
+		_clock = Label.new()
+		_clock.add_theme_font_size_override("font_size", 16)
+		_clock.add_theme_color_override("font_color", Color(0.98, 0.92, 0.7))
+		_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var cs := StyleBoxFlat.new()
+		cs.bg_color = Color(0.08, 0.07, 0.06, 0.85)
+		cs.border_color = Color(0.45, 0.38, 0.25)
+		cs.set_border_width_all(1)
+		cs.set_corner_radius_all(4)
+		_clock.add_theme_stylebox_override("normal", cs)
+		_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		_clock.offset_left = -16 - Minimap.SIZE_PX / 2.0 - 34
+		_clock.offset_right = -16 - Minimap.SIZE_PX / 2.0 + 34
+		_clock.offset_top = 14 - 12
+		_clock.offset_bottom = 14 + 12
+		add_child(_clock)
 		# Rich text: done quests stand out in green from the active ones (white).
 		_quests = RichTextLabel.new()
 		_quests.bbcode_enabled = true
@@ -723,6 +743,8 @@ func _process(_dt: float) -> void:
 	_hero.name.text = "%s   %s %d" % [player.hero_name, s.display_name, s.level] if player.hero_name != "" else "%s   level %d" % [s.display_name, s.level]
 	_hero.hp.value = float(s.hp) / s.max_hp
 	_hero.hp_text.text = "%d / %d" % [s.hp, s.max_hp]
+	if _clock and DayNight.instance:
+		_clock.text = DayNight.instance.clock()
 	_hero.rage.value = (s.mana / s.max_mana) if s.uses_mana else (s.energy / 100.0 if s.uses_energy else s.rage / 100.0)
 	if _hero.has("mana_text"):
 		_hero.mana_text.text = "%d / %d" % [int(s.mana), int(s.max_mana)]
