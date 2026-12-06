@@ -93,6 +93,7 @@ func _ready() -> void:
 	_parse_args()
 	_setup_input()
 	Enemy.steering = not args.has("no-steer")
+	Enemy.pathing = not args.has("no-path")
 	if args.has("staff-grip"):          # test: "x,y,z,rx,ry,rz" (the staff's hold)
 		var g: PackedStringArray = String(args["staff-grip"]).split(",")
 		Humanoid.STAFF_GRIP = Vector3(float(g[0]), float(g[1]), float(g[2]))
@@ -218,6 +219,26 @@ func _ready() -> void:
 		at += Basis(Vector3.UP, float(dg.yaw)) * Vector3(float(args.get("lair-side", 0.0)), 0, 0)    # test: off to the side
 		start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
 		face = float(dg.yaw)                 # facing the entrance (units face -Z)
+	if args.has("at-camp") and first.spawner:
+		# Test: --camp-dist m (default 14) beyond a camp (the fire between, crates and tent on
+		# its far side: the bandits come round them).
+		for gr: Dictionary in first.spawner.groups:
+			if gr.kind in ["bandit", "berserker", "nomad", "corsair", "cultist", "cultist_zealot"]:
+				var at: Vector3 = Vector3(gr.pos) + Vector3(4.0, 0, -2.0).normalized() * float(args.get("camp-dist", 14.0))
+				start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
+				print("CAMP %s at %s" % [gr.kind, Vector3(gr.pos).snapped(Vector3.ONE)])
+				break
+	if args.has("at-graveyard"):
+		# Test: beside the Mausoleum's big graveyard, outside its fence (the zombies inside must
+		# go out by the gate); --gy-side x,z local (+Z the gate).
+		for dg: Dictionary in first.dungeons:
+			if dg.kind == "mausoleum":
+				var gs: PackedStringArray = String(args.get("gy-side", "27,4")).split(",")
+				var at: Vector3 = Vector3(dg.pos) + Basis(Vector3.UP, float(dg.yaw)) * Vector3(float(gs[0]), 0, float(gs[1]))
+				start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
+				face = float(dg.yaw) - PI / 2
+				print("GRAVEYARD at %s" % Vector3(dg.pos).snapped(Vector3.ONE))
+				break
 	if args.has("to-north"):
 		# Test: 40 m in front of the start zone's north crossing, running north through it.
 		for c in first.terrain.crossings:
@@ -935,6 +956,18 @@ func _process(_dt: float) -> void:
 		player.rotation.y = fy + World.dungeon.global_rotation.y
 		player.cam_yaw = deg_to_rad(float(args.get("crypt-yaw", "0")))
 		print("CRYPT VIEW %s of %d at %s; kinds %s" % [pick[0], sp.size(), pick[1], sp.map(func(f): return f[0])])
+	if args.has("statue-log") and World.dungeon:
+		# Test: the nearest living statue brought 4 m before the hero (in view), then its state.
+		var st: Enemy = null
+		for e in World.dungeon.enemies:
+			if is_instance_valid(e) and not e.stats.dead and e.kind == "living_statue" and (st == null or e.global_position.distance_to(player.global_position) < st.global_position.distance_to(player.global_position)):
+				st = e
+		if st and _frame == 60:
+			var fw := -player.global_basis.z
+			st.global_position = player.global_position + fw * float(args.get("statue-dist", 4.0))
+		if st and _frame >= 60 and _frame % 20 == 0:
+			print("STATUE f%d state %d still %s watched %s dist %.2f tree %s hp %d/%d hero %d" % [_frame, st.state, st._statue_still, st._watched(), st.global_position.distance_to(player.global_position),
+				st.humanoid.anim.tree.active if st.humanoid else null, st.stats.hp, st.stats.max_hp, player.stats.hp])
 	if args.has("dungeon-log") and World.dungeon and _frame % 100 == 0:
 		# Test: the hero's health and the nearest monster's distance, every 100 frames.
 		var near := 1e9
@@ -1147,8 +1180,24 @@ func _process(_dt: float) -> void:
 				ev.global_position = sp
 				Input.parse_input_event(ev)
 			get_tree().create_timer(0.3).timeout.connect(func(): print("CLICK on %s at %s -> target %s" % [best.plate_name(), sp, player.target.plate_name() if player.target else "none"]))
-	if args.has("sprint-log") and player and _frame % 30 == 0:
-		print("SPRINT stamina %.2f sprinting %s hp %d/%d" % [player.stamina, player.sprinting, player.stats.hp, player.stats.max_hp])     # test
+	if args.has("drop") and player and _frame == 60:
+		# Test: the hero lifted --drop m into the air (a fall).
+		player.global_position.y += float(args.drop)
+		player.velocity = Vector3.ZERO
+	if args.has("pull-all") and player and _frame == 150:
+		# Test: every enemy within 40 m comes for the hero.
+		for e: Enemy in World.enemies:
+			if is_instance_valid(e) and e.global_position.distance_to(player.global_position) < 40.0:
+				e.engage()
+	if args.has("chase-log") and player and _frame % 60 == 0:
+		# Test: how far each chasing enemy is from the hero.
+		var ds: Array = []
+		for e: Enemy in World.enemies:
+			if is_instance_valid(e) and e.state == Enemy.State.CHASE:
+				ds.append("%s %.1f" % [e.kind, e.global_position.distance_to(player.global_position)])
+		print("CHASE f%d: %s" % [_frame, ", ".join(ds)])
+	if args.has("sprint-log") and player and _frame % (5 if args.has("fly-fine") else 30) == 0:
+		print("SPRINT stamina %.2f sprinting %s hp %d/%d fly_y %.3f" % [player.stamina, player.sprinting, player.stats.hp, player.stats.max_hp, player.model.position.y])     # test
 	if args.has("clicks"):
 		# Test: left clicks at X,Y;X,Y;... one every 20 frames from frame 150; the loadout printed.
 		var pts: PackedStringArray = String(args.clicks).split(";")
@@ -1225,6 +1274,31 @@ func _process(_dt: float) -> void:
 				["gear/leather_head", hide.darkened(0.45)], ["gear/mail_head", rings], ["gear/plate_head", steel]]
 			for k in sets.size():
 				sets[k][heads[k][0]] = heads[k][1]
+		if args.has("lineup-looks"):
+			# Test: five heroes in random found armour (cuts, dyes, patterns: Items.make), cloth,
+			# leather, mail, plate and one more; --lineup-looks SEED.
+			sets = []
+			var lr := RandomNumberGenerator.new()
+			lr.seed = int(args["lineup-looks"]) if str(args["lineup-looks"]).is_valid_int() else 1
+			var lk := ["cloth", "leather", "mail", "plate", ["cloth", "leather", "mail", "plate"][lr.randi() % 4]]
+			# --lineup-kind K: all of armour type K, each cut in turn (Items.CHEST_STYLES).
+			var only := String(args.get("lineup-kind", ""))
+			var n := 5
+			if only != "":
+				lk = []
+				for k in 5:
+					lk.append(only)
+			for k in n:
+				var kit := {}
+				for slot in ["head", "chest", "legs", "hands", "feet"]:
+					kit[slot] = Items.make(slot, 12, "epic" if lr.randf() < 0.5 else "rare", "", lr, false, lk[k])
+				if only != "":
+					var styles: Array = Items.CHEST_STYLES[only]
+					Items.restyle(kit.chest, String(styles[k % styles.size()][0]))
+					if kit.chest.style == "brigandine":
+						kit.chest["pattern"] = "studded"
+				print("LOOK %d %s" % [k, ", ".join(kit.values().map(func(it): return "%s [%s %s %s]" % [it.name, it.get("style", ""), it.get("dye", ""), it.get("pattern", "")]))])
+				sets.append(Player.mh_dress("warrior", kit))
 		var classes := args.has("lineup-class")
 		if classes:
 			# The nine classes in their starting gear and their class headgear (Items.CLASS_HEADS);
@@ -1235,6 +1309,10 @@ func _process(_dt: float) -> void:
 			for cls: String in names.slice(from, from + 5):
 				var kit := Items.starter_kit(cls)
 				kit["head"] = {"name": "x", "slot": "head", "kind": Items.CLASS_ARMOR[cls], "class": cls, "ilvl": 1, "rarity": "common", "stats": {}}
+				if args.has("lineup-dyed"):
+					# Test: the class headgear dyed (the --lineup-dyed'th dye of its palette).
+					var ds := Items.dyes_for(Items.dye_kind(kit.head))
+					Items.dye(kit.head, String(ds[int(args["lineup-dyed"]) % ds.size()]))
 				sets.append(Player.mh_dress(cls, kit))
 		var fwd := -player.global_basis.z
 		var right := player.global_basis.x
@@ -1513,7 +1591,7 @@ func _process(_dt: float) -> void:
 				near.engage()
 				print("GUARD-TEST ", near.kind, " hp ", near.stats.hp)
 				_guard_test_e = near
-	if args.has("guard-test") and is_instance_valid(_guard_test_e) and _frame > 60 and _frame % 30 == 0:
+	if args.has("guard-test") and is_instance_valid(_guard_test_e) and _frame > 60 and _frame % (5 if args.has("fly-fine") else 30) == 0:
 		var ge: Enemy = _guard_test_e
 		print("GUARD f%d %s hp %d dead %s fighting guard %s, %.1f m from the hero, hero hp %d" % [_frame, ge.kind, ge.stats.hp, ge.stats.dead, ge.guard_foe != null, ge.global_position.distance_to(player.global_position), player.stats.hp])
 	if args.has("to-lava") and player:
@@ -1523,7 +1601,7 @@ func _process(_dt: float) -> void:
 			var lk: Dictionary = lz.terrain.volcano.lake
 			var at: Vector2 = lk.center + Vector2(float(lk.radius) - 0.5, 0)
 			player.global_position = lz.position + Vector3(at.x, lz.terrain.height_at(at.x, at.y) + 0.3, at.y)
-		if _frame > 40 and _frame % 30 == 0:
+		if _frame > 40 and _frame % (5 if args.has("fly-fine") else 30) == 0:
 			print("LAVA hp %d/%d dead %s" % [player.stats.hp, player.stats.max_hp, player.stats.dead])
 	if args.has("look-volcano") and player and _frame == 25:
 		# Test: a camera 380 m from the start zone's volcano, a little above, looking at it.
@@ -1711,6 +1789,10 @@ func _process(_dt: float) -> void:
 			if args.has("lineup-plates"):
 				e.state = Enemy.State.CHASE          # test: their nameplates shown (in a fight)
 			_lineup_e.append(e)
+		if args.has("lineup-near"):
+			# Test: the hero out of the picture, the camera close in front of them (heads).
+			player.visible = false
+			player.global_position += -player.global_transform.basis.z * float(args["lineup-near"])
 	if args.has("stealth-test") and player:
 		# Test: a target and auto-attack on, then Stealth (key 2): auto-attack must go off and stay off.
 		if _frame == 100:
@@ -1787,6 +1869,28 @@ func _process(_dt: float) -> void:
 		var now := Dungeon.plan_of(Dungeon.seed_of(lz, 0, 0))
 		var old := Dungeon.plan_of(hash([lz.cell.x, lz.cell.y, 0, 0, 911]))
 		print("LAIRPLAN now %d bosses, old seeding %d bosses" % [now.bosses.size(), old.bosses.size()])
+		# The layouts by difficulty: ways, side chambers, grottos, length of all tunnels (40 seeds).
+		for d in [1, 2, 3, 4, 6, 8]:
+			var tot := [0.0, 0.0, 0.0, 0.0, 0.0]
+			for sd in 40:
+				var p := Dungeon.plan_of(hash([sd, 77]), "goblin_lair", d)
+				var length := 0.0
+				for t in p.tunnels:
+					for i in range(1, t.pts.size()):
+						length += (t.pts[i] as Vector2).distance_to(t.pts[i - 1])
+				tot[0] += p.bosses.size()
+				tot[1] += p.sides.filter(func(c): return not c.get("grotto", false)).size()
+				tot[2] += p.sides.filter(func(c): return c.get("grotto", false)).size()
+				tot[3] += length
+				var far := 0.0
+				for c in p.caves:
+					far = maxf(far, (c.c as Vector2).length())
+				tot[4] += far
+			if args.has("plan-dump"):
+				for sd in 3:
+					var pd := Dungeon.plan_of(hash([sd, 77]), "goblin_lair", d)
+					print("PLANJSON ", JSON.stringify({"d": d, "sd": sd, "tunnels": pd.tunnels.map(func(t): return t.pts.map(func(q): return [q.x, q.y])), "caves": pd.caves.map(func(c): return [c.c.x, c.c.y, c.r, int(c.get("side", false)) + int(c.get("grotto", false))])}))
+			print("LAIRSIZE d%d: %.1f ways, %.1f side chambers, %.1f grottos, %.0f m of tunnel, %.0f m deep" % [d, tot[0] / 40, tot[1] / 40, tot[2] / 40, tot[3] / 40, tot[4] / 40])
 	if args.has("slope") and _frame == 25:
 		# Test: to the nearest hillside (25-35 degrees), facing across the slope; with --slope-kill
 		# the nearest enemy is brought along and dies there (corpses on hills).
@@ -1836,6 +1940,26 @@ func _process(_dt: float) -> void:
 		var up := c.global_basis.y.normalized()
 		print("CORPSE %s: slope %.0f deg, body tilt %.0f deg, off the slope by %.0f deg, rot %s" % [c.kind,
 			rad_to_deg(acos(n.y)), rad_to_deg(acos(up.y)), rad_to_deg(acos(clampf(up.dot(n), -1, 1))), c.rotation.snapped(Vector3.ONE * 0.01)])
+	if args.has("tanner-test") and player:
+		# Test: the hero by the start town's tanner (facing him), money, the bags open; at frame 90
+		# the chest piece picked, at 120 dyed --tanner-dye (or the second of its dyes).
+		var st: Settlement = zones.zone_at(player.global_position).settlement if zones.zone_at(player.global_position) else null
+		if _frame == 40 and st:
+			var tp := st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, -2.6))
+			player.global_position = Vector3(tp.x, World.height_at(tp.x, tp.z) + 0.1, tp.z)
+			player.rotation.y = atan2(-(st.to_global(Settlement.TANNER_AT).x - tp.x), -(st.to_global(Settlement.TANNER_AT).z - tp.z))
+			player.money = 100000
+		if _frame == 60:
+			_bags.toggle()
+		if _frame == 90:
+			_bags._tan_pick = player.equipped.get("chest", {})
+			_bags._dirty = true
+			print("TANNER near %s name %s, chest %s dye '%s' cost %d" % [player.near_tanner(), player.tanner_name, _bags._tan_pick.get("name", ""), _bags._tan_pick.get("dye", ""), Items.dye_cost(_bags._tan_pick) if not _bags._tan_pick.is_empty() else -1])
+		if _frame == 120 and not _bags._tan_pick.is_empty():
+			var before := player.money
+			var dy := String(args.get("tanner-dye", Items.dyes_for(String(_bags._tan_pick.kind))[1]))
+			player.dye_item(_bags._tan_pick, dy)
+			print("TANNER after: dye '%s' paid %d, dress %s" % [player.equipped.chest.get("dye", ""), before - player.money, Player.mh_dress(player.cls, player.equipped).keys()])
 	if args.has("wizard-test") and player:
 		# Test (with --enchant K, --pos by the start town's wizard): money, the bags open, at
 		# frame 100 the main weapon's enchantment drawn out.

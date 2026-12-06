@@ -42,7 +42,6 @@ var _charge_until := 0.0
 var _charge_dir := Vector3.ZERO
 var _charge_hit := false
 var _howled := false
-var _smoked := false
 var _phase := 0.0
 var _lunge := 0.0
 var _flinch := 0.0
@@ -61,6 +60,11 @@ var _steer_frame := 0
 var _progress_at := 0.0          ## stuck check: where it was, and when
 var _progress_pos := Vector3.ZERO
 var _detour_until := 0.0
+var _steer_goal := Vector3.INF   ## where it is going this frame (the hero, home), for LocalPath
+var _path := PackedVector3Array() ## the way round obstacles found (LocalPath.find), next point first
+var _path_goal := Vector3.ZERO
+var _path_next := 0.0            ## no new search before then
+var _path_check := 0.0           ## when to look again whether the straight way is free
 var _steer_last := 0.0            ## when it last steered (moving): a pause restarts the stuck check
 var _shield_at := 0.0
 
@@ -598,6 +602,7 @@ func _physics_process(dt: float) -> void:
 	if state == State.DEAD:
 		_dead_process(t)
 		return
+	_steer_goal = Vector3.INF
 	var p := World.player
 	var to_player := (p.global_position - global_position) if p else Vector3.ZERO
 	var dist := Vector2(to_player.x, to_player.z).length()
@@ -730,6 +735,7 @@ func _physics_process(dt: float) -> void:
 							reach = float(data.reach) + 0.45      # no clear shot (a wall between): come round it
 					if dist > reach:
 						want = Vector3(to_player.x, 0, to_player.z).normalized()
+						_steer_goal = global_position + to_player
 						if World.dungeon and World.dungeon.plan.has("links"):
 							want = _maze_way(p.global_position, t)       # the Labyrinth: round its walls
 					else:
@@ -757,6 +763,7 @@ func _physics_process(dt: float) -> void:
 				stats.buffs.clear()
 			else:
 				want = h.normalized()
+				_steer_goal = home
 				if World.dungeon and World.dungeon.plan.has("links"):
 					want = _maze_way(home, t)          # home round the Labyrinth's walls
 				speed = data.speed * 1.2
@@ -827,6 +834,7 @@ static var steering := true           ## off: straight at the goal (test: --no-s
 
 
 func _steer(want: Vector3, speed: float, t: float) -> Vector3:
+	var stuck := false
 	# Stuck check: less than a quarter of the expected way in half a second. Counted from when
 	# it set off: after standing (idle, or in reach of the hero) the last check was long ago at
 	# the same spot, which looked like being stuck, and every start began with a sidestep (a
@@ -838,14 +846,24 @@ func _steer(want: Vector3, speed: float, t: float) -> Vector3:
 	if t - _progress_at > 0.5:
 		var moved := Vector2(global_position.x - _progress_pos.x, global_position.z - _progress_pos.z).length()
 		if _progress_at > 0.0 and moved < speed * 0.5 * 0.25 and t > _detour_until:
+			stuck = true
 			if _steer_side == 0:
 				_steer_side = 1 if randf() < 0.5 else -1
 			_side_until = t + 2.0
 			_detour_until = t + 0.8
 			if OS.get_cmdline_user_args().has("--detour-log"):
-				print("DETOUR %s moved %.2f in %.1f s (state %d)" % [kind, moved, t - _progress_at, state])      # test
+				var hits: Array = []
+				for ci in get_slide_collision_count():
+					var sc := get_slide_collision(ci)
+					hits.append("%s n%s" % [(sc.get_collider() as Node).get_path() if sc.get_collider() is Node else "?", sc.get_normal().snapped(Vector3.ONE * 0.01)])
+				print("DETOUR %s moved %.2f in %.1f s (state %d) at %s vel %s floor %s hits %s" % [kind, moved, t - _progress_at, state, global_position.snapped(Vector3.ONE * 0.1), velocity.snapped(Vector3.ONE * 0.1), is_on_floor(), hits])      # test
 		_progress_at = t
 		_progress_pos = global_position
+	# A way round found on the grid (LocalPath): followed while there is one.
+	if _steer_goal.is_finite() and pathing and World.dungeon == null:
+		var pd := _path_steer(want, t, stuck)
+		if pd != Vector3.ZERO:
+			return pd
 	if t < _detour_until:
 		var d := want.rotated(Vector3.UP, deg_to_rad(80.0) * _steer_side)
 		return d if _clear(d) else want.rotated(Vector3.UP, deg_to_rad(120.0) * _steer_side)
@@ -873,6 +891,58 @@ func _steer(want: Vector3, speed: float, t: float) -> Vector3:
 	_steer_side = -_steer_side if _steer_side != 0 else 1
 	_steer_dir = Vector3.ZERO
 	return want
+
+
+## Round the obstacles on a planned way (LocalPath): searched when the way ahead is blocked or
+## it made no headway; followed point by point; searched again when the goal has moved off,
+## given up when the straight way to the goal is free. Zero: steer as before (the probes).
+static var pathing := true            ## off: probes only (test: --no-path)
+
+
+func _path_steer(want: Vector3, t: float, stuck: bool) -> Vector3:
+	var r: float = data.radius
+	var to_goal := Vector2(_steer_goal.x - global_position.x, _steer_goal.z - global_position.z).length()
+	if stuck and not _path.is_empty():
+		# On its way and still stuck: a sidestep first (the probes), then a new search (at once,
+		# the same way was found again and again, and it stood there).
+		_path.clear()
+		_path_next = t + 0.8
+		return Vector3.ZERO
+	if _path.is_empty():
+		# (Not right by the goal: there the hero's own body blocked the probes.)
+		if t < _path_next or to_goal < 3.0 or (not stuck and _clear(want)):
+			return Vector3.ZERO
+		_search_path(r, t)
+		if _path.is_empty():
+			return Vector3.ZERO
+	elif t >= _path_check:
+		_path_check = t + 0.3
+		if LocalPath.line_free(global_position, _steer_goal, r):
+			_path.clear()
+			return Vector3.ZERO
+		if Vector2(_steer_goal.x - _path_goal.x, _steer_goal.z - _path_goal.z).length() > 2.0 and t >= _path_next:
+			_search_path(r, t)            # (the goal moved off)
+	while not _path.is_empty() and Vector2(_path[0].x - global_position.x, _path[0].z - global_position.z).length() < 0.45:
+		_path.remove_at(0)
+	if _path.is_empty():
+		return Vector3.ZERO
+	var d := _path[0] - global_position
+	d.y = 0.0
+	return d.normalized()
+
+
+func _search_path(r: float, t: float) -> void:
+	var us := Time.get_ticks_usec()
+	var res := LocalPath.find(global_position, _steer_goal, r)
+	if not res.ok:
+		return                            # (no budget this frame: next one)
+	_path = res.pts
+	_path_goal = _steer_goal
+	_path_check = t + 0.3
+	# No way at all (walled in, or the goal on a roof): not again for a while.
+	_path_next = t + (0.5 if res.found or not _path.is_empty() else 2.0)
+	if OS.get_cmdline_user_args().has("--detour-log"):
+		print("PATH %s %d points (found %s), %.1f ms, %.1f m" % [kind, _path.size(), res.found, (Time.get_ticks_usec() - us) / 1000.0, global_position.distance_to(_steer_goal)])     # test
 
 
 ## Nothing that blocks within reach along `dir` (horizontal rays at knee height in the middle
@@ -925,12 +995,17 @@ func _sees_player(t: float) -> bool:
 		return false
 	var a := global_position + Vector3(0, 1.2, 0)
 	var b := p.global_position + Vector3(0, 1.2, 0)
-	if World.dungeon:
+	if _smoke_cut():
+		_sight = false                   # (Smoke Screen: no shot in or out; it comes in close)
+	elif World.dungeon:
 		_sight = World.dungeon.open_between(a, b)
 	else:
 		var q := PhysicsRayQueryParameters3D.create(a, b, 1, [get_rid()])
 		_sight = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 	return _sight
+
+
+const SPACING := 0.6                ## of two enemies' radii together they keep apart
 
 
 func _separation(to_player: Vector3, dist: float) -> Vector3:
@@ -942,7 +1017,10 @@ func _separation(to_player: Vector3, dist: float) -> Vector3:
 		var d := global_position - o.global_position
 		d.y = 0.0
 		var l := d.length()
-		var min_d: float = me + float(o.data.radius) + 0.3
+		# Shoulder to shoulder: their bodies are slimmer than the hit radius (which stays as it
+		# is, for the fight); kept apart by both radii and more, two blocked a maze corridor
+		# with room to spare.
+		var min_d: float = (me + float(o.data.radius)) * SPACING
 		if l < min_d:
 			sep += (d / l if l > 0.01 else Vector3(randf() - 0.5, 0, randf() - 0.5)) * (min_d - l)
 	var keep := me + 0.5
@@ -1027,12 +1105,24 @@ func _go_home() -> void:
 		p.set_target(null)
 
 
+## The abilities aimed at the hero from afar (Smoke Screen stops them at its edge).
+const RANGED_ABILITIES := ["sling_stone", "pistol_shot", "life_drain", "mesmerize", "web", "ancient_curse", "deep_chill"]
+
+
+## Smoke Screen between it and the hero (one inside the cloud, the other not).
+func _smoke_cut() -> bool:
+	var p := World.player
+	return p != null and not World.smokes.is_empty() and World.smoke_blocks(global_position, p.global_position)
+
+
 func _use_abilities(t: float, dist: float) -> void:
 	if t < silenced_until:
 		return
 	for a in data.abilities:
 		if t < float(_cooldowns.get(a, 0.0)):
 			continue
+		if a in RANGED_ABILITIES and _smoke_cut():
+			continue                         # (the rogue's Smoke Screen between: no shot)
 		match a:
 			"howl":
 				if not _howled:
@@ -1068,7 +1158,7 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist > 4.0 and dist < 25.0:
 					_cooldowns[a] = t + 30.0
 					Audio.sfx("crit", -6.0)
-					_hit_player(60.0, a)
+					_hit_player(60.0, a, false)
 			"dark_pact":
 				if not stats.has_buff(a):
 					stats.add_buff(a, 30.0, {"attack": 1.25, "magic": 1.25})
@@ -1186,11 +1276,6 @@ func _use_abilities(t: float, dist: float) -> void:
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff(a):
 					_cooldowns[a] = t + 25.0
 					stats.add_buff(a, 10.0, {"defense": 1.5})
-			"smoke_screen":
-				if not _smoked and stats.hp < stats.max_hp * 0.7:
-					_smoked = true
-					World.add_smoke(global_position, 5.0, 9.0)
-					callout("Smoke Screen", Color(0.8, 0.8, 0.8))
 
 
 ## An ability's name over him, above the nameplate (apart from the combat numbers, which
@@ -1415,7 +1500,7 @@ func _rush_impact(col: Object) -> void:
 
 
 ## Living statues: they move only while the hero isn't looking (off the screen, or behind a
-## wall); seen, they stand frozen mid-step (in reach they still strike). Idle, they stand like
+## wall); seen, they stand frozen mid-step (in a melee with the hero they fight). Idle, they stand like
 ## the statues they look like.
 var _statue_still := false
 var _statue_check := 0
@@ -1425,13 +1510,17 @@ var _statue_age := 0
 func _statue_process(_t: float) -> void:
 	_statue_age += 1
 	_statue_check -= 1
+	var dist := global_position.distance_to(World.player.global_position) if World.player else 99.0
+	# In a melee with the hero (within his weapon's reach of it and a little), it fights even when
+	# seen: frozen there, it stood just out of its own reach while the hero hit it from his.
+	var melee := state == State.CHASE and dist < Player.MELEE_RANGE + float(data.radius) + 0.5
 	if _statue_check <= 0:
 		_statue_check = 4
-		_statue_still = state == State.IDLE or (state == State.CHASE and _watched())
+		_statue_still = state == State.IDLE or (state == State.CHASE and not melee and _watched())
+	if melee:
+		_statue_still = false
 	if humanoid and _statue_age > 20:
-		var dist := global_position.distance_to(World.player.global_position) if World.player else 99.0
-		var striking := state == State.CHASE and dist < float(data.reach) + 0.6
-		humanoid.anim.tree.active = not _statue_still or striking or stats.dead
+		humanoid.anim.tree.active = not _statue_still or stats.dead
 
 
 func _watched() -> bool:
@@ -1572,13 +1661,15 @@ func _throw_stone() -> void:
 	tw.tween_callback(func():
 		ball.queue_free()
 		if not stats.dead and not p.stats.dead:
-			_hit_player(30.0, "")
+			_hit_player(30.0, "", false)
 			p.stats.slow(4.0, 0.7))
 	if humanoid:
 		humanoid.anim.play_shot("attack1")
 
 
 func _auto_attack() -> void:
+	if data.has("ranged") and _smoke_cut():
+		return                           # (Smoke Screen: no shot in or out of it)
 	if data.has("ranged"):
 		# Casters shoot a bolt instead of hitting (Frost Wisp: ice shard).
 		var p := World.player
@@ -1618,9 +1709,14 @@ func _hit_later(delay: float, power: float, label: String) -> void:
 		_hit_player(power, label))
 
 
-func _hit_player(power: float, label: String) -> void:
+func _hit_player(power: float, label: String, melee := true) -> void:
 	var p := World.player
 	if p == null or p.stats.dead:
+		return
+	if melee and p.stats.has_buff("evasion") and randf() < Player.EVASION:
+		# The rogue's Evasion: most blows go past him.
+		World.float_text(p.global_position + Vector3(0, 2.0, 0), "Dodge", Color(0.8, 0.8, 0.8), 36, p)
+		Audio.sfx("miss", -6.0)
 		return
 	var r := stats.roll_damage(p.stats, power, label == "")
 	p.stats.take_damage(r.amount, r.crit, stats)
@@ -1919,7 +2015,6 @@ func _respawn() -> void:
 	if _visual is BatSwarm:
 		(_visual as BatSwarm).reset()
 	_howled = false
-	_smoked = false
 	if humanoid:
 		humanoid.anim.set_move("idle")
 	if _canim:

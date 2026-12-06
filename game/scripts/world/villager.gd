@@ -66,6 +66,12 @@ const WIZARD_LOOK := {"mh": "male", "dress": {
 	"shoes": Color(0.12, 0.09, 0.07), "gear/mage_head": Color(0.1, 0.13, 0.36), "beard_full": Color(0.7, 0.7, 0.72)}}
 const WIZARD_NAMES := ["Aldous", "Merrin", "Thalben", "Ozric", "Belamir", "Fennick", "Quillon", "Erasmus", "Tobias",
 	"Alaric", "Cornelius", "Ignatius", "Barnaby", "Lucan", "Mordecai", "Percival", "Septimus", "Wendel"]
+## The town's tanner (Settlement): a leather apron over his shirt, gloves, rolled sleeves.
+const TANNER_LOOK := {"mh": "male", "dress": {"shirt": Color(0.62, 0.55, 0.42), "gear/leather_chest": Color(0.34, 0.2, 0.1),
+	"trousers": Color(0.26, 0.2, 0.14), "gear/belt": Color(0.18, 0.1, 0.05), "gear/leather_hands": Color(0.2, 0.1, 0.08),
+	"shoes": Color(0.2, 0.12, 0.06), "beard_chin": Color(0.3, 0.18, 0.09)}}
+const TANNER_NAMES := ["Hobb", "Wat", "Dickon", "Gervase", "Osric", "Ranulf", "Tibbot", "Hamon", "Jocelin", "Ulric",
+	"Ellis", "Godwin", "Piers", "Randal", "Stephen", "Warin"]
 var title := ""
 var role := ""                    ## under the name, in angle brackets: <Merchant>, <Wizard>, <Gambler>
 ## The town's gambler (Settlement): a dashing green doublet with gold, a feathered cap.
@@ -108,6 +114,8 @@ func _ready() -> void:
 		look = WIZARD_LOOK
 	elif look.is_empty() and outfit == "gambler":
 		look = GAMBLER_LOOK
+	elif look.is_empty() and outfit == "tanner":
+		look = TANNER_LOOK
 	elif look.is_empty() and outfit in TOWNSFOLK:
 		look = townsfolk_look(_rng)
 	_model.build(look if not look.is_empty() else {"outfit": dir + outfit, "pick": [1, 1, 1, 1, 1]})

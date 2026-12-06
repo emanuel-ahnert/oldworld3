@@ -1050,7 +1050,12 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
           [plane((0, 0, WAIST + 0.02), UP), plane((0, 0, ANKLE + 0.07), DOWN)], 0.008,
           lambda p: -0.0075 * np.clip((ANKLE + 0.19 - p[2]) / 0.12, 0, 1))     # (tucked in at the ankle: they came out over the sabatons)
     shell(G + "leather_hands", lambda i: DOM[i] in HANDS or (DOM[i] in FORE and near_wrist(i, 0.1)), gloves_cut(0.07), 0.004)
+    # Cloth handwraps: a thin layer over the hands and wrists (the wrapped strips are the shader's).
+    shell(G + "cloth_hands", lambda i: DOM[i] in HANDS or (DOM[i] in FORE and near_wrist(i, 0.12)), gloves_cut(0.09), 0.0025)
     boot(G + "leather_feet", ANKLE + 0.24, 0.008, shaft=0.018)
+    # A leather coat with full sleeves to the wrists (the brigandine: studs on it are the shader's).
+    shell(G + "leather_coat", lambda i: DOM[i] in TORSO | ARMS | {"Neck", "Hips", "LeftUpperLeg", "RightUpperLeg"},
+          [plane((0, 0, HEM), DOWN), plane((0, 0, NECK_Z - 0.01), UP)] + cuffs(), 0.017, loose(0.014, WAIST), smooth=CHEST_SMOOTH)
     # Mail: a hauberk to mid-thigh with full sleeves, chausses, mittens, boots.
     shell(G + "mail_chest", lambda i: DOM[i] in TORSO | ARMS | {"Neck", "Hips", "LeftUpperLeg", "RightUpperLeg"},
           [plane((0, 0, HEM - 0.01), DOWN), plane((0, 0, NECK_Z + 0.02), UP)] + cuffs(0.02), 0.02, plus(loose(0.015, WAIST), taper(0.012, WAIST)), smooth=CHEST_SMOOTH)
@@ -1223,6 +1228,7 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
 
 
     belt(G + "belt", WAIST - 0.035, WAIST + 0.01, 0.026)
+    belt(G + "sash", WAIST - 0.075, WAIST + 0.03, 0.03)          # a wide cloth sash (a robe's)
     def belt_from(piece, name, push=0.009):
         """A belt cut from a chest piece itself at the waist, a little further out (a hull round
         the waist poked in and out of the cuirass and the scales)."""
@@ -1279,10 +1285,11 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     # hull: the nose and lips don't show through) from the chin up to a slit for the eyes.
     def face_panel():
         return hull_obj("face", [(lambda i: DOM[i] == "Head" and V[i][1] < EYE_Y + 0.05 and abs(V[i][0]) < 0.075,
-                                  EYE_Z - 0.017, CHIN_Z - 0.02, False)], 0.016)
+                                  EYE_Z - 0.017, CHIN_Z - 0.02, False)], 0.011)
 
+    # (Close to the head: roomier it stood off the skull like a helmet, a brim over the brows.)
     shell(G + "leather_head", lambda i: mantle(i, 0.09), [("face", EYE_Y + 0.03, EYE_Z + 0.022, CHIN_Z - 0.03), plane((0, 0, NECK_Z - 0.045), DOWN)],
-          0.016, plus(volume(0.02, 0.015), brim(0.012), lambda p: 0.012 * np.clip((NECK_Z + 0.03 - p[2]) / 0.04, 0, 1)),
+          0.010, plus(volume(0.006, 0.006), brim(0.004), lambda p: 0.012 * np.clip((NECK_Z + 0.03 - p[2]) / 0.04, 0, 1)),
           join=face_panel)          # (the collar over the jerkin, not in it: they flickered)
     # Mail coif: close round the head, the face open, a collar of mail onto the shoulders.
     shell(G + "mail_head", lambda i: mantle(i, 0.11), [("face", EYE_Y + 0.025, EYE_Z + 0.025, CHIN_Z - 0.02), plane((0, 0, NECK_Z - 0.11), DOWN)],
@@ -1554,6 +1561,11 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     export_piece(G + "paladin_head", mesh_obj(G + "paladin_head", v_, f_, helm_uv, paladin_holes, rigid="Head"))
     hull(G + "paladin_mantle", [(lambda i: DOM[i] in {"Neck", "UpperChest", "Chest", "LeftShoulder", "RightShoulder", "Spine"}
                                  or min(np.linalg.norm(V[i] - s_) for s_ in SHO) < 0.12, NECK_Z + 0.01, NECK_Z - 0.2, False)], 0.05)
+    # A short shoulder cape over a robe or a jerkin (cloth and leather: the same, the shader's kind
+    # by the name), closer than the paladin's.
+    for nm_, inf_ in (("cloth_mantle", 0.034), ("leather_mantle", 0.03)):
+        hull(G + nm_, [(lambda i: DOM[i] in {"Neck", "UpperChest", "Chest", "LeftShoulder", "RightShoulder", "Spine"}
+                        or min(np.linalg.norm(V[i] - s_) for s_ in SHO) < 0.11, NECK_Z + 0.005, NECK_Z - 0.17, False)], inf_)
 
     # Shaman: a headband with bone beads hanging by the ears (the hair stays).
     band = V[[i for i in range(len(V)) if DOM[i] == "Head"]]

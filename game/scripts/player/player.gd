@@ -91,6 +91,8 @@ const ABILITIES_ROGUE := [
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
 	{"id": "vanish", "name": "Vanish", "key": 12, "level": 5, "energy": 20, "cd": 60.0, "self": true},
 	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 25, "cd": 0.0, "power_per_cp": 27.0},
+	{"id": "evasion", "name": "Evasion", "key": 13, "level": 6, "energy": 0, "cd": 30.0, "self": true},
+	{"id": "smoke_screen", "name": "Smoke Screen", "key": 14, "level": 7, "energy": 20, "cd": 20.0, "self": true},
 ]
 
 ## Priest (Oldworld2's Priest in real time): Holy damage, heals, a shield, Dark damage over time.
@@ -118,7 +120,7 @@ const ABILITIES_PALADIN := [
 const ABILITIES_WARLOCK := [
 	{"id": "hex_bolt", "name": "Hex Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Dark", "range": 30.0},
 	{"id": "siphon_life", "name": "Siphon Life", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
-	{"id": "drain_life", "name": "Drain Life", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "element": "Dark", "glow": "Nature", "range": 30.0},
+	{"id": "drain_life", "name": "Drain Life", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 18.0, "element": "Dark", "glow": "Nature", "range": 30.0},
 	{"id": "wither", "name": "Wither", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
 	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 8, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 70.0, "element": "Dark", "range": 30.0},
 	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 4, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
@@ -237,6 +239,8 @@ var potion_ready := 0.0
 var merchant_until := 0.0           ## near an inn's merchant until then (Settlement sets it)
 var gambler_until := 0.0            ## near a town's gambler until then (Settlement sets it)
 var gambler_name := ""
+var tanner_until := 0.0             ## near a town's tanner until then (Settlement sets it)
+var tanner_name := ""
 var merchant_key := ""
 var merchant_name := ""              ## that merchant's zone (Quests.key_of)
 ## Each merchant has MERCHANT_POTIONS potions; bought out, his supply comes back POTION_RESTOCK
@@ -376,9 +380,9 @@ const MH_HELMS := ["plate_head", "plate_head_barbute", "plate_head_kettle", "pla
 
 
 ## What the hero wears on the MakeHuman body (Humanoid.set_dress), from the equipped items:
-## each slot by its armour type; a cloth chest is the class's robe (trousers in its colour
-## under it), mail is scales over a mail shirt, plate goes over mail; nothing: a plain shirt,
-## trousers, shoes.
+## each slot by its armour type, its cut (Items.CHEST_STYLES), dye or finish and pattern; a
+## cloth chest undyed is the class's robe (trousers in its colour under it), mail is scales over
+## a mail shirt, plate goes over mail; nothing: a plain shirt, trousers, shoes.
 static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 	var d := {}
 	var kind := func(slot: String) -> String:
@@ -387,52 +391,80 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 	var rogue := class_id == "rogue"
 	var belt: Color = Items.LEATHER_DYES.black if rogue else MH_BELT
 	var plain: Array = MH_PLAIN_ROGUE if rogue else MH_PLAIN
+	var chest: Dictionary = equipped.get("chest", {})
+	var cc := _cloth_of(chest, robe)
 	match kind.call("chest"):
 		"cloth":
-			d["gear/cloth_robe"] = robe[0]
-			d["gear/belt"] = robe[2].lerp(robe[1], 0.6)
+			var st := Items.chest_style(chest)
+			d["gear/cloth_chest" if st == "tunic" else "gear/cloth_robe"] = _patterned(chest, cc[0], cc[1])
+			d["gear/sash" if st == "sashed" else "gear/belt"] = cc[1] if st == "sashed" else cc[2]
+			if st == "mantled":
+				d["gear/cloth_mantle"] = cc[1]
 		"leather":
-			d["gear/leather_chest"] = Items.leather_color(equipped.chest, class_id)
-			d["gear/belt"] = Items.leather_color(equipped.chest, class_id).darkened(0.35)     # the chest's dye
+			var lc := Items.leather_color(chest, class_id)
+			var st := Items.chest_style(chest)
+			d["gear/leather_coat" if st == "brigandine" else "gear/leather_chest"] = _patterned(chest, lc, LEATHER_SECOND)
+			d["gear/belt"] = lc.darkened(0.35)     # the chest's dye
+			if st == "mantled":
+				d["gear/leather_mantle"] = lc.darkened(0.15)
 		"mail":
-			d["gear/mail_chest"] = MH_RINGS
-			d["gear/scale_chest"] = MH_SCALES
-			d["gear/belt_outer"] = belt
+			var mc := _mail_of(chest)
+			d["gear/mail_chest"] = mc[0]
+			if Items.chest_style(chest) == "scale":
+				d["gear/scale_chest"] = _patterned(chest, mc[1], MAIL_SECOND if mc[1] != MAIL_SECOND else MH_STEEL)
+				d["gear/belt_outer"] = belt
+			else:
+				d["gear/belt"] = belt          # a plain hauberk, belted
 		"plate":
-			d["gear/mail_chest"] = MH_RINGS
-			d["gear/plate_chest"] = MH_STEEL
-			d["gear/plate_shoulders"] = MH_STEEL
-			d["gear/plate_arms"] = MH_STEEL
+			var pc: Variant = _plate_of(chest)
+			d["gear/mail_chest"] = _under_mail(chest)
+			d["gear/plate_chest"] = pc
+			d["gear/plate_shoulders"] = pc
+			if Items.chest_style(chest) != "half":
+				d["gear/plate_arms"] = pc      # (half plate: the mail sleeves show)
 			d["gear/belt_plate"] = belt
 		_:
 			d["shirt"] = plain[0]
 			d["gear/belt"] = belt
 	var robed: bool = kind.call("chest") == "cloth"
+	var legs: Dictionary = equipped.get("legs", {})
 	match kind.call("legs"):
 		"leather":
-			d["gear/leather_legs"] = Items.leather_color(equipped.legs, class_id).darkened(0.25)
+			d["gear/leather_legs"] = _patterned(legs, Items.leather_color(legs, class_id).darkened(0.25), LEATHER_SECOND)
 		"mail":
-			d["gear/mail_legs"] = MH_RINGS
+			d["gear/mail_legs"] = _mail_of(legs)[0]
 		"plate":
-			d["gear/mail_legs"] = MH_RINGS
-			d["gear/plate_legs"] = MH_STEEL
-			d["gear/plate_skirt"] = MH_STEEL
+			var pl: Variant = _plate_of(legs)
+			d["gear/mail_legs"] = _under_mail(legs)
+			d["gear/plate_legs"] = pl
+			d["gear/plate_skirt"] = pl
+		"cloth":
+			# Trousers in their own dye, else the robe's (darker).
+			var lc2 := _cloth_of(legs, robe)
+			d["trousers"] = _patterned(legs, (lc2[0] as Color).darkened(0.15) if legs.has("dye") or not robed else (cc[0] as Color).darkened(0.15), lc2[1])
 		_:
-			d["trousers"] = (robe[0] as Color).darkened(0.15) if robed else plain[1]
+			d["trousers"] = (cc[0] as Color).darkened(0.15) if robed else plain[1]
+	var hands: Dictionary = equipped.get("hands", {})
 	match kind.call("hands"):
+		"cloth":
+			# Handwraps: strips of cloth round hands and wrists (pattern 5), in their dye, else the
+			# robe's trim.
+			var hcl := _cloth_of(hands, robe)
+			d["gear/cloth_hands"] = [hcl[0] if hands.has("dye") else (robe[1] as Color).darkened(0.25), 5, hcl[1]]
 		"leather":
-			d["gear/leather_hands"] = Items.leather_color(equipped.hands, class_id).darkened(0.2)
+			d["gear/leather_hands"] = _patterned(hands, Items.leather_color(hands, class_id).darkened(0.2), LEATHER_SECOND)
 		"mail":
-			d["gear/mail_hands"] = MH_RINGS
+			d["gear/mail_hands"] = _mail_of(hands)[0]
 		"plate":
-			d["gear/plate_hands"] = MH_STEEL
+			d["gear/plate_hands"] = _plate_of(hands)
+	var feet: Dictionary = equipped.get("feet", {})
 	match kind.call("feet"):
 		"leather":
-			d["gear/leather_feet"] = Items.leather_color(equipped.feet, class_id).darkened(0.3)
+			d["gear/leather_feet"] = Items.leather_color(feet, class_id).darkened(0.3)
 		"mail":
 			d["gear/mail_feet"] = MH_LEATHER.darkened(0.35)
 		"plate":
-			d["gear/plate_feet"] = MH_STEEL
+			d["gear/plate_feet"] = _plate_of(feet)
 		_:
 			d["shoes"] = plain[2]
 	var head: Dictionary = equipped.get("head", {})
@@ -440,17 +472,21 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 	var class_head: Dictionary = CLASS_HEAD_LOOKS.get(String(head.get("class", "")), {})
 	for part: String in class_head:
 		d[part] = class_head[part] if class_head[part] != null else robe[0]
+	if not class_head.is_empty() and head.has("dye"):
+		# Dyed (found so, or at the Tanner): its main part in the dye, the trims as they are.
+		var main_part: String = CLASS_HEAD_MAIN.get(String(head["class"]), class_head.keys()[0])
+		d[main_part] = _dye_color_of(head)
 	match "" if not class_head.is_empty() else String(head.get("kind", "")):
 		"cloth":
 			var part := "gear/cloth_cap" if Items.cloth_style(head) == "jellycap" else "gear/cloth_head"
-			d[part] = hc[0] if not hc.is_empty() else robe[0]
+			d[part] = _patterned(head, hc[0] if not hc.is_empty() else robe[0], hc[1] if not hc.is_empty() else robe[1])
 		"leather":
-			d["gear/leather_head"] = hc[0] if not hc.is_empty() else (Items.LEATHER_DYES.black if rogue else MH_LEATHER.darkened(0.45))
+			d["gear/leather_head"] = _patterned(head, hc[0] if not hc.is_empty() else (Items.LEATHER_DYES.black if rogue else MH_LEATHER.darkened(0.45)), LEATHER_SECOND)
 		"mail":
-			d["gear/mail_head"] = MH_RINGS
+			d["gear/mail_head"] = _mail_of(head)[0]
 		"plate":
 			# One of four helmets, by the item (a great helm, a barbute, a kettle hat, a conical).
-			d["gear/" + MH_HELMS[absi(hash(String(head.get("name", "")))) % MH_HELMS.size()]] = MH_STEEL
+			d["gear/" + MH_HELMS[absi(hash(String(head.get("name", "")))) % MH_HELMS.size()]] = _plate_of(head)
 	# The class's hairstyle and beard (HAIRSTYLES, HEADS), made for the MakeHuman head.
 	var hd: Array = HEADS.get(class_id, [])
 	var style := "wild" if d.has("gear/shaman_band") else String(HAIRSTYLES.get(class_id, "neat"))   # (the band over long wild hair, as painted)
@@ -459,6 +495,62 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 		# (The rogue: a short full beard, kept to the jaw and meeting his hair.)
 		d[("beard_short" if class_id == "rogue" else "beard_full") if float(hd[1]) >= 0.8 else "beard_chin"] = hd[2]
 	return d
+
+
+## The second colours of the patterns: brass studs on leather, brass rows among the scales,
+## gilt on plate.
+const LEATHER_SECOND := Color(0.66, 0.52, 0.26)
+const MAIL_SECOND := Color(0.6, 0.46, 0.22)
+const PLATE_GILT := Color(0.85, 0.66, 0.28)
+
+
+## A piece's colour with its pattern: the colour, or [colour, pattern, second colour].
+static func _patterned(item: Dictionary, c: Color, second: Color) -> Variant:
+	var p := Items.pattern_index(item)
+	if p <= 0:
+		return c
+	if String(item.get("kind", "")) == "plate":
+		second = PLATE_GILT if p == 1 else c.darkened(0.6)
+	return [c, p, second]
+
+
+## The classes' own headgear: the part a dye goes on (else the first listed).
+const CLASS_HEAD_MAIN := {"paladin": "gear/paladin_head", "warlock": "gear/cloth_head", "priest": "gear/priest_head"}
+
+
+## A dyed piece's main colour (Items.dye_kind's palette; plate with its pattern).
+static func _dye_color_of(item: Dictionary) -> Variant:
+	var dk := Items.dye_kind(item)
+	if dk == "plate":
+		return _plate_of(item)
+	return Items.dye_color(dk, String(item.dye))
+
+
+## A cloth piece's [cloth, trim, belt]: its dye, else the class's robe.
+static func _cloth_of(item: Dictionary, robe: Array) -> Array:
+	var dy := String(item.get("dye", ""))
+	if Items.CLOTH_DYES.has(dy):
+		var cd: Array = Items.CLOTH_DYES[dy]
+		return [cd[0], cd[1], (cd[1] as Color).darkened(0.3)]
+	return [robe[0], robe[1], (robe[2] as Color).lerp(robe[1], 0.6)]
+
+
+## A mail piece's [rings, scales] (its finish).
+static func _mail_of(item: Dictionary) -> Array:
+	return Items.MAIL_FINISHES.get(String(item.get("dye", "")), [MH_RINGS, MH_SCALES])
+
+
+## The mail worn under plate (between the plates, the half-plate's sleeves, the knees): the
+## plate's finish a shade darker (plain rings shone blue from the sky under blackened plate).
+static func _under_mail(item: Dictionary) -> Color:
+	var c: Color = Items.PLATE_FINISHES.get(String(item.get("dye", "")), MH_STEEL)
+	return c.darkened(0.4)
+
+
+## A plate piece's steel (its finish), with its pattern.
+static func _plate_of(item: Dictionary) -> Variant:
+	var c: Color = Items.PLATE_FINISHES.get(String(item.get("dye", "")), MH_STEEL)
+	return _patterned(item, c, PLATE_GILT)
 
 
 ## The class's look for Humanoid.build (also the title screen's hero preview).
@@ -1034,6 +1126,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 			return "You must face the target"    # (any_facing: the warlock's instant dots, behind him too)
 		if float(a.range) > 6.0 and not in_sight(global_position, target):
 			return "Target not in line of sight"         # (a wall, the dungeon's rock, a hill between)
+		if float(a.range) > 6.0 and World.smoke_blocks(global_position, target.global_position):
+			return SMOKE_HIDES                           # (Smoke Screen: one inside, one outside)
 		return ""
 	if a.id == "charge":
 		if stats.in_combat() and not has_passive("Juggernaut"):
@@ -1404,7 +1498,7 @@ func _execute(a: Dictionary) -> void:
 			_melee_hit(float(a.power), "strike", 1.0)
 		"poisoned_blade":
 			_melee_hit(float(a.power), "attack2", 1.0, false, 0.0, "Physical", func(e: Enemy):
-				e.stats.add_dot("poison", 15.0, 0.04, stats)
+				_poison_blade(e)
 				e.stats.slow(15.0, 0.5, "Crippled"))
 		"cheap_shot":
 			_melee_hit(float(a.power), "attack1", 1.0, true, 0.0, "Physical", _stun.bind(3.0))      # can't be dodged
@@ -1426,6 +1520,17 @@ func _execute(a: Dictionary) -> void:
 				e.engage())
 		"stealth":
 			_set_stealth(not stealthed)
+		"evasion":
+			# Evasion: EVASION of the melee blows dodged for 15 s (Enemy._hit_player).
+			stats.add_buff("evasion", 15.0, {})
+			SpellFx.impact(global_position + Vector3(0, 1.0, 0), "Physical", 0.8)
+			Audio.sfx("miss", -4.0, 0.8)
+		"smoke_screen":
+			# Smoke Screen: a cloud round him for 8 s; no ranged attack or spell crosses its edge
+			# (World.smoke_blocks), in or out.
+			var g := Vector3(global_position.x, World.height_at(global_position.x, global_position.z) + 1.0, global_position.z)
+			World.add_smoke(g, SMOKE_R, 8.0)
+			Audio.sfx("magic", -8.0, 0.6)
 		"vanish":
 			# Into the shadows mid-fight: every debuff gone, the enemies lose him (they go back
 			# where they came from), the fight over, and he is in stealth.
@@ -1563,10 +1668,15 @@ func _bolt(a: Dictionary) -> void:
 		e.engage(), 1.7 if a.id == "fireball" else 1.0)
 
 
-## Smoke between the hero and a target farther than World.SMOKE_CLEAR: half the ranged attacks
-## and spells miss ("Miss", the miss sound); melee isn't hindered.
+## Smoke Screen between the hero and a target (one inside the cloud, the other outside): a
+## shot or spell already on its way when the cloud came is lost ("Miss"); melee isn't hindered.
+const SMOKE_HIDES := "The smoke hides the target"
+const SMOKE_R := 5.0               ## m: Smoke Screen's cloud
+const EVASION := 0.7               ## of the melee blows dodged under Evasion
+
+
 func _smoke_miss(e: Enemy) -> bool:
-	if World.smoke_blocks(global_position + Vector3(0, 1.4, 0), e.global_position + Vector3(0, 1.0, 0)) and randf() < 0.5:
+	if World.smoke_blocks(global_position, e.global_position):
 		World.float_text(e.global_position + Vector3(0, 1.6, 0), "Miss", Color(0.8, 0.8, 0.8), 40, e)
 		Audio.sfx("miss")
 		return true
@@ -1644,6 +1754,10 @@ func _cast_process(t: float, moving: bool) -> void:
 			casting = {}
 			message.emit("Target not in line of sight")     # (gone behind a wall while it was cast)
 			return
+		if needs_target and float(a.get("range", 0.0)) > 6.0 and e is Enemy and World.smoke_blocks(global_position, e.global_position):
+			casting = {}
+			message.emit(SMOKE_HIDES)
+			return
 		_spend_and_cooldown(a, t)
 		# The spell goes to whom it was begun on, whoever is targeted now (a target changed
 		# mid-cast took it); the target as it is now afterwards.
@@ -1674,13 +1788,17 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			if OS.get_cmdline_user_args().has("--dmg-log"):
 				print("EVOCATION tick %d: +%d mana, now %d / %d" % [n, roundi(add), roundi(stats.mana), roundi(stats.max_mana)])      # test
 		"drain_life":
-			# Drain Life: 2% of the target's max health a second, the warlock healed as much.
+			# Drain Life: Dark spell damage every second (three times Siphon Life's a second: it
+			# holds the warlock still), the warlock healed as much. (It was 2% of the target's
+			# max health: big enemies melted as fast as small ones.)
 			var e: Enemy = casting.target
 			if _drain_holds(e):
-				var amt := maxi(1, roundi(e.stats.max_hp * DRAIN_SHARE))
-				e.stats.take_damage(amt, false, stats)
+				var r := stats.roll_spell(e.stats, float(a.power), "Dark")
+				var hp0 := e.stats.hp
+				e.stats.take_damage(r.amount, r.crit, stats)
 				stats.mark_combat()
 				e.engage()
+				var amt := maxi(1, hp0 - maxi(e.stats.hp, 0))
 				stats.heal(amt)
 				World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % amt, Color(0.45, 1.0, 0.45), 32, self)
 		"blizzard":
@@ -1694,13 +1812,11 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 					e.engage()
 
 
-const DRAIN_SHARE := 0.02            ## Drain Life: of the target's max health per second
-
-
 ## Drain Life goes on while its target lives, is in range (a little slack) and in sight.
 func _drain_holds(e: Variant) -> bool:
 	return e is Enemy and is_instance_valid(e) and not e.stats.dead \
-		and e.global_position.distance_to(global_position) < 33.0 and in_sight(global_position, e)
+		and e.global_position.distance_to(global_position) < 33.0 and in_sight(global_position, e) \
+		and not World.smoke_blocks(global_position, e.global_position)
 
 
 func _end_channel() -> void:
@@ -1979,6 +2095,8 @@ const CONCUSSIVE_TIME := 4.0
 
 ## An arrow (Hunter): a projectile, physical damage with the element's chart and affinity.
 func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
+	if World.smoke_blocks(global_position, e.global_position):
+		return                           # (Smoke Screen between: no shot)
 	model.anim.play_shot("release")
 	Audio.sfx("bow_shot%d" % (randi() % 3 + 1), -3.0)
 	stats.mark_combat()
@@ -2091,9 +2209,17 @@ func _from_stealth() -> bool:
 	return stealthed or _opener
 
 
+## The time between auto-attack swings: Combat Specialization (rogue, level 6) swings 15% faster
+## (each blow as strong: more damage a second).
+func _swing() -> float:
+	return stats.swing_time / (1.15 if has_passive("Combat Specialization") else 1.0)
+
+
 func _break_stealth() -> void:
 	if stealthed:
 		stealthed = false
+		if has_passive("Master of Subtlety"):
+			stats.add_buff("subtlety", 5.0, {"damage": 1.3})     # (rogue, level 6) out of the shadows: +30% damage for 5 s
 		if model.mat:
 			model.mat.set_shader_parameter("stealth", 0.0)
 		model.set_fade(0.0)
@@ -2186,9 +2312,9 @@ func _combat_process(t: float) -> void:
 			return
 	if auto_attacking and target and t >= _swing_at and not stats.stunned() and casting.is_empty():
 		if _target_distance() <= _melee_reach(target) and _facing_target(75.0 if _moving() else 60.0):
-			_swing_at = t + stats.swing_time
+			_swing_at = t + _swing()
 			if _dual_wield() and _off_swing_at < t + 0.2:
-				_off_swing_at = t + stats.swing_time * 0.5      # the off hand between the main's swings
+				_off_swing_at = t + _swing() * 0.5      # the off hand between the main's swings
 			stats.auto_hit = true
 			_melee_hit(Rules.swing_power(stats.swing_time), _next_attack, 1.0)
 			stats.auto_hit = false
@@ -2196,7 +2322,7 @@ func _combat_process(t: float) -> void:
 			_next_attack = {"attack1": "attack2", "attack2": "attack3"}.get(_next_attack, "attack1")
 	if _dual_wield() and auto_attacking and target and t >= _off_swing_at and not stats.stunned() and casting.is_empty():
 		if _target_distance() <= _melee_reach(target) and _facing_target(75.0 if _moving() else 60.0):
-			_off_swing_at = t + stats.swing_time
+			_off_swing_at = t + _swing()
 			stats.auto_hit = true
 			# With the off-hand weapon's own Damage (in place of the main hand's).
 			var main_mult := stats.weapon_mult
@@ -2343,6 +2469,17 @@ const PLAGUE_REACH := 10.0         ## m: Plaguebringer spreads to enemies this n
 const PLAGUE_TARGETS := 2
 
 
+## Poisoned Blade's venom: POISON_POWER of Nature damage (rolled now, like a hit) over
+## POISON_TICKS ticks; it took a share of the target's health (a boss lost hundreds a tick).
+const POISON_POWER := 60.0
+const POISON_TICKS := 5
+
+
+func _poison_blade(e: Enemy) -> void:
+	var r := stats.roll_damage_elem(e.stats, POISON_POWER, "Nature")
+	e.stats.add_dot_amount("poison", POISON_TICKS, ceili(float(r.amount) / POISON_TICKS), stats)
+
+
 ## Wither or Siphon Life on `e`, its full duration (cast, or spread by Plaguebringer).
 func warlock_dot(e: Enemy, id: String) -> void:
 	var d: Array = WARLOCK_DOTS[id]
@@ -2399,7 +2536,9 @@ func _on_died(killer: Combatant) -> void:
 	_stop_whirl()
 	model.anim.set_move("death")
 	Audio.sfx("defeat")
-	message.emit(("You have been slain by %s." % slain_by if slain_by != "" else "You died.") + " You wake up at the last checkpoint…")
+	died_falling = slain_by == "" and Combatant.now() - _fell_at < 1.0
+	var how := ("You have been slain by %s." % slain_by) if slain_by != "" else ("You fell to your death." if died_falling else "You died.")
+	message.emit(how + " You wake up at the last checkpoint…")
 	stats.last_combat = -100.0
 	for e in World.enemies:
 		if e.state == Enemy.State.CHASE:
@@ -2440,7 +2579,7 @@ var respawned_at := -100.0          ## when the hero last woke at a checkpoint
 
 const KILLING_SPREE_TIME := 5.0
 var flurries := 0                    ## Blade Flurry's extra hits (counted for the tests)
-const BLADE_FLURRY := 0.3            ## chance a melee hit also strikes another enemy nearby
+const BLADE_FLURRY := 0.5            ## chance a melee hit also strikes another enemy nearby
 const FLURRY_RANGE := 6.0            ## m from the struck enemy
 
 
@@ -2471,7 +2610,8 @@ func _blade_flurry(e: Enemy, power: float, extra: float) -> void:
 	best.stats.take_damage(r.amount, r.crit, stats)
 	best.engage()
 	flurries += 1
-	World.float_text(best.global_position + Vector3(0, 2.0, 0), "Blade Flurry" if has_passive("Blade Flurry") else "Rampage", Color(0.85, 0.9, 1.0), 28, best)
+	if not has_passive("Blade Flurry"):
+		World.float_text(best.global_position + Vector3(0, 2.0, 0), "Rampage", Color(0.85, 0.9, 1.0), 28, best)     # (Blade Flurry's too often to announce)
 	_sudden_death(best)
 	Audio.hit(weapon_sound(), r.crit, -4.0, best.surface())
 
@@ -2503,7 +2643,8 @@ func on_kill(e: Enemy) -> void:
 		for q in World.dungeon.boss_killed(e):
 			message.emit("%s: complete! Return to the inn." % q.title)
 			Audio.sfx("stat_up")
-	for q in quests.on_kill(e.kind, e.champion if e.rank == "" else ""):
+	var champ := e.champion if e.rank == "" else ""
+	for q in quests.on_kill(e.kind, champ, Quests.champion_key(e).get_slice("|", 0) if champ != "" else ""):
 		message.emit("%s: complete! Return to the inn." % q.title)
 		Audio.sfx("stat_up")
 	if not quests.active.is_empty():
@@ -2794,6 +2935,8 @@ func _physics_process(dt: float) -> void:
 	if local.length() > 1.0:
 		local = local.normalized()
 	stats.check_wading(global_position)
+	if flying():
+		stats.wading = false               # (over the water on his wings: not slowed, no ripples)
 	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed") \
 		* (1.2 if has_passive("Superior Specimen") else 1.0) \
 		* (1.2 if has_passive("Demonic Mastery") else 1.0)         # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16)
@@ -2830,13 +2973,18 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity.x = wish.x
 		velocity.z = wish.z
+	var in_air := not is_on_floor()
 	if is_on_floor():
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_VELOCITY
 	else:
-		velocity.y -= GRAVITY * dt
+		velocity.y -= GRAVITY * dt * (0.5 if slow_falling() else 1.0)
+	var fall_speed := -velocity.y
 	move_and_slide()
-	Wake.stir(self, Vector2(velocity.x, velocity.z).length())
+	if in_air and is_on_floor():
+		_land(fall_speed)
+	if not flying():
+		Wake.stir(self, Vector2(velocity.x, velocity.z).length())
 	_animate(local, speed, dt)
 
 
@@ -3263,6 +3411,30 @@ func near_gambler() -> bool:
 	return Combatant.now() < gambler_until
 
 
+func near_tanner() -> bool:
+	return Combatant.now() < tanner_until
+
+
+## At a town's tanner: the armour piece `it` (worn or in the bags) dyed `dye` (or given that
+## finish), for Items.dye_cost.
+func dye_item(it: Dictionary, dye: String) -> void:
+	if not near_tanner() or not Items.dyeable(it) or not dye in Items.dyes_for(Items.dye_kind(it)):
+		return
+	if String(it.get("dye", "")) == dye:
+		return
+	var cost := Items.dye_cost(it)
+	if money < cost:
+		message.emit("%s: that's %s, and you have %s" % [tanner_name, Items.money_text(cost), Items.money_text(money)])
+		return
+	money -= cost
+	Items.dye(it, dye)
+	message.emit("%s: your %s, %s (%s)" % [tanner_name, it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
+	Audio.sfx("coins", -4.0)
+	apply_gear()
+	inventory_changed.emit()
+	saved_point.emit()
+
+
 ## Gambling (Items.gamble): pays the price, the item is made now and goes into the bags.
 func gamble(base: Dictionary) -> bool:
 	if not near_gambler():
@@ -3602,7 +3774,7 @@ func _fly_process(dt: float) -> void:
 		_fly_want = true
 	elif _fly_off > 0.25:
 		_fly_want = false
-	var goal := HOVER + 0.03 * sin(Time.get_ticks_msec() / 1000.0 * 2.2) if _fly_want else 0.0
+	var goal := HOVER if _fly_want else 0.0
 	if model:
 		model.set_fly(_fly_want)         # the flying pose: leaning forward, legs hanging, arms bent
 	# A spring, a little under-damped (lift-off overshoots a bit, landing bumps once), stepped in
@@ -3630,7 +3802,47 @@ func _ground_tilt(dt: float) -> void:
 	model.rotation.x = lerpf(model.rotation.x, want.x, k)
 	model.rotation.z = lerpf(model.rotation.z, want.y, k)
 	_drop = lerpf(_drop, drop, k)                     # (sitting down, lying dead: eased)
-	model.position.y = _drop + _fly_h                 # (the lift-off and the landing as they are, on top)
+	model.position.y = _drop + _fly_h + _fly_bob()    # (the lift-off and the landing as they are, on top)
+
+
+## Flying, he rides up and down with the wing beats (FLY_BOB m each way): lifted by each
+## downstroke, sinking a little as the wings come up again. Added straight on (through the
+## spring it came out smaller and late).
+const FLY_BOB := 0.1
+func _fly_bob() -> float:
+	var up := clampf(_fly_h / HOVER, 0.0, 1.0)
+	if up <= 0.0:
+		return 0.0
+	var ph := _wings.beat_phase() if _wings != null else Time.get_ticks_msec() / 1000.0 * 1.5 * TAU
+	return -sin(ph - 0.5) * FLY_BOB * up
+
+
+## Falling: landing faster than from FALL_SAFE m hurts, FALL_HURT of max health for every
+## metre more (from about 26 m it kills). Measured by the speed at landing, not the height
+## (a teleport down into a dungeon is no fall).
+const FALL_SAFE := 6.0
+const FALL_HURT := 0.05
+var _fell_at := -100.0               ## when a fall last hurt him (the death message)
+var died_falling := false            ## the last death was a fall
+
+
+func _land(speed: float) -> void:
+	var height := speed * speed / (2.0 * GRAVITY)       # (as from how high, falling freely)
+	if OS.get_cmdline_user_args().has("--fall-log"):
+		print("LAND at %.1f m/s, as from %.1f m, hp %d/%d" % [speed, height, stats.hp, stats.max_hp])     # test
+	if height <= FALL_SAFE or stats.dead:
+		return
+	var dmg := maxi(1, ceili(stats.max_hp * FALL_HURT * (height - FALL_SAFE)))
+	_fell_at = Combatant.now()
+	stats.take_damage(dmg, false, null)
+	World.float_text(global_position + Vector3(0, 2.2, 0), "-%d" % dmg, Color(1, 0.3, 0.25), 36, self)
+	Audio.sfx("hit", -2.0, 0.7)
+
+
+## Slow fall (warlock, Demonic Mastery): falling faster than off a jump, his wings beat and he
+## falls at half the speed (half the pull: and half as hard a landing).
+func slow_falling() -> bool:
+	return has_passive("Demonic Mastery") and not is_on_floor() and velocity.y < -(JUMP_VELOCITY + 0.5)
 
 
 ## Lava (a volcano's crater, flows and lake): in it or right next to it the hero burns,

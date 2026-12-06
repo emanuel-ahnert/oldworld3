@@ -32,6 +32,12 @@ static func key_of(cell: Vector2i) -> String:
 	return "%d,%d" % [cell.x, cell.y]
 
 
+## A zone's champion as its bounty names it: "x,z|name" (the zone it stands in by its home;
+## two zones of a kind can draw the same name, and both were marked and counted).
+static func champion_key(e: Enemy) -> String:
+	return "%s|%s" % [key_of(Vector2i(roundi(e.home.x / Terrain.SIZE), roundi(e.home.z / Terrain.SIZE))), e.champion]
+
+
 ## The hero reached the inn of zone z: hand in finished quests, then take on the board's quests.
 ## Returns the finished quests (the caller gives the rewards).
 func visit_inn(z: Zone, hero_level := 0) -> Array:
@@ -116,7 +122,7 @@ func sync_champion(z: Zone) -> void:
 func sync_lairs(z: Zone) -> Array:
 	var out := []
 	for i in z.dungeons.size():
-		var total: int = Dungeon.plan_of(Dungeon.seed_of(z, i, lair_round(key_of(z.cell))), String(z.dungeons[i].kind)).bosses.size()
+		var total: int = Dungeon.plan_of(Dungeon.seed_of(z, i, lair_round(key_of(z.cell))), String(z.dungeons[i].kind), z.difficulty).bosses.size()
 		out += sync_lair(z, i, total)
 	return out
 
@@ -136,7 +142,7 @@ func _post_lair(z: Zone) -> void:
 	var key := key_of(z.cell)
 	var r := lair_round(key)
 	var spot: Dictionary = z.dungeons[0]
-	var plan := Dungeon.plan_of(Dungeon.seed_of(z, 0, r), String(spot.kind))
+	var plan := Dungeon.plan_of(Dungeon.seed_of(z, 0, r), String(spot.kind), z.difficulty)
 	active.append({
 		"zone": key, "zone_name": z.zone_name, "kind": "lair", "lair": 0, "dungeon": String(spot.kind),
 		"title": "Clear the %s" % Dungeon.title(String(spot.kind)),
@@ -243,10 +249,10 @@ static func _plural(n: String) -> String:
 ## An enemy of this kind died to the hero (`champion`: its name if it was one; a champion's
 ## bounty counts only that champion, a hunt any of its kind). Returns the quests that just
 ## became complete.
-func on_kill(kind: String, champion := "") -> Array:
+func on_kill(kind: String, champion := "", zone_key := "") -> Array:
 	var finished := []
 	for q in active:
-		if q.has("champion") and q.champion != champion:
+		if q.has("champion") and (q.champion != champion or q.zone != zone_key):
 			continue
 		if q.kind == kind and int(q.have) < int(q.need):
 			q.have = int(q.have) + 1

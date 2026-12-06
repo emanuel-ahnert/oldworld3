@@ -2,8 +2,8 @@ class_name Settlement
 extends Node3D
 ## The zone's settlement and road shrines (design/world.md, section 3): the inn north of the
 ## plaza, houses around it (clear of the roads), a well on the plaza, and a checkpoint shrine
-## halfway along each long road. The inn and shrines are checkpoints: coming close outside of
-## combat makes one the respawn point and heals fully.
+## halfway along each long road. Entering the town makes its inn the respawn point (quietly);
+## coming close to the inn outside of combat heals fully.
 
 const CHECK_RADIUS := 6.0
 ## The gate guards in each land's own dress, on the MakeHuman body (Humanoid._build_mh): knights
@@ -51,6 +51,12 @@ const BOARD_TURN_IN := 10.0           ## (the new game's start, by the inn, is j
 const WIZARD_REACH := 5.0
 const GAMBLER_AT := Vector3(13.0, 0, 7.0)      ## zone-local, the plaza's south-east
 const GAMBLER_REACH := 5.0
+## The tanner (dyes armour: Player.dye_item), his hide rack and dye vats beside him (HideRack).
+const TANNER_AT := Vector3(-12.0, 0, 10.0)     ## zone-local, the plaza's south-west
+const TANNER_REACH := 5.0
+const RACK_AT := Vector3(-15.2, 0, 11.6)
+var tanner_name := ""
+var _at_tanner := false
 ## The grassland start town's gambler (in every other town a name drawn like the others').
 const GAMBLER_HOME_NAME := "Mirco Chudoba"
 var gambler_name := ""
@@ -65,7 +71,6 @@ const MERCHANT_REACH := 5.0
 var _at_wizard := false
 var _in_town = null             ## null until first checked (starting in the town: no banner)
 var checkpoints: Array[Dictionary] = []     ## {name, pos, spawn}
-var _active := -1
 
 
 ## Shrine spots, computed before vegetation so trees keep clear of them.
@@ -208,6 +213,16 @@ func build(zone: Zone, seed: int) -> void:
 	gb.role = "Gambler"
 	gb.setup("gambler", GAMBLER_AT, terrain, false, seed + 9)
 	add_child(gb)
+	# The tanner (dyes armour), by his rack of hides and his vats.
+	var tn := Villager.new()
+	var trng := RandomNumberGenerator.new()
+	trng.seed = hash([seed, "tanner"])
+	tanner_name = Villager.TANNER_NAMES[trng.randi() % Villager.TANNER_NAMES.size()]
+	tn.title = tanner_name
+	tn.role = "Tanner"
+	tn.setup("tanner", TANNER_AT, terrain, false, seed + 11)
+	add_child(tn)
+	HideRack.build(self, terrain, RACK_AT, deg_to_rad(-55.0))
 	Well.build(self, terrain, Vector3(6, 0, -6), 0.3)
 	# The palisade round the village, open to the roads; two guards inside each gate, facing out.
 	var wall := Palisade.new()
@@ -302,6 +317,8 @@ func _process(_dt: float) -> void:
 	if in_town and _in_town == false:
 		var z := get_parent() as Zone
 		p.entered_town.emit(z.town_name, z.zone_name)
+	if in_town and _in_town != true:
+		_bind(p)                              # (starting in the town too: no banner, but the inn)
 	_in_town = in_town
 	var wg := to_global(WIZARD_AT)
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
@@ -333,6 +350,14 @@ func _process(_dt: float) -> void:
 		p.gambler_until = Combatant.now() + 0.5
 		p.gambler_name = gambler_name
 	_at_gambler = near_gambler
+	var tg := to_global(TANNER_AT)
+	var near_tanner := tanner_name != "" and Vector2(p.global_position.x - tg.x, p.global_position.z - tg.z).length() < TANNER_REACH
+	if near_tanner:
+		if not _at_tanner:
+			p.message.emit("%s <Tanner>: \"Tired of that colour? Leather, cloth, even steel: I dye it, blacken it, gild it. For a price.\"" % tanner_name)
+		p.tanner_until = Combatant.now() + 0.5
+		p.tanner_name = tanner_name
+	_at_tanner = near_tanner
 	if p.stats.in_combat():
 		return
 	for i in checkpoints.size():
@@ -341,12 +366,22 @@ func _process(_dt: float) -> void:
 			if p.stats.hp < p.stats.max_hp:
 				p.stats.hp = p.stats.max_hp
 			var cs: Vector3 = c.spawn
-			if _active != i and Vector2(p.checkpoint.x - cs.x, p.checkpoint.z - cs.z).length() < 1.5:
-				_active = i                       # already the hero's (a new game starts at the inn): no message
-			if _active != i:
-				_active = i
-				var sp: Vector3 = c.spawn
-				p.checkpoint = Vector3(sp.x, World.height_at(sp.x, sp.z) + 0.3, sp.z)
-				p.message.emit("Checkpoint: %s" % c.name)
-				Audio.sfx("heal")
-				p.saved_point.emit()
+			if Vector2(p.checkpoint.x - cs.x, p.checkpoint.z - cs.z).length() >= 1.5:
+				_set_checkpoint(p, i)             # (not already his)
+
+
+## Into the town: its inn becomes the hero's checkpoint at once (in combat too), quietly.
+func _bind(p: Player) -> void:
+	for i in checkpoints.size():
+		if checkpoints[i].name == "the inn":
+			var cs: Vector3 = checkpoints[i].spawn
+			if Vector2(p.checkpoint.x - cs.x, p.checkpoint.z - cs.z).length() >= 1.5:
+				_set_checkpoint(p, i)             # (not already his)
+			return
+
+
+## The checkpoint set and the game saved; no message (it said "Checkpoint: the inn" each time).
+func _set_checkpoint(p: Player, i: int) -> void:
+	var sp: Vector3 = checkpoints[i].spawn
+	p.checkpoint = Vector3(sp.x, World.height_at(sp.x, sp.z) + 0.3, sp.z)
+	p.saved_point.emit()

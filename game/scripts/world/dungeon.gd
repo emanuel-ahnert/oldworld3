@@ -210,8 +210,10 @@ static func seed_of(z: Zone, i: int, p_round: int) -> int:
 
 
 ## The layout, from the seed: tunnels as polylines with a radius per point (the entry first),
-## caves as circles (the hub first, then the boss chambers in tunnel order).
-static func plan_of(seed: int, p_kind := "goblin_lair") -> Dictionary:
+## caves as circles (the hub first, then the boss chambers in tunnel order, then the side
+## chambers). Bigger with the zone's difficulty (`diff`): longer ways, more of them, and more
+## side chambers and dead-end grottos off them.
+static func plan_of(seed: int, p_kind := "goblin_lair", diff := 1) -> Dictionary:
 	var straight := bool(KINDS.get(p_kind, {}).get("straight", false))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -219,19 +221,72 @@ static func plan_of(seed: int, p_kind := "goblin_lair") -> Dictionary:
 		return _maze_plan(rng)
 	var r := rng.randf()
 	var n := 2 if r < 0.35 else (3 if r < 0.8 else 4)
+	if diff >= 4 and n < 4 and rng.randf() < 0.5:
+		n += 1                           # (a way more, further out)
+	var size := size_of(diff)
 	for attempt in 80:
-		var p := _try_plan(rng, n if attempt < 60 else 2, false, straight)
+		var p := _try_plan(rng, n if attempt < 60 else 2, false, straight, size, diff)
 		if not p.is_empty():
 			return p
-	return _try_plan(rng, 2, true, straight)
+	return _try_plan(rng, 2, true, straight, size, diff)
+
+
+## How much longer a dungeon's ways are at difficulty `diff` (1 at the first zone, at most 2).
+static func size_of(diff: int) -> float:
+	return minf(1.0 + 0.2 * (diff - 1), 2.0)
 
 
 static func _dir(h: float) -> Vector2:
 	return Vector2(sin(h), -cos(h))        # h = 0: -Z (into the lair)
 
 
+## Whether a new stretch (`mine`, 1 m apart) or cave keeps clear of everything laid out.
+static func _clear_of(mine: Array, dense: Array, caves: Array, skip_first := 3) -> bool:
+	for other in dense:
+		for q: Vector2 in other:
+			for m: Vector2 in mine.slice(skip_first):
+				if m.distance_to(q) < 2.0 * TUNNEL_R + 2.5:
+					return false
+	for c in caves:
+		for m: Vector2 in mine.slice(skip_first):
+			if m.distance_to(c.c) < float(c.r) + TUNNEL_R + 2.5:
+				return false
+	return true
+
+
+static func _cave_clear(c: Vector2, cr: float, dense: Array, caves: Array, skip: Array = []) -> bool:
+	for k in dense.size():
+		if k in skip:
+			continue
+		for q: Vector2 in dense[k]:
+			if c.distance_to(q) < cr + TUNNEL_R + 2.5:
+				return false
+	for o in caves:
+		if c.distance_to(o.c) < cr + float(o.r) + 3.0:
+			return false
+	return true
+
+
+## A winding stretch from `from` heading `base`, `length` m.
+static func _walk(rng: RandomNumberGenerator, from: Vector2, base: float, length: float, straight: bool) -> Dictionary:
+	var pts: Array[Vector2] = [from]
+	var rads: Array = [TUNNEL_R]
+	var hd := base
+	var walked := 0.0
+	while walked < length - 0.1:
+		var step := minf(rng.randf_range(4.5, 6.5), length - walked)
+		var bend := 0.12 if straight else 0.45
+		hd = lerp_angle(hd + rng.randf_range(-bend, bend), base, 0.3)
+		pts.append(pts.back() + _dir(hd) * step)
+		rads.append(TUNNEL_R * (0.95 if straight else rng.randf_range(0.85, 1.2)))
+		walked += step
+	return {"pts": pts, "r": rads, "hd": hd}
+
+
 ## straight: a built crypt's corridors (the Mausoleum): little turning, one width.
-static func _try_plan(rng: RandomNumberGenerator, n: int, force := false, straight := false) -> Dictionary:
+## Each way from the hub: a tunnel to its boss chamber; a long one passes through a side chamber
+## on its way, and from a side chamber a short tunnel may branch off to a dead-end grotto.
+static func _try_plan(rng: RandomNumberGenerator, n: int, force := false, straight := false, size := 1.0, diff := 1) -> Dictionary:
 	var entry: Array[Vector2] = [Vector2(0, 2.0)]
 	var h := 0.0
 	var done := 0.0
@@ -248,48 +303,57 @@ static func _try_plan(rng: RandomNumberGenerator, n: int, force := false, straig
 		er.append(ENTRY_R if i == 0 else ENTRY_WIDE_R)
 	var tunnels: Array = [{"pts": entry, "r": er}]
 	var caves: Array = [{"c": hub, "r": HUB_R}]
-	var budget := rng.randf_range(95.0, 108.0) - 14.0 - 2.0 * HUB_R     # (the side tunnels as long as before the entry grew from 14 m)
+	var bosses: Array = []
+	var sides: Array = []
+	var branches: Array = []
+	var budget := (rng.randf_range(95.0, 108.0) - 14.0 - 2.0 * HUB_R) * size * (0.55 + 0.15 * n)     # (the side tunnels as long as before the entry grew from 14 m)
 	var half_fan: float = [0.0, 0.0, 50.0, 80.0, 105.0][n]
 	var dense: Array = []          # every tunnel's points 1 m apart (for the overlap test)
 	dense.append(_densify(entry))
+	var side_chance := clampf(0.25 + 0.15 * diff, 0.0, 0.9)
 	for i in n:
 		var base := h + deg_to_rad(lerpf(-half_fan, half_fan, float(i) / maxf(1.0, n - 1.0))) + rng.randf_range(-0.15, 0.15)
 		var length := maxf(10.0, budget / n * rng.randf_range(0.85, 1.15) - BOSS_R)
-		var pts: Array[Vector2] = [hub + _dir(base) * (HUB_R - 1.2)]
-		var rads: Array = [TUNNEL_R]
-		var hd := base
-		var walked := 0.0
-		while walked < length - 0.1:
-			var step := minf(rng.randf_range(4.5, 6.5), length - walked)
-			var bend := 0.12 if straight else 0.45
-			hd = lerp_angle(hd + rng.randf_range(-bend, bend), base, 0.3)
-			pts.append(pts.back() + _dir(hd) * step)
-			rads.append(TUNNEL_R * (0.95 if straight else rng.randf_range(0.85, 1.2)))
-			walked += step
+		var w := _walk(rng, hub + _dir(base) * (HUB_R - 1.2), base, length, straight)
+		var pts: Array = w.pts
+		var hd: float = w.hd
 		var boss: Vector2 = pts.back() + _dir(hd) * (BOSS_R - 1.2)
+		var mine := _densify(pts)
 		if not force:
-			var mine := _densify(pts)
-			for other in dense:
-				for q: Vector2 in other:
-					for m: Vector2 in mine.slice(3):
-						if m.distance_to(q) < 2.0 * TUNNEL_R + 2.5:
-							return {}
-					if boss.distance_to(q) < BOSS_R + TUNNEL_R + 2.5:
-						return {}
-			for c in caves:
-				if boss.distance_to(c.c) < BOSS_R + float(c.r) + 3.0:
-					return {}
-				if c != caves[0]:
-					for m: Vector2 in mine:
-						if m.distance_to(c.c) < float(c.r) + TUNNEL_R + 2.5:
-							return {}
+			if not _clear_of(mine, dense, caves.slice(1) + bosses):
+				return {}
+			if not _cave_clear(boss, BOSS_R, dense, caves + bosses):
+				return {}
 			for m: Vector2 in mine.slice(4):
 				if m.distance_to(hub) < HUB_R + TUNNEL_R:
-					return {}      # curling back into the hub
-			dense.append(mine)
-		tunnels.append({"pts": pts, "r": rads})
-		caves.append({"c": boss, "r": BOSS_R, "dir": _dir(hd)})
-	return {"tunnels": tunnels, "caves": caves, "bosses": caves.slice(1)}
+					return {}      # (curling back into the hub)
+		dense.append(mine)
+		tunnels.append({"pts": pts, "r": w.r})
+		bosses.append({"c": boss, "r": BOSS_R, "dir": _dir(hd)})
+		# A side chamber on a long way, about halfway along (the tunnel runs through it).
+		if length > 20.0 and rng.randf() < side_chance:
+			var k := clampi(int(pts.size() * rng.randf_range(0.4, 0.6)), 1, pts.size() - 2)
+			var sc: Vector2 = pts[k]
+			var sr := rng.randf_range(4.2, 5.4)
+			if _cave_clear(sc, sr, dense, caves + bosses + sides, [dense.size() - 1]):
+				var into: Vector2 = (pts[k + 1] - pts[k - 1]).normalized()
+				sides.append({"c": sc, "r": sr, "side": true, "dir": into})
+				# A short branch from it, off to one side, to a dead-end grotto.
+				if rng.randf() < side_chance:
+					var turn := (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(1.1, 1.6)
+					var bh := atan2(into.x, -into.y) + turn
+					var bw := _walk(rng, sc + _dir(bh) * (sr - 1.0), bh, rng.randf_range(8.0, 14.0) * size, straight)
+					var bend: Vector2 = (bw.pts as Array).back() + _dir(bw.hd) * 3.0
+					var bmine := _densify(bw.pts)
+					var gr := rng.randf_range(3.6, 4.4)
+					# (Its own way counts away from the chamber: it mustn't curl back into it.)
+					var own: Array = mine.filter(func(q: Vector2) -> bool: return q.distance_to(sc) > sr + 6.0)
+					if _clear_of(bmine, dense.slice(0, dense.size() - 1) + [own], caves + bosses + sides.slice(0, sides.size() - 1), 2) \
+							and _cave_clear(bend, gr, dense, caves + bosses + sides):
+						dense.append(bmine)
+						branches.append({"pts": bw.pts, "r": bw.r})
+						sides.append({"c": bend, "r": gr, "side": true, "grotto": true, "dir": _dir(bw.hd)})
+	return {"tunnels": tunnels + branches, "caves": caves + bosses + sides, "bosses": bosses, "sides": sides}
 
 
 ## The Labyrinth: a straight entry down to the entrance court (the hub), from it into a maze of
@@ -458,7 +522,7 @@ func setup(p_zone: Zone, p_index: int) -> void:
 	var spot: Dictionary = zone.dungeons[index]
 	kind = String(spot.kind)
 	round = World.player.quests.lair_round(Quests.key_of(zone.cell)) if World.player else 0
-	plan = plan_of(seed_of(zone, index, round), kind)
+	plan = plan_of(seed_of(zone, index, round), kind, zone.difficulty)
 	var k: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
 	_stone = bool(k.get("stone", false))
 	_tomb = bool(k.get("tomb", false))
@@ -1182,6 +1246,10 @@ func _build_monsters() -> void:
 			var ahead: Vector2 = (pts[mini(int(at) + 1, pts.size() - 1)] - q).normalized()
 			spots.append([q, ahead])
 			at += rng.randf_range(10.0, 13.0)
+	# The dead-end grottos: a group in each (keeping what it found there).
+	for c in plan.get("sides", []):
+		if c.get("grotto", false):
+			spots.append([c.c, -(c.dir as Vector2)])
 	# Room between the groups: none within GROUP_GAP of another in the open (where tunnels leave
 	# a cave their first spots came close, and a pull brought 4-5 at once), so a pull brings one
 	# group; behind a wall (the maze's next corridor) they don't hear it (Enemy._social_peers).
@@ -1236,6 +1304,20 @@ func _build_monsters() -> void:
 		var cp: Vector2 = c.c + dir * (float(c.r) - 2.3)
 		ch.position = Vector3(cp.x, 0, cp.y)
 		ch.rotation.y = atan2(-dir.x, -dir.y)            # its front (+Z) toward the tunnel
+		add_child(ch)
+		chests.append(ch)
+	# Now and then a chest at the back of a dead-end grotto (not locked: its group guards it).
+	var sides: Array = plan.get("sides", [])
+	for si in sides.size():
+		var c: Dictionary = sides[si]
+		if not c.get("grotto", false) or rng.randf() > 0.5:
+			continue
+		var dir: Vector2 = c.dir
+		var ch := Chest.new()
+		ch.setup("lair:%s:%d:%d:g%d" % [Quests.key_of(zone.cell), index, round, si], level, null)
+		var cp: Vector2 = c.c + dir * (float(c.r) - 1.8)
+		ch.position = Vector3(cp.x, 0, cp.y)
+		ch.rotation.y = atan2(-dir.x, -dir.y)
 		add_child(ch)
 		chests.append(ch)
 

@@ -166,6 +166,7 @@ func ensure_here(p: Vector3) -> bool:
 func _attach(cell: Vector2i, z: Zone, with_enemies := true) -> void:
 	add_child(z)
 	zones[cell] = z
+	LocalPath.forget()                 # (new obstacles)
 	if with_enemies:
 		for e in z.enemies:
 			World.enemies.append(e)
@@ -244,3 +245,4 @@ func update(p: Vector3) -> void:
 			print("zone %s unloaded" % kc)
 			zones[kc].free_zone()
 			zones.erase(kc)
+			LocalPath.forget()         # (its obstacles gone)

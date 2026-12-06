@@ -30,6 +30,12 @@ var _wiz_box: VBoxContainer
 var _wiz_title: Label
 var _wiz_list: VBoxContainer
 var _gamble_box: VBoxContainer
+var _tan_box: VBoxContainer
+var _tan_title: Label
+var _tan_list: VBoxContainer
+var _tan_swatches: GridContainer
+var _tan_cost: Label
+var _tan_pick: Dictionary = {}       ## the piece chosen at the tanner (worn or in the bags)
 var _gamble_list: VBoxContainer
 var _gamble_title: Label
 var _gamble: Array = []          ## the gambler's base items (Items.gamble_base), new each visit
@@ -125,6 +131,31 @@ func _ready() -> void:
 	_wiz_list = VBoxContainer.new()
 	_wiz_box.add_child(_wiz_list)
 	_wiz_box.visible = false
+
+	# The town's tanner, when near him: the armour worn and in the bags; one picked, his dyes
+	# (or for mail and plate the finishes) as swatches, and what it costs.
+	_tan_box = VBoxContainer.new()
+	row.add_child(_tan_box)
+	_tan_title = _title("Tanner")
+	_tan_box.add_child(_tan_title)
+	var th := _text(13)
+	th.text = "Pick a piece, then its new colour."
+	th.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
+	_tan_box.add_child(th)
+	var ts := ScrollContainer.new()
+	ts.custom_minimum_size = Vector2(270, 300)
+	ts.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tan_box.add_child(ts)
+	_tan_list = VBoxContainer.new()
+	ts.add_child(_tan_list)
+	_tan_cost = _text(14)
+	_tan_box.add_child(_tan_cost)
+	_tan_swatches = GridContainer.new()
+	_tan_swatches.columns = 6
+	_tan_swatches.add_theme_constant_override("h_separation", 6)
+	_tan_swatches.add_theme_constant_override("v_separation", 6)
+	_tan_box.add_child(_tan_swatches)
+	_tan_box.visible = false
 	visible = false
 
 
@@ -229,6 +260,72 @@ func _text(size: int) -> Label:
 	return l
 
 
+## The tanner's panel: every dyeable piece (worn first), the picked one's dyes as swatches.
+func _tanner_rebuild() -> void:
+	for c in _tan_list.get_children():
+		c.queue_free()
+	for c in _tan_swatches.get_children():
+		c.queue_free()
+	_tan_title.text = "%s <Tanner>" % player.tanner_name if player.tanner_name != "" else "Tanner"
+	var pieces := []
+	for slot in Items.ARMOR_SLOTS:
+		if Items.dyeable(player.equipped.get(slot, {})):
+			pieces.append(player.equipped[slot])
+	for it in player.bag:
+		if Items.dyeable(it):
+			pieces.append(it)
+	if not pieces.any(func(it): return is_same(it, _tan_pick)):
+		_tan_pick = {}
+	for it: Dictionary in pieces:
+		var worn := player.equipped.values().any(func(e): return is_same(e, it))
+		var b := _item_button(it, 260, "%s%s\n%s" % [it.name, "  (worn)" if worn else "",
+			Items.dye_text(Items.dye_kind(it), String(it.dye)) if it.has("dye") else "Undyed"])
+		b.custom_minimum_size.y = 46
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if is_same(it, _tan_pick):
+			var sel := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sel.border_color = Color(0.95, 0.8, 0.45)
+			sel.set_border_width_all(2)
+			b.add_theme_stylebox_override("normal", sel)
+		b.pressed.connect(func():
+			_tan_pick = it
+			_dirty = true)
+		_tan_list.add_child(b)
+	if pieces.is_empty():
+		var none := _text(14)
+		none.text = "Nothing he could dye."
+		_tan_list.add_child(none)
+	if _tan_pick.is_empty():
+		_tan_cost.text = ""
+		return
+	var cost := Items.dye_cost(_tan_pick)
+	_tan_cost.text = "%s: %s" % [_tan_pick.name, Items.money_text(cost)]
+	_tan_cost.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7) if player.money >= cost else Color(0.6, 0.5, 0.45))
+	var kind := Items.dye_kind(_tan_pick)
+	for dye: String in Items.dyes_for(kind):
+		var sw := Button.new()
+		sw.custom_minimum_size = Vector2(36, 36)
+		sw.focus_mode = Control.FOCUS_NONE
+		sw.tooltip_text = Items.dye_text(kind, dye)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Items.dye_color(kind, dye)
+		st.set_corner_radius_all(4)
+		var current := String(_tan_pick.get("dye", "")) == dye
+		st.border_color = Color(0.95, 0.85, 0.5) if current else Color(0.1, 0.08, 0.06)
+		st.set_border_width_all(3 if current else 1)
+		sw.add_theme_stylebox_override("normal", st)
+		var hv := st.duplicate() as StyleBoxFlat
+		hv.border_color = Color(1, 1, 1)
+		hv.set_border_width_all(2)
+		sw.add_theme_stylebox_override("hover", hv)
+		sw.add_theme_stylebox_override("pressed", hv)
+		var pick := _tan_pick
+		sw.pressed.connect(func():
+			player.dye_item(pick, dye)
+			_dirty = true)
+		_tan_swatches.add_child(sw)
+
+
 func _item_button(item: Dictionary, width: float, text: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(width, 46)
@@ -301,6 +398,11 @@ func _process(_dt: float) -> void:
 	var wiz_open := player.near_wizard()
 	if wiz_open != _wiz_box.visible:
 		_wiz_box.visible = wiz_open
+		_dirty = true
+	var tan_open := player.near_tanner()
+	if tan_open != _tan_box.visible:
+		_tan_box.visible = tan_open
+		_tan_pick = {}
 		_dirty = true
 	if _dirty:
 		_dirty = false
@@ -464,6 +566,8 @@ func _rebuild() -> void:
 		var none := _text(14)
 		none.text = "Nothing enchanted to draw out."
 		_wiz_list.add_child(none)
+
+	_tanner_rebuild()
 
 	_gamble_title.text = "%s <Gambler>" % player.gambler_name if player.gambler_name != "" else "Gambler"
 	for c in _gamble_list.get_children():

@@ -193,7 +193,8 @@ func _build_mh(cfg: Dictionary) -> void:
 	anim.shot_started.connect(trail.swing)
 
 
-## What a MakeHuman body wears: part ("gear/plate_chest", "shirt", "hair") -> colour. Parts
+## What a MakeHuman body wears: part ("gear/plate_chest", "shirt", "hair") -> colour (or
+## [colour, pattern, second colour]). Parts
 ## no longer listed come off; headgear hides the hair.
 func set_dress(dress: Dictionary) -> void:
 	var dir := MH % mh
@@ -229,7 +230,12 @@ func set_dress(dress: Dictionary) -> void:
 			m.set_shader_parameter("hair_tex", HAIR_TEX)
 			m.set_shader_parameter("grit_tex", GRIT_TEX)
 			mi.material_override = m
-		m.set_shader_parameter("tint", dress[part])
+		# A colour, or [colour, pattern, second colour] (shaders/cloth.gdshaderinc: stripes, studs...).
+		var look: Variant = dress[part]
+		m.set_shader_parameter("tint", look[0] if look is Array else look)
+		m.set_shader_parameter("pattern", int(look[1]) if look is Array else 0)
+		if look is Array:
+			m.set_shader_parameter("tint2", look[2])
 		m.set_shader_parameter("kind", mh_kind(part))
 		m.set_shader_parameter("front_seam", "robe" in part)
 	# A long robe: the knees bend less (RobeLegs), the legs inside the skirt.

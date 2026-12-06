@@ -53,7 +53,7 @@ func _process(dt: float) -> void:
 	var chest := p.model.bone_global("UpperChest")
 	var at: Vector3 = chest if chest != Vector3.INF else p.global_position + Vector3(0, 1.35, 0)
 	global_basis = p.global_basis.orthonormalized()
-	global_position = at + p.global_basis * Vector3(0, 0.16, 0.12)     # (between the shoulder blades)
+	global_position = at + p.global_basis * Vector3(0, 0.41, 0.12)     # (high over the shoulder blades: 25 cm lower they sat too low on the back)
 	visible = p.visible and not p.stats.dead
 	if not visible:
 		return
@@ -62,7 +62,13 @@ func _process(dt: float) -> void:
 	var want_amp := 1.5
 	var want_rate := 0.35
 	var t := Time.get_ticks_msec() / 1000.0
-	if v > 0.5 and p.sprinting:
+	var falling := p.slow_falling()
+	if falling:
+		# Slow fall: open and flapping a little, braking the fall.
+		want_spread = 0.75
+		want_amp = 12.0
+		want_rate = 1.8
+	elif v > 0.5 and p.sprinting:
 		# Sprinting: half open and beating (what running was; wide open it was over the top).
 		want_spread = 0.55
 		want_amp = 14.0
@@ -85,7 +91,7 @@ func _process(dt: float) -> void:
 		if t < _stir_until:
 			want_spread = _stir_size
 			want_amp = 6.0
-	var k := 1.0 - exp(-3.5 * dt)
+	var k := 1.0 - exp((-8.0 if falling else -3.5) * dt)     # (falling: open at once)
 	_spread = lerpf(_spread, want_spread, k)
 	_amp = lerpf(_amp, want_amp, k)
 	_rate = lerpf(_rate, want_rate, k)
@@ -95,6 +101,11 @@ func _process(dt: float) -> void:
 	for side in [1.0, -1.0]:
 		_wing(side)
 	_mesh.surface_end()
+
+
+## Where the wings are in their beat (radians; sin > 0: up, the downstroke as it falls).
+func beat_phase() -> float:
+	return _phase
 
 
 ## One wing into the mesh. Local frame: X out to the side (side), Y up, Z back.
@@ -168,7 +179,7 @@ func _wing(side: float) -> void:
 	_knuckle(to3.call(wrist, 0.0), 0.03, plane)
 	# Where the wing grows from the back: a tapered, scaled stalk from the root forward into the
 	# body (ending inside it, under the robe), so no gap shows between wing and robe.
-	_stalk(Vector3(0.02 * side, -0.2, -0.13), to3.call(shoulder, 0.0), 0.06, 0.036)      # (steep: from low in the back up to the root)
+	_stalk(Vector3(0.02 * side, -0.45, -0.13), to3.call(shoulder, 0.0), 0.06, 0.036)     # (steep: from the shoulder blades up to the root; with the wings raised, as far down)
 	for tp in tips:
 		_rib(to3.call(wrist, 0.0), to3.call(tp, 0.0), 0.012, 0.003, plane)
 	var w3: Vector3 = to3.call(wrist, 0.0)

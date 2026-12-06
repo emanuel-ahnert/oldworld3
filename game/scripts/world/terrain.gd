@@ -323,9 +323,10 @@ func _build_water() -> void:
 
 ## What stands round the plaza (Settlement): [x, z, radius]; a road keeps clear of them: the
 ## inn north of the plaza (the road from the north crossing ran under it), the merchant's
-## stall and the merchant, the notice board, the wizard, the gambler, the well.
+## stall and the merchant, the notice board, the wizard, the gambler, the well, the tanner and
+## his hide rack and vats.
 const TOWN_KEEP := [[0.0, -30.0, 13.5], [11.0, -17.0, 3.0], [8.0, -18.5, 1.2], [-9.0, -19.0, 3.0],
-	[-15.0, -2.0, 1.2], [13.0, 7.0, 1.2], [6.0, -6.0, 2.0]]
+	[-15.0, -2.0, 1.2], [13.0, 7.0, 1.2], [6.0, -6.0, 2.0], [-12.0, 10.0, 1.2], [-15.0, 12.5, 3.0]]
 const PLAZA_EDGE := 12.0           ## m: roads begin on the bare plaza (it is 10-15 m round)
 
 

@@ -116,6 +116,9 @@ sap | a short wooden cudgel wrapped in leather, big sleepy blue Z letters floati
 combat_specialization | two crossed daggers in a fighting stance with a golden lightning burst of energy between them, dark orange background
 ambush | a dagger striking down out of deep black shadow with a bright yellow critical-hit burst at its point, dark night blue background
 vanish | a rogue's dark cloak dissolving into a puff of black smoke and drifting shadow wisps, deep purple-black background
+evasion | a lithe rogue silhouette twisting aside as a blade swings through empty air, blurred afterimages and speed streaks, dark teal background
+smoke_screen | a thick billowing grey cloud of smoke spreading from a shattered smoke bomb on the ground, arrows stopping at its edge, dark slate background
+subtlety | a dagger emerging from black shadow wreathed in purple-red power glow, dark violet background
 disease | a sickly rotting green-brown skull oozing pale yellow pus, flies buzzing round it, murky olive background
 bleed | a single large glossy bright red blood drop splashing, with three jagged red claw slash marks behind it, black and dark red background
 hard_shell | a thick armored beetle carapace shell plated like a shield, glinting, dark teal background

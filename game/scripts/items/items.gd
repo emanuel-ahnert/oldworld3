@@ -293,6 +293,145 @@ static func leather_color(item: Dictionary, cls: String) -> Color:
 	return LEATHER_DYES.get(dye, LEATHER_DYES.brown)
 
 
+## The look of armour beyond its type (design: more variance): a chest's cut (CHEST_STYLES), a
+## dye or a finish (item.dye: CLOTH_DYES, LEATHER_DYES, MAIL_FINISHES, PLATE_FINISHES) and a
+## pattern in a second colour (item.pattern, PATTERNS; shaders/cloth.gdshaderinc). Found pieces
+## come in any of them; a merchant's are plain, in the class's colours. The Tanner changes dyes.
+## Without a style, a dye or a pattern (older items) a piece looks as it always did.
+## [style, noun]: the first is the plain cut (ARMOR_NOUNS' noun).
+const CHEST_STYLES := {
+	"cloth": [["robe", "Robe"], ["mantled", "Mantled Robe"], ["sashed", "Sashed Robe"], ["tunic", "Tunic"]],
+	"leather": [["jerkin", "Jerkin"], ["brigandine", "Brigandine"], ["mantled", "Mantled Jerkin"]],
+	"mail": [["scale", "Hauberk"], ["hauberk", "Hauberk"]],
+	"plate": [["full", "Breastplate"], ["half", "Half-Plate"]],
+}
+## Cloth dyes: [cloth, trim (belt, sash, mantle, the pattern)].
+const CLOTH_DYES := {
+	"crimson": [Color(0.42, 0.07, 0.06), Color(0.66, 0.55, 0.3)], "royal blue": [Color(0.1, 0.15, 0.4), Color(0.7, 0.6, 0.35)],
+	"moss": [Color(0.2, 0.28, 0.13), Color(0.42, 0.32, 0.18)], "ochre": [Color(0.58, 0.44, 0.15), Color(0.32, 0.2, 0.1)],
+	"violet": [Color(0.28, 0.14, 0.36), Color(0.14, 0.08, 0.17)], "umber": [Color(0.33, 0.24, 0.16), Color(0.18, 0.13, 0.09)],
+	"ash grey": [Color(0.4, 0.4, 0.38), Color(0.18, 0.17, 0.16)], "black": [Color(0.08, 0.075, 0.075), Color(0.45, 0.36, 0.22)],
+	"teal": [Color(0.1, 0.3, 0.3), Color(0.74, 0.68, 0.5)], "wine": [Color(0.32, 0.08, 0.15), Color(0.62, 0.56, 0.42)],
+	"ivory": [Color(0.8, 0.77, 0.68), Color(0.6, 0.48, 0.24)], "saffron": [Color(0.78, 0.5, 0.1), Color(0.42, 0.1, 0.06)],
+}
+## Mail finishes: [rings, scales].
+const MAIL_FINISHES := {
+	"iron": [Color(0.42, 0.41, 0.4), Color(0.58, 0.47, 0.3)], "bright": [Color(0.6, 0.6, 0.6), Color(0.62, 0.62, 0.6)],
+	"blackened": [Color(0.16, 0.16, 0.16), Color(0.13, 0.12, 0.12)], "bronze": [Color(0.5, 0.38, 0.22), Color(0.6, 0.42, 0.2)],
+	"red lacquer": [Color(0.38, 0.37, 0.36), Color(0.42, 0.08, 0.06)], "green lacquer": [Color(0.38, 0.37, 0.36), Color(0.12, 0.25, 0.14)],
+}
+## Plate finishes: the steel's colour.
+const PLATE_FINISHES := {
+	"steel": Color(0.52, 0.52, 0.51), "blackened": Color(0.16, 0.155, 0.15), "bronze": Color(0.56, 0.4, 0.2),
+	"blued": Color(0.26, 0.31, 0.42), "gilded": Color(0.58, 0.46, 0.24), "russet": Color(0.36, 0.2, 0.12),
+}
+## Patterns by armour type (index = the shader's pattern; "" none).
+const PATTERNS := {"cloth": ["", "striped", "checked", "bordered", "parti-coloured"], "leather": ["", "studded", "tooled"],
+	"mail": ["", "banded"], "plate": ["", "gilt-edged", "etched"]}
+const PATTERN_CHANCE := {"common": 0.1, "uncommon": 0.25, "rare": 0.45, "epic": 0.7}
+const ARMOR_SLOTS := ["head", "chest", "legs", "hands", "feet"]
+
+
+## The dyes (or finishes) an armour type can take, by name.
+static func dyes_for(kind: String) -> Array:
+	match kind:
+		"cloth":
+			return CLOTH_DYES.keys()
+		"leather":
+			return LEATHER_DYES.keys()
+		"mail":
+			return MAIL_FINISHES.keys()
+		"plate":
+			return PLATE_FINISHES.keys()
+	return []
+
+
+## A dye's main colour (the Tanner's swatches).
+static func dye_color(kind: String, dye: String) -> Color:
+	match kind:
+		"cloth":
+			return CLOTH_DYES[dye][0]
+		"leather":
+			return LEATHER_DYES[dye]
+		"mail":
+			return MAIL_FINISHES[dye][1] if dye.ends_with("lacquer") else MAIL_FINISHES[dye][0]
+		"plate":
+			return PLATE_FINISHES[dye]
+	return Color.WHITE
+
+
+## How a dye reads on an item ("Dyed crimson", "Blackened").
+static func dye_text(kind: String, dye: String) -> String:
+	if kind == "mail" or kind == "plate":
+		return {"iron": "Plain iron", "steel": "Bright steel", "bright": "Polished bright", "blued": "Blued steel",
+			"gilded": "Gilded", "red lacquer": "Scales lacquered red", "green lacquer": "Scales lacquered green"}.get(dye, dye.capitalize())
+	return "Dyed %s" % {"oxblood": "oxblood red", "forest": "forest green", "slate": "slate grey", "midnight": "midnight blue"}.get(dye, dye)
+
+
+## A chest's cut (CHEST_STYLES), the plain one for older items.
+static func chest_style(item: Dictionary) -> String:
+	var styles: Array = CHEST_STYLES.get(String(item.get("kind", "")), [])
+	if styles.is_empty():
+		return ""
+	return String(item.get("style", styles[0][0]))
+
+
+## The chest item cut as `style`, its name's noun following it (a Robe made a Tunic).
+static func restyle(item: Dictionary, style: String) -> void:
+	var styles: Array = CHEST_STYLES.get(String(item.get("kind", "")), [])
+	var noun := ""
+	for st: Array in styles:
+		if st[0] == style:
+			noun = st[1]
+	if noun == "":
+		return
+	item["style"] = style
+	var nm := String(item.name)
+	# Longest nouns first ("Mantled Robe" before "Robe").
+	var nouns := styles.map(func(st): return String(st[1]))
+	nouns.sort_custom(func(a, b): return a.length() > b.length())
+	for n: String in nouns:
+		if n in nm:
+			item.name = nm.replace(n, noun)
+			return
+
+
+## The Tanner: what he can dye (armour, not the classes' own headgear), what it costs, and the
+## dye put on (a cloth or leather hood's two colours follow it).
+static func dyeable(item: Dictionary) -> bool:
+	return String(item.get("slot", "")) in ARMOR_SLOTS and ARMOR_RANK.has(String(item.get("kind", "")))
+
+
+## The classes' own headgear dyes by what it is made of (a hunter's hood is cloth, though he
+## wears it as mail); everything else by its armour type.
+const CLASS_HEAD_DYE := {"warrior": "plate", "paladin": "plate", "mage": "cloth", "priest": "cloth", "warlock": "cloth",
+	"rogue": "leather", "hunter": "cloth", "shaman": "leather", "druid": "cloth"}
+
+
+static func dye_kind(item: Dictionary) -> String:
+	if item.has("class"):
+		return String(CLASS_HEAD_DYE.get(String(item["class"]), item.get("kind", "")))
+	return String(item.get("kind", ""))
+
+
+static func dye_cost(item: Dictionary) -> int:
+	return maxi(25, roundi(int(item.ilvl) * 12 * float(SLOT_MOD.get(item.slot, 0.5))))
+
+
+static func dye(item: Dictionary, name: String) -> void:
+	item["dye"] = name
+	var dk := dye_kind(item)
+	if item.slot == "head" and not item.has("class") and (dk == "cloth" or dk == "leather"):
+		var a := dye_color(dk, name)
+		var b: Color = CLOTH_DYES[name][1] if dk == "cloth" else a.darkened(0.4)
+		item["color"] = [a.to_html(false), b.to_html(false)]
+
+
+## The item's pattern index for the shader (0: none).
+static func pattern_index(item: Dictionary) -> int:
+	return maxi(0, (PATTERNS.get(String(item.get("kind", "")), [""]) as Array).find(String(item.get("pattern", ""))))
+
+
 ## A dye for a new leather item: the class's at a merchant; found, any (the rogue: black more
 ## often, his own colour).
 static func roll_dye(cls: String, shop: bool, rng: RandomNumberGenerator) -> String:
@@ -397,6 +536,9 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 		item["class"] = cls
 		var suffix_part := String(name).substr(String(name).find(" of ")) if " of " in name else ""
 		item.name = CLASS_HEAD_TIERS[tier] + String(CLASS_HEADS[cls]) + suffix_part
+		if rng.randf() < 0.5:
+			var cds := dyes_for(dye_kind(item))
+			item["dye"] = String(cds[rng.randi() % cds.size()])        # (half of them in another colour)
 		return item
 	if slot == "head" and kind == "cloth":
 		item["style"] = "jellycap" if rng.randf() < 0.75 else "hood"
@@ -404,9 +546,26 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			item.name = String(item.name).replace("Hood", "Cap")
 	if kind == "leather" and slot in LEATHER_SLOTS:
 		item["dye"] = roll_dye(cls, shop, rng)
+	if slot in ARMOR_SLOTS and ARMOR_RANK.has(kind):
+		# Found pieces vary: the chest's cut, a dye or finish (two in three), a pattern (more often
+		# the better the piece). A merchant's are plain.
+		if slot == "chest":
+			var styles: Array = CHEST_STYLES[kind]
+			restyle(item, String(styles[rng.randi() % styles.size()][0]))
+		if not shop:
+			if (kind != "leather" or slot == "head") and rng.randf() < 0.67:
+				var ds := dyes_for(kind)
+				item["dye"] = String(ds[rng.randi() % ds.size()])
+			if rng.randf() < float(PATTERN_CHANCE.get(rarity, 0.1)) and not (slot == "head" and kind == "mail"):      # (a coif has no scales to band)
+				var ps: Array = PATTERNS[kind]
+				item["pattern"] = String(ps[1 + rng.randi() % (ps.size() - 1)])
+		if String(item.get("style", "")) == "brigandine":
+			item["pattern"] = "studded"            # (a brigandine is riveted)
 	if slot == "head" and (kind == "cloth" or kind == "leather"):
 		# Dyed: in the buyer's class colors at a merchant, any colors when found.
 		item["color"] = CLASS_CLOTH[cls] if shop and CLASS_CLOTH.has(cls) else DROP_CLOTH[rng.randi() % DROP_CLOTH.size()]
+		if item.has("dye"):
+			dye(item, String(item.dye))          # (its colours follow the dye it was found in)
 	return item
 
 
@@ -511,7 +670,11 @@ static func gamble(base: Dictionary, cls: String, rng: RandomNumberGenerator) ->
 		it = make(String(base.slot), int(base.ilvl), rarity, cls, rng, false, String(base.kind))
 		if it.has("class") == want_class:
 			break
-	if base.has("style") and it.has("style") and it.style != base.style:
+	if base.slot == "chest" and base.has("style"):
+		restyle(it, String(base.style))           # the cut gambled on
+		if base.style == "brigandine":
+			it["pattern"] = "studded"
+	elif base.has("style") and it.has("style") and it.style != base.style:
 		# The piece gambled on, not another of its kind (a cap stays a cap).
 		it.style = base.style
 		it.name = String(it.name).replace("Hood", "Cap") if base.style == "jellycap" else String(it.name).replace("Cap", "Hood")
@@ -574,7 +737,9 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		elif item.stats.has(k):
 			lines.append("+%d %s" % [int(item.stats[k]), STAT_NAMES[k]] if k != "crit" else "+%d%s" % [int(item.stats[k]), STAT_NAMES[k]])
 	if item.has("dye"):
-		lines.append("Dyed %s" % {"oxblood": "oxblood red", "forest": "forest green", "slate": "slate grey", "midnight": "midnight blue"}.get(String(item.dye), String(item.dye)))
+		lines.append(dye_text(dye_kind(item), String(item.dye)))
+	if String(item.get("pattern", "")) != "" and String(item.get("style", "")) != "brigandine":
+		lines.append(String(item.pattern).capitalize())
 	if ENCHANTS.has(String(item.get("enchant", ""))):
 		var en: Dictionary = ENCHANTS[item.enchant]
 		lines.append("Enchanted: %s (level %d). %s" % [String(en.orb).trim_suffix(" Orb"), enchant_level(item), enchant_text(item.enchant, enchant_level(item))])

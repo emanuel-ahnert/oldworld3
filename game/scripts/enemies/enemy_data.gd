@@ -71,7 +71,7 @@ const KINDS := {
 		"name": "Bandit", "types": ["Physical", "Dark"], "resistance": 8, "tier": "elite", "hp": 320, "attack": 13, "defense": 9,
 		"behavior": "normal", "speed": 6.0, "swing": 1.8, "reach": 1.3, "radius": 0.35,
 		"model": "humanoid:bandit", "scale": 1.0, "group": Vector2i(2, 3), "crit": 0.2,
-		"abilities": ["poisoned_blade", "smoke_screen"], "weapon": "dagger",
+		"abilities": ["poisoned_blade"], "weapon": "dagger",
 	},
 }
 
@@ -127,7 +127,7 @@ const DESERT := {
 	"nomad": {
 		"name": "Nomad Raider", "types": ["Physical", "Fire"], "resistance": 8, "tier": "elite", "hp": 340, "attack": 14, "defense": 10,
 		"behavior": "normal", "speed": 6.5, "swing": 1.9, "reach": 1.3, "radius": 0.4,
-		"model": "humanoid:nomad", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["fire_brand", "smoke_screen"],
+		"model": "humanoid:nomad", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["fire_brand"],
 		"weapon": "club", "crit": 0.1, "tint": Color(0.9, 0.8, 0.65),
 	},
 }
@@ -188,7 +188,7 @@ const WEST_EAST := {
 	"corsair": {
 		"name": "Corsair", "types": ["Physical", "Water"], "resistance": 8, "tier": "elite", "hp": 340, "attack": 14, "defense": 9,
 		"behavior": "normal", "speed": 6.5, "swing": 1.9, "reach": 1.3, "radius": 0.4,
-		"model": "humanoid:corsair", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["pistol_shot", "smoke_screen"],
+		"model": "humanoid:corsair", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["pistol_shot"],
 		"weapon": "club", "crit": 0.1,
 	},
 	"hoplite": {

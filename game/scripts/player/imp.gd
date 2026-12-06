@@ -200,7 +200,7 @@ func _pick_foe() -> Enemy:
 	if is_instance_valid(_mark) and not _mark.stats.dead and _mark.visible \
 			and _mark.state == Enemy.State.CHASE \
 			and _mark.global_position.distance_to(global_position) < REACH:
-		return _mark if p.in_sight(global_position + Vector3(0, 0.5, 0), _mark) else null
+		return _mark if p.in_sight(global_position + Vector3(0, 0.5, 0), _mark) and not World.smoke_blocks(global_position, _mark.global_position) else null
 	_mark = _choose()
 	return _mark
 
@@ -209,7 +209,8 @@ func _choose() -> Enemy:
 	var p := owner_player
 	var near := func(e: Enemy) -> bool:
 		return is_instance_valid(e) and not e.stats.dead and e.visible \
-			and e.global_position.distance_to(global_position) < REACH and p.in_sight(global_position + Vector3(0, 0.5, 0), e)
+			and e.global_position.distance_to(global_position) < REACH and p.in_sight(global_position + Vector3(0, 0.5, 0), e) \
+			and not World.smoke_blocks(global_position, e.global_position)     # (Smoke Screen between: no bolt)
 	var ok := func(e: Enemy) -> bool:
 		return near.call(e) and e.state == Enemy.State.CHASE
 	if p.target and near.call(p.target) and p.target.state == Enemy.State.CHASE:

@@ -169,7 +169,7 @@ func _draw_map() -> void:
 	if not need.champions.is_empty():
 		for z: Zone in zones:
 			for e in z.enemies:
-				if e.champion != "" and need.champions.has(e.champion) and e.is_inside_tree() and not e.stats.dead:
+				if e.champion != "" and need.champions.has(Quests.champion_key(e)) and e.is_inside_tree() and not e.stats.dead:
 					_rim_arrow(v, Vector2(e.global_position.x, e.global_position.z), Color(0.3, 0.95, 1.0))
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
@@ -292,7 +292,7 @@ func _needed() -> Dictionary:
 		if int(q.have) >= int(q.need):
 			continue
 		if q.has("champion"):
-			champs[String(q.champion)] = true
+			champs["%s|%s" % [q.zone, q.champion]] = true          # (Quests.champion_key)
 		elif q.has("lair"):
 			lair = true
 		else:
@@ -304,7 +304,7 @@ func _wanted(e: Enemy, need: Dictionary) -> bool:
 	if e.rank == "boss":
 		return need.lair
 	if e.champion != "":
-		return need.champions.has(e.champion)
+		return need.champions.has(Quests.champion_key(e))
 	return need.kinds.has(e.kind)
 
 

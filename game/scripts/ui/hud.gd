@@ -202,6 +202,7 @@ func _bar(color: Color) -> ProgressBar:
 const FRAME_W := 300
 const FRAME_GAP := 16
 const BAR_HALF := 3 * 74
+const BUTTONS_X := -(BAR_HALF + FRAME_GAP + FRAME_W) / 2.0 - 64.0     ## the camp and potion buttons: from a quarter of the width
 const BAR_BOTTOM := -46
 
 
@@ -223,8 +224,13 @@ func _build_camp() -> void:
 	_camp.add_theme_stylebox_override("panel", _camp_style)
 	_camp.anchor_top = 1.0
 	_camp.anchor_bottom = 1.0
-	_camp.offset_left = 18
-	_camp.offset_right = 18 + 60
+	# The two (camp, potion) halfway between the screen's left edge and the hero's frame (a
+	# quarter of the width, less half the frame's reach from the middle); in the very corner
+	# they were far from the eye.
+	_camp.anchor_left = 0.25
+	_camp.anchor_right = 0.25
+	_camp.offset_left = BUTTONS_X
+	_camp.offset_right = BUTTONS_X + 60
 	_camp.offset_top = -18 - 60
 	_camp.offset_bottom = -18
 	add_child(_camp)
@@ -265,8 +271,10 @@ func _build_potion() -> void:
 	_potion.add_theme_stylebox_override("panel", _camp_style.duplicate())
 	_potion.anchor_top = 1.0
 	_potion.anchor_bottom = 1.0
-	_potion.offset_left = 18 + 60 + 8
-	_potion.offset_right = 18 + 60 + 8 + 60
+	_potion.anchor_left = 0.25
+	_potion.anchor_right = 0.25
+	_potion.offset_left = BUTTONS_X + 60 + 8
+	_potion.offset_right = BUTTONS_X + 60 + 8 + 60
 	_potion.offset_top = -18 - 60
 	_potion.offset_bottom = -18
 	add_child(_potion)
@@ -611,16 +619,18 @@ func show_level(level: int, learned: Array) -> void:
 ## After a death: the penalty, under a red "You died".
 func show_death(lines: Array) -> void:
 	var by := player.slain_by if player else ""
-	_banner("You have been slain by %s" % by if by != "" else "You died", lines, Color(0.95, 0.25, 0.2), Color(1.0, 0.85, 0.75))
+	# (Lower than the others: waking in town, the town's name and the messages came over it.)
+	var title := ("You have been slain by %s" % by) if by != "" else ("You fell to your death" if player and player.died_falling else "You died")
+	_banner(title, lines, Color(0.95, 0.25, 0.2), Color(1.0, 0.85, 0.75), 340)
 
 
 ## A big title in the upper middle with lines under it, fading in and out.
-func _banner(title: String, lines: Array, title_color: Color, line_color: Color) -> void:
+func _banner(title: String, lines: Array, title_color: Color, line_color: Color, top := 190) -> void:
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	box.offset_left = -500
 	box.offset_right = 500
-	box.offset_top = 190
+	box.offset_top = top
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
 	var t := _label(Vector2.ZERO, 58 if title.length() <= 24 else 44, box)     # (a killer's long name)
