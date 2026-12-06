@@ -1,6 +1,6 @@
 class_name Imp
 extends Node3D
-## Demonic Mastery (warlock, level 12): a small fire imp, a third of the warlock's height (a
+## Imp Swarm (warlock, level 12): a small fire imp, a third of the warlock's height (a
 ## generated model, MODELS), its hands burning like a flame-enchanted weapon (EnchantFx). It keeps
 ## near the warlock (a spot of its own round him), and throws Hex Bolts at the enemies fighting
 ## him (one may turn on it: it has 10% of his health); after LIFE s it goes up in a puff of fire.
@@ -40,6 +40,7 @@ static func summon(p: Player) -> Imp:
 ## The imp models (gen3d: SDXL + TRELLIS), one picked per imp, rigged and animated by
 ## tools/build_creatures.sh (creature_rig.py "biped": idle, walk, run, attack (the cast), hit).
 const MODELS := ["res://assets/creatures/imp_a_rig.glb", "res://assets/creatures/imp_b_rig.glb", "res://assets/creatures/imp_c_rig.glb"]
+static var _bag: Array = []          ## the models still to come this round (shuffled)
 const HEIGHT := 0.66               ## m: a third of the warlock
 const CAST_TIME := 0.9             ## s the cast clip plays; the bolt leaves at CAST_RELEASE
 const CAST_RELEASE := 0.42
@@ -48,6 +49,8 @@ var _anim: AnimationPlayer
 var _run_speed := 1.0              ## m/s of the run clip at this size
 var _cast_until := 0.0
 var _last := Vector3.ZERO
+var _model: Node3D
+var _bob := 0.0
 
 
 func _ready() -> void:
@@ -68,9 +71,17 @@ func _ready() -> void:
 	stats.died.connect(func(_k: Combatant): vanish())
 	if OS.get_cmdline_user_args().has("--imp-log"):
 		stats.damaged.connect(func(amount: int, _c: bool, _s: Combatant): print("IMP hit %d, hp %d/%d" % [amount, stats.hp, stats.max_hp]))     # test
-	var path: String = MODELS[randi() % MODELS.size()]
+	# Dealt from a shuffled bag (all three before any comes again): picked at random, the same
+	# model often came two or three times in a row and the others seemed gone.
+	if _bag.is_empty():
+		_bag = MODELS.duplicate()
+		_bag.shuffle()
+	var path: String = _bag.pop_back()
+	if OS.get_cmdline_user_args().has("--imp-log"):
+		print("IMP model ", path.get_file())     # test
 	var model: Node3D = load(path).instantiate()
 	add_child(model)
+	_model = model
 	# Scaled to HEIGHT (the rig stands on the origin, its middle over it); matte like the other
 	# creatures.
 	var box := _aabb(model)
@@ -135,6 +146,13 @@ func _process(dt: float) -> void:
 	global_position.y = World.height_at(global_position.x, global_position.z)
 	var v := Vector2(global_position.x - _last.x, global_position.z - _last.z).length() / maxf(dt, 1e-4)
 	_last = global_position
+	# Running, a light bob up and down with the steps (the rig keeps the feet planted: without it
+	# they glided along, wooden).
+	if v > 0.2 and not casting:
+		_bob += dt * clampf(v * 4.0, 6.0, 16.0)
+		_model.position.y = absf(sin(_bob)) * 0.035
+	else:
+		_model.position.y = lerpf(_model.position.y, 0.0, 1.0 - exp(-10.0 * dt))
 	if not casting:
 		if v > 0.2:
 			# Walk when slow, run when fast; the clip's pace matches the ground covered.
@@ -167,7 +185,7 @@ func _process(dt: float) -> void:
 						if is_instance_valid(self) and not stats.dead and e.guard_foe == null and _foe == null and randf() < DRAW:
 							_foe = e
 							e.turn_on_guard(self), 0.6)
-				Audio.sfx("magic", -10.0))
+				Audio.sfx("magic", -3.0, randf_range(1.3, 1.45)))   # (an imp's smaller, higher voice; at -10 it was lost under the fight)
 
 
 ## The enemy it has chosen: it keeps at it (whatever the warlock targets next) until that one
@@ -180,7 +198,7 @@ var _mark: Enemy
 func _pick_foe() -> Enemy:
 	var p := owner_player
 	if is_instance_valid(_mark) and not _mark.stats.dead and _mark.visible \
-			and (_mark.state == Enemy.State.CHASE or p.casting.get("target") == _mark) \
+			and _mark.state == Enemy.State.CHASE \
 			and _mark.global_position.distance_to(global_position) < REACH:
 		return _mark if p.in_sight(global_position + Vector3(0, 0.5, 0), _mark) else null
 	_mark = _choose()
@@ -194,7 +212,7 @@ func _choose() -> Enemy:
 			and e.global_position.distance_to(global_position) < REACH and p.in_sight(global_position + Vector3(0, 0.5, 0), e)
 	var ok := func(e: Enemy) -> bool:
 		return near.call(e) and e.state == Enemy.State.CHASE
-	if p.target and near.call(p.target) and (p.target.state == Enemy.State.CHASE or p.casting.get("target") == p.target):
+	if p.target and near.call(p.target) and p.target.state == Enemy.State.CHASE:
 		return p.target
 	var best: Enemy = null
 	for e in World.enemies:

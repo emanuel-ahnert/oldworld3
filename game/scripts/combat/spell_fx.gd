@@ -502,10 +502,8 @@ static func lightning_strike(pos: Vector3) -> void:
 ## Hellfire Rain's marker while it is cast: a burning circle the size of the area, glowing in,
 ## following `follow` (the target) until the spell goes off. Returns it (free it when done).
 static func area_marker(radius: float, c := Color(1.0, 0.35, 0.05)) -> Node3D:
+	# The circle shown by a ring of embers alone (its pentagram went to the caster's feet).
 	var n := Node3D.new()
-	var r := rune(c, radius, 0.22, 0.15)
-	r.position.y = 0.08
-	n.add_child(r)
 	var embers := particles(60, 1.4, 0.22, Color(1.0, 0.6, 0.2, 1), Color(0.8, 0.1, 0.0), true, 15.0, Vector2(0.5, 1.6), Vector3(0, 0.5, 0), radius * 0.8)
 	(embers.process_material as ParticleProcessMaterial).emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	(embers.process_material as ParticleProcessMaterial).emission_ring_radius = radius * 0.95
@@ -513,8 +511,6 @@ static func area_marker(radius: float, c := Color(1.0, 0.35, 0.05)) -> Node3D:
 	(embers.process_material as ParticleProcessMaterial).emission_ring_height = 0.1
 	(embers.process_material as ParticleProcessMaterial).emission_ring_axis = Vector3.UP
 	n.add_child(embers)
-	r.material_override.set_shader_parameter("strength", 0.0)
-	n.create_tween().tween_property(r.material_override, "shader_parameter/strength", 1.0, 0.4)
 	return n
 
 
@@ -526,9 +522,7 @@ static func hellfire(center: Vector3, radius: float, on_first_land: Callable, me
 	var n := Node3D.new()
 	World.root.add_child(n)
 	n.global_position = center
-	var r := rune(Color(1.0, 0.3, 0.04), radius, 0.35, 0.4)
-	r.position.y = 0.08
-	n.add_child(r)
+	# (No pentagram on the ground: the warlock casting it stands in one, Player._cast_fx.)
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.4, 0.1)
 	glow.light_energy = 2.5
@@ -548,8 +542,7 @@ static func hellfire(center: Vector3, radius: float, on_first_land: Callable, me
 		tree.create_timer(delay).timeout.connect(func(): _meteor(land, cb))
 	var tw := n.create_tween()
 	tw.tween_interval(duration + 0.8)
-	tw.tween_property(r.material_override, "shader_parameter/strength", 0.0, 0.8)
-	tw.parallel().tween_property(glow, "light_energy", 0.0, 0.8)
+	tw.tween_property(glow, "light_energy", 0.0, 0.8)
 	tw.tween_callback(n.queue_free)
 
 

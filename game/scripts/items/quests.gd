@@ -1,7 +1,7 @@
 class_name Quests
 extends RefCounted
-## Notice-board quests (design/quests.md): every inn posts three hunting quests for the
-## enemies of its zone, and a bounty on the zone's champion (a named elite) while it has one. Reaching the inn takes them on; killing the enemies (anywhere) counts;
+## Notice-board quests (design/quests.md): every inn posts a hunting quest for each kind of
+## enemy of its zone (each done once only), and a bounty on the zone's champion (a named elite) while it has one. Reaching the inn takes them on; killing the enemies (anywhere) counts;
 ## coming back to the inn of that zone hands them in for XP, money and an item. When all three
 ## are done, the board posts the next round.
 
@@ -37,7 +37,7 @@ static func key_of(cell: Vector2i) -> String:
 func visit_inn(z: Zone, hero_level := 0) -> Array:
 	var key := key_of(z.cell)
 	posted = false
-	closed = hero_level > 0 and ZoneTypes.outgrown(z.difficulty, hero_level)
+	closed = false                     # (any zone's board offers its quests, however far the hero has outgrown it)
 	sync_lairs(z)
 	var done := active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need))
 	var champion_done := false
@@ -74,8 +74,8 @@ func visit_inn(z: Zone, hero_level := 0) -> Array:
 			if int(lairs_done.get(key, -1)) >= lair_round(key):
 				lairs[key] = {"round": lair_round(key) + 1, "dead": []}
 			lair_offered[key] = lair_round(key)
-		if int(lair_offered.get(key, -1)) == lair_round(key) and int(lairs_done.get(key, -1)) < lair_round(key) \
-				and not active.any(func(q): return q.zone == key and q.has("lair")):
+		if int(lair_offered.get(key, -1)) == lair_round(key) and not lairs_done.has(key) \
+				and not active.any(func(q): return q.zone == key and q.has("lair")):      # (the lair's quest once only)
 			_post_lair(z)
 			posted = true
 	return done
@@ -187,7 +187,7 @@ func _post(z: Zone) -> void:
 		kinds[i] = kinds[j]
 		kinds[j] = tmp
 	var lo := 5 * z.difficulty - 4
-	for k in kinds.slice(0, PER_ZONE):
+	for k in kinds:                     # every hunt the zone has, at once (each done only once: `finished`)
 		var d := EnemyData.get_kind(k)
 		var elite: bool = d.tier != "trash"
 		var plural := _plural(String(d.name))

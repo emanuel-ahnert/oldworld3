@@ -116,6 +116,13 @@ static func prepare_some(budget_ms: float) -> void:
 	if _wait.is_empty():
 		return
 	var t0 := Time.get_ticks_usec()
+	# Enemies of a zone unloaded meanwhile are freed: out of the queue first (sorting and
+	# keeping freed objects about was one suspect of a crash, 0.29).
+	var live: Array = []
+	for e in _wait:
+		if is_instance_valid(e):
+			live.append(e)
+	_wait = live
 	var p := World.player
 	if p:
 		_wait.sort_custom(func(a, b): return not is_instance_valid(b) or (is_instance_valid(a) and a.global_position.distance_squared_to(p.global_position) < b.global_position.distance_squared_to(p.global_position)))

@@ -1148,7 +1148,7 @@ func _process(_dt: float) -> void:
 				Input.parse_input_event(ev)
 			get_tree().create_timer(0.3).timeout.connect(func(): print("CLICK on %s at %s -> target %s" % [best.plate_name(), sp, player.target.plate_name() if player.target else "none"]))
 	if args.has("sprint-log") and player and _frame % 30 == 0:
-		print("SPRINT stamina %.2f sprinting %s" % [player.stamina, player.sprinting])     # test
+		print("SPRINT stamina %.2f sprinting %s hp %d/%d" % [player.stamina, player.sprinting, player.stats.hp, player.stats.max_hp])     # test
 	if args.has("clicks"):
 		# Test: left clicks at X,Y;X,Y;... one every 20 frames from frame 150; the loadout printed.
 		var pts: PackedStringArray = String(args.clicks).split(";")

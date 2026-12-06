@@ -1048,6 +1048,38 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	return ""
 
 
+## The spell queue: an ability pressed within QUEUE_WINDOW s of being usable is kept and used
+## then (use_ability, _queue_process).
+const QUEUE_WINDOW := 0.4
+var _queued_key := 0
+var _queued_until := 0.0
+
+
+## How long until `a` could go, as far as the global cooldown and a cast in progress go (its
+## own cooldown counts too: a queued one must be ready by then); INF in a channel.
+func _blocked_for(a: Dictionary) -> float:
+	var t := Combatant.now()
+	var wait := maxf(gcd_until - t, float(cooldowns.get(a.id, 0.0)) - t)
+	if not casting.is_empty():
+		if casting.get("channel", false):
+			return INF
+		wait = maxf(wait, float(casting.end) - t)
+	return wait
+
+
+func _queue_process() -> void:
+	if _queued_key == 0:
+		return
+	if Combatant.now() > _queued_until:
+		_queued_key = 0
+		return
+	var a := ability_by_key(_queued_key)
+	if not a.is_empty() and ability_problem(a) == "":
+		var k := _queued_key
+		_queued_key = 0
+		use_ability(k)
+
+
 ## Abilities without the "self" flag that are no attack (they don't start auto-attack).
 const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth"]
 ## Attacks that don't start (and Gouge stops) the auto-attack: they take the target out.
@@ -1078,10 +1110,22 @@ func use_ability(key: int) -> void:
 		if Combatant.now() - _whirl_started >= WHIRL_LOCK:
 			_stop_whirl()
 		return
+	# During a channel (Drain Life, Blizzard...) an instant ability ends it and goes off at once
+	# (it was refused, "Already casting", for the channel's whole length).
+	if casting.get("channel", false) and float(a.get("cast", 0.0)) <= 0.0 and not a.has("channel") \
+			and Combatant.now() >= gcd_until:
+		_end_channel()
 	var why := ability_problem(a)
 	if why != "":
+		# Pressed a moment early (the global cooldown or a cast about to end): remembered and
+		# used the moment it can be (a spell queue, like WoW's), not lost.
+		if why in ["Not ready yet", "Already casting"] and _blocked_for(a) <= QUEUE_WINDOW:
+			_queued_key = key
+			_queued_until = Combatant.now() + QUEUE_WINDOW + 0.1
+			return
 		message.emit(why)
 		return
+	_queued_key = 0
 	if a.id != "stealth":
 		break_camp()                      # (going into stealth at the fire keeps the rest)
 	if starts_auto and stealthed:
@@ -1286,15 +1330,7 @@ func _execute(a: Dictionary) -> void:
 			# Meteors fall into the circle shown while casting; whoever stands in it when the
 			# first ones land burns.
 			model.anim.play_shot("release")
-			var c := _area.global_position if _area else target.global_position
-			Audio.sfx("fireball")
-			var power := float(a.power)
-			var ticks := int(a.get("ticks", 5))
-			# From the first meteor's landing on, every second for `ticks` s: Fire damage to every
-			# enemy in the circle.
-			SpellFx.hellfire(c, HELLFIRE_RADIUS, func():
-				for k in ticks:
-					get_tree().create_timer(float(k), false).timeout.connect(func(): _hellfire_tick(c, power)), 6 * ticks, float(ticks))
+			_hellfire_at(_area.global_position if _area else target.global_position, a)
 		"life_tap":
 			# Life Tap: 10% of max health turned into as much mana.
 			var cost := _life_tap_cost()
@@ -1519,6 +1555,8 @@ func _bolt(a: Dictionary) -> void:
 		if a.id == "shadow_bolt" and not e.stats.dead:
 			# Shadow Bolt: the target takes 20% more damage from everything for 12 s.
 			e.stats.add_buff("shadow_vulnerability", 12.0, {"dmg_taken": 1.2})
+			if has_passive("Soulreaper"):
+				warlock_dot(e, "wither")          # (Soulreaper: Wither comes with it)
 		if a.id == "fireball" and not e.stats.dead:
 			# Fireball: sets the target alight (Ignite's burn).
 			e.stats.add_dot("ignite", 24.0, 0.05, stats)
@@ -1680,6 +1718,85 @@ func _life_tap_cost() -> int:
 	return ceili(stats.max_hp * 0.1)
 
 
+## Hellfire Rain coming down on `c`: from the first meteor's landing on, every second for its
+## ticks, Fire damage to every enemy in the circle (cast, or Apocalypse's).
+func _hellfire_at(c: Vector3, a: Dictionary) -> void:
+	Audio.sfx("fireball")
+	var power := float(a.power)
+	var ticks := int(a.get("ticks", 5))
+	SpellFx.hellfire(c, HELLFIRE_RADIUS, func():
+		for k in ticks:
+			get_tree().create_timer(float(k), false).timeout.connect(func(): _hellfire_tick(c, power)), 6 * ticks, float(ticks))
+
+
+## Apocalypse (warlock, level 14): a fight starting brings Hellfire Rain down on the nearest
+## enemy in it, without a cast or mana (no pentagram at his feet), if Hellfire Rain is ready;
+## from then on, for as long as the fight lasts, each rain ending brings the next down on the
+## enemy nearest then (continuous: not waiting out the cooldown, which each one sets again, so a
+## cast by hand still waits).
+var _apoc_until := 0.0               ## when the current rain ends (0: none falling)
+
+
+func _apocalypse_process(t: float) -> void:
+	if not has_passive("Apocalypse") or stats.dead or not _fight_on():
+		_apoc_until = 0.0
+		return
+	if _apoc_until > 0.0 and t < _apoc_until:
+		return                            # one is still coming down
+	var first := _apoc_until == 0.0
+	if first and t < float(cooldowns.get("hellfire_rain", 0.0)):
+		return                            # the first of a fight waits for Hellfire Rain to be ready
+	var hf := {}
+	for ab: Dictionary in ABILITIES_WARLOCK:
+		if ab.id == "hellfire_rain":
+			hf = ab
+	var best: Enemy = null
+	for e in World.enemies:
+		if is_instance_valid(e) and not e.stats.dead and e.state == Enemy.State.CHASE \
+				and e.global_position.distance_to(global_position) < 30.0 \
+				and (best == null or e.global_position.distance_to(global_position) < best.global_position.distance_to(global_position)):
+			best = e
+	if best == null or hf.is_empty():
+		return
+	cooldowns["hellfire_rain"] = t + float(hf.cd)
+	# It falls from the first meteor's landing (about a second) through its ticks.
+	_apoc_until = t + 1.2 + float(hf.get("ticks", 5))
+	var c := best.global_position
+	_hellfire_at(Vector3(c.x, World.height_at(c.x, c.z), c.z), hf)
+	if first:
+		World.float_text(global_position + Vector3(0, 2.4, 0), "Apocalypse", Color(1.0, 0.45, 0.15), 30, self)
+
+
+## Soulreaper (warlock, level 16): a kill gives back 5% of health and mana and +15% damage for
+## SOULREAPER_TIME s (Shadow Bolt brings Wither with it too: _bolt).
+const SOULREAPER_TIME := 10.0
+
+
+func _soulreaper() -> void:
+	if not has_passive("Soulreaper") or stats.dead:
+		return
+	var hp := roundi(stats.max_hp * 0.05)
+	stats.heal(hp)
+	stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.05)
+	stats.add_buff("soulreaper", SOULREAPER_TIME, {"damage": 1.15})
+	World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % hp, Color(0.4, 1, 0.4), 32, self)
+
+
+## Demonic Mastery (warlock perk, level 16): demonic wings on his back (DemonWings), 20% faster.
+var _wings: DemonWings
+
+
+func _wings_process() -> void:
+	var want := has_passive("Demonic Mastery") and model != null
+	if want and _wings == null:
+		_wings = DemonWings.new()
+		_wings.owner_player = self
+		add_child(_wings)
+	elif not want and _wings != null:
+		_wings.queue_free()
+		_wings = null
+
+
 ## One second of Hellfire Rain: Fire damage to every enemy in its circle.
 func _hellfire_tick(c: Vector3, power: float) -> void:
 	if stats.dead:
@@ -1713,7 +1830,7 @@ func _cast_fx_process() -> void:
 		var el := String(a.get("glow", a.get("element", HEAL_ELEMENT.get(cls, "Holy"))))
 		_cast_glow = model.attach_to_bone("LeftHand", SpellFx.hand_glow(el), Vector3(0, -0.08, 0.04))
 		# The rune at the feet only for the big ones: channels and casts of 2.5 s or more.
-		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5) and not a.id in ["evocation", "blizzard"]:     # (Evocation: its own; Blizzard: only its circle on the area)
+		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5 or a.id == "hellfire_rain") and not a.id in ["evocation", "blizzard"]:     # (Evocation: its own; Blizzard: only its circle on the area)
 			_cast_rune = SpellFx.rune(SpellFx.color(el), 1.1, 0.25, 0.5)
 			add_child(_cast_rune)
 			_cast_rune.position.y = 0.06
@@ -2029,6 +2146,8 @@ func _combat_process(t: float) -> void:
 	if has_passive("Demon Armor") and not stats.dots.has("demon_armor"):
 		stats.add_dot("demon_armor", 9.0, 0.01, stats, true)
 	_imp_process(t)
+	_apocalypse_process(t)
+	_wings_process()
 	if target and (target.stats.dead or not target.visible):
 		set_target(null)
 	if target:
@@ -2168,7 +2287,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 			source.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
 
 
-## Demonic Mastery (warlock, level 12): in combat an imp comes every IMP_EVERY s (the first at
+## Imp Swarm (warlock, level 12): in combat an imp comes every IMP_EVERY s (the first at
 ## once), at most IMP_MAX at a time, each for Imp.LIFE s (Imp).
 const IMP_EVERY := 5.0
 const IMP_MAX := 3
@@ -2177,7 +2296,7 @@ var _imp_next := 0.0
 
 
 func _imp_process(t: float) -> void:
-	if stats.dead or not has_passive("Demonic Mastery") or not _fight_on():
+	if stats.dead or not has_passive("Imp Swarm") or not _fight_on():
 		return                            # (the timer keeps running: a gap of a moment, the bolt in flight, doesn't summon at once)
 	_imps = _imps.filter(func(i): return is_instance_valid(i) and not i.is_queued_for_deletion())
 	if t >= _imp_next:
@@ -2186,15 +2305,34 @@ func _imp_process(t: float) -> void:
 			_imps.append(Imp.summon(self))
 
 
-## A fight is on: the hero in combat, an enemy after him, or a spell being cast at one (the
-## imps come from its start, not from the first blow he takes).
+## A fight is on: the hero in combat (his spell hit, or he was hit) or an enemy after him. A spell
+## still being cast doesn't count: the fight starts when it goes through.
 func _fight_on() -> bool:
-	if stats.in_combat() or (not casting.is_empty() and casting.get("target") is Enemy):
-		return true
+	if stats.in_combat():
+		return true                   # (a spell only being cast doesn't start it: its hit does)
 	for e in World.enemies:
 		if e.state == Enemy.State.CHASE and not e.stats.dead and e.guard_foe == null:
 			return true
 	return false
+
+
+## Fel Stamina (warlock perk, level 3): sprinting with the stamina run out, health is spent for
+## more: 2% of max health for 5% stamina, a step at a time, never below FEL_FLOOR of max health
+## (sprinting doesn't kill him). Not damage: no fight starts from it.
+const FEL_HP := 0.02
+const FEL_STAMINA := 0.05
+const FEL_FLOOR := 0.1
+
+
+func _fel_stamina() -> void:
+	if stamina > 0.01 or not has_passive("Fel Stamina") or stats.dead:
+		return
+	var cost := maxi(1, ceili(stats.max_hp * FEL_HP))
+	if stats.hp - cost < stats.max_hp * FEL_FLOOR:
+		return
+	stats.hp -= cost
+	stamina += FEL_STAMINA
+	World.float_text(global_position + Vector3(0, 2.0, 0), "-%d" % cost, Color(0.55, 0.85, 0.3), 26, self)
 
 
 ## The warlock's damage over time: id -> [ticks (of Combatant.TICK s), spell power per tick,
@@ -2351,6 +2489,7 @@ func on_kill(e: Enemy) -> void:
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
 		cooldowns.erase("blink")
+	_soulreaper()
 	if has_passive("Master of Subtlety") and float(cooldowns.get("vanish", 0.0)) > Combatant.now():
 		cooldowns["vanish"] = float(cooldowns["vanish"]) - 10.0      # rogue (level 6): each kill takes 10 s off Vanish
 	if has_passive("Killing Spree"):
@@ -2623,7 +2762,8 @@ func _physics_process(dt: float) -> void:
 		_prints = Footprints.new()
 		World.root.add_child(_prints)
 	if _prints:
-		_prints.step(global_position, is_on_floor(), stats.wading)
+		if not flying():
+			_prints.step(global_position, is_on_floor(), stats.wading)
 	if World.zones and not World.zones.zones.has(World.zones.cell_of(global_position)):
 		if not World.zones.ensure_here(global_position):
 			velocity = Vector3.ZERO                       # a zone still building: wait, don't fall
@@ -2655,7 +2795,8 @@ func _physics_process(dt: float) -> void:
 		local = local.normalized()
 	stats.check_wading(global_position)
 	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed") \
-		* (1.2 if has_passive("Superior Specimen") else 1.0)       # warrior perk: 20% faster
+		* (1.2 if has_passive("Superior Specimen") else 1.0) \
+		* (1.2 if has_passive("Demonic Mastery") else 1.0)         # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16)
 	# Sprint forward or sideways (strafing), not backward.
 	var moving := local.length() > 0.01 and fwd >= 0.0
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
@@ -2669,12 +2810,14 @@ func _physics_process(dt: float) -> void:
 		if has_passive("Superior Specimen"):
 			drain *= 0.5                # warrior perk (level 4): sprinting tires half as fast
 		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)
+		_fel_stamina()
 	else:
 		var refill := dt / STAMINA_REFILL * (2.0 if local.length() < 0.01 else 1.0)
 		stamina = minf(1.0, stamina + refill)
 	if fwd < 0.0:
 		speed *= BACK_FACTOR
 	_cast_process(t, local.length() > 0.01 or not is_on_floor() or Input.is_action_just_pressed("jump"))
+	_queue_process()
 	if camp and (local.length() > 0.01 or Input.is_action_just_pressed("jump") or turn != 0.0):
 		break_camp()
 	var wish := global_transform.basis * local * speed + _knock
@@ -2758,6 +2901,9 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 	if not moving and is_on_floor() and st == "idle" and _yaw_rate > 0.6:
 		st = "walk"
 		rate = clampf(_yaw_rate / TURN_SPEED, 0.4, 1.0) * 0.9
+	if flying() and st in ["walk", "run"]:
+		st = "idle"             # (borne by the wings: no steps)
+		rate = 1.0
 	if camp:
 		st = "sit"
 		rate = 1.0
@@ -3066,7 +3212,12 @@ func _cast_enchant(e: Enemy) -> void:
 			e.stats.take_damage(n, false, stats)
 			Audio.sfx("crit", -6.0)
 		"ember":
-			e.stats.add_dot("ignite", 24.0, 0.05, stats)
+			# Set ablaze like the Flame enchant: a hit when it catches, then a burn (fixed amounts
+			# by the orb's level; it took 5% of the target's health a tick).
+			e.stats.take_damage(Items.enchant_amount("ember_hit", Items.enchant_level(main)), false, stats)
+			if not e.stats.dead:
+				e.stats.add_dot_amount("burn", 3, n, stats)
+			SpellFx.impact(e.global_position + Vector3(0, 1.0, 0), "Fire", 0.5)
 			Audio.sfx("fire_crackle1", -6.0)
 		"shadow":
 			e.stats.add_dot_amount("vampiric_touch", 3, n, stats, true)
@@ -3388,7 +3539,7 @@ func visit_inn(z: Zone) -> void:
 	if quests.posted:
 		var lair: Array = quests.active.filter(func(q): return q.has("lair") and q.zone == Quests.key_of(z.cell))
 		if not lair.is_empty():
-			message.emit("New quest: %s (the minimap points the way)" % lair[0].title)
+			message.emit("New quest: %s" % lair[0].title)
 		else:
 			message.emit("New quests on the notice board of %s" % z.town_name)
 	quests_changed.emit()
@@ -3420,6 +3571,51 @@ func _camera_room() -> float:
 	return room
 
 
+## Demonic Mastery (warlock perk, level 16): sprinting, the wings bear him a little over the
+## ground (HOVER m, the body only: he still moves and collides as on foot), no steps, no
+## footprints; starting the sprint he lifts off (a quick rise, overshooting a little), ending it
+## he lands (settling with a small bump). Walking and running he is on his feet as anyone.
+const HOVER := 0.3
+var _fly_h := 0.0                    ## how high he is now (eased)
+var _fly_v := 0.0                    ## and how fast that changes (a spring: lift-off, landing)
+var _drop := 0.0                     ## the body lowered onto the ground (sitting, dead), eased
+var _fly_want := false               ## borne up (sprinting a moment, not stopped a moment)
+var _fly_on := 0.0
+var _fly_off := 0.0
+
+
+func flying() -> bool:
+	return _fly_h > 0.12
+
+
+func _fly_process(dt: float) -> void:
+	var up := has_passive("Demonic Mastery") and sprinting and camp == null and not stats.dead and not bear
+	# A sprint flickering on and off (stamina at its end, Fel Stamina topping it up) mustn't bounce
+	# him: up only after sprinting a moment, down only after not sprinting a moment.
+	if up:
+		_fly_on += dt
+		_fly_off = 0.0
+	else:
+		_fly_off += dt
+		_fly_on = 0.0
+	if _fly_on > 0.15:
+		_fly_want = true
+	elif _fly_off > 0.25:
+		_fly_want = false
+	var goal := HOVER + 0.03 * sin(Time.get_ticks_msec() / 1000.0 * 2.2) if _fly_want else 0.0
+	if model:
+		model.set_fly(_fly_want)         # the flying pose: leaning forward, legs hanging, arms bent
+	# A spring, a little under-damped (lift-off overshoots a bit, landing bumps once), stepped in
+	# small fixed slices: in one step per frame, a slow frame swung it ever wider (he leapt up and
+	# down and went on doing so).
+	var left := minf(dt, 0.25)
+	while left > 0.0:
+		var h := minf(left, 1.0 / 120.0)
+		_fly_v += ((goal - _fly_h) * 90.0 - _fly_v * 14.0) * h
+		_fly_h = clampf(_fly_h + _fly_v * h, 0.0, HOVER * 1.6)
+		left -= h
+
+
 ## Sitting at a camp fire or lying dead on a hill: the body tilted with the slope and down onto
 ## the ground under it (upright, the downhill side hung in the air). Standing, it is upright.
 func _ground_tilt(dt: float) -> void:
@@ -3429,10 +3625,12 @@ func _ground_tilt(dt: float) -> void:
 		var yaw := global_rotation.y + model.rotation.y
 		want = World.tilt_to(World.ground_normal(global_position.x, global_position.z, 0.7), yaw)
 		drop = clampf(World.height_at(global_position.x, global_position.z) - global_position.y, -0.3, 0.1)
+	_fly_process(dt)
 	var k := 1.0 - exp(-6.0 * dt)
 	model.rotation.x = lerpf(model.rotation.x, want.x, k)
 	model.rotation.z = lerpf(model.rotation.z, want.y, k)
-	model.position.y = lerpf(model.position.y, drop, k)
+	_drop = lerpf(_drop, drop, k)                     # (sitting down, lying dead: eased)
+	model.position.y = _drop + _fly_h                 # (the lift-off and the landing as they are, on top)
 
 
 ## Lava (a volcano's crater, flows and lake): in it or right next to it the hero burns,

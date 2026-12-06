@@ -85,7 +85,7 @@ const PASSIVES := {
 	"mage": [[6, "Frostbite", "When an Ice spell slows its target (Ice Bolt, Blizzard), a 30% chance to root it in place for 3 s too."],
 		[10, "Improved Blink", "Every attack that hits you has a 20% chance to make Blink ready again; out of combat Blink has no cooldown."],
 		[12, "Firestarter", "Every enemy a fire spell hits is set alight (Ignite's burn)."]],
-	"warlock": [[6, "Plaguebringer", "When an enemy dies with your Wither or Siphon Life on it, each spreads to up to 2 enemies near it, at full duration."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s."], [12, "Demonic Mastery", "In combat an imp comes to your side every 5 s (at most 3 at a time, each for up to 20 s). It follows you and throws Hex Bolts at the enemies fighting you."]],
+	"warlock": [[6, "Plaguebringer", "When an enemy dies with your Wither or Siphon Life on it, each spreads to up to 2 enemies near it, at full duration."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s."], [12, "Imp Swarm", "In combat an imp comes to your side every 5 s (at most 3 at a time, each for up to 20 s). It follows you and throws Hex Bolts at the enemies fighting you."], [14, "Apocalypse", "When a fight starts, Hellfire Rain comes down on the nearest enemy in it, with no cast and no mana (if Hellfire Rain is ready); as long as the fight lasts, each rain ending brings the next one down on the enemy nearest then."], [16, "Soulreaper", "Every killing blow gives back 5% of your health and mana and +15% damage for 10 s. Your Shadow Bolt also puts Wither on its target."]],
 	"shaman": [[4, "Totems", "Entering combat places a Wrath Totem and a Healing Stream Totem for 30 s. Within 20 m of them your Magic is +25% and you heal 4% of your max health{hp:0.04} every 3 s."]],
 	"rogue": [[6, "Master of Subtlety", "In stealth you move at 120% speed instead of 70%, and Stealth has no cooldown. Each killing blow takes 10 s off Vanish's cooldown."], [6, "Combat Specialization", "When an enemy dodges your attack you gain 20 energy; a kill gives 40."], [10, "Cheat Death", "Once every 2 minutes, a lethal hit leaves 10% health instead and removes all your debuffs (poisons, bleeds, curses, stuns, roots, slows); then you dodge every attack for 3 s."],
 		[8, "Prey on the Weak", "+10% critical hit chance for each level above the enemy, up to 100%."],
@@ -101,7 +101,7 @@ const PERKS := {
 	"warrior": [[3, "Enrage", "Taking a crit (or 30% on any hit) gives +25% damage for 12 s"],
 		[4, "Superior Specimen", "You move 20% faster, and sprinting uses up your stamina half as fast."]],
 	"mage": [[2, "Arcane Domination", "Your mana pool is 20% larger, and every killing blow gives back 10% of your mana and resets the cooldown of Blink."]],
-	"warlock": [[4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."]],
+	"warlock": [[3, "Fel Stamina", "Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
 }
 
@@ -154,6 +154,7 @@ const EFFECTS := {
 	"howl": ["Howl", "The pack's howl: wolves nearby hit harder."],
 	"enrage": ["Enrage", "Your damage +25%."],
 	"second_wind": ["Second Wind", "Heals 3% of max health{hp:0.03} every 3 s."],
+	"soulreaper": ["Soulreaper", "Damage +15%."],
 	"demon_armor": ["Demon Armor", "Heals 1% of max health{hp:0.01} every 3 s, in combat or not."],
 	"fear": ["Fear", "Runs about in panic: can't attack or use abilities."],
 	"gouge": ["Gouge", "Out of the fight: can't move, attack or use abilities. Any damage ends it."],

@@ -441,6 +441,16 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 
 ## Something carried on a bone (a spell's glow in the hand): returns the attachment; free it to
 ## take it off.
+## A bone's place in the world (Vector3.INF when there is no such bone): the wings follow the chest.
+func bone_global(bone: String) -> Vector3:
+	if _skel == null:
+		return Vector3.INF
+	var i := _skel.find_bone(bone)
+	if i < 0:
+		return Vector3.INF
+	return _skel.global_transform * _skel.get_bone_global_pose(i).origin
+
+
 func attach_to_bone(bone: String, node: Node3D, offset := Vector3.ZERO) -> BoneAttachment3D:
 	if _skel.find_bone(bone) < 0:
 		return null
@@ -937,6 +947,32 @@ func set_hairstyle(style: String, color: Color) -> void:
 
 ## Sneaking (a rogue in stealth): SneakPose (crouched, hunched, knees bent, the feet planted),
 ## eased in and out.
+var _fly: FlyPose
+var _fly_tw: Tween
+var _fly_on := false
+
+
+## Flying (the warlock's wings): the flying pose (FlyPose) eased in or out.
+func set_fly(on: bool) -> void:
+	if on == _fly_on:
+		return
+	_fly_on = on
+	if _fly == null:
+		if not on:
+			return
+		_fly = FlyPose.new()
+		_fly.name = "FlyPose"
+		_fly.influence = 0.0
+		_skel.add_child(_fly)
+	if _fly_tw:
+		_fly_tw.kill()
+	_fly.active = true
+	_fly_tw = create_tween()
+	_fly_tw.tween_property(_fly, "influence", 1.0 if on else 0.0, 0.35)
+	if not on:
+		_fly_tw.tween_callback(func(): _fly.active = false)
+
+
 var _sneak: SneakPose
 var _sneak_tw: Tween
 

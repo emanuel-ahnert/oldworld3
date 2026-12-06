@@ -3,8 +3,13 @@ extends Node3D
 ## Loads zones around the hero (design/world.md, section 1): the hero's zone, and a neighbor as
 ## soon as the hero comes within LOAD_DIST of its border. Zones two cells away are unloaded.
 
-const LOAD_DIST := 300.0       ## m from a border: the neighbor starts building (in the background)
-const UNLOAD_DIST := 450.0     ## m beyond a loaded zone's border: it is unloaded
+const LOAD_DIST := 500.0       ## m from a border: the neighbor starts building (in the background;
+                               ## at 300 a sprinting hero on a slower machine, a zone taking 13 s
+                               ## and more, reached the border first and stood at an unseen wall)
+const UNLOAD_DIST := 800.0     ## m beyond a loaded zone's border: it is unloaded (more than a
+                               ## corner zone started at LOAD_DIST from both borders can be away:
+                               ## at 650 one was built, unloaded and built again over and over,
+                               ## and the game froze in the middle of that)
 
 var world_seed := 1
 var zones := {}              ## Vector2i -> Zone
@@ -27,6 +32,7 @@ func cell_of(p: Vector3) -> Vector2i:
 func ensure(cell: Vector2i) -> Zone:
 	if zones.has(cell):
 		return zones[cell]
+	_queue.erase(cell)
 	if _pending.has(cell):
 		var pend: Dictionary = _pending[cell]
 		WorkerThreadPool.wait_for_task_completion(pend.task)
@@ -47,9 +53,23 @@ func ensure(cell: Vector2i) -> Zone:
 ## houses, vegetation, colliders, enemies) are made there, outside the scene tree; the main
 ## thread only attaches the finished zone (see _process). Building the nodes step by step on the
 ## main thread cost 0.4 s (terrain) and 0.85 s (vegetation) in single frames.
+##
+## One zone at a time: the others wait in _queue (the one the hero stands in goes first). Two
+## zones building at once on two workers deadlocked with the main thread inside the engine (both
+## workers waiting for a lock the main thread held while it waited for them): the game froze.
+var _queue: Array[Vector2i] = []
+
+
 func request(cell: Vector2i) -> void:
-	if zones.has(cell) or _pending.has(cell):
+	if zones.has(cell) or _pending.has(cell) or cell in _queue:
 		return
+	if not _pending.is_empty():
+		_queue.append(cell)
+		return
+	_start(cell)
+
+
+func _start(cell: Vector2i) -> void:
 	var z := Zone.new()
 	var task := WorkerThreadPool.add_task(_build_off_thread.bind(z, cell), false, "zone %s" % cell)
 	_pending[cell] = {"zone": z, "task": task, "step": Zone.STEPS}
@@ -79,6 +99,9 @@ func _process(_dt: float) -> void:
 		if timing and (Time.get_ticks_usec() - t1) > 8000:
 			print("ZONE slow node %s: %.1f ms" % [(pc[1] as Node).name, (Time.get_ticks_usec() - t1) / 1000.0])
 	if not _staging.is_empty():
+		return
+	if _pending.is_empty() and not _queue.is_empty():
+		_start(_queue.pop_front())        # the next one, now the last is in
 		return
 	for cell: Vector2i in _pending.keys():
 		var pend: Dictionary = _pending[cell]
@@ -120,7 +143,10 @@ func ensure_here(p: Vector3) -> bool:
 	var c := cell_of(p)
 	if not zones.has(c):
 		if not _pending.has(c):
-			request(c)
+			_queue.erase(c)
+			_queue.push_front(c)            # (where he stands: next, before any other)
+			if _pending.is_empty():
+				_start(_queue.pop_front())
 			return false
 		if not WorkerThreadPool.is_task_completed(_pending[c].task):
 			return false
@@ -191,16 +217,27 @@ func update(p: Vector3) -> void:
 	# Neighbors near the borders.
 	var l := z.to_local2(p)
 	var half: float = Terrain.SIZE / 2
+	var near := {}
+	var wanted := {c: true}              # (never unloaded below, however far its border)
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var dist := half - (l.x * d.x + l.y * d.y)
 		if dist < LOAD_DIST and streaming:
 			request(c + d)
+			near[d] = true
+			wanted[c + d] = true
+	# Near a corner the zone across it too (crossing there, it was not built yet).
+	for dx in [-1, 1]:
+		for dy in [-1, 1]:
+			if near.has(Vector2i(dx, 0)) and near.has(Vector2i(0, dy)):
+				request(c + Vector2i(dx, dy))
+				wanted[c + Vector2i(dx, dy)] = true
+	_queue = _queue.filter(func(q): return wanted.has(q))      # (no longer near: not built)
 	# Unload the zones left behind: once the hero is UNLOAD_DIST from one's border (the zone
 	# just left stayed loaded, all its enemies and nodes, until the hero was two zones away).
 	for k in zones.keys():
 		var kc: Vector2i = k
-		if kc == c:
-			continue
+		if wanted.has(kc):
+			continue                   # (the hero's own, or one started near his borders)
 		var centre := Vector2(kc) * Terrain.SIZE
 		var off := (Vector2(p.x, p.z) - centre).abs() - Vector2(half, half)
 		if Vector2(maxf(off.x, 0.0), maxf(off.y, 0.0)).length() > UNLOAD_DIST:

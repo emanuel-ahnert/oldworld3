@@ -184,7 +184,7 @@ const ENCHANTS := {
 	"storm": {"orb": "Storm Orb", "name": "Stormcalling", "color": Color(0.7, 0.8, 1.0), "cast": true,
 		"text": "Spells: casting a spell at a target has a 30% chance to strike it with lightning from your weapon ({n} Nature damage)."},
 	"ember": {"orb": "Ember Orb", "name": "Smouldering", "color": Color(1.0, 0.45, 0.1), "cast": true,
-		"text": "Spells: casting a spell at a target has a 30% chance to Ignite it (5% of its health every 3 s for 24 s)."},
+		"text": "Spells: casting a spell at a target has a 30% chance to set it ablaze: {h} Fire damage at once, then {n} Fire damage every 3 s for 9 s."},
 	"shadow": {"orb": "Shadow Orb", "name": "Shadowed", "color": Color(0.6, 0.3, 0.85), "cast": true,
 		"text": "Spells: casting a spell at a target has a 30% chance to cast Vampiric Touch on it: {n} Dark damage every 3 s for 9 s, and you are healed for as much."},
 	"frost": {"orb": "Frost Orb", "name": "Rimed", "color": Color(0.65, 0.9, 1.0), "cast": true,
@@ -196,7 +196,7 @@ const ENCHANTS := {
 ## catches (flame_hit: its burn takes time to tell), then per tick (3 ticks); Venom per stack
 ## and tick (4 ticks, up to 5 stacks; doubled to 0.4, it builds up slowly).
 const ENCHANT_SCALE := {"lightning": 2.0, "drain": 1.33, "flame": 0.75, "flame_hit": 1.0, "poison": 0.4,
-	"storm": 2.0, "shadow": 0.7, "frost": 1.5}
+	"storm": 2.0, "shadow": 0.7, "frost": 1.5, "ember": 0.75, "ember_hit": 1.0}    # (Ember like Flame: points, not a share of health)
 
 
 static func enchant_amount(kind: String, lvl: int) -> int:
