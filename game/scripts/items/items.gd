@@ -194,9 +194,10 @@ const ENCHANTS := {
 ## Damage at the orb's level; a same-level swing with it does about three of these): Lightning
 ## a hit of 2; Life Steal two thirds of that (it heals as much); Flame a hit of 1 when it
 ## catches (flame_hit: its burn takes time to tell), then per tick (3 ticks); Venom per stack
-## and tick (4 ticks, up to 5 stacks; doubled to 0.4, it builds up slowly).
-const ENCHANT_SCALE := {"lightning": 2.0, "drain": 1.33, "flame": 0.75, "flame_hit": 1.0, "poison": 0.4,
-	"storm": 2.0, "shadow": 0.7, "frost": 1.5, "ember": 0.75, "ember_hit": 1.0}    # (Ember like Flame: points, not a share of health)
+## and tick (4 ticks, up to 5 stacks; doubled to 0.4, it builds up slowly). All doubled in 0.32
+## (procs hardly showed).
+const ENCHANT_SCALE := {"lightning": 4.0, "drain": 2.66, "flame": 1.5, "flame_hit": 2.0, "poison": 0.8,
+	"storm": 4.0, "shadow": 1.4, "frost": 3.0, "ember": 1.5, "ember_hit": 2.0}    # (Ember like Flame: points, not a share of health)
 
 
 static func enchant_amount(kind: String, lvl: int) -> int:

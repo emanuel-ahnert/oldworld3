@@ -110,7 +110,8 @@ dungeons, treasure.
 - **Zone grid** (`game/scripts/world/zones.gd`, `zone.gd`, `zone_types.gd`): 512 m zones, the
   start zone at (0, 0). North of the start lies the **North**, south the **Desert**, west the
   **Mediterranean**, east the **Unholy lands** (the first ring stays Grassland with 30% chance,
-  as in Oldworld2). Difficulty = 1 + steps from the start (|dx| + |dy|); enemy levels 5d−4 to 5d.
+  as in Oldworld2); the diagonals between these lands (|x| = |y|) are Grassland, so every way
+  from one land into the next crosses Grassland. Difficulty = 1 + steps from the start (|dx| + |dy|); enemy levels 5d−4 to 5d.
 - **Crossings:** one per border, placed along the border from `hash(seed, zone A, zone B)`, so
   both zones agree. Every crossing has a road to the settlement; the rim is lowered along roads,
   and near a crossing both zones meet at the same height (`Terrain.CROSS_H`).

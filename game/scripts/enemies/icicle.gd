@@ -2,10 +2,11 @@ class_name Icicle
 extends Node3D
 ## The Frost Giant Jarl's Avalanche (design/dungeons.md): a frosted ring grows on the floor where
 ## an icicle will fall, then it drops from the vault and shatters; the hero under it (1.3 m) takes
-## a heavy Ice hit and is slowed.
+## a heavy Ice hit and is frozen solid (stunned) for FREEZE s: the ring is the warning, step out.
 
 const RADIUS := 1.3
 const FALL := 0.22
+const FREEZE := 2.0
 
 var source: Enemy
 var _warn := 1.6
@@ -82,7 +83,7 @@ func _process(dt: float) -> void:
 			if d < RADIUS and absf(p.global_position.y - global_position.y) < 2.5:
 				var r := source.stats.roll_damage_elem(p.stats, 60.0, "Ice")
 				p.stats.take_damage(r.amount, r.crit, source.stats)
-				p.stats.slow(2.5, 0.6, "Chilled")
+				p.stats.stun(FREEZE, "Frozen Solid")
 		_ice.visible = false
 		_mark.visible = false
 		get_tree().create_timer(0.8, false).timeout.connect(queue_free)

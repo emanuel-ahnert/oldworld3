@@ -103,7 +103,7 @@ const TYPES := {
 ## Type of the zone at grid cell (cx, cz): the start is Grassland; going north leads to the North
 ## (Oldworld2: the larger offset decides the direction; the first ring stays Grassland with 30%
 ## chance); south leads to the Desert (Middle Eastern or Ancient), east to the Unholy lands,
-## west to the Mediterranean.
+## west to the Mediterranean. Between them, on the diagonals, Grassland again.
 static func type_at(cell: Vector2i, seed: int) -> String:
 	if cell == Vector2i.ZERO:
 		return "grassland"
@@ -112,6 +112,11 @@ static func type_at(cell: Vector2i, seed: int) -> String:
 	var r := float(absi(hash([seed, cell.x, cell.y, 77])) % 1000) / 1000.0
 	var stay := 0.3 if ring == 1 else (0.15 if ring == 2 else 0.05)
 	if r < stay:
+		return "grassland"
+	# The diagonals between the four lands are grassland: a step east/west or north/south changes
+	# |x| - |y| by one, so every way from one land into the next crosses it (without it the
+	# Mediterranean ran straight into the North, 8 zones of it on the way up from the west).
+	if absi(cell.x) == absi(cell.y):
 		return "grassland"
 	if vertical:
 		if cell.y < 0:

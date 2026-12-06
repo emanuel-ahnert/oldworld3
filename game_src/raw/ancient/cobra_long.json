@@ -1,0 +1,15 @@
+{
+  "job": "91e4cd754e",
+  "files": [
+    "ancient/cobra_long.glb",
+    "ancient/cobra_long.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 149.5,
+    "preview": 2.7,
+    "export-glb": 9.6,
+    "total": 161.8
+  },
+  "server_dir": "2026-12-06/232010-91e4cd754e-r-34"
+}

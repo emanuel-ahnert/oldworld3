@@ -71,6 +71,14 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
   neutral damage). Random 0.85–1.0. Other: buffs, debuffs, Enrage, gear.
 - **No random misses**, as in Oldworld2: hits always land unless a visible mechanic says
   otherwise (Flying dodges 50% of melee; Smoke; evade abilities).
+- **Glancing and crushing blows** (classic WoW, 5 weapon skill a level; `Combatant`), so
+  farming far stronger monsters doesn't pay. lv = the monster's level − the hero's:
+  - the hero's white melee swings on a monster of his level or above **glance**: chance
+    10% + 10% × lv (40% three up, at most 60%), for 5% + 10% × lv less (35% three up, at most
+    60%), never a crit; "Glancing" over the monster.
+  - monsters' white swings on the hero **crush** for 1.5×: chance 10% × lv − 15% (5% two up,
+    15% three up, 25% four up, at most 60%); "Crushing" over the hero. Abilities and spells
+    never glance or crush.
 - **Auto-attack power** = weapon speed × 12 (a 2.6 s two-hander hits with power 31, a 1.8 s
   one-hander with 22), so damage per second doesn't depend on the weapon's speed.
 - **Target fight length:** a same-level trash enemy takes a Warrior about 15 s; an elite about

@@ -214,7 +214,7 @@ var combo := 0
 const COMBO_MAX := 5
 const COMBO_KEEP := 10.0
 const RUPTURE_TICKS := 5               ## Rupture bleeds over 5 ticks of 3 s: 15 s
-const RUPTURE_MULT := 2.0              ## of the Eviscerate it rolls
+const RUPTURE_MULT := 4.0              ## of the Eviscerate it rolls (doubled in 0.32)
 const COMBO_GEN := ["quick_stab", "knife_throw", "poisoned_blade", "cheap_shot", "gut_slash", "ambush"]
 var _combo_t := 0.0
 ## Dual wield (a parrying dagger in the off hand): the off hand strikes on its own swing timer,
@@ -1134,6 +1134,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 			return "Not in combat"
 		if d < 8.0 or d > 25.0:
 			return "Out of range (8–25 m)"
+		if not in_sight(global_position, target) or not _charge_clear(target):
+			return "Target not in line of sight"     # (round a corner of the maze he ran into the wall)
 		return ""
 	if d > _melee_reach(target):
 		return "Out of range"
@@ -2071,8 +2073,15 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		_combat_spec(20.0)
 		return
 	stats.crit_chance += extra_crit
-	var r := stats.roll_damage(e.stats, power, (anim.begins_with("attack") or anim == "offhand") and power < 40.0, extra * _enrage()) if element == "Physical" else stats.roll_damage_elem(e.stats, power, element)
+	var white := (anim.begins_with("attack") or anim == "offhand") and power < 40.0
+	var r := stats.roll_damage(e.stats, power, white, extra * _enrage()) if element == "Physical" else stats.roll_damage_elem(e.stats, power, element)
 	stats.crit_chance -= extra_crit
+	# Glancing blow (a white swing on a monster of his level or above): weaker, never a crit.
+	var lv := e.stats.level - stats.level
+	if white and element == "Physical" and not helpless and randf() < Combatant.glance_chance(lv):
+		r.amount = maxi(1, roundi(r.amount * Combatant.glance_mult(lv)))
+		r.crit = false
+		World.float_text(e.global_position + Vector3(0, 2.3, 0), "Glancing", Color(0.75, 0.75, 0.7), 26, e)
 	if stats.has_buff("holy_seal"):
 		# Holy Seal (paladin): every physical hit adds a Holy hit of power 20.
 		var hs := stats.roll_damage_elem(e.stats, 20.0, "Holy")
@@ -2471,7 +2480,7 @@ const PLAGUE_TARGETS := 2
 
 ## Poisoned Blade's venom: POISON_POWER of Nature damage (rolled now, like a hit) over
 ## POISON_TICKS ticks; it took a share of the target's health (a boss lost hundreds a tick).
-const POISON_POWER := 60.0
+const POISON_POWER := 120.0
 const POISON_TICKS := 5
 
 
@@ -2980,15 +2989,41 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity.y -= GRAVITY * dt * (0.5 if slow_falling() else 1.0)
 	var fall_speed := -velocity.y
+	var before := global_position
 	move_and_slide()
-	if in_air and is_on_floor():
-		_land(fall_speed)
+	if World.dungeon:
+		World.dungeon.keep_off_walls(self, 0.35)
+	_over_water()
+	_unsink(before, Vector2(wish.x, wish.z).length(), dt)
+	if in_air and is_on_floor() and not _under_water():
+		_land(fall_speed)            # (into a lake from its surface: no fall)
 	if not flying():
 		Wake.stir(self, Vector2(velocity.x, velocity.z).length())
 	_animate(local, speed, dt)
 
 
-## Charge: rush to the target, stun it for 1.5 s.
+## In a dungeon: the way to the target wide enough for the hero along the whole line (the sight
+## line through the middle passed a corner the body didn't), CHARGE_CLEAR m from every wall.
+const CHARGE_CLEAR := 0.45
+
+
+func _charge_clear(e: Node3D) -> bool:
+	if World.dungeon == null:
+		return true
+	var dg := World.dungeon
+	var la := dg.to_local(global_position)
+	var lb := dg.to_local(e.global_position)
+	var a2 := Vector2(la.x, la.z)
+	var b2 := Vector2(lb.x, lb.z)
+	var steps := maxi(2, ceili(a2.distance_to(b2) / 0.4))
+	for k in range(1, steps):
+		if dg.sdf(a2.lerp(b2, float(k) / steps)) > -CHARGE_CLEAR:
+			return false
+	return true
+
+
+## Charge: rush to the target, stun it for 1.5 s. Stops at a wall (the monster stepped round a
+## corner meanwhile): at 22 m/s the hero was driven into the rock and stuck in it.
 func _do_charge(dt: float) -> void:
 	var d := _charge_target.global_position - global_position
 	d.y = 0
@@ -2998,12 +3033,21 @@ func _do_charge(dt: float) -> void:
 		_charge_target.stats.stun_until = Combatant.now() + 1.5
 		_charge_target.engage()
 		return
+	if World.dungeon:
+		var nx := global_position + d.normalized() * 22.0 * dt * 2.0
+		var ln := World.dungeon.to_local(nx)
+		if World.dungeon.sdf(Vector2(ln.x, ln.z)) > -CHARGE_CLEAR:
+			_charge_until = 0.0
+			velocity = Vector3.ZERO
+			return
 	# Over the ground, whatever its slope: the height followed directly (at 22 m/s a bump
 	# lifted the hero off a slope, and in the air the slope stopped him like a wall).
 	velocity = d.normalized() * 22.0
 	var ahead := global_position + velocity * dt
 	velocity.y = clampf((World.height_at(ahead.x, ahead.z) - global_position.y) / maxf(dt, 0.001), -30.0, 30.0)
 	move_and_slide()
+	if World.dungeon:
+		World.dungeon.keep_off_walls(self, 0.35)
 	model.anim.set_move("run", 2.0)
 
 
@@ -3465,6 +3509,39 @@ func near_wizard() -> bool:
 
 ## At a town's wizard: the enchantment of an item (bag index i, or -1: the main-hand weapon)
 ## drawn back out into its orb, for Items.extract_cost. The weapon keeps the rest of itself.
+## At a town's wizard: sent to the town of a zone he has been to (the world map picks it), in
+## front of its wizard, for TELEPORT_COST. Not in a fight, not to the zone he stands in.
+const TELEPORT_COST := 10000       ## 1g
+
+
+func teleport_to(cell: Vector2i) -> void:
+	if not near_wizard() or World.zones == null or World.dungeon:
+		return
+	if not visited.has(Quests.key_of(cell)) or cell == World.zones.cell_of(global_position):
+		return
+	if stats.in_combat():
+		message.emit("%s: not with enemies at your heels" % wizard_name)
+		return
+	if money < TELEPORT_COST:
+		message.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(TELEPORT_COST), Items.money_text(money)])
+		return
+	var z: Zone = World.zones.ensure(cell)
+	if z == null or z.settlement == null:
+		return
+	var who := wizard_name
+	money -= TELEPORT_COST
+	var at := z.settlement.to_global(Settlement.WIZARD_AT + Vector3(2.5, 0, 1.0))
+	at.y = World.height_at(at.x, at.z) + 0.1
+	global_position = at
+	velocity = Vector3.ZERO
+	set_target(null)
+	model.anim.set_move("idle")
+	message.emit("%s sends you to %s (%s)" % [who, z.town_name if z.town_name != "" else "the town", Items.money_text(TELEPORT_COST)])
+	Audio.sfx("coins", -4.0)
+	inventory_changed.emit()
+	saved_point.emit()
+
+
 func extract_enchant(i: int) -> void:
 	if not near_wizard():
 		return
@@ -3483,7 +3560,7 @@ func extract_enchant(i: int) -> void:
 	money -= cost
 	it.erase("enchant")
 	it.erase("enchant_lvl")
-	message.emit("%s draws the %s out of your %s (%s)" % [wizard_name, orb.name, it.name, Items.money_text(cost)])
+	message.emit("%s extracts the %s from your %s (%s)" % [wizard_name, orb.name, it.name, Items.money_text(cost)])
 	World.float_text(global_position + Vector3(0, 2.4, 0), String(orb.name), Items.ENCHANTS[en].color, 40, self)
 	Audio.sfx("coins", -4.0)
 	if i < 0:
@@ -3758,6 +3835,159 @@ var _fly_off := 0.0
 
 func flying() -> bool:
 	return _fly_h > 0.12
+
+
+## Wedged in: in a crease where a steep slope meets another surface (the foot of a
+## mountain against a boulder or a second slope, a dungeon's corner where the floor curves up
+## into the wall) the capsule could sink into the collision, the feet under the ground, and
+## nothing moved him any more. On a single slope his feet are never under it, so: trying to
+## move, getting nowhere for UNSINK_TIME s, and the feet SUNK m or more under the ground (not
+## deeper than 1 m: the way under a cave mouth's overhang) or boxed in on every side, he is put
+## back where he last stood cleanly on the ground (or lifted onto it).
+const SUNK := 0.1
+const UNSINK_TIME := 0.35
+var _stalled := 0.0
+var _good_pos := Vector3.INF          ## the last spot he stood on cleanly, moving
+var unsunk := 0                       ## times it happened (the tests)
+
+
+func _unsink(before: Vector3, want: float, dt: float) -> void:
+	var ground := World.height_at(global_position.x, global_position.z)
+	var under := ground - global_position.y
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length() / maxf(dt, 1e-4)
+	if is_on_floor() and under < 0.04 and moved > 0.5:
+		_good_pos = global_position
+	if want > 0.5 and moved < 0.15 * want and under < 1.0 and not flying() and not stats.stunned():
+		_stalled += dt
+		_stall_total += dt
+	else:
+		_stalled = 0.0
+		_stall_total = 0.0
+	# A long stall the guard leaves alone (pressing on a wall, or a trap it doesn't know):
+	# logged once in a while all the same, for the cases it misses.
+	if _stall_total > STALL_LOG and Combatant.now() - _stall_logged > 10.0:
+		_stall_logged = Combatant.now()
+		_stuck_log("STALLED %.1f s (guard did not act)" % _stall_total, under, ground, Vector3.INF)
+	if _stalled < UNSINK_TIME:
+		return
+	_stalled = 0.0
+	# Stuck for real: sunk into the ground, or boxed in (a step of 0.3 m every way, lifted clear of
+	# the floor, runs into something). Against a plain wall he can always step back: left alone.
+	if under <= SUNK and not _boxed_in():
+		return
+	unsunk += 1
+	var to := _good_pos if _good_pos != Vector3.INF and _good_pos.distance_to(global_position) < 6.0 else Vector3(global_position.x, ground + 0.15, global_position.z)
+	_stuck_log("FREED (%s)" % ("sunk" if under > SUNK else "boxed in"), under, ground, to)
+	global_position = to + Vector3(0, 0.05, 0)
+	velocity = Vector3.ZERO
+	_stall_total = 0.0
+
+
+## Debug: what the guard saw, appended to user://stuck.log (on Windows
+## %APPDATA%\Godot\app_userdata\Oldworld3\stuck.log) and printed: where (world, zone, dungeon), how deep under the
+## ground, what the body touches (collider, shape, normal, contact point relative to the feet),
+## which of the four test steps were blocked, where he was moved to.
+const STALL_LOG := 1.5
+var _stall_total := 0.0
+var _stall_logged := -100.0
+
+
+## A collider for the log: its named ancestors (the generated "@Node3D@123" names skipped) and the
+## model it belongs to (a mesh file beside it or under its parent).
+func _what(n: Node) -> String:
+	if n == null:
+		return "?"
+	var names := PackedStringArray()
+	var a := n
+	for k in 6:
+		if a == null:
+			break
+		if not String(a.name).begins_with("@"):
+			names.append(String(a.name))
+		a = a.get_parent()
+	var model := ""
+	var par := n.get_parent()
+	if par:
+		for mi in par.find_children("*", "MeshInstance3D", true, false).slice(0, 3):
+			var m: Mesh = (mi as MeshInstance3D).mesh
+			if m and m.resource_path != "":
+				model = m.resource_path.get_file().get_slice("::", 0)
+				break
+		if model == "" and par.scene_file_path != "":
+			model = par.scene_file_path.get_file()
+	return "%s%s" % ["/".join(names) if not names.is_empty() else String(n.name), " [%s]" % model if model != "" else ""]
+
+
+func _stuck_log(what: String, under: float, ground: float, to: Vector3) -> void:
+	var p := global_position
+	var lines := PackedStringArray()
+	lines.append("=== %s  %s  v%s  %s level %d" % [Time.get_datetime_string_from_system(), what, ProjectSettings.get_setting("application/config/version", "?"), cls, stats.level])
+	var where := "pos %s  zone %s (%s)" % [p.snapped(Vector3.ONE * 0.01), World.zones.cell_of(p) if World.zones else "?",
+		ZoneTypes.type_at(World.zones.cell_of(p), Game.seed) if World.zones else "?"]
+	if World.dungeon:
+		var l := World.dungeon.to_local(p)
+		where += "  dungeon %s local %s sdf %.2f" % [World.dungeon.kind, Vector3(l.x, l.y, l.z).snapped(Vector3.ONE * 0.01), World.dungeon.sdf(Vector2(l.x, l.z))]
+	lines.append(where)
+	lines.append("ground %.3f  under %.3f  floor %s wall %s ceiling %s  floor normal %s  velocity %s  facing %.0f deg  seed %d" % [ground, under,
+		is_on_floor(), is_on_wall(), is_on_ceiling(), get_floor_normal().snapped(Vector3.ONE * 0.01) if is_on_floor() else Vector3.ZERO,
+		velocity.snapped(Vector3.ONE * 0.01), rad_to_deg(rotation.y), Game.seed])
+	var g := Vector2(World.height_at(p.x + 0.5, p.z) - World.height_at(p.x - 0.5, p.z), World.height_at(p.x, p.z + 0.5) - World.height_at(p.x, p.z - 0.5))
+	lines.append("ground slope %.0f deg  heights round him (1 m): N %.2f S %.2f W %.2f E %.2f" % [rad_to_deg(atan(g.length())),
+		World.height_at(p.x, p.z - 1) - ground, World.height_at(p.x, p.z + 1) - ground, World.height_at(p.x - 1, p.z) - ground, World.height_at(p.x + 1, p.z) - ground])
+	for ci in get_slide_collision_count():
+		var c := get_slide_collision(ci)
+		var col := c.get_collider() as Node
+		var sh: Variant = c.get_collider_shape()
+		lines.append("  touch %s %s  normal %s  at %s" % [_what(col),
+			(sh as CollisionShape3D).shape.get_class() if sh is CollisionShape3D else "?", c.get_normal().snapped(Vector3.ONE * 0.01), (c.get_position() - p).snapped(Vector3.ONE * 0.01)])
+	var from := global_transform.translated(Vector3(0, 0.05, 0))
+	var steps := []
+	for d: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT, Vector3.UP]:
+		var kc := KinematicCollision3D.new()
+		if test_move(from, d * 0.3, kc):
+			var cn := kc.get_collider() as Node
+			steps.append("%s blocked by %s n%s" % [d, _what(cn), kc.get_normal().snapped(Vector3.ONE * 0.01)])
+		else:
+			steps.append("%s free" % d)
+	lines.append("  steps: " + "; ".join(steps))
+	lines.append("  last good %s  moved to %s" % [_good_pos.snapped(Vector3.ONE * 0.01) if _good_pos != Vector3.INF else "none", to.snapped(Vector3.ONE * 0.01) if to != Vector3.INF else "-"])
+	var text := "\n".join(lines)
+	print(text)
+	var f := FileAccess.open("user://stuck.log", FileAccess.READ_WRITE if FileAccess.file_exists("user://stuck.log") else FileAccess.WRITE)
+	if f:
+		f.seek_end()
+		f.store_string(text + "\n")
+		f.close()
+
+
+func _boxed_in() -> bool:
+	var from := global_transform.translated(Vector3(0, 0.05, 0))
+	for d: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+		if not test_move(from, d * 0.3):
+			return false
+	return true
+
+
+## Flying over a lake or a river, he keeps to the water's surface (the wings bear him HOVER over
+## it) instead of following the bed down under it. Landing there, he sinks to the bed as before
+## (no fall: he is in the water).
+
+
+func _under_water() -> bool:
+	if World.zones == null or World.dungeon:
+		return false
+	var level: float = World.zones.water_level(global_position.x, global_position.z)
+	return not is_nan(level) and global_position.y < level - 0.1
+
+
+func _over_water() -> void:
+	if not _fly_want or World.zones == null or World.dungeon:
+		return
+	var level: float = World.zones.water_level(global_position.x, global_position.z)
+	if is_nan(level) or global_position.y >= level:
+		return
+	global_position.y = level
+	velocity.y = maxf(velocity.y, 0.0)
 
 
 func _fly_process(dt: float) -> void:

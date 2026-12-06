@@ -1486,6 +1486,40 @@
         }
       ],
       "post": "copied to game/assets/buildings/barn.glb"
+    },
+    "raw/ancient/cobra_long.glb": {
+      "steps": [
+        {
+          "script": "tools/pipeline/snake_control.py",
+          "file": "raw/ancient/cobra_long.control.png"
+        },
+        {
+          "gen3d": "image",
+          "prompt": "3D render of one cobra snake lying stretched out on the ground, seen from above at an angle, head raised a little with its hood spread, the head and eyes clearly visible, olive brown scales with dark brown bands and a pale cream belly, detailed scales, game asset, soft studio light, plain white background",
+          "negative": "coiled, curled, flat, 2D, painting, illustration, several snakes, shadow",
+          "seed": 34,
+          "control": "raw/ancient/cobra_long.control.png (depth, scale 0.75, end 0.7)",
+          "file": "raw/ancient/cobra_long.image.png"
+        },
+        {
+          "gen3d": "model --image",
+          "seed": 7,
+          "faces": 40000,
+          "texture": 2048,
+          "resolution": "1024",
+          "job": "91e4cd754e",
+          "server_dir": "2026-12-06/232010-91e4cd754e-r-34"
+        },
+        {
+          "script": "tools/pipeline/creature.py",
+          "args": "<model> creatures/cobra.glb 3.6 flip"
+        },
+        {
+          "script": "tools/pipeline/creature_rig.py",
+          "args": "creatures/cobra.glb creatures/cobra_rig.glb serpent"
+        }
+      ],
+      "note": "replaces the coiled cobra (job 952493819e): stretched out, the clips coil it up; at resolution 512 the head came out a featureless lump"
     }
   }
 }

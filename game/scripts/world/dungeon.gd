@@ -278,7 +278,7 @@ static func _walk(rng: RandomNumberGenerator, from: Vector2, base: float, length
 		var bend := 0.12 if straight else 0.45
 		hd = lerp_angle(hd + rng.randf_range(-bend, bend), base, 0.3)
 		pts.append(pts.back() + _dir(hd) * step)
-		rads.append(TUNNEL_R * (0.95 if straight else rng.randf_range(0.85, 1.2)))
+		rads.append(TUNNEL_R * (0.95 if straight else rng.randf_range(0.95, 1.2)))     # (from 0.85: big monsters stuck in the narrows)
 		walked += step
 	return {"pts": pts, "r": rads, "hd": hd}
 
@@ -678,6 +678,29 @@ func _wall_point(p: Vector2, g: Vector2, y: float) -> Vector3:
 	var bump := _bumps.get_noise_3d(p.x, y * 0.8, p.y) * _bump_amp * sin(PI * t)
 	var q := p + g * (-_lean * t * t + bump)
 	return Vector3(q.x, y, q.y)
+
+
+## After a move (Player, Enemy): one standing closer to the rock than his radius plus how far the
+## wall leans in and bulges by head height is set back out into the open, along the slope of the
+## distance field. The trimesh alone let a body wedge into a corner where the floor curves up
+## into a leaning wall, the feet in the ground (the Frozen Halls, the Labyrinth's corners, a
+## charge round a corner). Only near the wall: far inside it (a gate, the way out) is left alone.
+func keep_off_walls(body: Node3D, radius: float) -> void:
+	if _no_keep_off:
+		return
+	var l := to_local(body.global_position)
+	var q := Vector2(l.x, l.z)
+	var d := sdf(q)
+	var clear := radius + _lean * 0.25 + _bump_amp * 0.7
+	if d <= -clear or d > 1.2:
+		return
+	var g := _grad(q)
+	var q2 := q - g * (d + clear)
+	var to := to_global(Vector3(q2.x, l.y, q2.y))
+	body.global_position = Vector3(to.x, maxf(body.global_position.y, floor_at(to.x, to.z)), to.z)
+
+
+static var _no_keep_off := OS.get_cmdline_user_args().has("--no-keep-off")     # test: as before
 
 
 const WAY_CLEAR := 0.7            ## m a way keeps clear of the rock (a body's width: grazing a corner, they stuck)
@@ -1229,6 +1252,7 @@ func _prop(name: String, pos: Vector3, size: float, yaw: float, nature := false,
 ## the hub, all of champion strength, levels 5d..5d+1; a named boss in each boss chamber (5d+2) with his chest
 ## behind him, locked until he dies. Bosses killed this round stay dead (Quests.lairs).
 const GROUP_GAP := 14.0           ## m at least between two groups' spots (Enemy.SOCIAL pulls within 10)
+const ENTRY_QUIET := 30.0         ## m round the way in where only the hub's group stands (or walks)
 
 
 func _build_monsters() -> void:
@@ -1257,6 +1281,13 @@ func _build_monsters() -> void:
 	for sp in spots:
 		if kept.all(func(o): return (o[0] as Vector2).distance_to(sp[0]) >= GROUP_GAP or not _open2(o[0], sp[0])):
 			kept.append(sp)
+	# The way in stays quiet: only the hub's group within ENTRY_QUIET of where the hero comes in
+	# (in the Pyramid Tomb three groups stood 20-26 m off and came at him together).
+	var way_in := Vector2(SPAWN.x, SPAWN.z)
+	kept = []
+	for si in spots.size():
+		if si == 0 or (spots[si][0] as Vector2).distance_to(way_in) >= ENTRY_QUIET:
+			kept.append(spots[si])
 	spots = kept
 	if OS.get_cmdline_user_args().has("--dungeon-bosses"):
 		spots.clear()                    # test: only the bosses
@@ -1346,7 +1377,8 @@ func _patrol_out(members: Array, sp: Array) -> void:
 	var away := -ahead if (q + ahead).distance_to(nearest) < q.distance_to(nearest) else ahead
 	for d in [PATROL_OUT, PATROL_OUT * 0.7]:
 		var to: Vector2 = q + away * d
-		if sdf(to) < -1.2 and _open2(q, to) and to.distance_to(nearest) > q.distance_to(nearest):
+		if sdf(to) < -1.2 and _open2(q, to) and to.distance_to(nearest) > q.distance_to(nearest) \
+				and to.distance_to(Vector2(SPAWN.x, SPAWN.z)) >= ENTRY_QUIET:
 			for e: Enemy in members:
 				var off := Vector2(e.position.x, e.position.z) - q
 				var end := to + off

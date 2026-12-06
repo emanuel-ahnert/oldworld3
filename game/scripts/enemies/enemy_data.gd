@@ -144,7 +144,7 @@ const ANCIENT := {
 	"cobra": {
 		"name": "Cobra", "types": ["Nature"], "resistance": 9, "tier": "trash", "hp": 180, "attack": 9, "magic": 9, "defense": 8,
 		"behavior": "normal", "speed": 6.5, "swing": 2.2, "reach": 1.4, "radius": 0.45,
-		"model": "serpent", "fallback": "res://assets/creatures/sandsnake.glb",
+		"model": "creature:res://assets/creatures/cobra.glb", "fallback": "res://assets/creatures/sandsnake.glb",     # (rigged, stretched out: creature_rig.py serpent)
 		"group": Vector2i(1, 2), "abilities": ["venom_bite"], "ranged": 12.0, "element": "Nature",
 	},
 	"mummy": {"dodge": 0.0, 
@@ -225,7 +225,11 @@ const WEST_EAST := {
 	"vampire": {
 		"name": "Vampire", "types": ["Dark"], "resistance": 11, "tier": "elite", "hp": 400, "attack": 14, "magic": 12,
 		"defense": 10, "behavior": "normal", "speed": 7.0, "swing": 1.8, "reach": 1.3, "radius": 0.4,
-		"model": "humanoid:vampire", "scale": 1.05, "group": Vector2i(1, 2), "abilities": ["life_drain", "mesmerize"],
+		"model": "humanoid:vampire", "scale": 1.0, "group": Vector2i(1, 2), "abilities": ["life_drain", "mesmerize"],
+		# Slicked black hair, a red waistcoat over a black shirt, pale as death.
+		"mh_look": {"mh": "male", "mh_skin": Color(0.78, 0.74, 0.74), "mh_eyes": Color(1.0, 0.45, 0.42), "dress": {"shirt": Color(0.05, 0.045, 0.05),
+			"gear/leather_chest": Color(0.24, 0.02, 0.03), "trousers": Color(0.045, 0.04, 0.045), "gear/belt": Color(0.03, 0.03, 0.03),
+			"gear/leather_hands": Color(0.04, 0.035, 0.04), "shoes": Color(0.04, 0.035, 0.035), "hair_slick": Color(0.03, 0.028, 0.03)}},
 	},
 	# The Mausoleum (design/dungeons.md) and its big graveyard: the walking dead, and the
 	# vampire lords in the tombs below.
@@ -244,7 +248,11 @@ const WEST_EAST := {
 	"vampire_lord": {
 		"name": "Vampire Lord", "types": ["Dark"], "resistance": 13, "tier": "elite", "hp": 440, "attack": 15, "magic": 15,
 		"defense": 12, "behavior": "normal", "speed": 7.2, "swing": 1.8, "reach": 1.4, "radius": 0.45,
-		"model": "humanoid:vampirelord", "scale": 1.12, "group": Vector2i(1, 1), "abilities": ["life_drain", "mesmerize", "dark_pact"],
+		"model": "humanoid:vampirelord", "scale": 1.06, "group": Vector2i(1, 1), "abilities": ["life_drain", "mesmerize", "dark_pact"],
+		# Long white hair, a black tooled coat trimmed red, a red cape over the shoulders.
+		"mh_look": {"mh": "male", "mh_skin": Color(0.8, 0.78, 0.8), "mh_eyes": Color(1.0, 0.35, 0.32), "dress": {"gear/leather_coat": [Color(0.05, 0.045, 0.05), 2, Color(0.45, 0.04, 0.05)],
+			"gear/cloth_mantle": Color(0.36, 0.03, 0.04), "trousers": Color(0.045, 0.04, 0.045), "gear/sash": Color(0.4, 0.035, 0.045),
+			"gear/leather_hands": Color(0.04, 0.035, 0.04), "gear/leather_feet": Color(0.05, 0.04, 0.04), "hair_long": Color(0.86, 0.86, 0.84)}},
 	},
 }
 

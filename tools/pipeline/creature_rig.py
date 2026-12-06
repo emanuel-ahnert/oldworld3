@@ -10,7 +10,8 @@ family: quad  (four legs: wolf, boar, bear)     style=bite|swipe|gore, lie=side 
         bug   (many legs radiating from a body: spider, crab, scorpion, scarab)
               limbs=N (legs + claws + tail: how many limbs to find), claws=N (the N biggest
               front limbs are claws), tail=1 (a raised back limb)
-        snake (coiled body with a raised neck: cobra, sand snake)
+        snake (coiled body with a raised neck: the sand snake)
+        serpent (stretched out, head to tail: the cobra; the clips coil it up)
         biped (two legs and two arms, standing: the imps)
 options: turn=deg (rotate first: the crab's claws pointed sideways), preview=<dir> (strips of
 every clip), blend=<path> (save the .blend).
@@ -1061,6 +1062,105 @@ def snake():
 
 
 # ============================================================================================
+# Long snakes lying stretched out (the cobra): a spine of bones from the head to the tail
+# ============================================================================================
+
+def serpent():
+    """Built stretched out (head at -Y, the body along +Y); the clips coil it up. The root
+    (Body) sits a third of the way back, where the body meets the ground when it rears up; a
+    chain runs forward to the head (F1..F4, Head: rearing, the strike) and one back to the tail
+    (T1..T8: the coil, the slither). A wave runs down the whole body when it moves."""
+    global ROOT, FEET, FEET_Z
+    y0, y1 = LO[1], HI[1]
+    L = y1 - y0
+
+    def centre(y):
+        m = np.abs(WCO[:, 1] - y) < 0.02 * L
+        if not m.any():
+            m = np.abs(WCO[:, 1] - y) < 0.05 * L
+        sl = WCO[m]
+        return np.array([float(np.median(sl[:, 0])), y, float((sl[:, 2].min() + sl[:, 2].max()) / 2)])
+    root_t = 0.3
+    front = [0.0, 0.05, 0.11, 0.17, 0.235, root_t]       # head tip .. root (Head, F4, F3, F2, F1)
+    back = [root_t + (1.0 - root_t) * k / 8 for k in range(9)]
+    J = lambda t: centre(y0 + t * L)  # noqa: E731
+    jr = J(root_t)
+    bones = [("Body", jr, J(root_t + 0.06), None)]
+    names_f = ["F1", "F2", "F3", "F4", "Head"]
+    for k, n in enumerate(names_f):
+        a_t, b_t = front[len(front) - 1 - k], front[len(front) - 2 - k]
+        bones.append((n, J(a_t), J(b_t) if n != "Head" else J(0.0) + np.array([0, -0.01 * L, 0]), "Body" if k == 0 else names_f[k - 1]))
+    names_t = [f"T{k + 1}" for k in range(8)]
+    for k, n in enumerate(names_t):
+        bones.append((n, J(back[k]), J(back[k + 1]), "Body" if k == 0 else names_t[k - 1]))
+    print(f"SERPENT length {L:.2f} bones {len(bones)}")
+    rig = build_armature(bones)
+    ROOT = "Body"
+    FEET = ["Body"]
+    FEET_Z = 0.0
+    yv = (WCO[:, 1] - y0) / L
+    allowed = {"Body": (yv > root_t - 0.12) & (yv < root_t + 0.2), "Head": yv < 0.09}
+    for k, n in enumerate(names_f):
+        lo_t, hi_t = front[len(front) - 2 - k], front[len(front) - 1 - k]
+        allowed.setdefault(n, (yv > lo_t - 0.07) & (yv < hi_t + 0.07))
+    for k, n in enumerate(names_t):
+        allowed[n] = (yv > back[k] - 0.08) & (yv < back[k + 1] + 0.08)
+    skin(rig, bones, allowed, smooth=6)
+
+    def wave(ph, amp, travel=1.0):
+        """Lateral S down the body (head to tail), phase ph: the front chain turns one way, the
+        back chain the other (each bends the part beyond it)."""
+        pose = {}
+        chain = list(reversed(names_f)) + names_t      # head .. tail
+        turn = 0.0
+        for i, n in enumerate(chain):
+            a_deg = amp * math.sin(ph - travel * i * 0.75)
+            pose[n] = [(Z, a_deg if n in names_f else -a_deg)]
+            if n in names_f and n != "Head":
+                turn += a_deg
+        pose["Head"] = [(Z, -turn * 0.8)]            # (the head keeps looking ahead)
+        return pose
+
+    # Idle: coiled. The tail chain curls round (T bones turned about Z), the neck rears up and the
+    # head looks ahead, swaying slowly.
+    coil = {n: [(Z, 38.0 + 2.0 * k)] for k, n in enumerate(names_t)}
+    rear = {"F1": [(X, -38)], "F2": [(X, -32)], "F3": [(X, 22)], "F4": [(X, 30)], "Head": [(X, 16)]}
+    keys = []
+    for f in range(0, 73, 6):
+        s = math.sin(f / 72 * 2 * math.pi)
+        sway = {"F2": [(Z, 7 * s)], "F3": [(Z, -5 * s)], "Head": [(Z, 4 * s), (X, 2 * math.cos(f / 72 * 4 * math.pi))]}
+        keys.append((f, merge(coil, rear, sway), (0, 0, 0)))
+    clip(rig, "idle", keys, ground=None)
+
+    # Moving: stretched out, the head held a little up, a wave running down the body.
+    low = {"F1": [(X, -10)], "F2": [(X, -6)], "F3": [(X, 6)], "F4": [(X, 8)]}
+
+    def slither(name, frames, amp):
+        keys = []
+        for f in range(0, frames + 1, 2):
+            ph = f / frames * 2 * math.pi
+            keys.append((f, merge(wave(ph, amp), low), (0, 0, 0)))
+        clip(rig, name, keys, ground=None)
+    slither("walk", 24, 9)
+    slither("run", 14, 12)
+    # The strike: reared, drawn back, then the head shoots forward and down; back to rearing.
+    draw = merge(coil, {"F1": [(X, -48)], "F2": [(X, -40)], "F3": [(X, 34)], "F4": [(X, 30)], "Head": [(X, 20)]}, )
+    strike = merge(coil, {"F1": [(X, -20)], "F2": [(X, 4)], "F3": [(X, 14)], "F4": [(X, 8)], "Head": [(X, -6)]})
+    clip(rig, "attack", [(0, merge(coil, rear), (0, 0, 0)), (6, draw, (0, 0.04 * L, 0)), (9, strike, (0, -0.12 * L, 0)),
+                         (12, strike, (0, -0.12 * L, 0)), (20, merge(coil, rear), (0, 0, 0))], ground=None)
+    clip(rig, "hit", [(0, merge(coil, rear), (0, 0, 0)),
+                      (3, merge(coil, rear, {"F1": [(X, -8), (Z, 8)], "Head": [(X, -12)]}), (0, 0.03 * L, 0)),
+                      (10, merge(coil, rear), (0, 0, 0))], ground=None)
+    # Dying: the neck falls, the body slumps out of the coil into a loose S on its side.
+    for name, sgn in (("death", 1), ("death2", -1)):
+        rise = merge(coil, {"F1": [(X, -50)], "F2": [(X, -30)], "F3": [(X, 30)], "Head": [(X, 25), (Z, 15 * sgn)]})
+        slump = merge(wave(0.8 * sgn, 22), {"Body": [(Y, 70 * sgn)]})
+        clip(rig, name, [(0, merge(coil, rear), (0, 0, 0)), (5, rise, (0, 0, 0)), (16, slump, (0, 0, 0.02)),
+                         (19, merge(slump, {"F2": [(X, -6)]}), (0, 0, 0.04)), (23, slump, (0, 0, 0.02)), (36, slump, (0, 0, 0.02))], ground=None)
+    return rig, {"walk": 2.2, "run": 4.6}
+
+
+# ============================================================================================
 # Two-legged creatures (the warlock's imps)
 # ============================================================================================
 
@@ -1176,7 +1276,7 @@ def biped():
 
 # ============================================================================================
 
-rig, speeds = {"quad": quad, "bug": bug, "snake": snake, "biped": biped}[FAMILY]()
+rig, speeds = {"quad": quad, "bug": bug, "snake": snake, "serpent": serpent, "biped": biped}[FAMILY]()
 # Preview strips: every clip at a few frames, side view.
 if OPT.get("preview"):
     out = Path(OPT["preview"])

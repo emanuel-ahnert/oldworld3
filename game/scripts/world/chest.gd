@@ -109,7 +109,7 @@ func _open(p: Player) -> void:
 	p.opened_chests[key] = true
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var cash := level * rng.randi_range(10, 20)
+	var cash := level * rng.randi_range(30, 60)          # (tripled from 10-20)
 	p.money += cash
 	var got := [Items.money_text(cash)]
 	if rng.randf() < 0.5 * Items.POTION_DROP and p.add_item(Items.POTION.duplicate(true)):

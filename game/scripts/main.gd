@@ -508,6 +508,8 @@ func _class_heads() -> void:
 		if args.has("panic"):
 			h.anim.set_move("run", 0.5)           # test: Fear's panic (arms up) on a run
 			h.set_panic(true)
+		if args.has("heads-fade"):
+			h.set_fade(float(args["heads-fade"]))      # test: see-through like a rogue in stealth
 	player.visible = false
 
 
@@ -977,6 +979,39 @@ func _process(_dt: float) -> void:
 				near = e.global_position.distance_to(player.global_position)
 				ne = e
 		print("LOG frame %d hp %d nearest %.1f %s state %d still %s" % [_frame, player.stats.hp, near, ne.kind if ne else "", ne.state if ne else -1, ne._statue_still if ne else false])
+	if args.has("dungeon-near") and World.dungeon and _frame >= 41 and _frame % 30 == 0 and _frame <= 600:
+		# Test: who is near the hero, and who is after him, while he stands at the way in.
+		var lst: Array = []
+		for e in World.dungeon.enemies:
+			if is_instance_valid(e) and not e.stats.dead:
+				var dd := e.global_position.distance_to(player.global_position)
+				if dd < 30.0 or e.state == Enemy.State.CHASE:
+					lst.append("%s %.0fm s%d%s" % [e.kind, dd, e.state, "*" if e.state == Enemy.State.CHASE else ""])
+		print("NEAR f%d hp %d: %s" % [_frame, player.stats.hp, ", ".join(lst)])
+	if args.has("teleport-test") and _frame == 60:
+		# Test: at the wizard with 2g, a visited zone next door picked: where he lands, what it cost.
+		var to := Vector2i(int(String(args["teleport-test"]).split(",")[0]), int(String(args["teleport-test"]).split(",")[1]))
+		player.visited[Quests.key_of(to)] = true
+		player.money = 20000
+		player.wizard_until = Combatant.now() + 5.0
+		player.wizard_name = "Test"
+		player.teleport_to(to)
+		print("TELEPORT to %s: at %s (zone %s), money %s" % [to, player.global_position.snapped(Vector3.ONE * 0.1), World.zones.cell_of(player.global_position), Items.money_text(player.money)])
+	if args.has("teleport-test") and _frame == 62 and WorldMap.instance:
+		WorldMap.instance.pick(func(c): print("PICKED ", c))      # test: the map in pick mode (screenshot)
+	if args.has("stuck-test") and _frame == 60:
+		# Test: the hero put 0.3 m into the ground, walking: the watchdog has to free him.
+		var g := World.height_at(player.global_position.x, player.global_position.z)
+		player.global_position.y = g - float(args["stuck-test"])
+		player.auto_forward = true
+	if args.has("stuck-test") and _frame == 100:
+		player._stuck_log("TEST", 0.0, World.height_at(player.global_position.x, player.global_position.z), Vector3.INF)
+	if args.has("stuck-test") and _frame in [61, 90, 150, 240]:
+		print("STUCK-TEST f%d y %.2f ground %.2f unsunk %d pos %s" % [_frame, player.global_position.y, World.height_at(player.global_position.x, player.global_position.z), player.unsunk, player.global_position.snapped(Vector3.ONE * 0.1)])
+	if args.has("slope-test") and _frame >= 60:
+		_slope_test()
+	if args.has("dungeon-tour") and World.dungeon and _frame >= 60:
+		_dungeon_tour()
 	if args.has("thread-test") and World.dungeon and World.dungeon.thread and _frame >= 60 and _frame <= 262:
 		# Test: the hero walks 10 m in along the entry and back; the thread grows, then winds up.
 		var k := _frame - 60
@@ -1793,6 +1828,8 @@ func _process(_dt: float) -> void:
 			# Test: the hero out of the picture, the camera close in front of them (heads).
 			player.visible = false
 			player.global_position += -player.global_transform.basis.z * float(args["lineup-near"])
+	if args.has("stealth-on") and player and _frame == 40:
+		player._set_stealth(true)                     # test: see-through (the ears, the mouth)
 	if args.has("stealth-test") and player:
 		# Test: a target and auto-attack on, then Stealth (key 2): auto-attack must go off and stay off.
 		if _frame == 100:
@@ -2147,3 +2184,156 @@ func _process(_dt: float) -> void:
 		print("UNDER %d of %d enemies below the ground%s" % [under.size(), World.enemies.size(), (": " + ", ".join(under.map(func(e): return "%s %s" % [e.kind, e.global_position.snapped(Vector3.ONE)]))) if not under.is_empty() else ""])
 		print("BAG money %s items %s" % [Items.money_text(player.money), ", ".join(player.bag.map(func(it): return "%s (%s)" % [it.name, it.rarity]))])
 		get_tree().quit()
+
+
+## Test (--dungeon-tour): the hero runs along every tunnel of the plan, start to end, waypoint by
+## waypoint; where he makes no headway for 1.5 s it prints STUCK and goes on with the next tunnel.
+var _tour := {}
+
+
+func _dungeon_tour() -> void:
+	var dg := World.dungeon
+	var tunnels: Array = dg.plan.tunnels
+	if _tour.is_empty():
+		_tour = {"t": 1, "i": 0, "last": Vector3.ZERO, "since": 0.0, "stuck": 0, "start": true}
+	if int(_tour.t) >= tunnels.size():
+		if not _tour.has("done"):
+			_tour["done"] = true
+			player.auto_forward = false
+			print("TOUR done: %d tunnels, %d stuck, %d trapped" % [tunnels.size(), int(_tour.stuck), int(_tour.get("trapped", 0))])
+		return
+	var pts: Array = tunnels[int(_tour.t)].pts
+	if _tour.has("back"):
+		# After a stall: turned round, a second's walk back; trapped if he can't get away.
+		var bk: Array = _tour.back
+		player.rotation.y = float(bk[1])
+		player.auto_forward = true
+		if Combatant.now() - float(bk[2]) > 1.0:
+			var away := (player.global_position - (bk[0] as Vector3)).length()
+			print("  back out: %.2f m%s" % [away, "  TRAPPED" if away < 0.5 else ""])
+			if away < 0.5:
+				_tour.trapped = int(_tour.get("trapped", 0)) + 1
+			_tour.erase("back")
+			_tour.t = int(_tour.t) + 1
+			_tour.start = true
+		return
+	if bool(_tour.start):
+		var p0: Vector2 = pts[0] + (Vector2(-(pts[1] - pts[0]).normalized().y, (pts[1] - pts[0]).normalized().x) * float(args.get("tour-side", 0.0)) if pts.size() > 1 else Vector2.ZERO)
+		player.global_position = dg.to_global(Vector3(p0.x, 0.3, p0.y))
+		_tour.start = false
+		_tour.i = 1
+		_tour.last = player.global_position
+		_tour.since = Combatant.now()
+	var goal2: Vector2 = pts[int(_tour.i)]
+	# --tour-side X: X m to the right of the middle line (grazing the walls and the corners).
+	var sd := float(args.get("tour-side", 0.0))
+	if sd != 0.0:
+		var pa: Vector2 = pts[maxi(0, int(_tour.i) - 1)]
+		var along := (goal2 - pa).normalized()
+		goal2 += Vector2(-along.y, along.x) * sd
+	var goal := dg.to_global(Vector3(goal2.x, 0, goal2.y))
+	var to := goal - player.global_position
+	to.y = 0
+	player.rotation.y = atan2(-to.x, -to.z)
+	player.auto_forward = true
+	if _frame % 120 == 0:
+		print("TOUR f%d tunnel %d point %d/%d dist %.1f pos %s" % [_frame, _tour.t, _tour.i, pts.size(), to.length(), player.global_position.snapped(Vector3.ONE * 0.1)])
+	if to.length() < 1.2:
+		_tour.i = int(_tour.i) + 1
+		if int(_tour.i) >= pts.size():
+			print("TOUR tunnel %d done (frame %d)" % [_tour.t, _frame])
+			_tour.t = int(_tour.t) + 1
+			_tour.start = true
+		return
+	if Combatant.now() - float(_tour.since) > 1.5:
+		var moved := (player.global_position - (_tour.last as Vector3)).length()
+		if moved < 0.8:
+			var l := dg.to_local(player.global_position)
+			print("STUCK tunnel %d point %d at local %s (sdf %.2f, y %.2f floor %.2f)" % [_tour.t, _tour.i, Vector2(l.x, l.z).snapped(Vector2.ONE * 0.1), dg.sdf(Vector2(l.x, l.z)), player.global_position.y, dg.floor_at(player.global_position.x, player.global_position.z)])
+			var hits := []
+			for ci in player.get_slide_collision_count():
+				var c := player.get_slide_collision(ci)
+				var col := c.get_collider() as Node
+				hits.append("%s/%s n%s" % [col.get_parent().name if col and col.get_parent() else "?", col.name if col else "?", c.get_normal().snapped(Vector3.ONE * 0.1)])
+			print("  hits: %s; floor %s wall %s" % [", ".join(hits), player.is_on_floor(), player.is_on_wall()])
+			_tour.stuck = int(_tour.stuck) + 1
+			_tour.back = [player.global_position, player.rotation.y + PI, Combatant.now()]
+			return
+		_tour.last = player.global_position
+		_tour.since = Combatant.now()
+
+
+## Test (--slope-test N): creases at the feet of slopes in the hero's zone: boulders standing
+## on a slope (a cylinder against rising ground). For each of N, the hero comes from 4 m below,
+## aimed at the boulder's uphill flank, walks into the gap for 2 s, then turns and walks away for
+## 1 s. Prints how deep his feet got under the ground and how far he got away.
+var _sl := {}
+
+
+func _slope_test() -> void:
+	if _sl.has("done"):
+		return
+	if _sl.is_empty():
+		var spots := []
+		var here := zones.cell_of(player.global_position)
+		for z in zones.zones.values():
+			if z.scatter == null or z.cell != here:
+				continue
+			for cs in z.scatter.find_children("*", "CollisionShape3D", true, false):
+				if not (cs.shape is CylinderShape3D) or (cs.shape as CylinderShape3D).height > 3.5:
+					continue                       # (tree trunks are 4 m tall)
+				var p: Vector3 = cs.global_position
+				if Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length() > 220.0:
+					continue                       # (in the zone that is loaded round him)
+				var g := Vector2(World.height_at(p.x + 1.0, p.z) - World.height_at(p.x - 1.0, p.z), World.height_at(p.x, p.z + 1.0) - World.height_at(p.x, p.z - 1.0)) / 2.0
+				var ang := rad_to_deg(atan(g.length()))
+				if ang > 20.0:
+					spots.append([p, -g.normalized(), (cs.shape as CylinderShape3D).radius, ang])
+		spots.sort_custom(func(a, b): return a[3] > b[3])
+		_sl = {"spots": spots.slice(0, int(args["slope-test"]) if str(args["slope-test"]).is_valid_int() else 12), "k": -1, "t": 0.0, "phase": 0, "trapped": 0, "deep_n": 0}
+		print("SLOPE %d boulders on slopes, steepest %s" % [spots.size(), spots.slice(0, 5).map(func(x): return snappedf(x[3], 1))])
+	var t := Combatant.now()
+	if int(_sl.k) < 0 or (int(_sl.phase) == 2 and t - float(_sl.t) > 1.0):
+		if int(_sl.k) >= 0:
+			var away := Vector2(player.global_position.x - (_sl.mark as Vector3).x, player.global_position.z - (_sl.mark as Vector3).z).length()
+			print("SLOPE %d (%.0f deg): deepest %.2f m under, away %.2f m, unsunk %d%s" % [_sl.k, _sl.spots[_sl.k][3], _sl.deep, away, player.unsunk, "  TRAPPED" if away < 0.4 else ""])
+			if away < 1.2:
+				var hits := []
+				for ci in player.get_slide_collision_count():
+					var c := player.get_slide_collision(ci)
+					var col := c.get_collider() as Node
+					hits.append("%s:%s n%s at%s" % [col.name if col else "?", (c.get_collider_shape() as CollisionShape3D).shape.get_class() if c.get_collider_shape() is CollisionShape3D else "?", c.get_normal().snapped(Vector3.ONE * 0.01), (c.get_position() - player.global_position).snapped(Vector3.ONE * 0.01)])
+				var sp0: Array = _sl.spots[_sl.k]
+				print("   floor %s wall %s ceil %s vel %s; boulder at %s r %.2f; hero %s ground %.2f; hits %s" % [player.is_on_floor(), player.is_on_wall(), player.is_on_ceiling(), player.velocity.snapped(Vector3.ONE * 0.1),
+					(sp0[0] - player.global_position).snapped(Vector3.ONE * 0.01), sp0[2], player.global_position.snapped(Vector3.ONE * 0.01), World.height_at(player.global_position.x, player.global_position.z), ", ".join(hits)])
+			if away < 0.4:
+				_sl.trapped = int(_sl.trapped) + 1
+			if float(_sl.deep) > 0.1:
+				_sl.deep_n = int(_sl.deep_n) + 1
+		_sl.k = int(_sl.k) + 1
+		if int(_sl.k) >= (_sl.spots as Array).size():
+			player.auto_forward = false
+			_sl["done"] = true
+			print("SLOPE done: %d sunk, %d trapped of %d; unsunk %d" % [_sl.deep_n, _sl.trapped, (_sl.spots as Array).size(), player.unsunk])
+			return
+		var sp: Array = _sl.spots[_sl.k]
+		var dn: Vector2 = sp[1]
+		var side := Vector2(-dn.y, dn.x) * (float(sp[2]) + 0.3) * (1.0 if int(_sl.k) % 2 == 0 else -1.0)
+		var goal: Vector3 = sp[0] + Vector3(side.x - dn.x * 0.5, 0, side.y - dn.y * 0.5)
+		var at: Vector3 = sp[0] + Vector3(dn.x, 0, dn.y) * 4.0
+		at.y = World.height_at(at.x, at.z) + 0.2
+		player.global_position = at
+		player.velocity = Vector3.ZERO
+		var to := goal - at
+		player.rotation.y = atan2(-to.x, -to.z)
+		player.auto_forward = true
+		_sl.phase = 1
+		_sl.t = t
+		_sl.deep = 0.0
+		return
+	_sl.deep = maxf(float(_sl.deep), World.height_at(player.global_position.x, player.global_position.z) - player.global_position.y)
+	if int(_sl.phase) == 1 and t - float(_sl.t) > 2.0:
+		_sl.phase = 2
+		_sl.t = t
+		_sl.mark = player.global_position
+		player.rotation.y += PI

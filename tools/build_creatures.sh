@@ -18,7 +18,7 @@ declare -A ARGS=(
   [spider]="bug limbs=8 turn=90"
   [scorpion]="bug limbs=11 claws=2 tail=1"
   [scarab]="bug limbs=6"
-  [cobra]="snake"
+  [cobra]="serpent"
   [sandsnake]="snake"
   [imp_a]="biped"
   [imp_b]="biped"

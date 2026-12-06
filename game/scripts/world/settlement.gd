@@ -324,7 +324,7 @@ func _process(_dt: float) -> void:
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
 	if near_wizard:
 		if not _at_wizard:
-			p.message.emit("%s <Wizard>: \"Enchanted steel? I can draw the magic back out of it, into its orb. For a price.\"" % wizard_name)
+			p.message.emit("%s <Wizard>: \"Enchanted steel? I can extract the enchant into an orb. Or send you to any land you have walked before. For a price.\"" % wizard_name)
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard

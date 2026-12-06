@@ -65,7 +65,7 @@ hero starts with one.
 
 Item level = enemy level; 60% of the gear is made for the hero's class.
 
-**Treasure chests** (3 per zone, `world/chest.gd`): money (10–20 × zone level bronze), 15% a
+**Treasure chests** (3 per zone, `world/chest.gd`): money (30–60 × zone level bronze), 15% a
 potion, 70% an item with elite odds at the zone's top level. Opened chests are saved.
 
 ## 4. Merchant

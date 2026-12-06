@@ -265,6 +265,23 @@ func _hit_level() -> int:
 	return 1 if weapon_damage >= 0.0 else level
 
 
+## Glancing and crushing blows (as in classic WoW, 5 weapon skill a level): against monsters
+## above him a hero's white melee swings glance more often and for less, and their white swings
+## on him can crush (1.5x), from two levels up on. Farming far stronger monsters doesn't pay.
+## lv = the monster's level minus the hero's.
+static func glance_chance(lv: int) -> float:
+	return 0.0 if lv < 0 else minf(0.6, 0.1 + 0.1 * lv)        # 10% at his level, 40% three up
+
+
+static func glance_mult(lv: int) -> float:
+	return 1.0 - clampf(0.05 + 0.1 * lv, 0.05, 0.6)            # 5% less at his level, 35% three up
+
+
+static func crush_chance(lv: int) -> float:
+	return clampf(0.1 * lv - 0.15, 0.0, 0.6)                   # 5% two up, 15% three up, 25% four
+const CRUSH_MULT := 1.5
+
+
 ## One hit from this unit on `target`. power: ability power; auto: auto-attack (2x crit).
 ## Returns {amount, crit}; the caller applies it with target.take_damage.
 func roll_damage(target: Combatant, power: float, auto := false, extra := 1.0) -> Dictionary:

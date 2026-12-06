@@ -563,6 +563,13 @@ func plate_name() -> String:
 
 
 func _humanoid_cfg(outfit: String) -> Dictionary:
+	if data.has("mh_look"):
+		# Dressed on the MakeHuman body like the heroes (the baked outfit's head came out smeared).
+		var ml: Dictionary = (data.mh_look as Dictionary).duplicate()
+		var wp := "res://assets/weapons/%s.glb" % data.get("weapon", "")
+		if data.has("weapon") and ResourceLoader.exists(wp):
+			ml["weapon"] = wp
+		return ml
 	var dir := "res://assets/characters/%s/" % outfit
 	var cfg := {"pick": [1, 1, 1, 1, 1], "outfit": dir + outfit}
 	if not ResourceLoader.exists(dir + outfit + "_color.png"):
@@ -780,6 +787,8 @@ func _physics_process(dt: float) -> void:
 	velocity.z = want.z * speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * dt
 	move_and_slide()
+	if World.dungeon and is_inside_tree():
+		World.dungeon.keep_off_walls(self, minf(float(data.radius), 0.9))
 	if _rush == 2:
 		for i in get_slide_collision_count():
 			var c := get_slide_collision(i)
@@ -1251,8 +1260,10 @@ func _use_abilities(t: float, dist: float) -> void:
 						humanoid.anim.play_shot("cast")
 			"deep_chill":
 				# Frost Giant Jarl: every second the hero stands (nearly) still within 25 m of
-				# him he chills further; at CHILL_MAX he is frozen solid (stunned) for 2.5 s.
-				# Moving thaws him two steps a second.
+				# him he chills further, slower by 10% a step up to CHILL_MAX; moving thaws him
+				# two steps a second. (It froze him solid at the top: that stun came while the
+				# Avalanche's rings were still growing, and looked like theirs. Only the
+				# icicles freeze now, when they land.)
 				if dist < 25.0:
 					_cooldowns[a] = t + 1.0
 					_deep_chill(t)
@@ -1578,11 +1589,7 @@ func _deep_chill(t: float) -> void:
 	if _chill <= 0:
 		p.stats.buffs.erase("chill")
 		return
-	if _chill >= CHILL_MAX:
-		_chill = 0
-		p.stats.buffs.erase("chill")
-		p.stats.stun(2.5, "Frozen Solid")
-		return
+	_chill = mini(_chill, CHILL_MAX)
 	p.stats.add_buff("chill", 1.6, {"speed": 1.0 - 0.1 * _chill})
 
 
@@ -1719,6 +1726,11 @@ func _hit_player(power: float, label: String, melee := true) -> void:
 		Audio.sfx("miss", -6.0)
 		return
 	var r := stats.roll_damage(p.stats, power, label == "")
+	# Crushing blow (a white swing from two or more levels above him): half again as hard.
+	var lv := stats.level - p.stats.level
+	if melee and label == "" and not r.crit and randf() < Combatant.crush_chance(lv):
+		r.amount = roundi(r.amount * Combatant.CRUSH_MULT)
+		World.float_text(p.global_position + Vector3(0, 2.3, 0), "Crushing", Color(1.0, 0.45, 0.3), 30, p)
 	p.stats.take_damage(r.amount, r.crit, stats)
 	Audio.hit(hit_sound(), r.crit, -3.0, p.surface())
 

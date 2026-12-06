@@ -11,7 +11,12 @@ const COLORS := {
 	"ancient": Color(0.93, 0.8, 0.52), "mediterranean": Color(0.45, 0.66, 0.8), "unholy": Color(0.42, 0.3, 0.46),
 }
 
+static var instance: WorldMap     ## the one in the game (the wizard's teleport opens it to pick)
 var player: Player
+var _picking := false              ## the wizard's teleport: a click on a visited zone picks it
+var _on_pick: Callable
+var _origin := Vector2.ZERO        ## where the grid was drawn last (for the clicks)
+var _here := Vector2i.ZERO
 var seed := 1
 var _canvas: Control
 var _pan := Vector2i.ZERO          ## the view moved by the arrow keys (cells)
@@ -20,11 +25,13 @@ const ARROWS := [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
 
 
 func _ready() -> void:
+	instance = self
 	layer = 6
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_map)
+	_canvas.gui_input.connect(_on_click)
 	add_child(_canvas)
 	visible = false
 
@@ -45,11 +52,46 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Open to pick a zone (the wizard's teleport): a click on a visited zone other than this one
+## calls cb with its cell and closes the map; Esc or M closes it without.
+func pick(cb: Callable) -> void:
+	_show(true)
+	_picking = true
+	_on_pick = cb
+	_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _cell_at(pos: Vector2) -> Vector2i:
+	var g := ((pos - _origin) / CELL).floor()
+	return _here + Vector2i(int(g.x) - RADIUS, int(g.y) - RADIUS)
+
+
+func _pickable(cell: Vector2i) -> bool:
+	var hero_cell := Vector2i(roundi(player.global_position.x / Terrain.SIZE), roundi(player.global_position.z / Terrain.SIZE))
+	return player.visited.has(Quests.key_of(cell)) and cell != hero_cell
+
+
+func _on_click(event: InputEvent) -> void:
+	if not _picking or not (event is InputEventMouseButton) or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var span := CELL * (2 * RADIUS + 1)
+	var p: Vector2 = event.position - _origin
+	if p.x < 0 or p.y < 0 or p.x >= span or p.y >= span:
+		return
+	var cell := _cell_at(event.position)
+	if _pickable(cell):
+		var cb := _on_pick
+		_show(false)
+		cb.call(cell)
+
+
 ## Opening re-centres on the hero; while open the arrow keys scroll the map, not the hero (their
 ## events are taken out of the movement actions and put back on closing; WASD still moves).
 func _show(on: bool) -> void:
 	visible = on
 	_pan = Vector2i.ZERO
+	_picking = false
+	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for action in ["move_forward", "move_back", "turn_left", "turn_right"]:
 		if on:
 			var keep := []
@@ -76,11 +118,14 @@ func _draw_map() -> void:
 	var vp := _canvas.size
 	var span := CELL * (2 * RADIUS + 1)
 	var origin := (vp - Vector2(span, span)) / 2.0
+	_origin = origin
 	_canvas.draw_rect(Rect2(origin - Vector2(20, 60), Vector2(span + 40, span + 110)), Color(0.06, 0.05, 0.04, 0.92))
 	var font := _canvas.get_theme_default_font()
-	_canvas.draw_string(font, origin + Vector2(0, -24), "World map", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.85, 0.45))
+	_canvas.draw_string(font, origin + Vector2(0, -24), "Teleport: choose a zone you have visited" if _picking else "World map", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.85, 0.45))
 	var hero_cell := Vector2i(roundi(player.global_position.x / Terrain.SIZE), roundi(player.global_position.z / Terrain.SIZE))
 	var here := hero_cell + _pan
+	_here = here
+	var hover := _cell_at(_canvas.get_local_mouse_position()) if _picking else Vector2i(1 << 20, 0)
 	for dz in range(-RADIUS, RADIUS + 1):
 		for dx in range(-RADIUS, RADIUS + 1):
 			var cell := here + Vector2i(dx, dz)
@@ -109,6 +154,8 @@ func _draw_map() -> void:
 				_canvas.draw_string(font, r.position + Vector2(5, CELL - 8), "Difficulty %d" % ZoneTypes.difficulty(cell), HORIZONTAL_ALIGNMENT_LEFT, CELL - 10, 11, ink)
 			else:
 				_canvas.draw_string(font, r.get_center() + Vector2(-5, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.9, 0.9, 0.85, 0.7))
+			if cell == hover and _pickable(cell):
+				_canvas.draw_rect(r.grow(-1), Color(0.6, 0.8, 1.0), false, 3.0)
 			if cell == hero_cell:
 				# Where the hero is: gold over a dark edge, so it shows on the pale cells too.
 				_canvas.draw_rect(r.grow(1), Color(0.05, 0.04, 0.03), false, 5.0)
@@ -119,7 +166,9 @@ func _draw_map() -> void:
 		var p := origin + (Vector2(RADIUS, RADIUS) + local + Vector2(0.5, 0.5)) * CELL
 		_canvas.draw_circle(p, 6.0, Color(0, 0, 0))
 		_canvas.draw_circle(p, 4.5, Color(1, 1, 1))
-	_canvas.draw_string(font, origin + Vector2(0, span + 30), "North is up. Gold frame: the zone you are in. Difficulty rises outward. Arrow keys scroll, M or Esc closes.", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.78, 0.7))
+	var foot := "Click a visited zone to go there (%s). Arrow keys scroll, M or Esc cancels." % Items.money_text(Player.TELEPORT_COST) if _picking \
+		else "North is up. Gold frame: the zone you are in. Difficulty rises outward. Arrow keys scroll, M or Esc closes."
+	_canvas.draw_string(font, origin + Vector2(0, span + 30), foot, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.78, 0.7))
 
 
 func _next_to_visited(cell: Vector2i) -> bool:

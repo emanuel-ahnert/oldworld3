@@ -169,9 +169,18 @@ func _build_mh(cfg: Dictionary) -> void:
 	for i in me.get_surface_count():
 		var sm := me.surface_get_material(i) as StandardMaterial3D
 		if sm and sm.roughness > 0.4:
+			# The skin: matte, pale for a vampire (mh_skin), its see-through variant in stealth
+			# without the ears and the inside of the mouth (shaders/mh_skin*, set_fade).
+			_skin_mat = ShaderMaterial.new()
+			_skin_mat.shader = preload("res://shaders/mh_skin.gdshader")
+			_skin_mat.set_shader_parameter("tex", sm.albedo_texture)
+			if cfg.has("mh_skin"):
+				_skin_mat.set_shader_parameter("pallor", cfg.mh_skin)
+				_skin_mat.set_shader_parameter("pale", 0.85)
+			me.surface_set_material(i, _skin_mat)
+		elif sm and cfg.has("mh_eyes"):
 			sm = sm.duplicate() as StandardMaterial3D
-			sm.roughness = 0.88
-			sm.metallic_specular = 0.2
+			sm.albedo_color = sm.albedo_color * (cfg.mh_eyes as Color)      # (a vampire's red eyes)
 			me.surface_set_material(i, sm)
 	_mesh.mesh = me
 	_mesh.sorting_use_aabb_center = false       # (see-through: drawn before the parts, set_dress)
@@ -186,6 +195,7 @@ func _build_mh(cfg: Dictionary) -> void:
 	var rl := _skel.get_node_or_null("RobeLegs") as RobeLegs
 	if rl:
 		rl.anim = anim                  # (the robe was put on before the animator was made)
+	_arm_clear().anim = anim
 	anim.keep_arms_in_air = String(cfg.get("weapon", "")).get_file().begins_with("staff")
 	trail = WeaponTrail.new()
 	add_child(trail)
@@ -196,8 +206,22 @@ func _build_mh(cfg: Dictionary) -> void:
 ## What a MakeHuman body wears: part ("gear/plate_chest", "shirt", "hair") -> colour (or
 ## [colour, pattern, second colour]). Parts
 ## no longer listed come off; headgear hides the hair.
+## The arms held out from the body by the armour's bulk (ArmClear): plate (the skirt, the
+## couters) the most, mail, a coat or a robe less, plain clothes a little.
+func _arm_clear() -> ArmClear:
+	var ac := _skel.get_node_or_null("ArmClear") as ArmClear
+	if ac == null:
+		ac = ArmClear.new()
+		ac.name = "ArmClear"
+		_skel.add_child(ac)
+		_skel.move_child(ac, 0)          # (first: the grip and the panic work on its arms)
+	return ac
+
+
 func set_dress(dress: Dictionary) -> void:
 	var dir := MH % mh
+	var bulk := func(k: String) -> bool: return dress.keys().any(func(p): return k in String(p))
+	_arm_clear().deg = 11.0 if bulk.call("plate_") else (9.0 if (bulk.call("mail_") or bulk.call("scale_") or bulk.call("coat") or bulk.call("robe")) else 6.0)
 	var covered := dress.keys().any(func(k): return "_head" in String(k) or String(k).ends_with("_cap"))
 	# A closed helm or the leather mask hides the beard too.
 	var face_hidden := ["gear/plate_head", "gear/leather_head", "gear/plate_head_visor", "gear/paladin_head", "gear/rogue_veil"].any(
@@ -265,6 +289,10 @@ const HOLD := {
 	"helmet": ["Head", Vector3(0, 0.085, 0.04), Vector3.ZERO, 0.30],
 }
 const BOW_AIM := Vector3(90, 0, 0)
+## On the MakeHuman bodies the shaft at the base of the fingers, just inside the palm (measured on
+## the body: the hand hangs palm in, the fingers straight): the shared hold put it 7.5 cm under the
+## wrist on the hand's middle line, through the hand. The right hand's; x mirrored for the left.
+const MH_GRIP := Vector3(0.036, -0.12, 0.02)
 const STAFF_SCALE := 0.75
 static var STAFF_GRIP := Vector3(0.0, -0.16, 0.03)     ## the hand about the staff's middle
 static var STAFF_TILT := Vector3(-12, 0, -5)          ## upright in the idle hand, off the robe
@@ -416,6 +444,8 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 		# Held about the middle, the top tipped a little outward and forward (clear of the robe).
 		offset = STAFF_GRIP
 		rot = STAFF_TILT
+	elif mh != "" and key in ["weapon", "offhand"]:
+		offset = MH_GRIP * Vector3(1 if key == "weapon" else -1, 1, 1)
 	var att := _attach(h[0], path, offset, rot if rot != null else h[2], scale_f)
 	if att and path.get_file().begins_with("axe"):
 		# The axe model's blade points along its -Z: turned about the haft, the edge faces
@@ -848,8 +878,14 @@ var _fade := 0.0
 var _fade_mats := {}               ## material -> its see-through copy (set_fade)
 
 
+var _skin_mat: ShaderMaterial          ## the MakeHuman body's skin (shaders/mh_skin)
+
+
 func set_fade(f: float) -> void:
 	_fade = f
+	if _skin_mat:
+		_skin_mat.shader = preload("res://shaders/mh_skin_fade.gdshader") if f > 0.0 else preload("res://shaders/mh_skin.gdshader")
+		_skin_mat.set_shader_parameter("fade_alpha", 1.0 - f)
 	for part in _dress:
 		# The MakeHuman body's parts: the see-through variant of their shader.
 		var pm := (_layers.get(part) as MeshInstance3D).material_override as ShaderMaterial if _layers.has(part) else null
@@ -861,7 +897,7 @@ func set_fade(f: float) -> void:
 		if g.material_override is ShaderMaterial and (g.material_override as ShaderMaterial).shader == preload("res://shaders/cloth_fade.gdshader"):
 			g.transparency = 0.0
 			continue
-		g.transparency = f
+		g.transparency = 0.0 if (g == _mesh and _skin_mat) else f      # (the skin's shader fades itself; the eyes go below)
 		var mi := g as MeshInstance3D
 		if mi == null or mi.mesh == null or mi.material_override != null:
 			continue

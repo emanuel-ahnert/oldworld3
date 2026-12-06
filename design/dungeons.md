@@ -169,9 +169,11 @@
 - **Bosses: Frost Giant Jarls**, blue-skinned giants with an axe, each beside his **ice throne**
   (a dais, a tall back crowned with crystal spikes, a cold light over it):
   - **Avalanche**: frosted rings grow on the floor where three icicles will fall (on the hero
-    and near him), 1.6 s later they drop and shatter: a heavy Ice hit and a slow. Step out.
+    and near him), 1.6 s later they drop and shatter: a heavy Ice hit, and the hero under one
+    is **frozen solid** (stunned 2 s). The ring is the warning: step out.
   - **Deep Chill**: every second the hero stands (nearly) still within 25 m of him he chills
-    further (Chill: slower); at five he is **frozen solid** for 2.5 s. Moving thaws him.
+    further (Chill: 10% slower a step, up to five). Moving thaws him. (It no longer freezes:
+    that stun landed while the Avalanche rings were still growing and read as theirs.)
   - Cleave.
 
 ## 9. The Sunken Palace (Desert)

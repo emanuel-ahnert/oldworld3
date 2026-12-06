@@ -438,10 +438,6 @@ rig.animation_data_create()
 rig.animation_data.action = bpy.data.actions.get("idle")
 if rig.animation_data.action and rig.animation_data.action.slots:
     rig.animation_data.action_slot = rig.animation_data.action.slots[0]
-common.export_glb([rig, body], OUT / "body.glb", animations=True)
-
-
-# --- gear made from the body itself: shells a little off the skin, the same weights ---------
 def dominant(v):
     best, w = "", 0.0
     for g in v.groups:
@@ -450,6 +446,43 @@ def dominant(v):
     return best
 
 
+# What a see-through hero (stealth: Humanoid.set_fade, shaders/mh_skin_fade) must not show,
+# COLOR.r = 1: the ears (MakeHuman's own group) and the inside of the mouth (round the lips,
+# behind them: a ray straight forward from there hits the lips; from the face it gets out).
+from mathutils.bvhtree import BVHTree  # noqa: E402
+
+_bv = BVHTree.FromPolygons([tuple(c) for c in V], [tuple(p_.vertices) for p_ in body.data.polygons])
+_lips = V[list(FLAGS["lips"])] if FLAGS["lips"] else np.zeros((0, 3))
+MOUTH = set()
+if len(_lips):
+    lz0, lz1 = float(_lips[:, 2].min()) - 0.012, float(_lips[:, 2].max()) + 0.012
+    ly = float(_lips[:, 1].min())                                 # the lips' front (ahead is -y)
+    lx = float(np.abs(_lips[:, 0]).max()) + 0.006
+    for i_, c in enumerate(V):
+        if abs(c[0]) < lx and lz0 < c[2] < lz1 and ly - 0.002 < c[1] < ly + 0.07:
+            hit = _bv.ray_cast(Vector((c[0], c[1] - 0.0015, c[2])), Vector((0, -1, 0)), 0.1)
+            if hit[0] is not None:
+                MOUTH.add(i_)
+# Of the ears only what stands off the skull: the whole group took the skin round their root too,
+# and the see-through head showed a hole there (sky through it).
+from mathutils.kdtree import KDTree  # noqa: E402
+
+_skull = [v_.index for v_ in body.data.vertices if dominant(v_) == "Head" and v_.index not in FLAGS["ears"]]
+_kd = KDTree(len(_skull))
+for k_, i_ in enumerate(_skull):
+    _kd.insert(Vector(tuple(V[i_])), k_)
+_kd.balance()
+EARS = {i_ for i_ in FLAGS["ears"] if _kd.find(Vector(tuple(V[i_])))[2] > 0.015}
+print("STEALTH MASK ears %d of %d, mouth %d vertices" % (len(EARS), len(FLAGS["ears"]), len(MOUTH)))
+_mask = body.data.color_attributes.new("Stealth", "FLOAT_COLOR", "POINT")
+for i_ in range(len(V)):
+    _mask.data[i_].color = (1.0, 0.0, 0.0, 1.0) if (i_ in EARS or i_ in MOUTH) else (0.0, 0.0, 0.0, 1.0)
+body.data.color_attributes.active_color = _mask
+common.export_glb([rig, body], OUT / "body.glb", animations=True)
+body.data.color_attributes.remove(_mask)            # (the gear copied from the body: their own colours)
+
+
+# --- gear made from the body itself: shells a little off the skin, the same weights ---------
 DOM = [dominant(v) for v in body.data.vertices]
 NRM = np.array([tuple(v.normal) for v in body.data.vertices])
 WAIST = float(J["Spine"].z) - 0.02

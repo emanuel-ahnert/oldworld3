@@ -125,11 +125,25 @@ func _ready() -> void:
 	_wiz_title = _title("Wizard")
 	_wiz_box.add_child(_wiz_title)
 	var wh := _text(13)
-	wh.text = "Draws an enchantment back out\ninto its orb (the weapon stays)."
+	wh.text = "Extract an enchant into an orb\n(the weapon stays)."
 	wh.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
 	_wiz_box.add_child(wh)
 	_wiz_list = VBoxContainer.new()
 	_wiz_box.add_child(_wiz_list)
+	# His second service: off to a zone the hero has been to (Player.teleport_to), picked on the
+	# world map.
+	var tp := _text(13)
+	tp.text = "\nTeleport to a zone you have visited."
+	tp.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
+	_wiz_box.add_child(tp)
+	var tb := Button.new()
+	tb.text = "Teleport — %s" % Items.money_text(Player.TELEPORT_COST)
+	tb.custom_minimum_size = Vector2(260, 34)
+	tb.add_theme_color_override("font_color", Color(0.7, 0.8, 1.0))
+	tb.pressed.connect(func():
+		if WorldMap.instance:
+			WorldMap.instance.pick(player.teleport_to))
+	_wiz_box.add_child(tb)
 	_wiz_box.visible = false
 
 	# The town's tanner, when near him: the armour worn and in the bags; one picked, his dyes
@@ -564,7 +578,7 @@ func _rebuild() -> void:
 		_wiz_list.add_child(b)
 	if enchanted.is_empty():
 		var none := _text(14)
-		none.text = "Nothing enchanted to draw out."
+		none.text = "Nothing enchanted to extract."
 		_wiz_list.add_child(none)
 
 	_tanner_rebuild()
