@@ -82,18 +82,31 @@ static func shrine_spots(terrain: Terrain) -> Array[Vector3]:
 			total += pts[k].distance_to(pts[k + 1])
 		if total < 180.0:
 			continue
-		var half := total * 0.5
-		for k in pts.size() - 1:
-			var seg := pts[k].distance_to(pts[k + 1])
-			if half <= seg:
-				var p := pts[k].lerp(pts[k + 1], half / seg)
-				var dir := (pts[k + 1] - pts[k]).normalized()
-				var side := Vector2(-dir.y, dir.x) * 7.0
-				var s := p + side
-				out.append(Vector3(s.x, terrain.height_at(s.x, s.y), s.y))
+		# Halfway along, or the nearest place to it along the road where it stands dry (the
+		# middle of a road can be in a river's ford: a shrine stood in the water).
+		var found := false
+		for step in 24:
+			var off := ceilf(step / 2.0) * 8.0 * (1.0 if step % 2 == 0 else -1.0)
+			var at := _along(pts, total * 0.5 + off)
+			for sg: float in [1.0, -1.0]:
+				var sp: Vector2 = at[0] + Vector2(-(at[1] as Vector2).y, (at[1] as Vector2).x) * 7.0 * sg
+				if terrain.lake_distance(sp.x, sp.y) > 5.0:
+					out.append(Vector3(sp.x, terrain.height_at(sp.x, sp.y), sp.y))
+					found = true
+					break
+			if found:
 				break
-			half -= seg
 	return out
+
+
+## [point, direction] at distance d along a road.
+static func _along(pts: PackedVector2Array, d: float) -> Array:
+	for k in pts.size() - 1:
+		var seg := pts[k].distance_to(pts[k + 1])
+		if d <= seg or k == pts.size() - 2:
+			return [pts[k].lerp(pts[k + 1], clampf(d / maxf(seg, 0.001), 0.0, 1.0)), (pts[k + 1] - pts[k]).normalized()]
+		d -= seg
+	return [pts[0], Vector2.RIGHT]
 
 
 ## Ancient Desert landmarks (Oldworld2 world.md 2.3.4): two pyramid groups 70–180 m from the

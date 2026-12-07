@@ -67,14 +67,16 @@
   put back where he last stood safely ("Too deep to swim", `Player._deep_water`).
 - **Rivers** start on a land side and run into the sea (a zone with a coast) or into a lake
   (32–44 m) inside the zone (`_plan_river`, `_mouth_lake`). The river's water runs on to where
-  the lake's begins; where the lake lies lower than the river can go (just over its bed), it
-  drops into it in a little **waterfall**, white water with foam at its foot
-  (`Terrain._build_fall`, `shaders/falls.gdshader`).
+  the lake's begins; where the lake lies lower than the river can go (just over its bed), its
+  last stretch runs down into it as **white water** over a dug-out bed (`rapids`; the water
+  shader's `river` mode). The water level the game uses (wading, ripples) follows the river's
+  final levels, and in the lake the lake's.
 - **Bridges** where a road crosses a river (`_plan_bridges`, `Waterfront.bridge`): an arched
   stone bridge with parapets in the Mediterranean and the deserts, a timber one on posts with
   rails elsewhere. It spans from where the road leaves dry ground to where it comes out again
   (followed along the road), so both ends are on the road. Where the road meets the river at
-  less than 40° (running along it, not across) it stays a ford. Walkable; monsters wade the
+  less than 40° (running along it, not across) it stays a ford. Shrines halfway along a road
+  move along it to dry ground (one stood in a ford). Walkable; monsters wade the
   ford under it.
 - Tests: `--feature river` (every zone has a river), `--feature-log` (rivers, bridges). Seed 1
   (test runs): ocean at (-2,-2)/(-2,-3) and (-3,0)/(-3,1); harbour town (-2,0).

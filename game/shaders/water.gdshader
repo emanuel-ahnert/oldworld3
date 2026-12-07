@@ -5,6 +5,7 @@ render_mode cull_disabled, depth_draw_always;
 uniform sampler2D wave_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec4 shallow : source_color = vec4(0.25, 0.45, 0.42, 1.0);
 uniform vec4 deep : source_color = vec4(0.08, 0.2, 0.28, 1.0);
+uniform bool river = false;   // rivers: UV.x 1 on white water (where one runs down into its lake)
 
 varying vec3 wpos;
 
@@ -24,4 +25,12 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.7;
 	ALPHA = mix(0.72, 0.92, fres);
+	if (river && UV.x > 0.01) {
+		// White water: streaks running downstream, broken up by the waves.
+		float s = texture(wave_normal, uv * 2.5 + TIME * vec2(0.05, 0.08)).r;
+		float white = smoothstep(0.35, 0.6, s + n2.g * 0.3) * UV.x;
+		ALBEDO = mix(ALBEDO, vec3(0.92, 0.95, 0.95), white * 0.85);
+		ROUGHNESS = mix(ROUGHNESS, 0.5, white);
+		ALPHA = mix(ALPHA, 0.97, white);
+	}
 }

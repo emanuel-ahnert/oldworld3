@@ -9,6 +9,7 @@ const OLD_SAVE := "user://save/hero.json"     ## the one save of 0.20 and before
 
 const DEFAULT_SEED := 42
 static var seed := DEFAULT_SEED
+static var test_run := false     ## started by a test's arguments (title.gd)
 static var start_type := "grassland"      ## the zone type a new game starts in (title screen)
 static var home := Vector2i.ZERO          ## the start zone (difficulty 1)
 static var cls := "warrior"              ## the hero's class for a new game
@@ -96,6 +97,8 @@ static func saves() -> Array:
 static func write_save(p: Player) -> void:
 	if p == null:
 		return
+	if test_run and ProjectSettings.get_setting("application/config/name") != "Oldworld3 test":
+		return                     # (a test's hero in the player's own saves: never over theirs)
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var d := {
 		"version": 1, "zone_size": Terrain.SIZE, "seed": seed, "class": p.cls, "name": p.hero_name, "help_hidden": p.help_hidden, "home": [home.x, home.y],

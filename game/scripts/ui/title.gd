@@ -48,7 +48,11 @@ func _ready() -> void:
 	Game.use_cursor(true)
 	var args := OS.get_cmdline_user_args()
 	_shot = args[1] if args.size() == 2 and args[0] == "--title-shot" else ""
-	if not args.is_empty() and _shot == "":
+	# Test runs (any other arguments): straight into the game, world seed 1. The diagnostics a
+	# player may be asked to start with don't count (they made a hero's world seed 1).
+	var test := Array(args).filter(func(a): return a not in ["--hitch-log", "--zone-timing"])
+	if not test.is_empty() and _shot == "":
+		Game.test_run = true
 		Game.seed = 1
 		for i in args.size():
 			if args[i] == "--seed" and i + 1 < args.size():
