@@ -768,6 +768,7 @@ func _physics_process(dt: float) -> void:
 					if dist > reach:
 						want = Vector3(to_player.x, 0, to_player.z).normalized()
 						_steer_goal = global_position + to_player
+						_way_used = t
 						if World.dungeon:
 							want = _maze_way(p.global_position, t)       # round the walls and the props (Dungeon.way_to)
 					else:
@@ -796,6 +797,7 @@ func _physics_process(dt: float) -> void:
 			else:
 				want = h.normalized()
 				_steer_goal = home
+				_way_used = t
 				if World.dungeon:
 					want = _maze_way(home, t)          # home round the walls and the props
 				speed = data.speed * 1.2
@@ -812,7 +814,7 @@ func _physics_process(dt: float) -> void:
 	velocity.z = want.z * speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * dt
 	move_and_slide()
-	if World.dungeon and speed > 0.5 and want != Vector3.ZERO and t - _way_used < 0.1:
+	if speed > 0.5 and want != Vector3.ZERO and t - _way_used < 0.1:
 		_unwedge(t)                      # (on its way somewhere: not jostling round the hero in reach)
 	if World.dungeon and is_inside_tree():
 		World.dungeon.keep_off_walls(self, minf(float(data.radius), 0.9))
@@ -835,6 +837,12 @@ func _physics_process(dt: float) -> void:
 	if global_position.y > ground + 0.2:
 		global_position.y = ground
 		velocity.y = 0.0
+		if World.dungeon == null and _overlapping(global_position):
+			# Snapped down into the crate it had ridden up onto: out beside it instead (a zealot
+			# stood stuck in a camp's crate).
+			var free := _free_spot(global_position)
+			if free.is_finite():
+				global_position = free
 	elif global_position.y < ground - 0.5:
 		# Under the ground (pushed out of a rock's or a tree's collision downward, through the
 		# terrain, which holds only from above): back on top (a spider fell on through the world).
@@ -1036,7 +1044,13 @@ func _unwedge(t: float) -> void:
 		return
 	var moved := Vector2(global_position.x - _wedge_pos.x, global_position.z - _wedge_pos.z).length()
 	if moved < 0.6:
-		var to := World.dungeon.open_spot_near(global_position)
+		# In a dungeon: the route grid's nearest open spot; outside: only when inside a prop (a
+		# crate, a tent), the nearest spot clear of it.
+		var to := Vector3.INF
+		if World.dungeon:
+			to = World.dungeon.open_spot_near(global_position)
+		elif _overlapping(global_position):
+			to = _free_spot(global_position)
 		if to.is_finite() and to.distance_to(global_position) < 2.0:
 			if OS.get_cmdline_user_args().has("--dungeon"):
 				print("UNWEDGE %s %.1f m to %s" % [kind, to.distance_to(global_position), to.snapped(Vector3.ONE * 0.1)])     # test
@@ -1044,6 +1058,35 @@ func _unwedge(t: float) -> void:
 			_way_at = 0.0
 	_wedge_at = t
 	_wedge_pos = global_position
+
+
+## Whether its body would stand inside something solid at p (a crate, a tent, a rock; the
+## ground itself not: the test body starts a little above it, so a slope doesn't count).
+func _overlapping(p: Vector3) -> bool:
+	var r := float(data.radius) * 0.9
+	var lift := 0.35
+	var cap := CapsuleShape3D.new()
+	cap.radius = r
+	cap.height = maxf(r * 2.0 + 0.05, 1.2 * float(data.get("scale", 1.0)) - lift)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.transform = Transform3D(Basis(), p + Vector3(0, lift + cap.height / 2.0, 0))
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## The nearest spot round p (rings out to 3 m) where its body stands free, on the ground; INF if
+## none.
+func _free_spot(p: Vector3) -> Vector3:
+	for ring: float in [0.6, 1.0, 1.5, 2.0, 2.5, 3.0]:
+		for k in 12:
+			var d := Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 12.0) * ring
+			var q := p + d
+			q.y = World.height_at(q.x, q.z)
+			if not _overlapping(q):
+				return q
+	return Vector3.INF
 
 
 ## A clear line from this monster to the hero (no wall, rock or the dungeon's rock between),

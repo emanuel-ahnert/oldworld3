@@ -18,10 +18,16 @@ uniform float fade_alpha = 1.0;
 // A top worn (Humanoid.set_dress): the torso's skin under it (COLOR.b, mh_body.py) isn't drawn,
 // so none clips through (at the waist, between a robe and its sash).
 uniform bool covered = false;
+// Close headgear on (the leather mask: a hull of the head without the ears): the ears (COLOR.r,
+// with the inside of the mouth, under it too) aren't drawn, or they poked through at its sides.
+uniform bool hooded = false;
 
 void fragment() {
 #ifndef FADE
 	if (covered && COLOR.b > 0.5 && COLOR.g < 0.5) {      // (bodies without the mask: white)
+		discard;
+	}
+	if (hooded && COLOR.r > 0.5 && COLOR.g < 0.5) {
 		discard;
 	}
 #endif

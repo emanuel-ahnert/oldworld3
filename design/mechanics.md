@@ -106,6 +106,7 @@ From Oldworld2, with rounds replaced by ticks every 3 s. Damage and healing over
 | Freeze | Like Stun, broken by damage |
 | Slow | Movement −50% (new in real time, e.g. Hamstring, Frost) |
 | Root | Can't move, can act (new) |
+| Dazed | The hero hit from behind by an enemy (direct hits): 30% chance of half speed for 4 s; 10% less of that chance for each level the enemy is below the hero (none 10 levels below) |
 | Silence | Can't cast spells |
 | Smoke | Bandit Smoke Screen: a cloud on the ground; attacks from inside it miss 50%. Step out of it |
 | Shield | Absorbs damage up to a value, then breaks |
@@ -131,6 +132,10 @@ From Oldworld2, with rounds replaced by ticks every 3 s. Damage and healing over
   the hero keeps hurting it, it keeps following, however far (a hunter can kite it).
 - **Movement speed:** slow 4 m/s, normal 6 m/s, fast 7.5 m/s (wolves can catch a running hero;
   slow enemies can always be walked away from). The hero runs at 7 m/s.
+- **Never stuck in a prop:** an enemy that rode up onto a crate's edge and is set back down onto
+  the ground inside it, or that is on its way (chasing, going home) and makes no headway for
+  2.5 s while inside a prop (a crate, a tent), steps out to the nearest free spot within 3 m
+  (`Enemy._free_spot`; in dungeons the route grid's, dungeons.md).
 
 ## 8. Death
 

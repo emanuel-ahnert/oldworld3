@@ -1000,6 +1000,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_dt: float) -> void:
+	if args.has("unload-test") and _frame == int(args["unload-test"]):
+		for k in zones.zones.keys():               # test: every zone but the hero's own unloaded at once (as on leaving them behind)
+			if k != zones.cell_of(player.global_position):
+				print("UNLOAD-TEST zone %s at frame %d" % [k, _frame])
+				zones._retire(zones.zones[k])
+				zones.zones.erase(k)
+	if args.has("hitch-log") and _dt > 0.1:
+		print("HITCH frame %d: %.0f ms at x %.0f z %.0f" % [_frame, _dt * 1000.0, player.global_position.x if player else 0.0, player.global_position.z if player else 0.0])     # test
 	_frame += 1
 	if args.has("dungeon") and _frame == 8:
 		var dz := zones.zone_at(player.global_position)

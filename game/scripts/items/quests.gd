@@ -220,26 +220,34 @@ func _post(z: Zone) -> void:
 	_post_champion(z, round)
 
 
-## The champions' bounties: one on each of the zone's champions that has none (posted with a
-## round, or on any later visit: a new champion stands in the place of one whose bounty was
-## handed in).
+## The champions' bounties, one at a time: while none is open in the zone, one on the champion
+## whose place has seen the fewest bounties handed in (the lower place first), so they go round
+## the zone's champions; handed in, the next one (a new champion stands in that place meanwhile).
 func _post_champion(z: Zone, round: int) -> bool:
 	var key := key_of(z.cell)
-	var any := false
+	if active.any(func(q): return q.zone == key and q.has("champion")):
+		return false
+	var g: Dictionary = champion_gen.get(key, {})
+	var best: Enemy = null
+	var best_n := 1 << 30
 	for e: Enemy in z.enemies:
 		if not is_instance_valid(e) or e.champion == "":
 			continue
-		if active.any(func(q): return q.zone == key and q.get("champion", "") == e.champion):
-			continue
-		champions[key] = round
-		active.append({
-			"zone": key, "zone_name": z.zone_name, "kind": e.kind, "champion": e.champion, "slot": maxi(0, e.champion_slot),
-			"title": CHAMPION_TITLES[absi(hash([key, e.champion])) % CHAMPION_TITLES.size()] % e.champion,
-			"need": 1, "have": 0, "level": 5 * z.difficulty - 4 + 4 + round, "round": round, "plural": e.champion,
-			"where": [snappedf(e.home.x, 0.1), snappedf(e.home.z, 0.1)],
-		})
-		any = true
-	return any
+		var slot := maxi(0, e.champion_slot)
+		var n := int(g.get(str(slot), 0)) * 16 + slot
+		if n < best_n:
+			best_n = n
+			best = e
+	if best == null:
+		return false
+	champions[key] = round
+	active.append({
+		"zone": key, "zone_name": z.zone_name, "kind": best.kind, "champion": best.champion, "slot": maxi(0, best.champion_slot),
+		"title": CHAMPION_TITLES[absi(hash([key, best.champion])) % CHAMPION_TITLES.size()] % best.champion,
+		"need": 1, "have": 0, "level": 5 * z.difficulty - 4 + 4 + round, "round": round, "plural": best.champion,
+		"where": [snappedf(best.home.x, 0.1), snappedf(best.home.z, 0.1)],
+	})
+	return true
 
 
 ## The place (champion slot) a bounty's champion stands in: the quest's own (older ones: the

@@ -20,10 +20,12 @@
   monsters (level ≥ 5d + 8, d the zone's difficulty) gets 1% of the XP there (kills, its lair,
   quests handed in at its inn; fractions add up), and its inn posts no new quests (no hunts,
   bounties or lair quest); finished ones can still be handed in. The board says so once.
-- Every champion of the zone (three) has a bounty. Handing one in puts a new champion in its
-  place (`Quests.champion_gen` per place: a new name, `Spawner.champion_name`), with a bounty of
-  its own on the board at once; it rises there as soon as the hero is away (not after the usual
-  5 min). So champion bounties never run out. The minimap points to every champion a bounty wants.
+- Champion bounties come one at a time: while none is open in the zone, the board posts one on
+  the champion whose place has seen the fewest bounties (the lower place first), so they go round
+  the zone's three champions. Handing one in puts a new champion in its place
+  (`Quests.champion_gen` per place: a new name, `Spawner.champion_name`; it rises there as soon as
+  the hero is away, not after the usual 5 min) and posts the next bounty. So champion bounties
+  never run out. The minimap points to the champion the bounty wants.
 - Handing in a champion's bounty (the first one does) in a zone with a dungeon posts its **dungeon quest** (clear
   the Goblin Lair's bosses; the minimap points the way): see dungeons.md, 4.
 

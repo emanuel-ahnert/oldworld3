@@ -87,6 +87,7 @@ func _build_off_thread(z: Zone, cell: Vector2i) -> void:
 ## ms worth per frame. An enemy joins World.enemies when it is added.
 func _process(_dt: float) -> void:
 	Enemy.prepare_some(4.0)
+	_free_some()
 	var t0 := Time.get_ticks_usec()
 	var timing := OS.get_cmdline_user_args().has("--zone-timing")
 	while not _staging.is_empty() and (Time.get_ticks_usec() - t0) / 1000.0 < ATTACH_BUDGET:
@@ -97,7 +98,9 @@ func _process(_dt: float) -> void:
 			if pc[1] is Enemy:
 				World.enemies.append(pc[1])
 		if timing and (Time.get_ticks_usec() - t1) > 8000:
-			print("ZONE slow node %s: %.1f ms" % [(pc[1] as Node).name, (Time.get_ticks_usec() - t1) / 1000.0])
+			var nd := pc[1] as Node
+			print("ZONE slow node %s/%s (%s, %d nodes in it, first %s): %.1f ms" % [(pc[0] as Node).name, nd.name, nd.get_class(), nd.find_children("*", "", true, false).size(),
+				nd.get_child(0).name if nd.get_child_count() > 0 else "-", (Time.get_ticks_usec() - t1) / 1000.0])
 	if not _staging.is_empty():
 		return
 	if _pending.is_empty() and not _queue.is_empty():
@@ -122,9 +125,41 @@ func _process(_dt: float) -> void:
 		return
 
 
+## A zone left behind goes a little at a time (freeing all its nodes at once cost one long
+## frame, longer with the bigger zones): its enemies leave World.enemies at once, it is hidden
+## and stops processing, and its nodes are freed RETIRE_BUDGET ms worth per frame (_process),
+## the zone itself last.
+var _retiring: Array = []           ## nodes still to free, deepest sections' children first
+const RETIRE_BUDGET := 3.0
+
+
+func _retire(z: Zone) -> void:
+	for e in z.enemies:
+		World.enemies.erase(e)
+	z.visible = false
+	z.process_mode = Node.PROCESS_MODE_DISABLED
+	for section in z.get_children():
+		for c in section.get_children():
+			_retiring.append(c)
+		_retiring.append(section)
+	_retiring.append(z)
+
+
+func _free_some() -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _retiring.is_empty() and (Time.get_ticks_usec() - t0) / 1000.0 < RETIRE_BUDGET:
+		var n = _retiring.pop_front()
+		if is_instance_valid(n):
+			(n as Node).free()
+
+
 ## At exit: nodes still waiting to be added, and zones still being built, are freed (otherwise
 ## they leaked: engine warnings on quitting).
 func _exit_tree() -> void:
+	for n in _retiring:
+		if is_instance_valid(n) and not (n as Node).is_inside_tree():
+			(n as Node).free()
+	_retiring.clear()
 	for pc in _staging:
 		if is_instance_valid(pc[1]) and not (pc[1] as Node).is_inside_tree():
 			(pc[1] as Node).free()
@@ -164,7 +199,10 @@ func ensure_here(p: Vector3) -> bool:
 
 
 func _attach(cell: Vector2i, z: Zone, with_enemies := true) -> void:
+	var ta := Time.get_ticks_usec()
 	add_child(z)
+	if OS.get_cmdline_user_args().has("--zone-timing"):
+		print("ZONE %s add_child (terrain): %.1f ms" % [cell, (Time.get_ticks_usec() - ta) / 1000.0])      # test
 	zones[cell] = z
 	LocalPath.forget()                 # (new obstacles)
 	if with_enemies:
@@ -243,6 +281,6 @@ func update(p: Vector3) -> void:
 		var off := (Vector2(p.x, p.z) - centre).abs() - Vector2(half, half)
 		if Vector2(maxf(off.x, 0.0), maxf(off.y, 0.0)).length() > UNLOAD_DIST:
 			print("zone %s unloaded" % kc)
-			zones[kc].free_zone()
+			_retire(zones[kc])
 			zones.erase(kc)
 			LocalPath.forget()         # (its obstacles gone)

@@ -515,10 +515,11 @@ def V3(v):
     return Vector(tuple(float(c) for c in v))
 
 
-def plane(point, normal, near=None, radius=0.0):
+def plane(point, normal, near=None, radius=0.0, x_out=0.0, x_in=math.inf):
     """A cut: everything on the normal's side of the plane goes (only within `radius` m of
-    `near`, when given)."""
-    return (V3(point), V3(normal).normalized(), V3(near) if near is not None else None, radius)
+    `near`, when given; only where x_out < |x| < x_in, when given: the beard's cheek lines stop at
+    the mouth's corners, the moustache's top edge runs between them)."""
+    return (V3(point), V3(normal).normalized(), V3(near) if near is not None else None, radius, x_out, x_in)
 
 
 def cuffs(back=0.035):
@@ -730,10 +731,10 @@ def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.5
             gone_v = [v for v in bm.verts if v.co.y < y0 - 1e-5 and z_lo + 1e-5 < v.co.z < z_hi - 1e-5 and abs(v.co.x) < xw - 1e-5]
             bmesh.ops.delete(bm, geom=gone_v, context="VERTS")
             continue
-        co, no, near, rad = cut
+        co, no, near, rad, x_out, x_in = cut
         geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
         bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
-        side = [v for v in bm.verts if (v.co - co).dot(no) > 1e-5 and (near is None or (v.co - near).length < rad)]
+        side = [v for v in bm.verts if (v.co - co).dot(no) > 1e-5 and (near is None or (v.co - near).length < rad) and x_out < abs(v.co.x) < x_in]
         bmesh.ops.delete(bm, geom=side, context="VERTS")
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     if smooth:
@@ -1322,16 +1323,32 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     # sides of the face stay covered.)
     shell(G + "cloth_head", lambda i: mantle(i, 0.13), [("face", EYE_Y + 0.03, EYE_Z + 0.03, CHIN_Z + 0.008, 0.058), plane((0, 0, NECK_Z - 0.13), DOWN)],
           0.022, plus(volume(0.03, 0.025), brim(0.02)))
-    # Leather mask: a hood like the cloth one, closer, and over the face a smooth panel (the face's
-    # hull: the nose and lips don't show through) from the chin up to a slit for the eyes.
-    def face_panel():
-        return hull_obj("face", [(lambda i: DOM[i] == "Head" and V[i][1] < EYE_Y + 0.05 and abs(V[i][0]) < 0.075,
-                                  EYE_Z - 0.017, CHIN_Z - 0.02, False)], 0.011)
+    # Leather mask: a close leather hood over head, face and neck in one piece (a balaclava): the
+    # hull of the head and neck without the ears (hidden under headgear), so it lies smooth over the
+    # skull and jaw, the nose and lips not showing through, a slit for the eyes. (It was a shell of
+    # the head with a separate panel over the face: the panel stood off like a box, the ears made
+    # lumps and the brow a ridge.)
+    def leather_mask():
+        # (The ears' roots in it, up to 8 mm off the skull, its 9 mm cover the rest: without them they
+        # poked through at its sides, with all that the game leaves drawn it stuck out at the temples.)
+        ear_out = {i_ for i_ in FLAGS["ears"] if _kd.find(Vector(tuple(V[i_])))[2] > 0.008}
+        head = lambda i: DOM[i] == "Head" and i not in EYE_SET and i not in ear_out
+        neck = lambda i: DOM[i] in HEADISH and abs(V[i][0]) < 0.062 and i not in ear_out
+        ob = hull_obj(G + "leather_head", [(head, TOP_Z + 0.05, CHIN_Z - 0.03, False),
+                                           (neck, CHIN_Z + 0.01, NECK_Z - 0.045, False)], 0.009)
+        bm_ = bmesh.new()
+        bm_.from_mesh(ob.data)
+        z0, z1, xw, y0 = EYE_Z - 0.013, EYE_Z + 0.017, 0.066, EYE_Y + 0.03
+        for co, no in (((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1)), ((xw, 0, 0), (1, 0, 0)), ((-xw, 0, 0), (1, 0, 0))):
+            bmesh.ops.bisect_plane(bm_, geom=bm_.verts[:] + bm_.edges[:] + bm_.faces[:], plane_co=co, plane_no=no)
+        bmesh.ops.delete(bm_, geom=[f for f in bm_.faces if (lambda c: c.y < y0 and z0 < c.z < z1 and abs(c.x) < xw)(f.calc_center_median())], context="FACES")
+        bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if not v.link_faces], context="VERTS")
+        bm_.to_mesh(ob.data)
+        bm_.free()
+        detail(ob)
+        common.export_glb([rig, ob], OUT / f"{G}leather_head.glb", animations=False)
 
-    # (Close to the head: roomier it stood off the skull like a helmet, a brim over the brows.)
-    shell(G + "leather_head", lambda i: mantle(i, 0.09), [("face", EYE_Y + 0.03, EYE_Z + 0.022, CHIN_Z - 0.03), plane((0, 0, NECK_Z - 0.045), DOWN)],
-          0.010, plus(volume(0.006, 0.006), brim(0.004), lambda p: 0.012 * np.clip((NECK_Z + 0.03 - p[2]) / 0.04, 0, 1)),
-          join=face_panel)          # (the collar over the jerkin, not in it: they flickered)
+    leather_mask()
     # Mail coif: close round the head, the face open, a collar of mail onto the shoulders.
     shell(G + "mail_head", lambda i: mantle(i, 0.11), [("face", EYE_Y + 0.025, EYE_Z + 0.025, CHIN_Z - 0.02), plane((0, 0, NECK_Z - 0.11), DOWN)],
           0.013, plus(volume(0.016, 0.006), brim(0.012)))
@@ -1771,6 +1788,10 @@ if SEX == "male":
         return plane(A, nrm, (side * 0.055, EYE_Y + 0.02, (EYE_Z + LIP_TOP) / 2), 0.075)
 
     mouth_box = ("face", EYE_Y + 0.035, LIP_TOP + 0.001, LIP_BOT - 0.002, LIP_W + 0.003)
+    # The moustache: over the upper lip up to under the nose (over_lip), out to the mouth's
+    # corners, where it runs into the beard; the cheek lines stop there.
+    MOUSTACHE_W = LIP_W + 0.006
+    moustache_top = plane((0, 0, LIP_TOP + 0.017), UP, x_in=MOUSTACHE_W)       # (under the nose; the face above it bare)
     over_lip = plane((0, 0, LIP_TOP + 0.017), UP, (0.0, EYE_Y, LIP_TOP + 0.03), 0.05)
     # The rogue's (and the full beard's) shape: kept to the jaw (the full beard ran down the
     # front of the neck and clipped through collars and gorgets), its sideburns up in front of
@@ -1781,28 +1802,28 @@ if SEX == "male":
 
     def sideburn_line(side):
         A = np.array((side * 0.074, EYE_Y + 0.08, EYE_Z + 0.03))
-        B = np.array((side * (LIP_W + 0.014), EYE_Y - 0.005, LIP_TOP + 0.012))
+        B = np.array((side * MOUSTACHE_W, EYE_Y - 0.005, LIP_TOP + 0.003))      # (low by the mouth's corner, where the moustache's end comes down into it)
         nrm = np.cross(B - A, (0.0, 1.0, 0.0))
         nrm = nrm if nrm[2] > 0 else -nrm
-        return plane(A, nrm, (side * 0.055, EYE_Y + 0.02, (EYE_Z + LIP_TOP) / 2 + 0.01), 0.085)
+        return plane(A, nrm, (side * 0.055, EYE_Y + 0.02, (EYE_Z + LIP_TOP) / 2 + 0.01), 0.085, MOUSTACHE_W)
 
     def low_cheek(side):
         """The full beard's cheeks: in front (not the sideburns) the edge lower, from under the
         cheekbone down to the mouth's corner (it covered the cheeks up to the eyes; then still up
         toward the nose: the edge lower there, the inner end at the moustache's height)."""
         A = np.array((side * 0.072, EYE_Y + 0.03, EYE_Z - 0.042))
-        B = np.array((side * (LIP_W + 0.01), EYE_Y - 0.005, LIP_TOP + 0.002))
+        B = np.array((side * MOUSTACHE_W, EYE_Y - 0.005, LIP_TOP + 0.003))      # (low by the mouth's corner, where the moustache's end comes down into it)
         nrm = np.cross(B - A, (0.0, 1.0, 0.0))
         nrm = nrm if nrm[2] > 0 else -nrm
-        return plane(A, nrm, (side * 0.045, EYE_Y - 0.005, EYE_Z - 0.03), 0.055)
+        return plane(A, nrm, (side * 0.045, EYE_Y - 0.005, EYE_Z - 0.03), 0.055, MOUSTACHE_W)
 
     under_jaw = plane((0, EYE_Y, CHIN_Z + 0.004), (0, 0.5, -1.0))     # the underside back to the neck goes
     # The full beard: the short one's sideburns and jaw, lower on the cheeks, a little below the
     # chin (its fullness hangs there), the underside back to the neck bare.
-    shell("beard_full", short_face, [sideburn_line(1), sideburn_line(-1), low_cheek(1), low_cheek(-1), over_lip, mouth_box,
+    shell("beard_full", short_face, [sideburn_line(1), sideburn_line(-1), low_cheek(1), low_cheek(-1), over_lip, moustache_top, mouth_box,
           plane((0, 0, CHIN_Z - 0.016), DOWN), plane((0, EYE_Y, CHIN_Z - 0.004), (0, 0.5, -1.0))],
           0.004, lambda p: 0.006 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
-    shell("beard_short", short_face, [sideburn_line(1), sideburn_line(-1), over_lip, mouth_box, plane((0, 0, CHIN_Z - 0.012), DOWN), under_jaw],
+    shell("beard_short", short_face, [sideburn_line(1), sideburn_line(-1), over_lip, moustache_top, mouth_box, plane((0, 0, CHIN_Z - 0.012), DOWN), under_jaw],
           0.004, lambda p: 0.005 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
     gw = LIP_W + 0.008
     shell("beard_chin", front_face, [plane((gw, 0, 0), (1, 0, 0)), plane((-gw, 0, 0), (-1, 0, 0)), over_lip, mouth_box,

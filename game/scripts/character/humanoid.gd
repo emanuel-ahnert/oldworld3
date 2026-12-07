@@ -239,6 +239,7 @@ func set_dress(dress: Dictionary) -> void:
 	# A top on: the torso's skin under it isn't drawn (shaders/mh_skin "covered").
 	if _skin_mat:
 		_skin_mat.set_shader_parameter("covered", dress.keys().any(func(k): return String(k) in TOPS))
+		_skin_mat.set_shader_parameter("hooded", dress.has("gear/leather_head"))     # (its ears)
 	# A closed helm or the leather mask hides the beard too.
 	var face_hidden := ["gear/plate_head", "gear/leather_head", "gear/plate_head_visor", "gear/paladin_head", "gear/rogue_veil"].any(
 		func(k): return dress.has(k))

@@ -183,9 +183,10 @@ func _wing(side: float) -> void:
 	_rib(to3.call(elbow, 0.0), to3.call(wrist, 0.0), 0.024, 0.017, plane)
 	_knuckle(to3.call(elbow, 0.0), 0.04, plane)
 	_knuckle(to3.call(wrist, 0.0), 0.03, plane)
-	# Where the wing grows from the back: a tapered, scaled stalk from the root forward into the
-	# body (ending inside it, under the robe), so no gap shows between wing and robe.
-	_stalk(Vector3(0.02 * side, -0.45, -0.13), to3.call(shoulder, 0.0), 0.06, 0.036)     # (steep: from the shoulder blades up to the root; with the wings raised, as far down)
+	# Where the wing grows from the back: a short tapered, scaled stalk from the root down and
+	# forward into the body at the top of the shoulder blades (ending inside it, under the robe),
+	# so no gap shows between wing and robe. (It ran down to the middle of the back: too long.)
+	_stalk(Vector3(0.05 * side, -0.2, -0.08), to3.call(shoulder, 0.0), 0.055, 0.036)
 	for tp in tips:
 		_rib(to3.call(wrist, 0.0), to3.call(tp, 0.0), 0.012, 0.003, plane)
 	var w3: Vector3 = to3.call(wrist, 0.0)
