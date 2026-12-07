@@ -35,9 +35,13 @@ func ensure(cell: Vector2i) -> Zone:
 	_queue.erase(cell)
 	if _pending.has(cell):
 		var pend: Dictionary = _pending[cell]
+		# The main thread waiting for the builder: it stops after the piece it is at (a piece
+		# can need the main thread: they waited for each other forever), this does the rest.
+		Zone.hurry = true
 		WorkerThreadPool.wait_for_task_completion(pend.task)
+		Zone.hurry = false
 		var z0: Zone = pend.zone
-		for i in range(maxi(0, int(pend.step)), Zone.STEPS):
+		for i in range(z0.steps_done, Zone.STEPS):
 			z0.build_step(i)
 		_pending.erase(cell)
 		_attach(cell, z0)
@@ -72,12 +76,14 @@ func request(cell: Vector2i) -> void:
 func _start(cell: Vector2i) -> void:
 	var z := Zone.new()
 	var task := WorkerThreadPool.add_task(_build_off_thread.bind(z, cell), false, "zone %s" % cell)
-	_pending[cell] = {"zone": z, "task": task, "step": Zone.STEPS}
+	_pending[cell] = {"zone": z, "task": task}
 
 
 func _build_off_thread(z: Zone, cell: Vector2i) -> void:
 	z.compute(cell, world_seed, with_enemies)
 	for i in Zone.STEPS:
+		if Zone.hurry:
+			return                         # (the main thread waits for this: it finishes the rest)
 		z.build_step(i)
 
 
@@ -164,6 +170,7 @@ func _exit_tree() -> void:
 		if is_instance_valid(pc[1]) and not (pc[1] as Node).is_inside_tree():
 			(pc[1] as Node).free()
 	_staging.clear()
+	Zone.hurry = true                  # (the builder: no waiting for frames, no more pieces)
 	for cell in _pending.keys():
 		WorkerThreadPool.wait_for_task_completion(_pending[cell].task)
 		(_pending[cell].zone as Node).free()

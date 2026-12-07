@@ -2476,8 +2476,9 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		stats.add_dot("second_wind", 9.0, 0.03, stats, true)
 	# Dazed: a direct hit from behind by an enemy, 30%: half speed for 4 s (like WoW's daze). An
 	# enemy below the hero's level dazes less often: 10% less of that chance a level (none at 10).
+	# Never while Whirlwinding (spinning, there is no behind).
 	var below := maxi(0, stats.level - source.level) if source else 0
-	if not stats.ticking and source and source.body is Enemy and randf() < 0.3 * maxf(0.0, 1.0 - 0.1 * below):
+	if not stats.ticking and not whirling and source and source.body is Enemy and randf() < 0.3 * maxf(0.0, 1.0 - 0.1 * below):
 		var from := source.body.global_position - global_position
 		if from.dot(-global_transform.basis.z) < 0.0:
 			stats.slow(DAZE_TIME, 0.5, "Dazed")

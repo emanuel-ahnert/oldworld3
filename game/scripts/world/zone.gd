@@ -32,16 +32,20 @@ const STEPS := 4
 ## (breathe(), called between its pieces), and each frame gets only a little of it.
 const BREATH := 8.0
 static var _breath_from := 0
+## The main thread is waiting for the building thread (quitting, or ensure()): no frames come
+## now, so it mustn't wait for one, and it stops after the piece it is at.
+static var hurry := false
+var steps_done := 0              ## build steps done (ensure() finishes the rest)
 
 
 ## now: wait for the next frame anyway (after a batch of new meshes: their upload is what costs).
 static func breathe(now := false) -> void:
 	if OS.get_thread_caller_id() == OS.get_main_thread_id():
 		return                                 # (built at once on the main thread: ensure)
-	if not now and (Time.get_ticks_usec() - _breath_from) / 1000.0 < BREATH:
+	if hurry or (not now and (Time.get_ticks_usec() - _breath_from) / 1000.0 < BREATH):
 		return
 	var f := Engine.get_process_frames()
-	while Engine.get_process_frames() == f:
+	while Engine.get_process_frames() == f and not hurry:
 		OS.delay_msec(1)
 	_breath_from = Time.get_ticks_usec()
 
@@ -102,6 +106,7 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 func build_step(i: int) -> void:
 	var t0 := Time.get_ticks_usec()
 	_build_step(i)
+	steps_done = i + 1
 	if World.diag_flag("--zone-timing"):
 		print("ZONE %s step %d: %.1f ms" % [cell, i, (Time.get_ticks_usec() - t0) / 1000.0])
 

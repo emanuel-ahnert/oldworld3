@@ -251,24 +251,49 @@ func _mouth_lake() -> void:
 		var q := c + Vector2(cos(a), sin(a)) * r * 1.5
 		lo_h = minf(lo_h, height_at(q.x, q.y))
 	var level := minf(levels[levels.size() - 1], lo_h - 0.4)
-	# The river's last 60 m down to it.
+	_carve_lake(c, r, level, Vector3(lr.randf() * TAU, lr.randf() * TAU, lr.randf() * TAU))
+	# Its water ends where the lake's begins: the first point along it where the ground lies under
+	# the lake's level (the lake's nominal shore left a strip of sand between them). Its last 60 m
+	# down toward the lake's level, but no lower than just over its bed; where that leaves it
+	# higher than the lake it drops into it there (a little waterfall, `fall`), otherwise it runs
+	# on a few metres under the lake's surface (two clear surfaces over each other showed as a
+	# darker band).
+	var l: Dictionary = lakes[lakes.size() - 1]
+	var iw := -1
+	for i in range(maxi(1, pts.size() - 40), pts.size()):
+		if height_at(pts[i].x, pts[i].y) < level and pts[i].distance_to(c) < r * 1.5:
+			iw = i
+			break
+	if iw < 0:
+		iw = pts.size() - 1
+		while iw > 2 and pts[iw - 1].distance_to(c) < r * _shape(l, pts[iw - 1] - c):
+			iw -= 1
+	var e := pts[iw - 1]
+	var target := maxf(level, height_at(e.x, e.y) + 0.3)
+	var falls := target > level + 0.15
+	var keep := iw if falls else mini(iw + 1, pts.size())
+	var into := pts[mini(iw, pts.size() - 1)]
+	pts.resize(keep)
+	levels.resize(keep)
 	var n := mini(15, levels.size())
 	var from := levels[levels.size() - n]
 	for i in n:
 		var k := levels.size() - n + i
-		levels[k] = minf(levels[k], lerpf(from, level, float(i + 1) / n))
-	rv["levels"] = levels
-	_carve_lake(c, r, level, Vector3(lr.randf() * TAU, lr.randf() * TAU, lr.randf() * TAU))
-	# Its water ends a little past the lake's shore (two clear surfaces over each other showed as
-	# a darker band across the lake).
-	var l: Dictionary = lakes[lakes.size() - 1]
-	var keep := pts.size()
-	while keep > 2 and pts[keep - 1].distance_to(c) < r * _shape(l, pts[keep - 1] - c) - 3.0:
-		keep -= 1
-	pts.resize(keep)
-	levels.resize(keep)
+		levels[k] = minf(levels[k], lerpf(from, target if falls else level, float(i + 1) / n))
 	rv["pts"] = pts
 	rv["levels"] = levels
+	if falls:
+		rv["fall"] = {"pos": e, "dir": (into - e).normalized(), "reach": e.distance_to(into), "top": target, "bottom": level}
+	# Its water level grid (made with the river, before the lake) gives way to the lake's in it.
+	var i0 := clampi(int((c.x - r * 1.4 + HALF) / STEP), 0, N - 1)
+	var i1 := clampi(int((c.x + r * 1.4 + HALF) / STEP), 0, N - 1)
+	var j0 := clampi(int((c.y - r * 1.4 + HALF) / STEP), 0, N - 1)
+	var j1 := clampi(int((c.y + r * 1.4 + HALF) / STEP), 0, N - 1)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var q := Vector2(-HALF + i * STEP, -HALF + j * STEP)
+			if q.distance_to(c) < r * _shape(l, q - c) * 1.15 and q.distance_to(e) > 2.0 and (q - e).dot(e - pts[keep - 2]) > 0.0:
+				_rdist[j * N + i] = 999.0
 
 
 func _carve_lake(c: Vector2, r: float, level: float, ph: Vector3) -> void:
@@ -1175,6 +1200,76 @@ func _build_rivers() -> void:
 			mat.set_shader_parameter("wave_normal", nt)
 			mi.material_override = mat
 		add_child(mi)
+		if rv.has("fall"):
+			_build_fall(rv.fall, w)
+
+
+## Where a river drops into its lake (_mouth_lake): a curved sheet of white water from the
+## river's lip out and down to the lake, foam churning on the lake round its foot; ice when frozen.
+func _build_fall(f: Dictionary, w: float) -> void:
+	var p: Vector2 = f.pos
+	var d: Vector2 = f.dir
+	var side := d.orthogonal() * w * 0.85
+	var top := float(f.top)
+	var drop := top - float(f.bottom) + 0.25        # (a little under the lake's surface)
+	var out := 0.35 + drop * 0.5                    # how far it arcs out (steep: it read as a slope)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := 8
+	var cols := 6
+	var grid: Array = []
+	for j in rows + 1:
+		var t := float(j) / rows
+		var row: Array = []
+		for i in cols + 1:
+			var u := float(i) / cols
+			var q := p - d * 0.4 + d * (0.4 + out * t) + side * (u * 2.0 - 1.0) * (1.0 + 0.1 * t)
+			row.append(Vector3(q.x, top + 0.02 - drop * t * t, q.y))
+		grid.append(row)
+	for j in rows:
+		for i in cols:
+			var uv := [Vector2(float(i) / cols, float(j) / rows), Vector2(float(i + 1) / cols, float(j) / rows),
+				Vector2(float(i) / cols, float(j + 1) / rows), Vector2(float(i + 1) / cols, float(j + 1) / rows)]
+			var v := [grid[j][i], grid[j][i + 1], grid[j + 1][i], grid[j + 1][i + 1]]
+			var n := ((v[1] as Vector3) - (v[0] as Vector3)).cross((v[2] as Vector3) - (v[0] as Vector3)).normalized()
+			for k: int in [0, 2, 1, 1, 2, 3]:
+				st.set_color(Color.BLACK)
+				st.set_uv(uv[k])
+				st.set_normal(-n if n.y < 0.0 else n)
+				st.add_vertex(v[k])
+	# The foam on the lake at its foot.
+	var fr := w * 0.45
+	var fc := p + d * (out + fr * 0.6)
+	var fy := float(f.bottom) + 0.03
+	var corners := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
+	for k: int in ([] if frozen else [0, 2, 1, 1, 2, 3]):
+		var c2: Vector2 = corners[k]
+		var q: Vector2 = fc + (d * c2.y + d.orthogonal() * c2.x) * fr
+		st.set_color(Color.WHITE)
+		st.set_uv(c2 * 0.5 + Vector2(0.5, 0.5))
+		st.set_normal(Vector3.UP)
+		st.add_vertex(Vector3(q.x, fy, q.y))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "Waterfall"
+	if frozen:
+		var ice := StandardMaterial3D.new()
+		ice.albedo_color = Color(0.85, 0.92, 1.0)
+		ice.roughness = 0.15
+		mi.material_override = ice
+	else:
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://shaders/falls.gdshader")
+		var nt := NoiseTexture2D.new()
+		nt.seamless = true
+		var fn := FastNoiseLite.new()
+		fn.frequency = 0.05
+		nt.noise = fn
+		mat.set_shader_parameter("noise", nt)
+		mat.render_priority = 1                    # (after the lake's and the river's water: drawn under them it hid)
+		mi.material_override = mat
+	add_child(mi)
 
 
 ## The volcano's crater: a pool of glowing lava, its light, and smoke rising.
@@ -1700,19 +1795,49 @@ func _plan_bridges() -> void:
 				if hit == null:
 					continue
 				var pos: Vector2 = hit
+				var across := absf((b - a).normalized().dot((rp[m + 1] - rp[m]).normalized()))
+				if across > 0.77:
+					continue                  # (the road runs along the river there, not across: a ford)
 				if bridges.any(func(o): return pos.distance_to(o.pos) < 30.0):
 					continue
 				if not _seas.is_empty() and _coast_sd(pos + _crag_origin).x < 25.0:
 					continue                  # (at its mouth on the beach: none)
-				var dir := (b - a).normalized()
-				var span := wid * 2.0 + 12.0
-				var e0 := pos - dir * span * 0.5
-				var e1 := pos + dir * span * 0.5
+				# Its ends where the road comes out on dry ground each side (followed along the
+				# road: a fixed span across the crossing left a bridge whose ends stood in the water
+				# where the road met the river at a slant). None when the road runs along the river.
+				var e0: Variant = _road_bank(road, k, pos, -1)
+				var e1: Variant = _road_bank(road, k, pos, 1)
+				if e0 == null or e1 == null:
+					continue
+				var dir: Vector2 = ((e1 as Vector2) - (e0 as Vector2)).normalized()
+				e0 = (e0 as Vector2) - dir * 2.0                # (onto the banks)
+				e1 = (e1 as Vector2) + dir * 2.0
+				var span: float = (e0 as Vector2).distance_to(e1)
+				pos = ((e0 as Vector2) + (e1 as Vector2)) * 0.5
 				var level: float = rv.levels[m]
 				var h0 := height_at(e0.x, e0.y)
 				var h1 := height_at(e1.x, e1.y)
 				bridges.append({"pos": pos, "dir": dir, "span": span, "level": level, "h0": h0, "h1": h1,
 					"top": maxf(level + 2.4, maxf(h0, h1) + 0.5), "width": 4.2})
+
+
+## From pos on segment k of a road, along it (way: 1 on, -1 back), the first point on dry
+## ground (clear of river, lake and sea by 1.5 m), or null within 30 m.
+func _road_bank(road: PackedVector2Array, k: int, pos: Vector2, way: int) -> Variant:
+	var p := pos
+	var walked := 0.0
+	var i := k + 1 if way > 0 else k                 # the point walked towards
+	while walked < 30.0 and i >= 0 and i < road.size():
+		var to := road[i] - p
+		if to.length() < 1.0:
+			p = road[i]
+			i += way
+			continue
+		p += to.normalized()
+		walked += 1.0
+		if lake_distance(p.x, p.y) > 1.5:
+			return p
+	return null
 
 
 func _build_bridges() -> void:

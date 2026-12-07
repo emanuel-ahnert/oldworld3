@@ -78,7 +78,7 @@ const TEXT := {
 	"warrior:Overwhelm": "Usable for 5 s after the target dodges: a blow that always crits and can't be dodged (power 100{phys:100})",
 	"warrior:Rend": "Bleed: 5% of the target's max health every 3 s for 30 s (50% in all)",
 	"warrior:Thunder Clap": "Instant: power 25{phys:25} to every enemy within 8 m, and their attacks 20% slower for 10 s. The answer to packs",
-	"warrior:Whirlwind": "Spin with the blade out: power 40{phys:40} to every enemy within 4 m once a second, 10 rage a second (the first on use) until rage runs out or you press it again. Every kill (by any attack) takes 5 s off its cooldown. You can move; no other abilities but Battle Horn, no auto-attack meanwhile",
+	"warrior:Whirlwind": "Spin with the blade out: power 40{phys:40} to every enemy within 4 m once a second, 10 rage a second (the first on use) until rage runs out or you press it again. Every kill (by any attack) takes 5 s off its cooldown. You can move and can't be dazed; no other abilities but Battle Horn, no auto-attack meanwhile",
 }
 
 ## class -> [[level, name, text]]
