@@ -12,7 +12,7 @@
   to the Mediterranean or the Desert, with a chance to stay the same type. Difficulty is
   1 + the zone's steps from the start (east/west plus north/south: the zones meet only at
   their sides, so a diagonal is two steps); enemy levels at difficulty d are 5d−4 to 5d.
-- **Zone size:** a cell is **512 × 512 m** (starting guess; Oldworld2 used 512 tiles of 1 m).
+- **Zone size:** a cell is **1344 × 1344 m** (`Terrain.SIZE`; 512 m at first, then 1024 m, 30% larger in 0.34: a whole number of 64 m chunks). Six groups per kind the zone lists; dungeons and farms spread out with it. Saves from before carry the hero to the same spot relative to the zone's middle (`Game._rezone`).
   At 7 m/s that is about 75 s to cross, a bit less than a small WoW zone. TODO: tune.
 - **Borders** (from Oldworld2): zones are separated by natural barriers (dense forest, cliffs,
   steep mountains, deep water) and connected by 1–3 crossings where a road leads through
@@ -128,10 +128,10 @@ dungeons, treasure.
 - **Zone names** from Oldworld2's lists (English for Grassland, Norse for the North).
 - **Desert, Mediterranean, Unholy lands:** their own ground, trees, houses, music, light and
   enemies (`zone_types.gd`, `EnemyData.DESERT`, `WEST_EAST`).
-- **Champions:** every zone has one named champion ("Vessa Two-Scars") of its elite kind, far
-  from the settlement: level 5d + 1, 2.5× health, +15% stats, 1.2× size, an orange nameplate
+- **Champions:** every zone has three named champions ("Vessa Two-Scars") of its elite kind, far
+  from the settlement and at least 160 m from each other: level 5d + 1, 2.5× health, +15% stats, 1.2× size, an orange nameplate
   and an orange dot on the minimap. Always drops gear (uncommon or better), 40 × level bronze,
-  3× XP. Respawns like everything else (5 min).
+  3× XP. Respawns like everything else (5 min); its bounty handed in, a new champion (a new name) takes its place and rises as soon as the hero is away (quests.md).
 - **Inn:** merchant (design/items.md) and notice board with quests (design/quests.md).
 - **Ancient Desert** (Oldworld2 world.md 2.3.4): a desert zone is Middle Eastern or Ancient by
   smooth noise over the grid (`ZoneTypes.type_at`), so neighbors usually share the theme. Same

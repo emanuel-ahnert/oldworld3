@@ -134,6 +134,7 @@ const MH := "res://assets/characters/mh/%s/"
 const MAIL_TEX := preload("res://assets/characters/mh/mail_rings.png")
 const HAIR_TEX := preload("res://assets/characters/mh/hair_strands.png")
 const GRIT_TEX := preload("res://assets/characters/mh/metal_grit.png")
+var _eye_mat: ShaderMaterial          ## the MakeHuman body's eyes (shaders/mh_eye)
 const SKIN_TEX := preload("res://assets/characters/mh/skin_detail.png")
 const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
 	# The class headgear (Player.CLASS_HEAD_LOOKS): helms as plate, the rest cloth and leather.
@@ -181,10 +182,15 @@ func _build_mh(cfg: Dictionary) -> void:
 				_skin_mat.set_shader_parameter("pallor", cfg.mh_skin)
 				_skin_mat.set_shader_parameter("pale", 0.85)
 			me.surface_set_material(i, _skin_mat)
-		elif sm and cfg.has("mh_eyes"):
-			sm = sm.duplicate() as StandardMaterial3D
-			sm.albedo_color = sm.albedo_color * (cfg.mh_eyes as Color)      # (a vampire's red eyes)
-			me.surface_set_material(i, sm)
+		elif sm:
+			# The eyes (shaders/mh_eye): the iris in mh_eyes (a hero's class colour, a vampire's
+			# red), all black with mh_void_eyes (the warlock).
+			_eye_mat = ShaderMaterial.new()
+			_eye_mat.shader = preload("res://shaders/mh_eye.gdshader")
+			if cfg.has("mh_eyes"):
+				_eye_mat.set_shader_parameter("iris", cfg.mh_eyes)
+			_eye_mat.set_shader_parameter("void_eyes", bool(cfg.get("mh_void_eyes", false)))
+			me.surface_set_material(i, _eye_mat)
 	_mesh.mesh = me
 	_mesh.sorting_use_aabb_center = false       # (see-through: drawn before the parts, set_dress)
 	_skel.skeleton_updated.connect(_staff_update)     # (the staff's hold every frame: it never ran on these bodies)
@@ -903,6 +909,8 @@ func set_fade(f: float) -> void:
 		if pm:
 			pm.shader = preload("res://shaders/cloth_fade.gdshader") if f > 0.0 else preload("res://shaders/cloth.gdshader")
 			pm.set_shader_parameter("fade_alpha", 1.0 - f)
+	if _eye_mat:
+		_eye_mat.set_shader_parameter("hidden", f > 0.0)      # (through a see-through head they shone out of the back of it)
 	for gi in find_children("*", "GeometryInstance3D", true, false):
 		var g := gi as GeometryInstance3D
 		if g.material_override is ShaderMaterial and (g.material_override as ShaderMaterial).shader == preload("res://shaders/cloth_fade.gdshader"):

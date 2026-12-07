@@ -683,7 +683,7 @@ func _process(_dt: float) -> void:
 		_map.offset_left = -Minimap.SIZE_PX - 16
 		_map.offset_top = 14
 		add_child(_map)
-		# The time of day (DayNight), a digital clock over the map's top edge, half on the map.
+		# The local time, a digital clock over the map's top edge, half on the map.
 		_clock = Label.new()
 		_clock.add_theme_font_size_override("font_size", 16)
 		_clock.add_theme_color_override("font_color", Color(0.98, 0.92, 0.7))
@@ -753,8 +753,9 @@ func _process(_dt: float) -> void:
 	_hero.name.text = "%s   %s %d" % [player.hero_name, s.display_name, s.level] if player.hero_name != "" else "%s   level %d" % [s.display_name, s.level]
 	_hero.hp.value = float(s.hp) / s.max_hp
 	_hero.hp_text.text = "%d / %d" % [s.hp, s.max_hp]
-	if _clock and DayNight.instance:
-		_clock.text = DayNight.instance.clock()
+	if _clock:
+		var now := Time.get_datetime_dict_from_system()        # the real local time (the computer's), not the day's in the game
+		_clock.text = "%02d:%02d" % [now.hour, now.minute]
 	_hero.rage.value = (s.mana / s.max_mana) if s.uses_mana else (s.energy / 100.0 if s.uses_energy else s.rage / 100.0)
 	if _hero.has("mana_text"):
 		_hero.mana_text.text = "%d / %d" % [int(s.mana), int(s.max_mana)]

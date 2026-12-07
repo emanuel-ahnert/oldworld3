@@ -57,7 +57,24 @@ static func read_save(cls: String) -> Dictionary:
 	if not has_save(cls):
 		return {}
 	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path(cls)))
-	return d if d is Dictionary else {}
+	return _rezone(d) if d is Dictionary else {}
+
+
+## A save made with another zone size (before 0.34 zones were 1024 m, Terrain.SIZE now): its
+## places moved into the same zones, at the same spot relative to the zone's middle (the inns
+## stand there).
+static func _rezone(d: Dictionary) -> Dictionary:
+	var was := float(d.get("zone_size", 1024.0))
+	if is_equal_approx(was, Terrain.SIZE):
+		return d
+	for k in ["pos", "checkpoint"]:
+		var p: Array = d.get(k, [])
+		if p.size() == 3:
+			var cx := roundf(float(p[0]) / was)
+			var cz := roundf(float(p[2]) / was)
+			d[k] = [float(p[0]) - cx * was + cx * Terrain.SIZE, p[1], float(p[2]) - cz * was + cz * Terrain.SIZE]
+	d["zone_size"] = Terrain.SIZE
+	return d
 
 
 ## Every class's save, the most recently played first: [{class, data}].
@@ -69,7 +86,7 @@ static func saves() -> Array:
 		if FileAccess.file_exists(path):
 			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if d is Dictionary:
-				out.append({"class": cls, "data": d, "time": FileAccess.get_modified_time(path)})
+				out.append({"class": cls, "data": _rezone(d), "time": FileAccess.get_modified_time(path)})
 	out.sort_custom(func(x, y): return int(x.time) > int(y.time))
 	return out
 
@@ -81,7 +98,7 @@ static func write_save(p: Player) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var d := {
-		"version": 1, "seed": seed, "class": p.cls, "name": p.hero_name, "help_hidden": p.help_hidden, "home": [home.x, home.y],
+		"version": 1, "zone_size": Terrain.SIZE, "seed": seed, "class": p.cls, "name": p.hero_name, "help_hidden": p.help_hidden, "home": [home.x, home.y],
 		"level": p.stats.level, "xp": p.xp, "money": p.money,
 		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,

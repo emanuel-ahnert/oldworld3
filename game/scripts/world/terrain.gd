@@ -3,10 +3,10 @@ extends Node3D
 ## Heightmap terrain of one zone (design/world.md, section 2). Centered on the origin, Y up.
 ## Generated from a seed: the same seed always gives the same terrain.
 
-const SIZE := 1024.0         ## zone size in meters (was 512)
+const SIZE := 1344.0         ## zone size in meters (was 512, then 1024; a whole number of CHUNKs)
 const HALF := SIZE / 2
 const STEP := 2.0            ## meters between height samples
-const N := 513               ## samples per side (SIZE / STEP + 1)
+const N := 673               ## samples per side (SIZE / STEP + 1)
 const CHUNK := 32            ## quads per chunk side (64 m)
 const PLAZA_RADIUS := 22.0        ## flat settlement area (the bare-earth plaza is smaller)
 const ROAD_WIDTH := 4.0

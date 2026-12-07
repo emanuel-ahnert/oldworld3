@@ -1,13 +1,16 @@
 class_name FlyPose
 extends SkeletonModifier3D
 ## Flying (the warlock's Demonic Mastery, sprinting; Humanoid.set_fly): after the animation the
-## upper body leans a little forward over spine and chest (the head back up to look ahead), the
-## legs hang loosely, splayed a little to the sides with the knees slightly bent, the forearms
-## bent a little forward. Eased with `influence`.
+## whole body tips forward at the hips, the legs trailing back behind it, and the upper body
+## leans forward over spine and chest on top (the head back up to look ahead); the legs hang
+## loosely, splayed a little to the sides, the knees well bent so the shins angle back; the
+## forearms bent a little forward. Eased with `influence`.
 
-const LEAN := 20.0                  ## degrees the back leans forward, over spine and chest
+const TILT := 16.0                  ## degrees the whole body tips forward at the hips (the legs back)
+const LEAN := 22.0                  ## degrees the back leans forward on top, over spine and chest
 const SPLAY := 13.0                 ## degrees each thigh out to its side
-const KNEE := 22.0                  ## degrees the knees bend
+const THIGH := 4.0                  ## degrees the thighs trail back further
+const KNEE := 42.0                  ## degrees the knees bend (the shins angled back)
 const ELBOW := 32.0                 ## degrees the forearms come forward
 
 var _b := {}
@@ -20,7 +23,7 @@ func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for n in ["Spine", "Chest", "Neck", "Head", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg",
+	for n in ["Hips", "Spine", "Chest", "Neck", "Head", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg",
 			"LeftLowerArm", "RightLowerArm"]:
 		_b[n] = sk.find_bone(n)
 	var rest := func(n: String) -> Vector3: return sk.get_bone_global_rest(sk.find_bone(n)).origin
@@ -45,15 +48,17 @@ func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or _b.is_empty():
 		return
-	# The back leans forward (as SneakPose hunches it), the head comes back up to look ahead.
+	# The whole body tips forward at the hips (the legs swing back with it), the back leans on
+	# top (as SneakPose hunches it), the head comes back up to look ahead.
+	_turn(sk, "Hips", _left, TILT)
 	_turn(sk, "Spine", _left, LEAN * 0.5)
 	_turn(sk, "Chest", _left, LEAN * 0.5)
-	_turn(sk, "Neck", _left, -LEAN * 0.4)
-	_turn(sk, "Head", _left, -LEAN * 0.3)
-	# The legs: out to the sides a little, the thighs a touch forward, the knees bent back.
+	_turn(sk, "Neck", _left, -(TILT + LEAN) * 0.4)
+	_turn(sk, "Head", _left, -(TILT + LEAN) * 0.3)
+	# The legs: out to the sides a little, the thighs trailing back, the shins angled back.
 	for side in [["Left", 1.0], ["Right", -1.0]]:
 		_turn(sk, side[0] + "UpperLeg", _fwd, -SPLAY * float(side[1]))
-		_turn(sk, side[0] + "UpperLeg", _left, -KNEE * 0.35)
+		_turn(sk, side[0] + "UpperLeg", _left, THIGH)
 		_turn(sk, side[0] + "LowerLeg", _left, KNEE)
 	# The forearms a little forward (bent at the elbows).
 	_turn(sk, "LeftLowerArm", _left, -ELBOW)

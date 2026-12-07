@@ -148,3 +148,4 @@ sudden_death | a heavy executioner axe falling with a red slash and a cracked sk
 superior_specimen | a muscular warrior's flexed arm with a bronze armband, wind streaks of speed behind it, warm amber background
 deep_wounds | a deep jagged sword wound torn open in red flesh with dark blood welling and running from it in streams, dark crimson background
 rampage | two crossed bloody battle axes over a roaring red flame of fury, dark red background
+master_of_arms | a gauntleted fist gripping a gleaming longsword with a second blurred blade swinging behind it, golden sparks of a critical hit, dark steel blue background

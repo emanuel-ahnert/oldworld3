@@ -185,7 +185,7 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 		var big := k == "mausoleum"
 		for tries in 1500:
 			var a := rng.randf() * TAU
-			var d := rng.randf_range(230.0, 380.0) if big else rng.randf_range(150.0, 350.0)
+			var d := (rng.randf_range(230.0, 380.0) if big else rng.randf_range(150.0, 350.0)) * Terrain.SIZE / 1024.0      # (spread with the zone: set for 1024 m)
 			var x := sin(a) * d
 			var z := cos(a) * d
 			if terrain.road_distance(x, z) < (36.0 if big else 25.0) or terrain.lake_distance(x, z) < (34.0 if big else 20.0):
@@ -877,6 +877,28 @@ func _nav_line(a: Vector2, b: Vector2) -> bool:
 		if not _nav.is_in_boundsv(c) or _nav.is_point_solid(c):
 			return false
 	return true
+
+
+## The middle of the open route-grid cell nearest to p (global), or INF if there is none near.
+func open_spot_near(p: Vector3) -> Vector3:
+	if _nav == null:
+		_nav_build()
+	var l := to_local(p)
+	var c := _nav_open_near(Vector2(l.x, l.z))
+	if c.x < 0:
+		return Vector3.INF
+	var q := _nav_org + Vector2(c) * NAV_CELL
+	return to_global(Vector3(q.x, l.y, q.y))
+
+
+## Whether the straight way between two points (global) keeps to the route grid's open floor:
+## clear of the rock and the props by a body's width.
+func open_way(a: Vector3, b: Vector3) -> bool:
+	if _nav == null:
+		_nav_build()
+	var la := to_local(a)
+	var lb := to_local(b)
+	return _nav_line(Vector2(la.x, la.z), Vector2(lb.x, lb.z))
 
 
 ## Toward `to` round the rock and the props: straight when that way is open, else the furthest

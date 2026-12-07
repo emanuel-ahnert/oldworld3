@@ -91,7 +91,52 @@ func _process(_dt: float) -> void:
 			_lock_hint = Combatant.now() + 4.0
 			p.message.emit("Locked: slay %s first" % locked_by.champion)
 		return
+	var need := _room_needed(p)
+	if p.bag.size() + need > Items.BAG_SIZE:
+		# Nothing taken and nothing lost: the chest stays shut until there is room for all of it.
+		if Combatant.now() > _lock_hint:
+			_lock_hint = Combatant.now() + 4.0
+			var short := p.bag.size() + need - Items.BAG_SIZE
+			p.message.emit("Your bags are too full for this chest's treasure: make room for %d more item%s" % [short, "" if short == 1 else "s"])
+		return
 	_open(p)
+
+
+## What the chest holds, rolled once (the first time the hero comes up to it), so a full bag
+## turning him away doesn't change it: money, and items (a potion, an orb, a piece of gear).
+var _loot := {}
+
+func _roll(p: Player) -> Dictionary:
+	if not _loot.is_empty():
+		return _loot
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var cash := level * rng.randi_range(30, 60)          # (tripled from 10-20)
+	var items: Array = []
+	if rng.randf() < 0.5 * Items.POTION_DROP:
+		items.append(Items.POTION.duplicate(true))
+	if rich:
+		cash *= 3
+	if rich or rng.randf() < 0.7:
+		var rarity := Items.roll_rarity("elite", rng)
+		if rich:
+			rarity = ("epic" if rng.randf() < 0.15 else "rare") if rng.randf() < 0.34 else "uncommon"
+		var item := Items.generate(level, rarity, p.cls if rng.randf() < 0.6 else "", rng)
+		if rich and rng.randf() < Items.ORB_CHANCE:
+			# A dungeon boss's chest: sometimes an enchantment orb as well (design/items.md, 8).
+			items.append(Items.orb(Items.ENCHANTS.keys()[rng.randi() % Items.ENCHANTS.size()], level))
+		items.append(item)
+	_loot = {"cash": cash, "items": items}
+	return _loot
+
+
+## Bag places the treasure takes (a potion joins the hero's stack if he has one).
+func _room_needed(p: Player) -> int:
+	var n := 0
+	for it in _roll(p).items:
+		if not (it.slot == "potion" and p.potion_count() > 0):
+			n += 1
+	return n
 
 
 ## Something is after the hero (chasing, not fleeing in fear) though no blow has landed for a
@@ -107,32 +152,16 @@ func _hunted(p: Player) -> bool:
 func _open(p: Player) -> void:
 	opened = true
 	p.opened_chests[key] = true
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var cash := level * rng.randi_range(30, 60)          # (tripled from 10-20)
+	var loot := _roll(p)
+	var cash := int(loot.cash)
 	p.money += cash
 	var got := [Items.money_text(cash)]
-	if rng.randf() < 0.5 * Items.POTION_DROP and p.add_item(Items.POTION.duplicate(true)):
-		got.append("Healing Potion")
 	if _lock:
 		_lock.queue_free()
 		_lock = null
-	if rich:
-		cash *= 3
-		p.money += cash - cash / 3
-		got[0] = Items.money_text(cash)
-	if rich or rng.randf() < 0.7:
-		var rarity := Items.roll_rarity("elite", rng)
-		if rich:
-			rarity = ("epic" if rng.randf() < 0.15 else "rare") if rng.randf() < 0.34 else "uncommon"
-		var item := Items.generate(level, rarity, p.cls if rng.randf() < 0.6 else "", rng)
-		if rich and rng.randf() < Items.ORB_CHANCE:
-			# A dungeon boss's chest: sometimes an enchantment orb as well (design/items.md, 8).
-			var orb := Items.orb(Items.ENCHANTS.keys()[rng.randi() % Items.ENCHANTS.size()], level)
-			if p.add_item(orb):
-				got.append(orb.name)
-		if p.add_item(item):
-			got.append(item.name)
+	for it: Dictionary in loot.items:
+		if p.add_item(it):                 # (room checked before opening)
+			got.append(String(it.name))
 	p.message.emit("Treasure! " + ", ".join(got))
 	World.float_text(global_position + Vector3(0, 1.6, 0), "Treasure!", Color(1, 0.85, 0.3), 48)
 	Audio.sfx("coins")

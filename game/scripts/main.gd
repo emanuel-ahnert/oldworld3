@@ -320,8 +320,10 @@ func _ready() -> void:
 	if args.has("class-heads"):
 		_class_heads()
 	player.message.connect(hud.show_message)
+	player.speech.connect(func(t: String): hud.show_message(t, 2.5 + 2.0))     # NPCs' words stay 2 s longer
 	if args.has("dungeon") or args.has("lair-quest") or args.has("quests-done") or args.has("continue"):
 		player.message.connect(func(t): print("MSG ", t))          # test: what the hero is told
+		player.speech.connect(func(t): print("MSG ", t))
 	player.hint.connect(hud.show_hint)
 	if args.has("nohud"):
 		hud.visible = false            # test: clean pictures (title background)
@@ -504,18 +506,42 @@ func _nav_test() -> void:
 			print("  nav %s %.1f s dist %.1f moved %.1f state %d" % [_nav_e.kind, t - _nav_t0, d, _nav_e.global_position.distance_to(_nav_last), _nav_e.state])
 			_nav_last = _nav_e.global_position
 		return
-	if _nav_done.size() >= 6:
+	var boss_test := args.has("nav-boss")       # test: the bosses only, pulled again and again from round their chamber
+	if _nav_done.size() >= (12 if boss_test else 6):
 		return
 	if dg._nav == null:
 		dg._nav_build()
 	for e: Enemy in dg.enemies:
-		if not is_instance_valid(e) or e.stats.dead or e.rank == "boss" or _nav_done.has(e) or e.state != Enemy.State.IDLE:
+		if not is_instance_valid(e) or e.stats.dead or (e.rank == "boss") != boss_test or (_nav_done.has(e) and not boss_test):
+			continue
+		if boss_test:
+			e.state = Enemy.State.IDLE
+			e.global_position = e.home
+			e.velocity = Vector3.ZERO
+			if _nav_done.size() % 2 == 1:
+				# Every other pull from a tight spot: open floor the route grid leaves out (between
+				# the coffin's dais and the wall, by a cross), where fear or a knockback can put him.
+				var lh := dg.to_local(e.home)
+				for k in 600:
+					var q := Vector2(lh.x, lh.z) + Vector2.from_angle(randf() * TAU) * randf_range(1.0, 7.0)
+					var free := true                 # (not inside a prop: his body must fit there)
+					for o: Vector2 in [Vector2.ZERO, Vector2(0.46, 0), Vector2(-0.46, 0), Vector2(0, 0.46), Vector2(0, -0.46)]:
+						var pq := PhysicsPointQueryParameters3D.new()
+						pq.position = dg.to_global(Vector3(q.x + o.x, 0.6, q.y + o.y))
+						pq.collision_mask = 1
+						for hit in get_world_3d().direct_space_state.intersect_point(pq, 4):
+							if hit.collider != dg and not (hit.collider is Enemy):
+								free = false
+					if free and dg.sdf(q) < -0.5 and dg._nav.is_point_solid(dg._nav_id(q)):
+						e.global_position = dg.to_global(Vector3(q.x, 0.0, q.y))
+						break
+		elif e.state != Enemy.State.IDLE:
 			continue
 		var le := dg.to_local(e.global_position)
 		var here := Vector2(le.x, le.z)
 		var best := Vector2.INF
 		for k in 400:
-			var q := here + Vector2.from_angle(randf() * TAU) * randf_range(12.0, 24.0)
+			var q := here + Vector2.from_angle(randf() * TAU) * (randf_range(3.0, 9.0) if boss_test else randf_range(12.0, 24.0))
 			var c := dg._nav_id(q)
 			if dg._nav.is_in_boundsv(c) and not dg._nav.is_point_solid(c) and not dg._nav_line(here, q) \
 					and dg._nav.get_id_path(dg._nav_open_near(here), c).size() > 0:
@@ -527,6 +553,7 @@ func _nav_test() -> void:
 		for o: Enemy in dg.enemies:              # (the others stay out of it)
 			if o != e and is_instance_valid(o):
 				o.set_physics_process(false)
+				o.visible = not boss_test
 		player.global_position = dg.to_global(Vector3(best.x, 0.1, best.y))
 		_nav_e = e
 		_nav_t0 = Combatant.now()
@@ -1392,6 +1419,7 @@ func _process(_dt: float) -> void:
 				print("LOOK %d %s" % [k, ", ".join(kit.values().map(func(it): return "%s [%s %s %s]" % [it.name, it.get("style", ""), it.get("dye", ""), it.get("pattern", "")]))])
 				sets.append(Player.mh_dress("warrior", kit))
 		var classes := args.has("lineup-class")
+		var eyes: Array = []                     # (the classes' eyes)
 		if classes:
 			# The nine classes in their starting gear and their class headgear (Items.CLASS_HEADS);
 			# --lineup-class N: from the Nth class on (five at a time fit the view).
@@ -1407,6 +1435,7 @@ func _process(_dt: float) -> void:
 					var ds := Items.dyes_for(Items.dye_kind(kit.head))
 					Items.dye(kit.head, String(ds[int(args["lineup-dyed"]) % ds.size()]))
 				sets.append(Player.mh_dress(cls, kit))
+				eyes.append(Player.eyes_of(cls))
 		var fwd := -player.global_basis.z
 		var right := player.global_basis.x
 		for i in sets.size():
@@ -1415,7 +1444,10 @@ func _process(_dt: float) -> void:
 			var d: Dictionary = (sets[i] as Dictionary).duplicate()
 			if not classes:
 				d["hair"] = Color(0.2, 0.12, 0.07)
-			h.build({"mh": "male", "dress": d})
+			var lk := {"mh": "male", "dress": d}
+			if i < eyes.size():
+				lk.merge(eyes[i])
+			h.build(lk)
 			var p := player.global_position + fwd * float(args.get("townsfolk-dist", 3.0)) + right * (i - (sets.size() - 1) / 2.0) * 0.85
 			h.global_position = Vector3(p.x, World.height_at(p.x, p.z), p.z)
 			h.rotation.y = player.rotation.y + PI + 0.25

@@ -52,6 +52,7 @@ var champion := ""           ## the name of a champion, "" for ordinary enemies
 var rank := ""               ## dungeons (design/dungeons.md): "champion" (unnamed, champion strength) or "boss"
 var no_respawn := false      ## dungeon monsters stay dead (the dungeon is built anew on the next visit)
 var modifier := ""           ## champions: Burning, Swift, Shielded, Thorned or Winged
+var champion_slot := -1      ## a zone's champion: its place among them (Spawner.CHAMPIONS; Quests.champion_gen)
 var _aura_at := 0.0
 var _steer_dir := Vector3.ZERO   ## the way around an obstacle chosen last (Vector3.ZERO: none)
 var _steer_side := 0             ## which side it goes around (1 left, -1 right), kept a while
@@ -502,6 +503,14 @@ func _fear_move(t: float) -> Vector3:
 		back.y = 0.0
 		if back.length() > FEAR_ROAM:
 			_fear_dir = (back.normalized() + _fear_dir * 0.5).normalized()
+		elif World.dungeon:
+			# Below: only along open floor (the route grid's), so the fear doesn't drive it in
+			# behind a coffin or a cross, where it stuck once the fear was over.
+			for k in 8:
+				var d := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+				if World.dungeon.open_way(global_position, global_position + d * 3.0):
+					_fear_dir = d
+					break
 	return _fear_dir
 
 
@@ -550,6 +559,21 @@ func _sheep_process(dt: float, t: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(-v.x, -v.z), 1.0 - exp(-6.0 * dt))
 	move_and_slide()
 	(_sheep as Sheep).walking = moving
+
+
+## A new champion in this one's place (its bounty handed in: Quests.sync_champion): the name.
+func rename_champion(n: String) -> void:
+	champion = n
+	stats.display_name = n
+	if _plate_name:
+		_plate_name.text = plate_name()
+
+
+## Back soon (a new champion here after its bounty): its respawn time already past, so it rises
+## as soon as the hero is away and not looking (_dead_process).
+func respawn_soon() -> void:
+	if stats.dead:
+		_died_at = minf(_died_at, Combatant.now() - RESPAWN - 1.0)
 
 
 func plate_name() -> String:
@@ -788,6 +812,8 @@ func _physics_process(dt: float) -> void:
 	velocity.z = want.z * speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * dt
 	move_and_slide()
+	if World.dungeon and speed > 0.5 and want != Vector3.ZERO and t - _way_used < 0.1:
+		_unwedge(t)                      # (on its way somewhere: not jostling round the hero in reach)
 	if World.dungeon and is_inside_tree():
 		World.dungeon.keep_off_walls(self, minf(float(data.radius), 0.9))
 	if _rush == 2:
@@ -976,7 +1002,11 @@ var _way_at := 0.0
 var _way := Vector3.ZERO
 
 
+var _way_used := -1.0              ## when _maze_way last steered it (on its way: _unwedge)
+
+
 func _maze_way(goal: Vector3, t: float) -> Vector3:
+	_way_used = t
 	if t >= _way_at:
 		_way_at = t + 0.3
 		_way = World.dungeon.way_to(global_position, goal)
@@ -987,6 +1017,33 @@ func _maze_way(goal: Vector3, t: float) -> Vector3:
 		d = goal - global_position if World.dungeon.way_to(global_position, goal) == goal else _way - global_position
 		d.y = 0.0
 	return d.normalized()
+
+
+## Wedged (in a dungeon): trying to move for UNWEDGE_TIME s and getting nowhere (behind a
+## coffin's dais, between a cross and the wall, where the way round on the route grid starts
+## out of reach): it steps over to the nearest open spot of the grid (Dungeon.open_spot_near).
+const UNWEDGE_TIME := 2.5
+var _wedge_at := 0.0
+var _wedge_pos := Vector3.INF
+
+
+func _unwedge(t: float) -> void:
+	if t - _wedge_at > UNWEDGE_TIME + 1.0 or not _wedge_pos.is_finite():
+		_wedge_at = t                    # (a pause since: counted afresh)
+		_wedge_pos = global_position
+		return
+	if t - _wedge_at < UNWEDGE_TIME:
+		return
+	var moved := Vector2(global_position.x - _wedge_pos.x, global_position.z - _wedge_pos.z).length()
+	if moved < 0.6:
+		var to := World.dungeon.open_spot_near(global_position)
+		if to.is_finite() and to.distance_to(global_position) < 2.0:
+			if OS.get_cmdline_user_args().has("--dungeon"):
+				print("UNWEDGE %s %.1f m to %s" % [kind, to.distance_to(global_position), to.snapped(Vector3.ONE * 0.1)])     # test
+			global_position = Vector3(to.x, global_position.y, to.z)
+			_way_at = 0.0
+	_wedge_at = t
+	_wedge_pos = global_position
 
 
 ## A clear line from this monster to the hero (no wall, rock or the dungeon's rock between),

@@ -40,6 +40,7 @@ var root_until := 0.0
 var crit_chance := 0.05
 var dodge_chance := 0.0               ## melee hits from the front it dodges (enemies: 5%)
 var prey_on_weak := false             ## rogue passive: +10% crit per level above the target
+var master_of_arms := false           ## warrior passive: +15% crit, +2% more per level above the target
 var poison_resist := false
 var deep_wounds := false           ## warrior perk: own crits bleed 30% more over 9 s (add_wound)
 var sitting := false                  ## resting at a camp fire: every hit on it is a crit
@@ -263,14 +264,18 @@ func add_wound(dealt: int, source: Combatant) -> void:
 
 ## A physical hit with an element (Paladin's Righteous Strike): Attack vs. Defense, but the
 ## element chart and the element's affinity apply.
-## Crit chance against `target` (Prey on the Weak adds 10% per level above it, up to 100%).
+## Crit chance against `target` (Prey on the Weak adds 10% per level above it; Master of Arms
+## 15% and 2% per level above it; up to 100%).
 ## A hero sitting at a camp fire is always struck critically (and gets up: Player).
 func _crit_vs(target: Combatant) -> float:
 	if target and target.sitting:
 		return 1.0
+	var c := crit_chance
+	if master_of_arms:
+		c += 0.15 + (0.02 * maxi(0, level - target.level) if target else 0.0)
 	if prey_on_weak and target:
-		return minf(1.0, crit_chance + 0.1 * maxi(0, level - target.level))
-	return crit_chance
+		c += 0.1 * maxi(0, level - target.level)
+	return minf(1.0, c)
 
 
 func roll_damage_elem(target: Combatant, power: float, element: String) -> Dictionary:

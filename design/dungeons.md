@@ -42,6 +42,10 @@
   prop stands (a shelf in a niche, a cross or a coffin in the way, crates, the brazier), grown
   by a body's width; Godot's A* (`Dungeon._grid_way`), the grid built on the first chase
   (~50 ms). Straight at the hero they stuck at corners and on the crypt's shelves.
+- **Never wedged:** a feared monster runs only along the grid's open floor (fear drove them in
+  behind a coffin's dais or a cross, where they stuck once it ended); one that is on its way
+  (chasing, going home) and makes no headway for 2.5 s steps over to the nearest open grid cell
+  (at most 2 m off; `Enemy._unwedge`).
 - **Patrols by the bosses:** a group within 12 m of a boss chamber's edge walks back and forth
   between its spot and one 11 m further from the chamber, a few seconds' look round at each end
   (`Dungeon._patrol_out`), so it can be pulled out there; a pull never brings a boss along (a

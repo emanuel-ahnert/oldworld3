@@ -22,6 +22,7 @@ const ROOT_X := 0.07                               ## each wing's root that far 
 const FINGERS := [0.62, 0.66, 0.58, 0.46]          ## finger lengths, the leading one first
 const ROWS := 6                                    ## membrane grid along a finger
 const COLS := 8                                    ## and across a gap (fine enough for the frayed edge)
+const ARM_UV := 1.6                                ## texture units a metre on the arm's membrane and the knuckles
 
 var owner_player: Player
 var _mi: MeshInstance3D
@@ -74,8 +75,8 @@ func _process(dt: float) -> void:
 		want_amp = 14.0
 		want_rate = 1.5
 	elif v > 0.5:
-		# Running: the same, slower and calmer.
-		want_spread = 0.4
+		# Running: the same, slower and calmer, and less open (halfway between folded and flying).
+		want_spread = 0.25
 		want_amp = 8.0
 		want_rate = 0.85
 	elif p.stats.in_combat() or not p.casting.is_empty():
@@ -167,9 +168,14 @@ func _wing(side: float) -> void:
 				var uv := func(u: float, t: float) -> Vector2: return Vector2((float(g) + u) * 0.22, t * 0.9)
 				_tri(p00, p10, p11, c00, c10, c10, uv.call(u0, t0), uv.call(u0, t1), uv.call(u1, t1))
 				_tri(p00, p11, p01, c00, c10, c00, uv.call(u0, t0), uv.call(u1, t1), uv.call(u1, t0))
-	# The arm's membrane: shoulder, elbow, wrist; and from the wrist down to the root.
-	_tri(to3.call(shoulder, 0.0), to3.call(elbow, 0.0), to3.call(wrist, 0.0), SKIN_IN, SKIN_IN, SKIN_IN)
-	_tri(to3.call(shoulder, 0.0), to3.call(wrist, 0.0), to3.call(root, 0.0), SKIN_IN, SKIN_IN, SKIN_IN)
+	# The arm's membrane: shoulder, elbow, wrist; and from the wrist down to the root. Its texture
+	# laid on by its place in the wing (ARM_UV per metre, as fine as on the membrane between the
+	# fingers; with one spot for all three corners the scales stretched into a smooth patch).
+	var auv := func(q: Vector2) -> Vector2: return q * ARM_UV + Vector2(0.3, 0.1)
+	_tri(to3.call(shoulder, 0.0), to3.call(elbow, 0.0), to3.call(wrist, 0.0), SKIN_IN, SKIN_IN, SKIN_IN,
+			auv.call(shoulder), auv.call(elbow), auv.call(wrist))
+	_tri(to3.call(shoulder, 0.0), to3.call(wrist, 0.0), to3.call(root, 0.0), SKIN_IN, SKIN_IN, SKIN_IN,
+			auv.call(shoulder), auv.call(wrist), auv.call(root))
 	# The bones: tapered ribs along arm and fingers (thick at the shoulder, fine at the tips),
 	# knuckles at the elbow and the wrist (the wing's two parts, where it folds), a hooked claw at
 	# the wrist.
@@ -205,11 +211,15 @@ func _knuckle(p: Vector3, r: float, plane: Basis) -> void:
 	var x := plane * Vector3(1, 0, 0)
 	var y := plane * Vector3(0, 1, 0)
 	var ring := [x * r, y * r, -x * r, -y * r]
+	var k := r * ARM_UV * 2.0            # (its texture over it at the wing's scale, not one stretched spot)
 	for i in 4:
 		var a: Vector3 = ring[i]
 		var b: Vector3 = ring[(i + 1) % 4]
-		_tri(p + a, p + b, p + n * r * 0.9, BONE, BONE, BONE)
-		_tri(p + a, p + b, p - n * r * 0.9, BONE, BONE, BONE)
+		var ua := Vector2(float(i) * k, 0.0)
+		var ub := Vector2(float(i + 1) * k, 0.0)
+		var uc := Vector2((float(i) + 0.5) * k, k)
+		_tri(p + a, p + b, p + n * r * 0.9, BONE, BONE, BONE, ua, ub, uc)
+		_tri(p + a, p + b, p - n * r * 0.9, BONE, BONE, BONE, ua, ub, uc)
 
 
 ## A tapered tube of scaled leather from a (inside the body) to b (the wing's root).
@@ -236,9 +246,12 @@ func _stalk(a: Vector3, b: Vector3, ra: float, rb: float) -> void:
 func _rib(a: Vector3, b: Vector3, ra: float, rb: float, plane: Basis) -> void:
 	var d := (b - a).normalized()
 	var n := plane * Vector3(0, 0, 1)
+	var l := a.distance_to(b) * ARM_UV            # (the texture along it, at the wing's scale)
+	var wa := ra * 2.0 * ARM_UV
+	var wb := rb * 2.0 * ARM_UV
 	for w: Vector3 in [d.cross(n).normalized(), n]:
-		_tri(a - w * ra, b - w * rb, b + w * rb, BONE, BONE, BONE)
-		_tri(a - w * ra, b + w * rb, a + w * ra, BONE, BONE, BONE)
+		_tri(a - w * ra, b - w * rb, b + w * rb, BONE, BONE, BONE, Vector2(0, 0), Vector2(0, l), Vector2(wb, l))
+		_tri(a - w * ra, b + w * rb, a + w * ra, BONE, BONE, BONE, Vector2(0, 0), Vector2(wb, l), Vector2(wa, 0))
 
 
 func _tri(a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color,

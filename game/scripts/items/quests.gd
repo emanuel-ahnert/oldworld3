@@ -17,10 +17,12 @@ var posted := false               ## the last visit_inn posted new quests
 var closed := false               ## the last visit_inn's board had nothing (the hero outgrew the zone)
 var champions := {}               ## "x,z" -> the last round a champion's bounty was posted in
 var finished := {}                ## "x,z" -> the kinds whose hunt was handed in there (never posted again)
-## "x,z" -> the champions whose bounty was handed in there: [name, x, z] (where they stood; older
-## bounties: [name]); the
-## same champion at the same place (the zone built again) gets no bounty again.
+## "x,z" -> the champions whose bounty was handed in there before 0.34 ([name, x, z]); read only
+## to carry them over into champion_gen.
 var champions_slain := {}
+## "x,z" -> {slot: bounties handed in for that champion's place}: after each a new champion (a
+## new name, Spawner.champion_name) stands there, with a bounty of its own.
+var champion_gen := {}
 ## Dungeons (design/dungeons.md), per zone "x,z": the round its lair is in (its layout, the
 ## bosses killed in it, its chests), the round its quest was offered for, the last one handed in.
 var lairs := {}                   ## "x,z" -> {round, dead: [boss indices]}
@@ -40,21 +42,29 @@ static func champion_key(e: Enemy) -> String:
 
 ## The hero reached the inn of zone z: hand in finished quests, then take on the board's quests.
 ## Returns the finished quests (the caller gives the rewards).
-func visit_inn(z: Zone, hero_level := 0) -> Array:
+## The quests of zone `key` done and waiting to be handed in at its inn.
+func finished_at(key: String) -> Array:
+	return active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need))
+
+
+func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 	var key := key_of(z.cell)
 	posted = false
 	closed = false                     # (any zone's board offers its quests, however far the hero has outgrown it)
 	sync_lairs(z)
-	var done := active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need))
+	# At most `room` handed in (each brings an item for the bags); the others stay finished, to
+	# hand in once there is room (Player.visit_inn).
+	var done := finished_at(key).slice(0, maxi(0, room))
 	var champion_done := false
 	for q in done:
 		active.erase(q)
 		if q.has("champion"):
 			champion_done = true
-			var cs: Array = champions_slain.get(key, [])
-			var w: Array = q.get("where", [])
-			cs.append([q.champion] + (w if w.size() == 2 else []))       # (no NAN: it breaks the save's JSON)
-			champions_slain[key] = cs
+			# The next champion in its place: a new name and bounty, up again soon (Enemy.respawn_soon).
+			var slot := _slot_of(z, q)
+			var g: Dictionary = champion_gen.get(key, {})
+			g[str(slot)] = int(g.get(str(slot), 0)) + 1
+			champion_gen[key] = g
 		if q.has("lair"):
 			lairs_done[key] = int(q.round)
 		if not q.has("champion") and not q.has("lair"):
@@ -62,6 +72,9 @@ func visit_inn(z: Zone, hero_level := 0) -> Array:
 			if not f.has(q.kind):
 				f.append(q.kind)
 			finished[key] = f
+	if champion_done:
+		for e in sync_champion(z):
+			e.respawn_soon()
 	if closed:
 		return done                    # finished quests handed in, nothing new for an outgrown zone
 	var left := active.filter(func(q): return q.zone == key and not q.has("champion"))     # (the hunts' rounds don't wait for the champion)
@@ -104,19 +117,20 @@ func sync_lair(z: Zone, index: int, total: int) -> Array:
 
 
 ## The lair quests of zone z checked against its lairs' layouts (on entering the zone, at the inn).
-## A champion's bounty posted under an older name of the zone's champion (the names were
-## drawn anew in 0.16): it follows the champion's name now.
-func sync_champion(z: Zone) -> void:
+## The zone's champions named for the bounties handed in on their places (champion_gen: a new
+## champion after each). Returns the champions renamed.
+func sync_champion(z: Zone) -> Array:
 	var key := key_of(z.cell)
+	var out := []
+	var g: Dictionary = champion_gen.get(key, {})
 	for e: Enemy in z.enemies:
-		if not is_instance_valid(e) or e.champion == "":
+		if not is_instance_valid(e) or e.champion == "" or e.champion_slot < 0:
 			continue
-		for q in active:
-			if q.zone == key and q.has("champion") and q.champion != e.champion and int(q.have) < int(q.need):
-				q.title = String(q.title).replace(String(q.champion), e.champion)
-				q.champion = e.champion
-				q.plural = e.champion
-		return
+		var n := Spawner.champion_name(z.type, z._seed, e.champion_slot, int(g.get(str(e.champion_slot), 0)))
+		if n != e.champion:
+			e.rename_champion(n)
+			out.append(e)
+	return out
 
 
 func sync_lairs(z: Zone) -> Array:
@@ -206,34 +220,37 @@ func _post(z: Zone) -> void:
 	_post_champion(z, round)
 
 
-## The champion's bounty: this zone's named elite, once a round (posted with the round, or on
-## a later visit for a round already running).
+## The champions' bounties: one on each of the zone's champions that has none (posted with a
+## round, or on any later visit: a new champion stands in the place of one whose bounty was
+## handed in).
 func _post_champion(z: Zone, round: int) -> bool:
 	var key := key_of(z.cell)
-	if int(champions.get(key, -1)) >= round:
-		return false
+	var any := false
 	for e: Enemy in z.enemies:
-		if is_instance_valid(e) and e.champion != "" and not _slain(key, e):
-			champions[key] = round
-			active.append({
-				"zone": key, "zone_name": z.zone_name, "kind": e.kind, "champion": e.champion,
-				"title": CHAMPION_TITLES[absi(hash([key, round])) % CHAMPION_TITLES.size()] % e.champion,
-				"need": 1, "have": 0, "level": 5 * z.difficulty - 4 + 4 + round, "round": round, "plural": e.champion,
-				"where": [snappedf(e.home.x, 0.1), snappedf(e.home.z, 0.1)],
-			})
-			return true
-	return false
-
-
-## This champion's bounty was handed in here before: the same name, standing within 25 m of
-## where it stood then (bounties from older saves have no place: the name alone).
-func _slain(key: String, e: Enemy) -> bool:
-	for c: Array in champions_slain.get(key, []):
-		if String(c[0]) != e.champion:
+		if not is_instance_valid(e) or e.champion == "":
 			continue
-		if c.size() < 3 or Vector2(e.home.x - float(c[1]), e.home.z - float(c[2])).length() < 25.0:
-			return true
-	return false
+		if active.any(func(q): return q.zone == key and q.get("champion", "") == e.champion):
+			continue
+		champions[key] = round
+		active.append({
+			"zone": key, "zone_name": z.zone_name, "kind": e.kind, "champion": e.champion, "slot": maxi(0, e.champion_slot),
+			"title": CHAMPION_TITLES[absi(hash([key, e.champion])) % CHAMPION_TITLES.size()] % e.champion,
+			"need": 1, "have": 0, "level": 5 * z.difficulty - 4 + 4 + round, "round": round, "plural": e.champion,
+			"where": [snappedf(e.home.x, 0.1), snappedf(e.home.z, 0.1)],
+		})
+		any = true
+	return any
+
+
+## The place (champion slot) a bounty's champion stands in: the quest's own (older ones: the
+## champion of that name in the zone, else the first).
+func _slot_of(z: Zone, q: Dictionary) -> int:
+	if q.has("slot"):
+		return int(q.slot)
+	for e: Enemy in z.enemies:
+		if is_instance_valid(e) and e.champion == String(q.champion):
+			return maxi(0, e.champion_slot)
+	return 0
 
 
 static func _plural(n: String) -> String:
@@ -276,7 +293,7 @@ static func reward_money(q: Dictionary) -> int:
 
 
 func to_save() -> Dictionary:
-	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished, "champions_slain": champions_slain,
+	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished, "champions_slain": champions_slain, "champion_gen": champion_gen,
 		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done}
 
 
@@ -291,6 +308,13 @@ func load_save(d: Dictionary) -> void:
 	finished = f if f is Dictionary else {}
 	var cs = d.get("champions_slain", {})
 	champions_slain = cs if cs is Dictionary else {}
+	var cg = d.get("champion_gen", {})
+	champion_gen = cg if cg is Dictionary else {}
+	# Saves from before several champions (0.34): the bounties handed in on the one champion count
+	# for the first place (its next champion stands there, under a new name).
+	for key in champions_slain:
+		if not champion_gen.has(key) and champions_slain[key] is Array and not (champions_slain[key] as Array).is_empty():
+			champion_gen[key] = {"0": (champions_slain[key] as Array).size()}
 	var l = d.get("lairs", {})
 	lairs = l if l is Dictionary else {}
 	var lo = d.get("lair_offered", {})

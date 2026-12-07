@@ -32,7 +32,7 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 	for n in int(info.get("farms", 0)):
 		for tries in 1500:
 			var a := rng.randf() * TAU
-			var d := rng.randf_range(150.0, 330.0)
+			var d := rng.randf_range(150.0, 330.0) * Terrain.SIZE / 1024.0      # (spread with the zone: set for 1024 m)
 			var x := sin(a) * d
 			var z := cos(a) * d
 			var road := terrain.road_distance(x, z)

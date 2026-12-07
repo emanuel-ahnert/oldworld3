@@ -553,11 +553,11 @@ static func _meteor(land: Vector3, on_land: Callable) -> void:
 	var side := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 6.0
 	var from := land + Vector3(0, 22.0, 0) + side
 	m.global_position = from
-	m.add_child(Tail.make(Color(0.85, 0.18, 0.02), 1.1, 0.35))
-	m.add_child(orb(Color(1.0, 0.35, 0.05), 1.3, 1.6))
-	m.add_child(orb(Color(1.0, 0.75, 0.35), 0.5, 2.0))
-	m.add_child(particles(70, 0.45, 0.6, Color(1.0, 0.4, 0.06, 0.55), Color(0.5, 0.04, 0.0), true, 25.0, Vector2(0.3, 1.0), Vector3(0, 2.0, 0), 0.3))
-	m.add_child(particles(30, 1.3, 1.3, Color(0.12, 0.08, 0.06, 0.6), Color(0.05, 0.05, 0.05), false, 30.0, Vector2(0.2, 0.6), Vector3(0, 1.0, 0), 0.3))
+	m.add_child(Tail.make(Color(0.85, 0.18, 0.02), 0.77, 0.35))
+	m.add_child(orb(Color(1.0, 0.35, 0.05), 0.91, 1.6))
+	m.add_child(orb(Color(1.0, 0.75, 0.35), 0.35, 2.0))
+	m.add_child(particles(70, 0.45, 0.42, Color(1.0, 0.4, 0.06, 0.55), Color(0.5, 0.04, 0.0), true, 25.0, Vector2(0.3, 1.0), Vector3(0, 2.0, 0), 0.21))
+	m.add_child(particles(30, 1.3, 0.91, Color(0.12, 0.08, 0.06, 0.6), Color(0.05, 0.05, 0.05), false, 30.0, Vector2(0.2, 0.6), Vector3(0, 1.0, 0), 0.21))
 	var fall := 0.45 + randf() * 0.15
 	var tw := m.create_tween()
 	tw.tween_property(m, "global_position", land + Vector3(0, 0.3, 0), fall).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)

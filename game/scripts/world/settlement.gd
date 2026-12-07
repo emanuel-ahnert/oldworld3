@@ -340,13 +340,13 @@ func _process(_dt: float) -> void:
 	var mg := to_global(MERCHANT_AT)
 	if Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH:
 		if p.merchant_until < Combatant.now():
-			p.message.emit("%s <Merchant>: \"%s\"" % [merchant_name, MERCHANT_SAYS.pick_random()])
+			p.speech.emit("%s <Merchant>: \"%s\"" % [merchant_name, MERCHANT_SAYS.pick_random()])
 		p.merchant_until = Combatant.now() + 0.5
 		p.merchant_key = Quests.key_of((get_parent() as Zone).cell)
 		p.merchant_name = merchant_name
 	if near_inn:
-		if not _at_inn:
-			p.visit_inn(get_parent() as Zone)
+		if not _at_inn or (p.turn_in_waiting and p.bag.size() < Items.BAG_SIZE):
+			p.visit_inn(get_parent() as Zone)      # (again once room is made in the bags for a waiting quest's reward)
 	_at_inn = near_inn
 	# Into the town (inside the palisade): its name, like a zone's.
 	var c0 := to_global(Vector3.ZERO)
@@ -361,7 +361,7 @@ func _process(_dt: float) -> void:
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
 	if near_wizard:
 		if not _at_wizard:
-			p.message.emit("%s <Wizard>: \"%s\"" % [wizard_name, WIZARD_SAYS.pick_random()])
+			p.speech.emit("%s <Wizard>: \"%s\"" % [wizard_name, WIZARD_SAYS.pick_random()])
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard
@@ -383,7 +383,7 @@ func _process(_dt: float) -> void:
 	var near_gambler := gambler_name != "" and Vector2(p.global_position.x - gg.x, p.global_position.z - gg.z).length() < GAMBLER_REACH
 	if near_gambler:
 		if not _at_gambler:
-			p.message.emit("%s <Gambler>: \"%s\"" % [gambler_name, GAMBLER_SAYS.pick_random()])
+			p.speech.emit("%s <Gambler>: \"%s\"" % [gambler_name, GAMBLER_SAYS.pick_random()])
 		p.gambler_until = Combatant.now() + 0.5
 		p.gambler_name = gambler_name
 	_at_gambler = near_gambler
@@ -391,7 +391,7 @@ func _process(_dt: float) -> void:
 	var near_tanner := tanner_name != "" and Vector2(p.global_position.x - tg.x, p.global_position.z - tg.z).length() < TANNER_REACH
 	if near_tanner:
 		if not _at_tanner:
-			p.message.emit("%s <Tanner>: \"%s\"" % [tanner_name, TANNER_SAYS.pick_random()])
+			p.speech.emit("%s <Tanner>: \"%s\"" % [tanner_name, TANNER_SAYS.pick_random()])
 		p.tanner_until = Combatant.now() + 0.5
 		p.tanner_name = tanner_name
 	_at_tanner = near_tanner

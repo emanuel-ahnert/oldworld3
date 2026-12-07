@@ -11,16 +11,20 @@
   the quest's level (at most half a level), `25 × quest level` bronze, and an uncommon item
   (15% rare) for the hero's class. When all three are handed in, the board posts the next round
   (quest level +1 per round).
+- Every reward brings an item, so only as many quests are handed in as the bags have room for; the
+  rest stay finished (a message says how many places to clear) and are handed in as soon as room
+  is made while still at the inn. Nothing is lost.
 - Quest level = the zone's lowest enemy level + 2 + round. Elites: 3–5 kills, others 6–10.
 - Saved with the hero (`quests`: active quests and rounds per zone).
 - **Outgrown zones** (`ZoneTypes.outgrown`): a hero 8 or more levels above a zone's normal
   monsters (level ≥ 5d + 8, d the zone's difficulty) gets 1% of the XP there (kills, its lair,
   quests handed in at its inn; fractions add up), and its inn posts no new quests (no hunts,
   bounties or lair quest); finished ones can still be handed in. The board says so once.
-- A champion's bounty is posted once: handed in, the board remembers the champion's name and
-  where it stood (`Quests.champions_slain`), and the same champion at the same place (the zone
-  built again) gets no new bounty. The minimap points to a champion a bounty wants.
-- Handing in a champion's bounty in a zone with a dungeon posts its **dungeon quest** (clear
+- Every champion of the zone (three) has a bounty. Handing one in puts a new champion in its
+  place (`Quests.champion_gen` per place: a new name, `Spawner.champion_name`), with a bounty of
+  its own on the board at once; it rises there as soon as the hero is away (not after the usual
+  5 min). So champion bounties never run out. The minimap points to every champion a bounty wants.
+- Handing in a champion's bounty (the first one does) in a zone with a dungeon posts its **dungeon quest** (clear
   the Goblin Lair's bosses; the minimap points the way): see dungeons.md, 4.
 
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,

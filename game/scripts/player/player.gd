@@ -11,6 +11,7 @@ signal entered_town(town: String, zone: String)    ## walked in through the pali
 signal leveled_up(level: int)
 signal level_banner(level: int, learned: Array)   ## new abilities and passives as text lines
 signal message(text: String)
+signal speech(text: String)          ## an NPC speaking to him (on screen 2 s longer than a message)
 signal death_banner(lines: Array)   ## after waking up: what the death cost
 signal saved_point                  ## something worth an autosave happened (checkpoint, death)
 signal loadout_changed              ## the action bar's abilities changed (abilities menu)
@@ -295,7 +296,7 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.9
 	add_child(col)
-	floor_max_angle = deg_to_rad(45.0)
+	floor_max_angle = deg_to_rad(FLOOR_SLOPE)
 	floor_snap_length = 0.4
 
 	var c: Dictionary = CLASSES[cls]
@@ -553,11 +554,33 @@ static func _plate_of(item: Dictionary) -> Variant:
 	return _patterned(item, c, PLATE_GILT)
 
 
+## The heroes' eyes: the iris in the class's colour (natural tones leaning to it); the warlock's
+## are all black (look_of).
+const EYE_COLORS := {
+	"warrior": Color(0.55, 0.33, 0.14),    # amber brown
+	"mage": Color(0.38, 0.62, 0.85),       # icy blue
+	"rogue": Color(0.62, 0.55, 0.18),      # golden hazel
+	"priest": Color(0.6, 0.64, 0.68),      # silver grey
+	"paladin": Color(0.27, 0.38, 0.72),    # deep blue
+	"hunter": Color(0.33, 0.52, 0.22),     # green
+	"shaman": Color(0.18, 0.45, 0.62),     # sea blue
+	"druid": Color(0.7, 0.45, 0.16),       # orange amber
+}
+
+
+## The class's eyes for Humanoid.build: the iris in EYE_COLORS, the warlock's black through and through.
+static func eyes_of(class_id: String) -> Dictionary:
+	if class_id == "warlock":
+		return {"mh_void_eyes": true}
+	return {"mh_eyes": EYE_COLORS[class_id]} if EYE_COLORS.has(class_id) else {}
+
+
 ## The class's look for Humanoid.build (also the title screen's hero preview).
 static func look_of(class_id: String) -> Dictionary:
 	var c: Dictionary = CLASSES[class_id]
 	if MH_HEROES:
 		var mlook := {"mh": "male", "dress": mh_dress(class_id, Items.starter_kit(class_id))}
+		mlook.merge(eyes_of(class_id))
 		for k in ["weapon", "offhand", "shield", "bow", "weapon_rot"]:
 			if c.has(k):
 				mlook[k] = c[k]
@@ -647,6 +670,7 @@ func _level_passives() -> void:
 	stats.prey_on_weak = has_passive("Prey on the Weak")
 	stats.poison_resist = has_passive("Poison Resistance")
 	stats.deep_wounds = has_passive("Deep Wounds")
+	stats.master_of_arms = has_passive("Master of Arms")
 	var mm := 1.2 if has_passive("Arcane Domination") else 1.0      # mage perk: 20% more mana
 	if mm != stats.mana_mult:
 		stats.mana_mult = mm
@@ -1729,6 +1753,15 @@ func _ring_effect(color: Color, radius: float) -> void:
 	tw.chain().tween_callback(mi.queue_free)
 
 
+## Turns the hero toward `p` (quickly but not in one snap); the camera follows as with a key turn.
+func _face(p: Vector3) -> void:
+	var d := p - global_position
+	if Vector2(d.x, d.z).length() < 0.3:
+		return
+	var dt := get_physics_process_delta_time()
+	rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), 1.0 - exp(-10.0 * dt))
+
+
 ## While casting: moving or jumping interrupts; at the end the spell goes off.
 func _cast_process(t: float, moving: bool) -> void:
 	if casting.is_empty():
@@ -1744,6 +1777,8 @@ func _cast_process(t: float, moving: bool) -> void:
 		elif t >= float(casting.next):
 			casting.next = float(casting.next) + float(casting.a.tick)
 			_channel_tick(casting.a, casting.center)
+		if not casting.is_empty() and casting.a.id == "drain_life" and is_instance_valid(casting.target):
+			_face(casting.target.global_position)    # turned to his victim, wherever it runs (feared)
 		return
 	var e: Enemy = casting.target
 	var needs_target: bool = not casting.a.get("self", false)
@@ -2034,9 +2069,10 @@ func _sudden_death(e: Enemy) -> void:
 	if not has_passive("Sudden Death") or e.stats.dead:
 		return
 	var low := e.stats.hp_before_hit < e.stats.max_hp * 0.2
-	if randf() < 0.1:
-		# 30% against the common ones (no champion, no dungeon champion or boss), else 10%.
-		var trash := e.rank == "" and e.champion == ""
+	# Against the common ones (no champion, no dungeon champion or boss) 30% of the hits, for 30%
+	# of their health; else 10% for 10%.
+	var trash := e.rank == "" and e.champion == ""
+	if randf() < (0.3 if trash else 0.1):
 		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * (0.3 if trash else 0.1))), false, stats)
 	if not e.stats.dead and low:
 		e.stats.take_damage(e.stats.hp, false, stats)
@@ -2307,6 +2343,9 @@ func _combat_process(t: float) -> void:
 		# Juggernaut: 1 rage per second while fighting.
 		var dt := clampf(t - _jugg_t, 0.0, 0.5)
 		stats.rage = minf(100.0, stats.rage + dt)
+	if has_passive("Second Wind") and not stats.dead and (stats.stunned() or t < stats.root_until or t < stats.slow_until):
+		# Second Wind: SECOND_WIND_RAGE rage a second while held (stunned, rooted, slowed).
+		stats.rage = minf(100.0, stats.rage + SECOND_WIND_RAGE * clampf(t - _jugg_t, 0.0, 0.5))
 	_jugg_t = t
 	if whirling:
 		if stats.stunned() or stats.dead:
@@ -2335,6 +2374,8 @@ func _combat_process(t: float) -> void:
 			stats.auto_hit = false
 			# Two slashes, then a thrust, then again.
 			_next_attack = {"attack1": "attack2", "attack2": "attack3"}.get(_next_attack, "attack1")
+			if has_passive("Master of Arms") and randf() < MASTER_EXTRA:
+				get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(_extra_attack)
 	if _dual_wield() and auto_attacking and target and t >= _off_swing_at and not stats.stunned() and casting.is_empty():
 		if _target_distance() <= _melee_reach(target) and _facing_target(75.0 if _moving() else 60.0):
 			_off_swing_at = t + _swing()
@@ -2344,6 +2385,24 @@ func _combat_process(t: float) -> void:
 			var off_mult := Rules.weapon_mult(_off_damage) if _off_damage > 0.0 else main_mult
 			_melee_hit(Rules.swing_power(stats.swing_time) * OFFHAND, "offhand", off_mult / maxf(main_mult, 0.01))
 			stats.auto_hit = false
+
+
+## Master of Arms (warrior, level 9): MASTER_EXTRA of the auto-attacks bring an extra one,
+## EXTRA_DELAY s after (a second swing seen), if the target is still there and in reach.
+const MASTER_EXTRA := 0.1
+const EXTRA_DELAY := 0.3
+
+
+func _extra_attack() -> void:
+	if stats.dead or target == null or not is_instance_valid(target) or target.stats.dead or stats.stunned() or not casting.is_empty():
+		return
+	if _target_distance() > _melee_reach(target) + 0.5:
+		return
+	World.float_text(target.global_position + Vector3(0, 2.0, 0), "Extra attack", Color(0.85, 0.9, 1.0), 28, target)
+	stats.auto_hit = true
+	_melee_hit(Rules.swing_power(stats.swing_time), _next_attack, 1.0)
+	stats.auto_hit = false
+	_next_attack = {"attack1": "attack2", "attack2": "attack3"}.get(_next_attack, "attack1")
 
 
 ## Combat Specialization (rogue, level 6): energy back when an attack is dodged (20) and for a
@@ -2411,6 +2470,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	# Enrage (level 3): a crit taken, or 30% on any hit, gives +25% damage for 12 s.
 	if has_passive("Enrage") and (crit or randf() < 0.3):
 		stats.add_buff("enrage", 12.0, {})
+	# (and SECOND_WIND_RAGE rage a second under crowd control, above)
 	# Second Wind (level 8): 30% (crits always) to heal 4% max HP every 3 s for 9 s.
 	if has_passive("Second Wind") and (crit or randf() < 0.3):
 		stats.add_dot("second_wind", 9.0, 0.03, stats, true)
@@ -2603,19 +2663,25 @@ const FLURRY_RANGE := 6.0            ## m from the struck enemy
 ## gouged or a sheep (it would wake it).
 ## Blade Flurry (rogue, level 14; BLADE_FLURRY) and Rampage (warrior, level 16; RAMPAGE): a hit
 ## may strike the nearest other enemy too.
-const RAMPAGE := 0.25
+const RAMPAGE := 0.35
+const SECOND_WIND_RAGE := 5.0     ## rage a second Second Wind gives while stunned, rooted or slowed
 
 
 func _blade_flurry(e: Enemy, power: float, extra: float) -> void:
 	var chance := BLADE_FLURRY if has_passive("Blade Flurry") else (RAMPAGE if has_passive("Rampage") else 0.0)
 	if chance <= 0.0 or randf() >= chance:
 		return
+	_strike_near(e.global_position, e, power, extra)
+
+
+## A blow at the nearest enemy but `skip` within FLURRY_RANGE of `at` (Blade Flurry, Rampage).
+func _strike_near(at: Vector3, skip: Enemy, power: float, extra: float) -> void:
 	var best: Enemy = null
 	var bd := FLURRY_RANGE
 	for o in World.enemies:
-		if o == e or o.stats.dead or not o.visible or o.is_sheep() or o.stats.has_buff("sap") or o.stats.has_buff("gouge"):
+		if o == skip or o.stats.dead or not o.visible or o.is_sheep() or o.stats.has_buff("sap") or o.stats.has_buff("gouge"):
 			continue
-		var d := o.global_position.distance_to(e.global_position)
+		var d := o.global_position.distance_to(at)
 		if d < bd:
 			bd = d
 			best = o
@@ -2640,6 +2706,9 @@ func on_kill(e: Enemy) -> void:
 	_combat_spec(40.0)
 	if has_passive("Rampage"):
 		stats.rage = minf(100.0, stats.rage + 25.0)       # warrior (level 16): a kill fires him up
+		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
+		# is done with: a kill by it strikes on in turn).
+		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
 	if has_passive("Arcane Domination"):
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
@@ -3479,11 +3548,11 @@ func dye_item(it: Dictionary, dye: String) -> void:
 		return
 	var cost := Items.dye_cost(it)
 	if money < cost:
-		message.emit("%s: that's %s, and you have %s" % [tanner_name, Items.money_text(cost), Items.money_text(money)])
+		speech.emit("%s: that's %s, and you have %s" % [tanner_name, Items.money_text(cost), Items.money_text(money)])
 		return
 	money -= cost
 	Items.dye(it, dye)
-	message.emit("%s: your %s, %s (%s)" % [tanner_name, it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
+	speech.emit("%s: your %s, %s (%s)" % [tanner_name, it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
 	Audio.sfx("coins", -4.0)
 	apply_gear()
 	inventory_changed.emit()
@@ -3496,7 +3565,7 @@ func gamble(base: Dictionary) -> bool:
 		return false
 	var price := Items.gamble_price(base)
 	if money < price:
-		message.emit("%s: that's %s, friend, and you have %s" % [gambler_name, Items.money_text(price), Items.money_text(money)])
+		speech.emit("%s: that's %s, friend, and you have %s" % [gambler_name, Items.money_text(price), Items.money_text(money)])
 		return false
 	if bag.size() >= Items.BAG_SIZE:
 		message.emit("Your bags are full.")
@@ -3531,10 +3600,10 @@ func teleport_to(cell: Vector2i) -> void:
 	if not visited.has(Quests.key_of(cell)) or cell == World.zones.cell_of(global_position):
 		return
 	if stats.in_combat():
-		message.emit("%s: not with enemies at your heels" % wizard_name)
+		speech.emit("%s: not with enemies at your heels" % wizard_name)
 		return
 	if money < TELEPORT_COST:
-		message.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(TELEPORT_COST), Items.money_text(money)])
+		speech.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(TELEPORT_COST), Items.money_text(money)])
 		return
 	var z: Zone = World.zones.ensure(cell)
 	if z == null or z.settlement == null:
@@ -3562,11 +3631,11 @@ func extract_enchant(i: int) -> void:
 		return
 	var cost := Items.extract_cost(it)
 	if money < cost:
-		message.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(cost), Items.money_text(money)])
+		speech.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(cost), Items.money_text(money)])
 		return
 	var orb := Items.orb(en, Items.enchant_level(it))
 	if not add_item(orb):
-		message.emit("%s: you've no room in your bags for the orb" % wizard_name)
+		speech.emit("%s: you've no room in your bags for the orb" % wizard_name)
 		return
 	money -= cost
 	it.erase("enchant")
@@ -3773,11 +3842,20 @@ func _show_weapons() -> void:
 # --- quests (scripts/items/quests.gd) ----------------------------------------------------
 
 signal quests_changed
+var turn_in_waiting := false         ## quests done at this inn but not handed in: no room in the bags for their rewards
 
 
 ## Reached the inn of zone z: hand in finished quests (rewards), take on new ones.
 func visit_inn(z: Zone) -> void:
-	for q in quests.visit_inn(z, stats.level):
+	# Every quest handed in brings an item: only as many as the bags have room for. The others stay
+	# done (nothing lost) until there is room (Settlement hands them in then, at the inn).
+	var room := Items.BAG_SIZE - bag.size()
+	var waiting := quests.finished_at(Quests.key_of(z.cell)).size()
+	turn_in_waiting = waiting > room
+	if turn_in_waiting:
+		var short := waiting - maxi(0, room)
+		message.emit("Your bags are full: make room for %d more item%s to hand in %s" % [short, "" if short == 1 else "s", "your quest" if waiting == 1 else "all your quests"])
+	for q in quests.visit_inn(z, stats.level, room):
 		var gained := Quests.reward_xp(q, stats.level)
 		var cash := Quests.reward_money(q)
 		money += cash
@@ -4001,6 +4079,9 @@ func _over_water() -> void:
 	velocity.y = maxf(velocity.y, 0.0)
 
 
+const FLOOR_SLOPE := 45.0             ## degrees of slope he can walk up
+const FLY_SLOPE := 60.0               ## ... and fly up (Demonic Mastery)
+
 func _fly_process(dt: float) -> void:
 	var up := has_passive("Demonic Mastery") and sprinting and camp == null and not stats.dead and not bear
 	# A sprint flickering on and off (stamina at its end, Fel Stamina topping it up) mustn't bounce
@@ -4016,6 +4097,8 @@ func _fly_process(dt: float) -> void:
 	elif _fly_off > 0.25:
 		_fly_want = false
 	var goal := HOVER if _fly_want else 0.0
+	# On his wings he climbs steeper slopes (FLY_SLOPE degrees, on foot FLOOR_SLOPE).
+	floor_max_angle = deg_to_rad(FLY_SLOPE if _fly_want else FLOOR_SLOPE)
 	if model:
 		model.set_fly(_fly_want)         # the flying pose: leaning forward, legs hanging, arms bent
 	# A spring, a little under-damped (lift-off overshoots a bit, landing bumps once), stepped in

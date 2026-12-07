@@ -83,7 +83,7 @@ const TEXT := {
 
 ## class -> [[level, name, text]]
 const PASSIVES := {
-	"warrior": [[8, "Second Wind", "30% chance when hit (always on a crit taken): heals 3% of max health{hp:0.03} every 3 s for 9 s; refreshes, doesn't stack"], [10, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting"], [12, "Sudden Death", "Any hit on a target already below 20% of its health kills it at once; 10% of your hits also deal 10% of the target's max health on top (30% against ordinary enemies, not elites or bosses)."], [16, "Rampage", "Each of your attacks has a 25% chance to strike another enemy nearby as well; every kill gives you 25 rage."]],
+	"warrior": [[9, "Master of Arms", "+15% critical strike chance, and another 2% for each level the enemy is below you. Each of your auto-attacks has a 10% chance of an extra attack right after it."], [10, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting"], [12, "Sudden Death", "Any hit on a target already below 20% of its health kills it at once; your hits also have a chance to deal a share of the target's max health on top: against ordinary enemies 30% of your hits deal 30%, against elites, champions and bosses 10% deal 10%."], [16, "Rampage", "Each of your attacks has a 35% chance to strike another enemy nearby as well; every kill gives you 25 rage and strikes the nearest other enemy at once."]],
 	"mage": [[6, "Frostbite", "When an Ice spell slows its target (Ice Bolt, Blizzard), a 30% chance to root it in place for 3 s too."],
 		[10, "Improved Blink", "Every attack that hits you has a 20% chance to make Blink ready again; out of combat Blink has no cooldown."],
 		[12, "Firestarter", "Every enemy a fire spell hits is set alight (Ignite's burn)."]],
@@ -102,7 +102,8 @@ const PASSIVES := {
 const PERKS := {
 	"warrior": [[3, "Enrage", "Taking a crit (or 30% on any hit) gives +25% damage for 12 s"],
 		[4, "Superior Specimen", "You move 20% faster, and sprinting uses up your stamina half as fast."],
-		[5, "Deep Wounds", "Your critical strikes make the target bleed for another 30% of their damage over 9 s (a tick every 3 s). Every crit adds a bleed of its own: the earlier ones run on unchanged."]],
+		[5, "Deep Wounds", "Your critical strikes make the target bleed for another 30% of their damage over 9 s (a tick every 3 s). Every crit adds a bleed of its own: the earlier ones run on unchanged."],
+		[8, "Second Wind", "30% chance when hit (always on a crit taken): heals 3% of max health{hp:0.03} every 3 s for 9 s; refreshes, doesn't stack. While stunned, rooted or slowed you gain 5 rage a second"]],
 	"mage": [[2, "Arcane Domination", "Your mana pool is 20% larger, and every killing blow gives back 10% of your mana and resets the cooldown of Blink."]],
 	"warlock": [[3, "Fel Stamina", "Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],

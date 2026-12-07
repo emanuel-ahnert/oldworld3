@@ -147,14 +147,14 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 ## hidden in the woods. Deterministic per zone; opened ones are saved by key.
 ## Groups per kind: the zone types' numbers were made for zones a quarter of today's area; three
 ## times as many (a little thinner than before, for the frame rate).
-const GROUPS_PER := 4
+const GROUPS_PER := 6                ## groups per kind the zone lists (4 in the 1024 m zones before 0.34)
 const CAMP_R := 12.0             ## m round a group's spot that must be low, flat land (tents)
 
 
 func _place_chests(rng: RandomNumberGenerator, terrain: Terrain) -> void:
 	var spots: Array[Vector3] = []
 	for g in groups:
-		if spots.size() >= 6:
+		if spots.size() >= 8:
 			break
 		if EnemyData.get_kind(g.kind).tier == "elite" and not g.has("champion"):
 			# In the camp, a few metres from its middle, on level ground.
@@ -223,24 +223,37 @@ const LAND_TITLES := {
 }
 
 
-static func champion_name(type: String, seed: int) -> String:
+## A champion's name: by its zone, its place among the zone's champions (`slot`) and how many of
+## that place's bounties were handed in (`gen`: Quests.champion_gen; a new champion stands there
+## after each). The first champion of the first place keeps the name it always had.
+static func champion_name(type: String, seed: int, slot := 0, gen := 0) -> String:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([seed, "champion name"])
+	rng.seed = hash([seed, "champion name"]) if slot == 0 and gen == 0 else hash([seed, "champion name", slot, gen])
 	var names: Array = CHAMPION_NAMES.get(type, CHAMPION_NAMES.grassland)
 	var titles: Array = CHAMPION_TITLES + LAND_TITLES.get(type, [])
 	return "%s %s" % [names[rng.randi() % names.size()], titles[rng.randi() % titles.size()]]
 
 
-## One named champion per zone (design/world.md, 7): the zone's elite kind, far from the
-## settlement, a level above the zone's strongest enemies, with an orange marker on the map.
+## CHAMPIONS named champions per zone (design/world.md, 7): the zone's elite kind, far from the
+## settlement and from each other, a level above the zone's strongest enemies, with an orange
+## marker on the map. Named here as the first of their place; Quests.sync_champion renames them
+## after the bounties handed in.
+const CHAMPIONS := 3
+const CHAMPION_GAP := 160.0          ## m at least between two champions
+
+
 func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array[Vector3]) -> void:
 	var kinds: Array = zone.info.enemies.keys().filter(func(k): return EnemyData.get_kind(k).tier == "elite")
 	if kinds.is_empty():
 		return
 	var kind: String = kinds[0]
-	for tries in 2000:
-		var x := rng.randf_range(-210, 210)
-		var z := rng.randf_range(-210, 210)
+	var reach := Terrain.HALF - 190.0           # (clear of the border's mountains)
+	var mine: Array[Vector3] = []
+	for tries in 4000:
+		if mine.size() >= CHAMPIONS:
+			break
+		var x := rng.randf_range(-reach, reach)
+		var z := rng.randf_range(-reach, reach)
 		if Vector2(x, z).length() < ELITE_SAFE + 20.0 or terrain.normal_at(x, z).y < 0.9 or terrain.lake_distance(x, z) < 8.0 or terrain.road_distance(x, z) < 12.0:
 			continue
 		if not terrain.open_ground(x, z, CAMP_R):
@@ -250,20 +263,25 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 		if _near_dungeon(x, z):
 			continue
 		var pos := Vector3(x, terrain.height_at(x, z), z)
-		if placed.any(func(p): return p.distance_to(pos) < MIN_GAP):
+		if placed.any(func(p): return p.distance_to(pos) < MIN_GAP) or mine.any(func(p): return p.distance_to(pos) < CHAMPION_GAP):
 			continue
-		var name := champion_name(zone.type, zone._seed)
+		var slot := mine.size()
+		var name := champion_name(zone.type, zone._seed, slot)
 		var mods := ["Burning", "Swift", "Shielded", "Thorned", "Winged"]
 		var e := Enemy.new()
 		pos.y += 0.3
 		e.setup(kind, 5 * zone.difficulty + 1, pos + zone.position, name, mods[rng.randi() % mods.size()])
+		e.champion_slot = slot
 		add_child(e)
 		e.position = pos
 		var g: Array[Enemy] = [e]
 		e.group = g
 		zone.enemies.append(e)
 		groups.append({"kind": kind, "pos": pos, "members": [e], "champion": name})
-		return
+		mine.append(pos)
+		placed.append(pos)
+		if OS.get_cmdline_user_args().has("--champion-log"):
+			print("CHAMPION %s %d %s at %s, %.0f m out" % [Quests.key_of(zone.cell), slot, name, pos.snapped(Vector3.ONE), Vector2(x, z).length()])    # test
 
 
 func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberGenerator, terrain: Terrain) -> void:

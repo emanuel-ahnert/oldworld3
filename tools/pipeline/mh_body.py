@@ -1788,12 +1788,13 @@ if SEX == "male":
 
     def low_cheek(side):
         """The full beard's cheeks: in front (not the sideburns) the edge lower, from under the
-        cheekbone down to the mouth's corner (it covered the cheeks up to the eyes)."""
-        A = np.array((side * 0.072, EYE_Y + 0.03, EYE_Z - 0.03))
-        B = np.array((side * (LIP_W + 0.012), EYE_Y - 0.005, LIP_TOP + 0.008))
+        cheekbone down to the mouth's corner (it covered the cheeks up to the eyes; then still up
+        toward the nose: the edge lower there, the inner end at the moustache's height)."""
+        A = np.array((side * 0.072, EYE_Y + 0.03, EYE_Z - 0.042))
+        B = np.array((side * (LIP_W + 0.01), EYE_Y - 0.005, LIP_TOP + 0.002))
         nrm = np.cross(B - A, (0.0, 1.0, 0.0))
         nrm = nrm if nrm[2] > 0 else -nrm
-        return plane(A, nrm, (side * 0.05, EYE_Y - 0.005, EYE_Z - 0.02), 0.048)
+        return plane(A, nrm, (side * 0.045, EYE_Y - 0.005, EYE_Z - 0.03), 0.055)
 
     under_jaw = plane((0, EYE_Y, CHIN_Z + 0.004), (0, 0.5, -1.0))     # the underside back to the neck goes
     # The full beard: the short one's sideburns and jaw, lower on the cheeks, a little below the
