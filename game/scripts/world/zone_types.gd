@@ -78,6 +78,17 @@ const TYPES := {
 		"fog": Color(0.72, 0.82, 0.94), "sun": Color(1.0, 0.95, 0.84), "frozen_lakes": false,
 		"rock_tint": Color(1.12, 1.0, 0.8), "rock_moss": Color(0.42, 0.44, 0.2, 0.35),
 	},
+	# The sea (design/world.md 2.7): a zone of open water, nothing in it; the hero never enters
+	# one (the coast's deep-water wall, Terrain._build_sea_wall). Its neighbours have a matching
+	# coast on that side, instead of the mountains and the pass of a land border.
+	"ocean": {
+		"clouds": 0.4,
+		"name": "Sea",
+		"ground": {"grass": "res://assets/terrain/sand.png", "dirt": "res://assets/terrain/sand.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png"},
+		"ground_tint": Color(1, 1, 1), "snow": 0.0, "trees": {}, "bushes": false, "enemies": {},
+		"music": "mediterranean", "village_music": "harbor", "names": "ocean",
+		"fog": Color(0.7, 0.8, 0.92), "sun": Color(1.0, 0.96, 0.86), "frozen_lakes": false,
+	},
 	"unholy": {
 		"clouds": 0.75, "cloud_tint": Color(0.55, 0.55, 0.6),
 		"name": "Unholy lands",
@@ -105,6 +116,58 @@ const TYPES := {
 ## chance); south leads to the Desert (Middle Eastern or Ancient), east to the Unholy lands,
 ## west to the Mediterranean. Between them, on the diagonals, Grassland again.
 static func type_at(cell: Vector2i, seed: int) -> String:
+	if is_ocean(cell, seed):
+		return "ocean"
+	return land_type_at(cell, seed)
+
+
+## The sea's zones. The grid in blocks of 3 x 3: every third column and row of zones is always
+## land, and in a block's other 2 x 2 zones there is at most one sea, of one zone or two side by
+## side. So seas never run into each other (no more than two sea zones together), every land zone
+## keeps two land neighbours on the always-land lines, and all the land stays one connected
+## world. None round the start (the first ring). More of them off the Mediterranean.
+const OCEAN_CHANCE := {"mediterranean": 0.6, "grassland": 0.3, "north": 0.3, "desert": 0.2, "ancient": 0.2, "unholy": 0.2}
+
+
+static func is_ocean(cell: Vector2i, seed: int) -> bool:
+	if maxi(absi(cell.x), absi(cell.y)) < 2:
+		return false
+	var b := Vector2i(floori(cell.x / 3.0), floori(cell.y / 3.0))
+	var l := cell - b * 3
+	if l.x == 2 or l.y == 2:
+		return false
+	var land := land_type_at(b * 3, seed)
+	var r := float(absi(hash([seed, b.x, b.y, "sea"])) % 10000) / 10000.0
+	if r >= float(OCEAN_CHANCE.get(land, 0.25)):
+		return false
+	var shape := absi(hash([seed, b.x, b.y, "sea shape"]))
+	var a := shape % 2
+	var c := (shape / 2) % 2
+	match (shape / 4) % 3:
+		0:
+			return l == Vector2i(a, c)                     # one zone
+		1:
+			return l.y == c                                # two, side by side (east-west)
+	return l.x == a                                        # two, one above the other
+
+
+## A harbour town: a land zone with the sea on one side (one only), the shore close by the plaza,
+## a road down to it and a pier with boats (Terrain._plan_harbor, Waterfront). Every such zone of
+## the Mediterranean, three in ten of the others.
+static func harbor_town(cell: Vector2i, seed: int) -> bool:
+	if is_ocean(cell, seed):
+		return false
+	var n := 0
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if is_ocean(cell + d, seed):
+			n += 1
+	if n != 1:
+		return false
+	return land_type_at(cell, seed) == "mediterranean" or absi(hash([seed, cell.x, cell.y, "harbor"])) % 100 < 30
+
+
+## The land a zone has (its type without the sea): what an ocean zone's coasts are of.
+static func land_type_at(cell: Vector2i, seed: int) -> String:
 	if cell == Vector2i.ZERO:
 		return "grassland"
 	var vertical := absi(cell.y) >= absi(cell.x)

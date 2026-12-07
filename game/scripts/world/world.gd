@@ -19,6 +19,39 @@ const STACK_TIME := 1.2              ## s: a text this young still claims its sp
 ## being left behind in the world.
 ## Floating combat text. sticky (crits, like WoW): it pops in large, shrinks back and stays put
 ## for a moment before it rises and fades.
+## Fills a MultiMesh (TRANSFORM_3D, instance_count already set) in one go: its transforms
+## (and colours, custom data if it uses them) as one buffer. Set one instance at a time, each was
+## a call into the RenderingServer, and from the zone-building thread each was queued and run on
+## the main thread: thousands of them per zone, frames of 100+ ms while a zone was built.
+static func mm_fill(mm: MultiMesh, xf: Array, colors: Array = [], custom: Array = []) -> void:
+	var stride := 12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)
+	var buf := PackedFloat32Array()
+	buf.resize(xf.size() * stride)
+	var j := 0
+	for k in xf.size():
+		var t: Transform3D = xf[k]
+		var b := t.basis
+		buf[j] = b.x.x; buf[j + 1] = b.y.x; buf[j + 2] = b.z.x; buf[j + 3] = t.origin.x
+		buf[j + 4] = b.x.y; buf[j + 5] = b.y.y; buf[j + 6] = b.z.y; buf[j + 7] = t.origin.y
+		buf[j + 8] = b.x.z; buf[j + 9] = b.y.z; buf[j + 10] = b.z.z; buf[j + 11] = t.origin.z
+		j += 12
+		if mm.use_colors:
+			var c: Color = colors[k]
+			buf[j] = c.r; buf[j + 1] = c.g; buf[j + 2] = c.b; buf[j + 3] = c.a
+			j += 4
+		if mm.use_custom_data:
+			var d: Color = custom[k]
+			buf[j] = d.r; buf[j + 1] = d.g; buf[j + 2] = d.b; buf[j + 3] = d.a
+			j += 4
+	mm.buffer = buf
+
+
+## The diagnostics flags (--hitch-log, --zone-timing) on the command line, after the bare `--`
+## or not: without it Godot keeps them for itself (OS.get_cmdline_args) and the game never saw them.
+static func diag_flag(flag: String) -> bool:
+	return OS.get_cmdline_user_args().has(flag) or OS.get_cmdline_args().has(flag)
+
+
 static func float_text(pos: Vector3, text: String, color: Color, size := 48, follow: Node3D = null, sticky := false) -> void:
 	if root == null:
 		return

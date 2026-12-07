@@ -1328,7 +1328,7 @@ func _execute(a: Dictionary) -> void:
 			_melee_hit(float(a.power), "strike", 1.0)
 		"overwhelm":
 			overwhelm_until = 0.0
-			_melee_hit(float(a.power), "attack2", 1.0, true)
+			_melee_hit(float(a.power), "attack2", 1.0, true, 1.0)       # can't be dodged, always a critical hit
 		"battle_horn":
 			# Battle Horn: a blast on the war horn, 20 rage (no damage bonus any more); for a few
 			# seconds enemies hear it from half again as far (Enemy._aggro_radius).
@@ -3000,6 +3000,7 @@ func _physics_process(dt: float) -> void:
 	if global_position.y < ground - 2.0:
 		global_position.y = ground + 0.5
 		velocity = Vector3.ZERO
+	_deep_water(dt)
 	if t < _charge_until and _charge_target and not _charge_target.stats.dead:
 		_do_charge(dt)
 		return
@@ -4062,6 +4063,31 @@ func _boxed_in() -> bool:
 ## Flying over a lake or a river, he keeps to the water's surface (the wings bear him HOVER over
 ## it) instead of following the bed down under it. Landing there, he sinks to the bed as before
 ## (no fall: he is in the water).
+
+
+## In deep water (off the end of a pier, beyond the sea's wall: there is no swimming): after a
+## moment back where he last stood on dry land or in the shallows, with a word why.
+var _safe_at := Vector3.INF
+var _deep_for := 0.0
+const DEEP := 1.8                     ## m of water over his feet
+
+
+func _deep_water(dt: float) -> void:
+	if World.zones == null or World.dungeon or flying():
+		_deep_for = 0.0
+		return
+	var level: float = World.zones.water_level(global_position.x, global_position.z)
+	if is_nan(level) or global_position.y > level - DEEP:
+		_deep_for = 0.0
+		if is_on_floor():
+			_safe_at = global_position
+		return
+	_deep_for += dt
+	if _deep_for > 1.0 and _safe_at.is_finite():
+		global_position = _safe_at + Vector3(0, 0.3, 0)
+		velocity = Vector3.ZERO
+		_deep_for = 0.0
+		World.float_text(global_position + Vector3(0, 2.2, 0), "Too deep to swim", Color(0.6, 0.8, 1.0), 40, self)
 
 
 func _under_water() -> bool:

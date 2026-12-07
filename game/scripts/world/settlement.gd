@@ -182,6 +182,7 @@ func build(zone: Zone, seed: int) -> void:
 	mrng.seed = hash([seed, "merchant"])
 	merchant_name = Villager.MERCHANT_NAMES[mrng.randi() % Villager.MERCHANT_NAMES.size()]
 	for i in people.size():
+		Zone.breathe()
 		var pp: Array = people[i]
 		if not ResourceLoader.exists("res://assets/characters/%s/%s_color.png" % [pp[0], pp[0]]):
 			continue
@@ -193,6 +194,7 @@ func build(zone: Zone, seed: int) -> void:
 		add_child(v)
 	# The wizard (draws enchantments out of weapons into orbs: Player.extract_enchant), across
 	# the plaza from the merchant, by the notice board.
+	Zone.breathe()
 	var wz := Villager.new()
 	var wrng := RandomNumberGenerator.new()
 	wrng.seed = hash([seed, "wizard"])
@@ -202,6 +204,7 @@ func build(zone: Zone, seed: int) -> void:
 	wz.setup("wizard", WIZARD_AT, terrain, false, seed + 7)
 	add_child(wz)
 	# The gambler (Diablo 2 style: base items, what they are comes out once bought).
+	Zone.breathe()
 	var gb := Villager.new()
 	var grng := RandomNumberGenerator.new()
 	grng.seed = hash([seed, "gambler"])
@@ -214,6 +217,7 @@ func build(zone: Zone, seed: int) -> void:
 	gb.setup("gambler", GAMBLER_AT, terrain, false, seed + 9)
 	add_child(gb)
 	# The tanner (dyes armour), by his rack of hides and his vats.
+	Zone.breathe()
 	var tn := Villager.new()
 	var trng := RandomNumberGenerator.new()
 	trng.seed = hash([seed, "tanner"])
@@ -224,11 +228,15 @@ func build(zone: Zone, seed: int) -> void:
 	add_child(tn)
 	HideRack.build(self, terrain, RACK_AT, deg_to_rad(-55.0))
 	Well.build(self, terrain, Vector3(6, 0, -6), 0.3)
+	Zone.breathe()
+	Waterfront.harbor(self, terrain, rng)          # (a harbour town's pier and boats)
 	# The palisade round the village, open to the roads; two guards inside each gate, facing out.
+	Zone.breathe()
 	var wall := Palisade.new()
 	add_child(wall)
 	wall.build(terrain, seed)
 	for gi in wall.gates().size():
+		Zone.breathe()
 		var g: Dictionary = wall.gates()[gi]
 		var out: Vector3 = g.out
 		var side := Vector3(out.z, 0, -out.x)
@@ -245,12 +253,15 @@ func build(zone: Zone, seed: int) -> void:
 		_place("res://assets/buildings/shrine.glb", terrain, s, 2.8, rng.randf() * TAU, true)
 		_shrines.append(s)
 	for i in zone.graveyards.size():
+		Zone.breathe()
 		Graveyard.build(self, terrain, zone.graveyards[i], seed + 300 + i)
 	for i in zone.dungeons.size():
+		Zone.breathe()
 		if zone.dungeons[i].kind == "mausoleum":
 			Graveyard.build_big(self, terrain, zone.dungeons[i].pos, seed + 360 + i)
 		DungeonEntrance.build(self, terrain, zone, i)
 	for i in zone.farms.size():
+		Zone.breathe()
 		Farm.build(self, terrain, zone.farms[i], zone.type, zone.info, seed + 400 + i)
 	if zone.info.get("landmarks", false):
 		# Two obelisks in front of the temple (inn); each pyramid group: a big pyramid facing the
@@ -276,6 +287,7 @@ func build(zone: Zone, seed: int) -> void:
 
 
 func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: float, by_height := false) -> Node3D:
+	Zone.breathe()
 	if not ResourceLoader.exists(path):
 		return null
 	var n: Node3D = load(path).instantiate()

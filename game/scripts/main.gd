@@ -847,6 +847,8 @@ func _notification(what: int) -> void:
 
 func _parse_args() -> void:
 	var a := OS.get_cmdline_user_args()
+	if World.diag_flag("--hitch-log"):
+		a.append("--hitch-log")          # (also without the bare `--` before it)
 	var i := 0
 	while i < a.size():
 		var k: String = a[i].trim_prefix("--")
@@ -1006,8 +1008,16 @@ func _process(_dt: float) -> void:
 				print("UNLOAD-TEST zone %s at frame %d" % [k, _frame])
 				zones._retire(zones.zones[k])
 				zones.zones.erase(k)
+	if args.has("hitch-log") and _frame == 1:
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if args.has("hitch-log") and _dt > 0.1:
-		print("HITCH frame %d: %.0f ms at x %.0f z %.0f" % [_frame, _dt * 1000.0, player.global_position.x if player else 0.0, player.global_position.z if player else 0.0])     # test
+		# (process: scripts' _process; physics: the physics step(s); the rest the rendering, and
+		# the queued calls from the zone-building thread run on the main thread.)
+		var vp := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		print("HITCH frame %d: %.0f ms at x %.0f z %.0f (process %.0f, physics %.0f, render setup %.0f, draw cpu %.0f gpu %.0f)" % [_frame, _dt * 1000.0, player.global_position.x if player else 0.0, player.global_position.z if player else 0.0,
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			RenderingServer.get_frame_setup_time_cpu(), RenderingServer.viewport_get_measured_render_time_cpu(vp), RenderingServer.viewport_get_measured_render_time_gpu(vp)])     # test
 	_frame += 1
 	if args.has("dungeon") and _frame == 8:
 		var dz := zones.zone_at(player.global_position)

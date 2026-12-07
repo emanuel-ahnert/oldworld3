@@ -21,6 +21,7 @@ uniform float snow = 0.0;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float bare = 0.5;
 uniform float snow_line = 1000.0;   // snow caps on mountains above this height (per zone)
+uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // shores and sea beds, all zones (a zone's path may be cobbles)
 uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // plain soil, all zones          // 1 in snow zones: the "grass" texture is snow, keep it bright
 
 varying vec3 wpos;
@@ -154,8 +155,9 @@ void fragment() {
 	}
 	if (shore_w > 0.01) {
 		// Lake shores and beds: pale wet sand.
-		vec3 sand = hex_sample(dirt_tex, uv / 2.4, dpx.xz / 2.4, dpy.xz / 2.4);
-		sand = mix(vec3(dot(sand, vec3(0.33))), sand, 0.4) * vec3(0.82, 0.76, 0.62);
+		vec3 sand = hex_sample(sand_tex, uv / 1.5, dpx.xz / 1.5, dpy.xz / 1.5);
+		float sl = dot(sand, vec3(0.33));
+		sand = mix(vec3(0.6), vec3(sl), 0.45) * vec3(0.98, 0.9, 0.74);   // (its ripples, softened)
 		col = mix(col, sand, smoothstep(0.1, 0.6, shore_w));
 	}
 	float slope = 1.0 - wnorm.y;

@@ -25,6 +25,26 @@ var _seed := 0
 var _with_enemies := true
 const STEPS := 4
 
+## Building a zone in the background, gently: Godot runs the rendering calls a thread makes
+## (meshes, materials, instances) queued, on the main thread, all those made since the last
+## frame at once. Built flat out, a zone's thousands of them came in a few lumps: frames of
+## 100-150 ms. So the building thread works BREATH ms, then waits for the next frame
+## (breathe(), called between its pieces), and each frame gets only a little of it.
+const BREATH := 8.0
+static var _breath_from := 0
+
+
+## now: wait for the next frame anyway (after a batch of new meshes: their upload is what costs).
+static func breathe(now := false) -> void:
+	if OS.get_thread_caller_id() == OS.get_main_thread_id():
+		return                                 # (built at once on the main thread: ensure)
+	if not now and (Time.get_ticks_usec() - _breath_from) / 1000.0 < BREATH:
+		return
+	var f := Engine.get_process_frames()
+	while Engine.get_process_frames() == f:
+		OS.delay_msec(1)
+	_breath_from = Time.get_ticks_usec()
+
 
 ## Builds the whole zone at once (the start zone; blocks).
 func build(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
@@ -52,6 +72,8 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
 	terrain.compute(seed, self, world_seed)
+	if type == "ocean":
+		return                         # the sea: its floor and water only (no town, trees or monsters)
 	landmarks = Settlement.landmark_spots(terrain, info, seed)
 	scatter = Scatter.new()
 	scatter.name = "Scatter"
@@ -80,11 +102,13 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 func build_step(i: int) -> void:
 	var t0 := Time.get_ticks_usec()
 	_build_step(i)
-	if OS.get_cmdline_user_args().has("--zone-timing"):
+	if World.diag_flag("--zone-timing"):
 		print("ZONE %s step %d: %.1f ms" % [cell, i, (Time.get_ticks_usec() - t0) / 1000.0])
 
 
 func _build_step(i: int) -> void:
+	if type == "ocean" and i > 0:
+		return
 	match i:
 		0:
 			add_child(terrain)

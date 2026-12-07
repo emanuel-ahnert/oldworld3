@@ -8,6 +8,7 @@ const HALF := SIZE / 2
 const STEP := 2.0            ## meters between height samples
 const N := 673               ## samples per side (SIZE / STEP + 1)
 const CHUNK := 32            ## quads per chunk side (64 m)
+const COLL_TILES := 8        ## the ground's collision in 8 x 8 heightmaps (84 quads, 168 m each)
 const PLAZA_RADIUS := 22.0        ## flat settlement area (the bare-earth plaza is smaller)
 const ROAD_WIDTH := 4.0
 
@@ -85,7 +86,12 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 
+	_plan_coast(cell, world_seed, origin)
+	if ocean:
+		_compute_ocean(origin)
+		return
 	_make_crossings(cell, world_seed)
+	_plan_harbor()
 	_make_roads(rng)
 	# The landscape's own rng (the lakes' sequence stays as it was).
 	var frng := RandomNumberGenerator.new()
@@ -127,7 +133,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 			if not volcano.is_empty():
 				# Nor round the volcano and its lava lake (beyond its foot).
 				intr *= smoothstep(float(volcano.radius) * 1.15, float(volcano.radius) * 1.7, Vector2(x, z).distance_to(volcano.center))
-			var edge0 := maxf(absf(x), absf(z))           # the border's own line (the steep top)
+			var edge0 := _edge(x, z)                       # the border's own line (the steep top; not on a coast)
 			var edge := edge0 + intr                       # pushed in by the spurs (the slopes)
 			var r := ridge.get_noise_2d(x + origin.x, z + origin.y) * 0.5 + 0.5      # 0..1, sharp crests
 			# A mountain range, not a wall: slopes rising over 230 m with their own lumps and
@@ -147,20 +153,27 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 			dirt[j * N + i] = maxf(road, 1.0 - smoothstep(10.0, 15.0, d))
 	shore.resize(N * N)
 	shore.fill(0.0)
+	_apply_coast(origin)
 	_apply_features()
 	if OS.get_cmdline_user_args().has("--feature-log") and not volcano.is_empty():
 		var vc: Vector2 = volcano.center
 		print("VOLCANO h center %.1f  r/2 %.1f  rim %.1f  outside %.1f floor %s" % [height_at(vc.x, vc.y), height_at(vc.x + volcano.radius * 0.5, vc.y), height_at(vc.x + volcano.crater * 1.3, vc.y), height_at(vc.x + volcano.radius * 1.1, vc.y), volcano.get("floor")])
 	_carve_lakes(rng)
+	_plan_bridges()
 
 
 ## The node part (material, meshes, water, collision): on the main thread.
 func build() -> void:
 	_build_material()
+	Zone.breathe()
 	_build_meshes()
+	Zone.breathe()
 	_build_water()
+	Zone.breathe()
+	_build_sea()
 	_build_rivers()
 	_build_volcano()
+	_build_bridges()
 	_build_collision()
 
 
@@ -170,6 +183,8 @@ func _make_crossings(cell: Vector2i, world_seed: int) -> void:
 	crossings.clear()
 	var half := SIZE / 2
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if ZoneTypes.is_ocean(cell + d, world_seed):
+			continue                              # (a coast: no pass, no road)
 		var a: Vector2i = cell
 		var b: Vector2i = cell + d
 		var lo: Vector2i = a if (a.x < b.x or (a.x == b.x and a.y < b.y)) else b
@@ -183,7 +198,8 @@ func _make_crossings(cell: Vector2i, world_seed: int) -> void:
 ## (design/world.md, section 2). The hero can wade through them (at most about 1.2 m deep).
 func _carve_lakes(rng: RandomNumberGenerator) -> void:
 	lakes.clear()
-	var want := rng.randi_range(5, 9)            # (zones four times the area of the first ones)
+	_mouth_lake()
+	var want := rng.randi_range(5, 9) + lakes.size()     # (zones four times the area of the first ones)
 	var tries := 0
 	while lakes.size() < want and tries < 600:
 		tries += 1
@@ -191,7 +207,7 @@ func _carve_lakes(rng: RandomNumberGenerator) -> void:
 		var r := rng.randf_range(16.0, 28.0)
 		if c.length() < 90.0 or _road_distance(c) < r * 1.5 + 6.0:
 			continue
-		if river_distance(c.x, c.y) < r * 1.6 + 16.0 or _in_volcano(c, r + 20.0):
+		if river_distance(c.x, c.y) < r * 1.6 + 16.0 or _in_volcano(c, r + 20.0) or sea_distance(c.x, c.y) < r * 1.6 + 40.0:
 			continue
 		var bad := false
 		for l in lakes:
@@ -214,22 +230,64 @@ func _carve_lakes(rng: RandomNumberGenerator) -> void:
 			continue
 		var level := lo_h - 0.4
 		var ph := Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
-		lakes.append({"center": c, "radius": r, "level": level, "ph": ph})
-		var i0 := clampi(int((c.x - r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
-		var i1 := clampi(int((c.x + r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
-		var j0 := clampi(int((c.y - r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
-		var j1 := clampi(int((c.y + r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
-		for j in range(j0, j1 + 1):
-			for i in range(i0, i1 + 1):
-				var p := Vector2(-SIZE / 2 + i * STEP, -SIZE / 2 + j * STEP)
-				var d := p.distance_to(c) / (r * _shape(lakes[-1], p - c))
-				var k := j * N + i
-				if d < 1.0:
-					heights[k] = minf(heights[k], (level - 0.05) if frozen else (level - 1.2 * (1.0 - d * d) - 0.15))
-				elif d < 1.5:
-					var bank := level + 0.25 + (d - 1.0) * 1.2
-					heights[k] = lerpf(minf(heights[k], bank), heights[k], smoothstep(1.0, 1.5, d))
-				shore[k] = maxf(shore[k], 1.0 - smoothstep(0.85, 1.25, d))
+		_carve_lake(c, r, level, ph)
+
+
+## The lake a river ends in (no coast to run to): round its mouth, its water at the river's
+## level or lower (never above the ground round it), the river's last stretch led down to it.
+func _mouth_lake() -> void:
+	if rivers.is_empty() or not rivers[0].get("lake", false):
+		return
+	var rv: Dictionary = rivers[0]
+	var pts: PackedVector2Array = rv.pts
+	var levels: PackedFloat32Array = rv.levels
+	var c := pts[pts.size() - 1]
+	var lr := RandomNumberGenerator.new()
+	lr.seed = hash([c.x, c.y])
+	var r := lr.randf_range(32.0, 44.0)
+	var lo_h := INF
+	for k in 24:
+		var a := TAU * k / 24.0
+		var q := c + Vector2(cos(a), sin(a)) * r * 1.5
+		lo_h = minf(lo_h, height_at(q.x, q.y))
+	var level := minf(levels[levels.size() - 1], lo_h - 0.4)
+	# The river's last 60 m down to it.
+	var n := mini(15, levels.size())
+	var from := levels[levels.size() - n]
+	for i in n:
+		var k := levels.size() - n + i
+		levels[k] = minf(levels[k], lerpf(from, level, float(i + 1) / n))
+	rv["levels"] = levels
+	_carve_lake(c, r, level, Vector3(lr.randf() * TAU, lr.randf() * TAU, lr.randf() * TAU))
+	# Its water ends a little past the lake's shore (two clear surfaces over each other showed as
+	# a darker band across the lake).
+	var l: Dictionary = lakes[lakes.size() - 1]
+	var keep := pts.size()
+	while keep > 2 and pts[keep - 1].distance_to(c) < r * _shape(l, pts[keep - 1] - c) - 3.0:
+		keep -= 1
+	pts.resize(keep)
+	levels.resize(keep)
+	rv["pts"] = pts
+	rv["levels"] = levels
+
+
+func _carve_lake(c: Vector2, r: float, level: float, ph: Vector3) -> void:
+	lakes.append({"center": c, "radius": r, "level": level, "ph": ph})
+	var i0 := clampi(int((c.x - r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
+	var i1 := clampi(int((c.x + r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
+	var j0 := clampi(int((c.y - r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
+	var j1 := clampi(int((c.y + r * 1.6 + SIZE / 2) / STEP), 0, N - 1)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var p := Vector2(-SIZE / 2 + i * STEP, -SIZE / 2 + j * STEP)
+			var d := p.distance_to(c) / (r * _shape(lakes[-1], p - c))
+			var k := j * N + i
+			if d < 1.0:
+				heights[k] = minf(heights[k], (level - 0.05) if frozen else (level - 1.2 * (1.0 - d * d) - 0.15))
+			elif d < 1.5:
+				var bank := level + 0.25 + (d - 1.0) * 1.2
+				heights[k] = lerpf(minf(heights[k], bank), heights[k], smoothstep(1.0, 1.5, d))
+			shore[k] = maxf(shore[k], 1.0 - smoothstep(0.85, 1.25, d))
 
 
 ## Irregular shoreline: the lake's radius varies with the direction.
@@ -240,7 +298,7 @@ func _shape(l: Dictionary, v: Vector2) -> float:
 
 
 func is_water(x: float, z: float) -> bool:
-	if river_distance(x, z) < 0.0:
+	if river_distance(x, z) < 0.0 or in_sea(x, z):
 		return true
 	for l in lakes:
 		if Vector2(x, z).distance_to(l.center) < float(l.radius) * 1.1:
@@ -256,6 +314,8 @@ func water_level(x: float, z: float) -> float:
 	var rl := river_level(x, z)
 	if not is_nan(rl):
 		return rl
+	if in_sea(x, z):
+		return SEA_LEVEL
 	for l in lakes:
 		if Vector2(x, z).distance_to(l.center) < float(l.radius) * 1.45 and float(l.level) > height_at(x, z):
 			return float(l.level)
@@ -264,7 +324,7 @@ func water_level(x: float, z: float) -> float:
 
 ## Distance from a point to the nearest lake's shore (negative inside a lake).
 func lake_distance(x: float, z: float) -> float:
-	var best := river_distance(x, z)
+	var best := minf(river_distance(x, z), sea_distance(x, z))
 	for l in lakes:
 		var v := Vector2(x, z) - Vector2(l.center)
 		best = minf(best, v.length() - float(l.radius) * _shape(l, v))
@@ -373,6 +433,15 @@ func _make_roads(rng: RandomNumberGenerator) -> void:
 		pts.append(cr)
 		pts.insert(0, dir * PLAZA_EDGE)
 		roads.append(pts)
+	if not harbor.is_empty():
+		# Down to the harbour: from the plaza to the pier's foot on the shore.
+		var hd := _road_exit(harbor.dir)
+		var root: Vector2 = harbor.root
+		var hp := PackedVector2Array([hd * PLAZA_EDGE, hd * (PLAZA_RADIUS + 10.0)])
+		var mid := (hd * (PLAZA_RADIUS + 10.0) + root) * 0.5
+		hp.append(mid + (root - mid).orthogonal().normalized() * rng.randf_range(-6.0, 6.0))
+		hp.append(root)
+		roads.append(hp)
 
 
 func _road_distance(p: Vector2) -> float:
@@ -461,6 +530,7 @@ func _build_material() -> void:
 	material.set_shader_parameter("rock_top_tex", load(top if ResourceLoader.exists(top) else g.rock))
 	material.set_shader_parameter("noise_tex", _noise())
 	material.set_shader_parameter("soil_tex", load("res://assets/terrain/dirt.png"))
+	material.set_shader_parameter("sand_tex", load(g.get("sand", "res://assets/terrain/sand.png")))
 	material.set_shader_parameter("bare", float(zone.info.get("bare", 0.5)) if zone else 0.5)
 	material.set_shader_parameter("snow_line", float(zone.info.get("snow_line", 1000.0)) if zone else 1000.0)
 	material.set_shader_parameter("rock_tint", zone.info.get("rock_tint", Color.WHITE) if zone else Color.WHITE)
@@ -479,6 +549,8 @@ func _build_meshes() -> void:
 	var chunks := (N - 1) / CHUNK
 	for cj in chunks:
 		for ci in chunks:
+			if (cj * chunks + ci) % 24 == 23:
+				Zone.breathe(true)             # (each chunk a new mesh: a few at a time to the GPU)
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for j in range(cj * CHUNK, cj * CHUNK + CHUNK + 1):
@@ -551,16 +623,31 @@ func _build_border(body: StaticBody3D) -> void:
 
 
 func _build_collision() -> void:
+	# In COLL_TILES x COLL_TILES heightmaps (sharing their edge rows), a few at a time: the zone's
+	# whole heightmap in one (673 x 673 samples) the physics took on the main thread in one frame
+	# of 100+ ms.
+	_build_sea_wall()
 	var body := StaticBody3D.new()
 	body.name = "TerrainCollision"
-	var shape := HeightMapShape3D.new()
-	shape.map_width = N
-	shape.map_depth = N
-	shape.map_data = heights
-	var cs := CollisionShape3D.new()
-	cs.shape = shape
-	cs.scale = Vector3(STEP, 1.0, STEP)
-	body.add_child(cs)
+	var q := (N - 1) / COLL_TILES                 # quads per tile side
+	for tj in COLL_TILES:
+		for ti in COLL_TILES:
+			if (tj * COLL_TILES + ti) % 8 == 7:
+				Zone.breathe(true)
+			var data := PackedFloat32Array()
+			data.resize((q + 1) * (q + 1))
+			for j in q + 1:
+				for i in q + 1:
+					data[j * (q + 1) + i] = heights[(tj * q + j) * N + ti * q + i]
+			var shape := HeightMapShape3D.new()
+			shape.map_width = q + 1
+			shape.map_depth = q + 1
+			shape.map_data = data
+			var cs := CollisionShape3D.new()
+			cs.shape = shape
+			cs.scale = Vector3(STEP, 1.0, STEP)
+			cs.position = Vector3(-HALF + (ti * q + q * 0.5) * STEP, 0.0, -HALF + (tj * q + q * 0.5) * STEP)
+			body.add_child(cs)
 	add_child(body)
 	# The border's wall on its own layer (BORDER_LAYER): the hero and monsters stop at it, the
 	# camera's arm doesn't (it would be pushed about near the border).
@@ -651,12 +738,18 @@ static func _line_dist(p: Vector2, pts: PackedVector2Array) -> float:
 ## A mountain ridge: from one side across the zone to another (or most of the way: a spur),
 ## never through the settlement; the roads cross it at passes.
 func _plan_ridge(rng: RandomNumberGenerator) -> void:
+	var lands: Array[int] = []
+	for k in 4:
+		if _land_sides[k]:
+			lands.append(k)
 	for tries in 30:
 		var sa := rng.randi() % 4
 		var sb := (sa + 1 + rng.randi() % 3) % 4
+		if not _land_sides[sa]:
+			sa = lands[rng.randi() % lands.size()]
 		var a := _side_point(sa, rng.randf_range(-HALF * 0.75, HALF * 0.75), 30.0)
 		var b := _side_point(sb, rng.randf_range(-HALF * 0.75, HALF * 0.75), 30.0)
-		if rng.randf() < 0.35:
+		if not _land_sides[sb] or rng.randf() < 0.35:
 			b = a.lerp(b, rng.randf_range(0.55, 0.75))          # a spur that stops in the open
 		if _seg_dist(Vector2.ZERO, a, b) < FEATURE_SAFE + 40.0:
 			continue
@@ -664,15 +757,42 @@ func _plan_ridge(rng: RandomNumberGenerator) -> void:
 		return
 
 
-## A river: from the mountains on one side to those on another, winding, never through the
-## settlement; shallow enough to wade (fords where roads cross).
+## A river: from the mountains on one side, winding, never through the settlement, down to the
+## sea when the zone has a coast (its mouth a little out in it), else into a lake out in the
+## open (_carve_lakes makes it); shallow enough to wade (fords where roads cross, and bridges).
 func _plan_river(rng: RandomNumberGenerator) -> void:
-	for tries in 30:
-		var sa := rng.randi() % 4
-		var sb := (sa + 1 + rng.randi() % 3) % 4
+	var lands: Array[int] = []
+	var seas: Array[int] = []
+	for k in 4:
+		if _land_sides[k]:
+			lands.append(k)
+		else:
+			seas.append(k)
+	for tries in 40:
+		var sa: int = lands[rng.randi() % lands.size()]
 		var a := _side_point(sa, rng.randf_range(-HALF * 0.7, HALF * 0.7), 70.0)
-		var b := _side_point(sb, rng.randf_range(-HALF * 0.7, HALF * 0.7), 70.0)
-		if _seg_dist(Vector2.ZERO, a, b) < FEATURE_SAFE + 30.0:
+		if not _seas.is_empty() and _coast_sd(a + _crag_origin).x < 160.0:
+			continue                           # (its spring in the mountains, not by the sea)
+		var b: Vector2
+		var to_lake := seas.is_empty()
+		if not to_lake:
+			# To the shore across the zone from a point on the sea's side, a little out to sea.
+			var sb: int = seas[rng.randi() % seas.size()]
+			var e := _side_point(sb, rng.randf_range(-HALF * 0.6, HALF * 0.6), 0.0)
+			var inward := Vector2(-signf(e.x), 0) if absf(e.x) >= HALF - 0.1 else Vector2(0, -signf(e.y))
+			var t := 0.0
+			while t < HALF and _coast_sd(e + inward * t + _crag_origin).x < 0.0:
+				t += 4.0
+			if t >= HALF - 100.0:
+				continue
+			b = e + inward * maxf(t - 25.0, 0.0)
+		else:
+			# Into a lake out in the open: away from the settlement and the roads.
+			var ang := rng.randf() * TAU
+			b = Vector2(cos(ang), sin(ang)) * rng.randf_range(260.0, 460.0)
+			if _road_distance(b) < 70.0:
+				continue
+		if _seg_dist(Vector2.ZERO, a, b) < FEATURE_SAFE + 30.0 or a.distance_to(b) < 300.0:
 			continue
 		var raw := _wander(rng, a, b, 0.22)
 		# Even spacing (~4 m) for the carving and the water's surface.
@@ -683,7 +803,7 @@ func _plan_river(rng: RandomNumberGenerator) -> void:
 			var n := maxi(1, int(p.distance_to(q) / 4.0))
 			for i in range(1, n + 1):
 				pts.append(p.lerp(q, float(i) / n))
-		rivers.append({"pts": pts, "levels": PackedFloat32Array(), "width": rng.randf_range(6.0, 9.0)})
+		rivers.append({"pts": pts, "levels": PackedFloat32Array(), "width": rng.randf_range(6.0, 9.0), "lake": to_lake})
 		return
 
 
@@ -698,6 +818,8 @@ func _plan_volcano(rng: RandomNumberGenerator) -> void:
 			continue
 		if maxf(absf(c.x), absf(c.y)) + rad * 1.3 > HALF - 60.0:
 			continue                    # its foot and lava lake clear of the border's mountains
+		if not _seas.is_empty() and _coast_sd(c + _crag_origin).x < rad * 1.4 + 40.0:
+			continue                    # (and of the sea)
 		volcano = {"center": c, "radius": rad, "height": rng.randf_range(85.0, 110.0), "crater": rng.randf_range(18.0, 24.0)}
 		# Lava flows down the flank (the first, the main one, away from the village: it feeds the
 		# lava lake beyond the foot), each its own wander.
@@ -757,7 +879,11 @@ func minimap_texture() -> ImageTexture:
 		for i in n:
 			var m: float = _mtn[(j * 4) * N + i * 4]
 			var a := clampf((m - 2.0) / 25.0, 0.0, 1.0)
-			img.set_pixel(i, j, Color(rock.r, rock.g, rock.b, 0.15 + a * 0.4) if m > 2.0 else Color(0, 0, 0, 0))
+			var k := (j * 4) * N + i * 4
+			if not _coast.is_empty() and _coast[k] < 20.0 and heights[k] < SEA_LEVEL:
+				img.set_pixel(i, j, Color(0.2, 0.4, 0.66, 0.95))           # the sea
+			else:
+				img.set_pixel(i, j, Color(rock.r, rock.g, rock.b, 0.15 + a * 0.4) if m > 2.0 else Color(0, 0, 0, 0))
 	_map_tex = ImageTexture.create_from_image(img)
 	return _map_tex
 
@@ -815,6 +941,8 @@ func _apply_features() -> void:
 			if b_open:
 				ends = minf(ends, smoothstep(0.0, 90.0, p.distance_to(b_end)))
 			var pass_ := smoothstep(6.0, 26.0, _road_distance(p))     # the roads go over passes
+			if not _coast.is_empty():
+				pass_ *= smoothstep(20.0, 140.0, _coast[k])          # (a headland: down to the shore)
 			var add := prof * hgt * (0.55 + 0.6 * c) * ends
 			heights[k] += (add + _crags(p.x, p.y, add)) * pass_
 			_mtn[k] += (add + _crags(p.x, p.y, add)) * pass_)
@@ -891,6 +1019,9 @@ func _apply_features() -> void:
 		for pass_i in 3:
 			for i in range(1, levels.size() - 1):
 				levels[i] = minf(levels[i], (levels[i - 1] + levels[i] * 2.0 + levels[i + 1]) / 4.0)
+		if not _seas.is_empty():
+			for i in levels.size():
+				levels[i] = maxf(levels[i], SEA_LEVEL)          # (its mouth: at the sea's surface)
 		rv["levels"] = levels
 		var reach := wid * 2.2
 		var touched := _river_touched
@@ -1236,3 +1367,358 @@ func _build_lava(m: ShaderMaterial) -> void:
 		glow.omni_range = float(lk.radius) * 3.0
 		glow.position = lake.position + Vector3(0, 6.0, 0)
 		add_child(glow)
+
+
+# --- The sea (design/world.md 2.7) ------------------------------------------------------------
+# An ocean zone (ZoneTypes.is_ocean) is open water. A zone beside one (or with one at a corner)
+# has a coast toward it: no border mountains or pass on that side, the land coming down to a
+# beach or a cliff, a shelf under shallow water, and at the sea zone's edge the open sea's floor.
+# All of it from world coordinates and the sea zones round the zone, so two zones always agree
+# where they meet. Small islands lie off the shore; harbour towns (ZoneTypes.harbor_town) have
+# their shore close by the plaza, a road down to it and a pier (Waterfront).
+
+const SEA_LEVEL := -6.0              ## the sea's surface, the same everywhere
+const SEA_FLOOR := 16.0              ## m under it: the open sea's floor
+const COAST_FADE := 60.0             ## m into a coastal zone from the sea zone's edge where its floor is the open sea's
+const HARBOR_SHORE := 90.0           ## m from a harbour town's plaza to its shore
+const SEA_WALL := 1.3                ## m deep: where the hero and monsters stop (the sea's wall)
+var ocean := false                   ## this zone is the sea
+var harbor := {}                     ## a harbour town's: {dir, root (the shore), tip (the pier's end)}
+var bridges: Array[Dictionary] = []  ## {pos, dir, span, level, h0, h1, top}: where a road crosses a river
+var _seas: Array[Vector2i] = []      ## the sea zones round this one (itself too)
+var _bays: Array[Dictionary] = []    ## harbour towns' bays: {sea, dir (sea -> town), center (world)}
+var _land_sides := [true, true, true, true]   ## +x, -x, +z, -z: a land border (mountains, a pass) or the sea
+var _coast := PackedFloat32Array()   ## per sample: m from the shore (+ inland, - out to sea); empty: no coast
+var _coastn: FastNoiseLite           ## the shore's line
+var _cliffn: FastNoiseLite           ## beaches or cliffs
+var _floorn: FastNoiseLite           ## the sea floor's lumps
+var _isln: FastNoiseLite             ## islands
+var _wiggle: FastNoiseLite           ## coves and points along the shore
+var _world_seed := 1
+
+
+func _plan_coast(cell: Vector2i, world_seed: int, origin: Vector2) -> void:
+	ocean = zone != null and zone.type == "ocean"
+	_world_seed = world_seed
+	_seas.clear()
+	_bays.clear()
+	_coast = PackedFloat32Array()
+	harbor = {}
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			if ZoneTypes.is_ocean(cell + Vector2i(dx, dy), world_seed):
+				_seas.append(cell + Vector2i(dx, dy))
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for k in 4:
+		_land_sides[k] = not ZoneTypes.is_ocean(cell + dirs[k], world_seed)
+	if _seas.is_empty():
+		return
+	_coastn = FastNoiseLite.new()
+	_coastn.seed = world_seed + 601
+	_coastn.frequency = 1.0 / 260.0
+	_coastn.fractal_octaves = 2
+	_cliffn = FastNoiseLite.new()
+	_cliffn.seed = world_seed + 602
+	_cliffn.frequency = 1.0 / 220.0
+	_floorn = FastNoiseLite.new()
+	_floorn.seed = world_seed + 603
+	_floorn.frequency = 1.0 / 120.0
+	_isln = FastNoiseLite.new()
+	_isln.seed = world_seed + 604
+	_isln.frequency = 1.0 / 70.0
+	_wiggle = FastNoiseLite.new()
+	_wiggle.seed = world_seed + 605
+	_wiggle.frequency = 1.0 / 45.0
+	for o in _seas:
+		for d: Vector2i in dirs:
+			if ZoneTypes.harbor_town(o + d, world_seed):
+				_bays.append({"sea": o, "dir": d, "center": Vector2((o + d).x, (o + d).y) * SIZE})
+
+
+## How far in from the sea zone's edge its shore runs, at q on that edge (world): 60-280 m, a
+## harbour town's bay reaching in to HARBOR_SHORE from its plaza.
+func _inset(q: Vector2, o: Vector2i) -> float:
+	var base := 170.0 + 110.0 * _coastn.get_noise_2d(q.x, q.y)
+	for b in _bays:
+		if b.sea != o:
+			continue
+		var d: Vector2i = b.dir
+		var c: Vector2 = b.center
+		var on := (d.x != 0 and absf(q.x - (o.x * SIZE + d.x * HALF)) < 0.01) or (d.y != 0 and absf(q.y - (o.y * SIZE + d.y * HALF)) < 0.01)
+		if on:
+			var along := (q.y - c.y) if d.x != 0 else (q.x - c.x)
+			base += (HALF - HARBOR_SHORE - base) * exp(-pow(along / 300.0, 2.0))
+	return base
+
+
+## (m from the shore, + inland / - out to sea; m from the nearest sea zone's edge) at a world point.
+func _coast_sd(pw: Vector2) -> Vector2:
+	var best := INF
+	var dmin := INF
+	for o in _seas:
+		var lo := Vector2(o.x * SIZE - HALF, o.y * SIZE - HALF)
+		var q := pw.clamp(lo, lo + Vector2(SIZE, SIZE))
+		var d := pw.distance_to(q)
+		dmin = minf(dmin, d)
+		if d < 700.0:
+			best = minf(best, d - _inset(q, o))
+	if best < INF:
+		best += _wiggle.get_noise_2d(pw.x, pw.y) * 14.0
+	return Vector2(best, dmin)
+
+
+## The border's own line for the rim (Terrain.compute): the nearest land border (a coast has no
+## mountains); 0 when there is none (a sea zone).
+func _edge(x: float, z: float) -> float:
+	var e := 0.0
+	if _land_sides[0]:
+		e = maxf(e, x)
+	if _land_sides[1]:
+		e = maxf(e, -x)
+	if _land_sides[2]:
+		e = maxf(e, z)
+	if _land_sides[3]:
+		e = maxf(e, -z)
+	return e
+
+
+func _sea_floor(pw: Vector2) -> float:
+	return SEA_LEVEL - SEA_FLOOR + _floorn.get_noise_2d(pw.x, pw.y) * 3.0
+
+
+## A sea zone: its floor, nothing else (no roads, rim, lakes or features).
+func _compute_ocean(origin: Vector2) -> void:
+	heights.resize(N * N)
+	dirt.resize(N * N)
+	dirt.fill(0.0)
+	shore.resize(N * N)
+	shore.fill(1.0)
+	_mtn.resize(N * N)
+	_mtn.fill(0.0)
+	_coast.resize(N * N)
+	for j in N:
+		for i in N:
+			var pw := Vector2(-HALF + i * STEP, -HALF + j * STEP) + origin
+			heights[j * N + i] = _sea_floor(pw)
+			_coast[j * N + i] = -HALF
+
+
+func _apply_coast(origin: Vector2) -> void:
+	if _seas.is_empty():
+		return
+	_coast.resize(N * N)
+	for j in N:
+		for i in N:
+			var k := j * N + i
+			var pw := Vector2(-HALF + i * STEP, -HALF + j * STEP) + origin
+			var sd := _coast_sd(pw)
+			_coast[k] = sd.x
+			if sd.x > 340.0:
+				continue
+			var c := clampf(_cliffn.get_noise_2d(pw.x, pw.y) * 1.3 + 0.35, 0.0, 1.0)     # 0 a beach .. 1 a cliff
+			var h := heights[k]
+			if sd.x >= 0.0:
+				var bw := lerpf(32.0, 4.0, c)
+				var beach := SEA_LEVEL + 0.35 + minf(sd.x, bw) * 0.05
+				var top := maxf(h, SEA_LEVEL + 1.5 + c * 16.0)
+				var near := lerpf(beach, top, smoothstep(bw, bw + lerpf(110.0, 9.0, c), sd.x))
+				var keep := smoothstep(bw + 140.0, bw + 320.0, sd.x)
+				heights[k] = maxf(lerpf(near, h, keep), SEA_LEVEL + 0.3)
+				_mtn[k] *= keep
+				shore[k] = maxf(shore[k], 1.0 - smoothstep(bw * 0.7, bw + 6.0, sd.x))
+			else:
+				var under := -sd.x
+				var floor_ := _sea_floor(pw)
+				var hh := maxf(SEA_LEVEL - 0.3 - under * lerpf(0.05, 0.3, c), floor_)
+				hh = lerpf(floor_, hh, smoothstep(0.0, COAST_FADE, sd.y))
+				# Islands: off the shore, clear of the sea zone's edge.
+				var isl := _isln.get_noise_2d(pw.x, pw.y)
+				var it := smoothstep(0.42, 0.62, isl) * smoothstep(COAST_FADE, COAST_FADE + 60.0, sd.y) * smoothstep(30.0, 70.0, under)
+				if it > 0.0:
+					hh = lerpf(hh, SEA_LEVEL + 2.0 + isl * 6.0, it)
+				heights[k] = hh
+				_mtn[k] = 0.0
+				shore[k] = 1.0
+				dirt[k] = 0.0
+
+
+## Whether a point (zone-local) is under the sea.
+func in_sea(x: float, z: float) -> bool:
+	if _coast.is_empty():
+		return false
+	return _coast[_sample(x, z)] < 20.0 and height_at(x, z) < SEA_LEVEL
+
+
+## m from the sea's shore (negative in it; an island counts as sea: nothing is put there but
+## trees, Scatter); INF without a coast.
+func sea_distance(x: float, z: float) -> float:
+	if _coast.is_empty():
+		return INF
+	var s := _coast[_sample(x, z)]
+	return s if s >= 0.0 else minf(s, -1.0)
+
+
+## An island's dry land (trees grow there; the hero can't get there).
+func on_island(x: float, z: float) -> bool:
+	return not _coast.is_empty() and _coast[_sample(x, z)] < -20.0 and height_at(x, z) > SEA_LEVEL + 0.6
+
+
+## A harbour town (ZoneTypes.harbor_town): its shore toward the sea, a road down to it, the pier.
+func _plan_harbor() -> void:
+	if zone == null or not ZoneTypes.harbor_town(zone.cell, _world_seed):
+		return
+	var dirs := [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]
+	var dir := Vector2.ZERO
+	for k in 4:
+		if not _land_sides[k]:
+			dir = dirs[k]
+	if dir == Vector2.ZERO:
+		return
+	var origin := Vector2(zone.position.x, zone.position.z)
+	var t := 40.0
+	while t < HALF and _coast_sd(origin + dir * t).x > 3.0:
+		t += 2.0
+	if t >= HALF:
+		return
+	harbor = {"dir": dir, "root": dir * (t - 4.0), "tip": dir * (t + 50.0)}
+
+
+## The sea's water: a plane at SEA_LEVEL over every 64 m square that has sea in it (all of a sea
+## zone), shaders/sea (deeper blue further out, foam along the shore).
+func _build_sea() -> void:
+	if _coast.is_empty():
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var chunks := (N - 1) / CHUNK
+	var any := false
+	for cj in chunks:
+		for ci in chunks:
+			var wet := ocean
+			if not wet:
+				for j in range(cj * CHUNK, cj * CHUNK + CHUNK + 1, 2):
+					for i in range(ci * CHUNK, ci * CHUNK + CHUNK + 1, 2):
+						var k := j * N + i
+						if _coast[k] < 20.0 and heights[k] < SEA_LEVEL + 0.2:
+							wet = true
+							break
+					if wet:
+						break
+			if not wet:
+				continue
+			any = true
+			var x0 := -HALF + ci * CHUNK * STEP
+			var z0 := -HALF + cj * CHUNK * STEP
+			var w := CHUNK * STEP
+			for v in [Vector3(x0, 0, z0), Vector3(x0 + w, 0, z0), Vector3(x0, 0, z0 + w), Vector3(x0 + w, 0, z0), Vector3(x0 + w, 0, z0 + w), Vector3(x0, 0, z0 + w)]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v + Vector3(0, SEA_LEVEL, 0))
+	if not any:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.material_override = _sea_material()
+	mi.name = "Sea"
+	add_child(mi)
+
+
+static var _sea_mat: ShaderMaterial
+
+
+static func _sea_material() -> ShaderMaterial:
+	if _sea_mat == null:
+		_sea_mat = ShaderMaterial.new()
+		_sea_mat.shader = load("res://shaders/sea.gdshader")
+		var nt := NoiseTexture2D.new()
+		nt.width = 256
+		nt.height = 256
+		nt.seamless = true
+		nt.as_normal_map = true
+		nt.bump_strength = 5.0
+		var fn := FastNoiseLite.new()
+		fn.frequency = 0.03
+		nt.noise = fn
+		_sea_mat.set_shader_parameter("wave_normal", nt)
+	return _sea_mat
+
+
+## The sea's wall: where the water gets SEA_WALL deep, the hero and monsters stop (BORDER_LAYER:
+## the camera's arm passes). Along the edges between deep and shallow 4 m cells, so it follows the
+## shore and rings the islands; in small bodies (Scatter's reason: freeing one with all of them
+## took long).
+func _build_sea_wall() -> void:
+	if _coast.is_empty() or ocean:
+		return
+	var deep := func(i: int, j: int) -> bool:
+		var k := j * N + i
+		return _coast[k] < 0.0 and heights[k] < SEA_LEVEL - SEA_WALL
+	var bodies := {}
+	var add := func(at: Vector3, size: Vector3) -> void:
+		var key := Vector2i(floori(at.x / 160.0), floori(at.z / 160.0))
+		var b: StaticBody3D = bodies.get(key)
+		if b == null:
+			b = StaticBody3D.new()
+			b.name = "SeaWall_%d_%d" % [key.x, key.y]
+			b.collision_layer = BORDER_LAYER
+			b.collision_mask = 0
+			add_child(b)
+			bodies[key] = b
+		var box := BoxShape3D.new()
+		box.size = size
+		var o := b.create_shape_owner(b)
+		b.shape_owner_add_shape(o, box)
+		b.shape_owner_set_transform(o, Transform3D(Basis(), at))
+	var g := 2                            # (every second sample: 4 m cells)
+	var cell := g * STEP
+	var y := SEA_LEVEL - 2.0
+	for j in range(0, N - g, g):
+		for i in range(0, N - g, g):
+			var here: bool = deep.call(i, j)
+			var x := -HALF + i * STEP
+			var z := -HALF + j * STEP
+			if here != deep.call(i + g, j):
+				add.call(Vector3(x + cell * 0.5, y, z), Vector3(0.6, 5.2, cell + 0.6))
+			if here != deep.call(i, j + g):
+				add.call(Vector3(x, y, z + cell * 0.5), Vector3(cell + 0.6, 5.2, 0.6))
+
+
+## Where a road crosses a river: a bridge (Waterfront.bridge), its ends on the banks.
+func _plan_bridges() -> void:
+	bridges.clear()
+	if rivers.is_empty():
+		return
+	var rv: Dictionary = rivers[0]
+	var rp: PackedVector2Array = rv.pts
+	var wid := float(rv.width)
+	for road in roads:
+		for k in road.size() - 1:
+			var a := road[k]
+			var b := road[k + 1]
+			for m in rp.size() - 1:
+				var hit: Variant = Geometry2D.segment_intersects_segment(a, b, rp[m], rp[m + 1])
+				if hit == null:
+					continue
+				var pos: Vector2 = hit
+				if bridges.any(func(o): return pos.distance_to(o.pos) < 30.0):
+					continue
+				if not _seas.is_empty() and _coast_sd(pos + _crag_origin).x < 25.0:
+					continue                  # (at its mouth on the beach: none)
+				var dir := (b - a).normalized()
+				var span := wid * 2.0 + 12.0
+				var e0 := pos - dir * span * 0.5
+				var e1 := pos + dir * span * 0.5
+				var level: float = rv.levels[m]
+				var h0 := height_at(e0.x, e0.y)
+				var h1 := height_at(e1.x, e1.y)
+				bridges.append({"pos": pos, "dir": dir, "span": span, "level": level, "h0": h0, "h1": h1,
+					"top": maxf(level + 2.4, maxf(h0, h1) + 0.5), "width": 4.2})
+
+
+func _build_bridges() -> void:
+	if OS.get_cmdline_user_args().has("--feature-log") and not rivers.is_empty():
+		var rp: PackedVector2Array = rivers[0].pts
+		print("RIVER %s to %s (%s), %d bridges %s" % [zone.cell if zone else Vector2i.ZERO, rp[rp.size() - 1].snapped(Vector2.ONE), "a lake" if rivers[0].get("lake", false) else "the sea",
+			bridges.size(), bridges.map(func(b): return b.pos.snapped(Vector2.ONE))])     # test
+	for b in bridges:
+		Waterfront.bridge(self, b, zone.type if zone else "grassland")

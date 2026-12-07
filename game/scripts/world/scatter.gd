@@ -106,7 +106,7 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 				continue
 			if terrain.road_distance(px, pz) < Terrain.ROAD_WIDTH + 2.0:
 				continue
-			if terrain.lake_distance(px, pz) < 4.0 or terrain.barren(px, pz):
+			if (terrain.lake_distance(px, pz) < 4.0 and not terrain.on_island(px, pz)) or terrain.barren(px, pz):
 				continue
 			var blocked := false
 			for q in avoid:
@@ -167,34 +167,49 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 		_oases(terrain, rng, placed)
 
 
+## The trunks', boulders' and canopies' colliders: shapes on static bodies, one per COLLIDER_CELL
+## square and kind, straight on the body (shape owners, no CollisionShape3D nodes). One body with
+## all of a zone's ~12500 shape nodes took about a second to free (each removal walks all the
+## others): the freeze on leaving a zone behind. Small bodies, each freed on its own
+## (Zones._free_some), cost under a millisecond apiece.
+const COLLIDER_CELL := 160.0
+var _bodies := {}
+
+
+func _collide(kind: String, at: Vector3, shape: Shape3D) -> void:
+	var key := [kind, floori(at.x / COLLIDER_CELL), floori(at.z / COLLIDER_CELL)]
+	var b: StaticBody3D = _bodies.get(key)
+	if b == null:
+		b = StaticBody3D.new()
+		b.name = "%s_%d_%d" % key
+		if kind == "CanopyCollision":
+			# Canopies only stop the camera (layer 8), so it doesn't end up inside the foliage.
+			b.collision_layer = 8
+			b.collision_mask = 0
+		add_child(b)
+		_bodies[key] = b
+	var o := b.create_shape_owner(b)
+	b.shape_owner_add_shape(o, shape)
+	b.shape_owner_set_transform(o, Transform3D(Basis(), at))
+
+
 ## Multimeshes and colliders from compute()'s data: on the main thread.
 func build() -> void:
+	_bodies.clear()
 	var placed := _placed
-	var colliders := StaticBody3D.new()
-	colliders.name = "TreeCollision"
-	add_child(colliders)
-	# Canopies only stop the camera (layer 8), so it doesn't end up inside the foliage.
-	var canopies := StaticBody3D.new()
-	canopies.name = "CanopyCollision"
-	canopies.collision_layer = 8
-	canopies.collision_mask = 0
-	add_child(canopies)
-	for tr: Array in _trunks:
+	for ti in _trunks.size():
+		if ti % 256 == 0:
+			Zone.breathe()
+		var tr: Array = _trunks[ti]
 		var origin: Vector3 = tr[0]
 		var hgt: float = tr[1]
-		var cs := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new()
 		cyl.radius = tr[2]
 		cyl.height = 4.0
-		cs.shape = cyl
-		cs.position = origin + Vector3(0, 2.0, 0)
-		colliders.add_child(cs)
-		var cc := CollisionShape3D.new()
+		_collide("TreeCollision", origin + Vector3(0, 2.0, 0), cyl)
 		var sph := SphereShape3D.new()
 		sph.radius = hgt * 0.28
-		cc.shape = sph
-		cc.position = origin + Vector3(0, hgt * 0.62, 0)
-		canopies.add_child(cc)
+		_collide("CanopyCollision", origin + Vector3(0, hgt * 0.62, 0), sph)
 	for kind in KINDS:
 		var spec: Dictionary = KINDS[kind]
 		if not ResourceLoader.exists(spec.path):
@@ -212,22 +227,23 @@ func build() -> void:
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = mesh
 			mm.instance_count = list.size()
+			Zone.breathe()
+			var xf := []
+			xf.resize(list.size())
 			for k in list.size():
 				var t: Transform3D = list[k][0]
 				var s: float = list[k][1] / aabb.size.y
 				# Scale to the wanted height and put the model's bottom on the ground.
 				var local := Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s))
-				mm.set_instance_transform(k, t * local)
+				xf[k] = t * local
 				if kind == "boulder":
 					# Boulders block like walls (the hero, monsters, line of sight): a cylinder a
 					# little inside the rock's footprint, as tall as it stands out of the ground.
-					var bc := CollisionShape3D.new()
 					var cy := CylinderShape3D.new()
 					cy.radius = maxf(0.3, 0.5 * maxf(aabb.size.x, aabb.size.z) * s * 0.85)
 					cy.height = maxf(0.5, float(list[k][1]) - float(spec.sink))
-					bc.shape = cy
-					bc.position = t.origin + Vector3(0, float(spec.sink) + cy.height * 0.5, 0)
-					colliders.add_child(bc)
+					_collide("TreeCollision", t.origin + Vector3(0, float(spec.sink) + cy.height * 0.5, 0), cy)
+			World.mm_fill(mm, xf)
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.visibility_range_end = view_range
@@ -247,7 +263,20 @@ func build() -> void:
 
 ## First mesh of a glTF scene and its bounds. Generated models are a single mesh on an
 ## untransformed node, so the node transform is ignored.
+## The prepared tree models, path + tint + snow -> {mesh, aabb}: shared by all zones. (Made anew
+## for each zone, every tree model's whole geometry went to the GPU again each time a zone was
+## built: frames of 100+ ms on the main thread, where those uploads are done.)
+static var _models := {}
+
+
 func _load_mesh(path: String, tint := Color.WHITE, snow := 0.0) -> Dictionary:
+	var key := "%s|%s|%.3f" % [path, tint, snow]
+	if not _models.has(key):
+		_models[key] = _make_mesh(path, tint, snow)
+	return _models[key]
+
+
+func _make_mesh(path: String, tint: Color, snow: float) -> Dictionary:
 	var scene: Node3D = load(path).instantiate()
 	var found := scene.find_children("*", "MeshInstance3D", true, false)
 	if found.is_empty():

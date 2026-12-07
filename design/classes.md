@@ -32,7 +32,7 @@ From Oldworld2 (HP × 4, see [mechanics.md](mechanics.md#3-stats)); growth per l
 | 1 | **Auto-attack** | Punch (fallback) | Swing timer from the weapon (2H 2.6 s, 1H 1.8 s); hits give rage | — | — |
 | 1 | **Heavy Strike** | Power 50, 15 rage | Instant strong hit, power 50 | 15 rage | GCD |
 | 1 | **Battle Cry** | Attack +1 stage | Attack +25% for 2 min; usable out of combat. Costs nothing and gives 10 rage, so a fight can start with a Heavy Strike sooner | 0, gives 10 rage | 2 min |
-| 2 | **Overwhelm** | After a dodge or miss | Usable for 5 s after the target dodges or a Smoke miss; power 100, can't be dodged | 5 rage | GCD |
+| 2 | **Overwhelm** | After a dodge or miss | Usable for 5 s after the target dodges or a Smoke miss; power 100, can't be dodged, always a critical hit | 5 rage | GCD |
 | 2 | **Rend** | Bleed 10 rounds | Bleed: 1/32 of max HP every 3 s for 15 s | 10 rage | GCD |
 | 3 | **Enrage** (perk: always on) | On crits taken | Taking a crit (or 30% on any hit) gives +25% damage for 12 s | — | — |
 | 4 | **Superior Specimen** (perk, new) | — | 20% faster movement; sprinting drains stamina half as fast | — | — |

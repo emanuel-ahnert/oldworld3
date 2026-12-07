@@ -74,6 +74,8 @@ func _draw_map() -> void:
 				ground = Color(0.5, 0.52, 0.32, 0.85)
 			"unholy":
 				ground = Color(0.28, 0.3, 0.24, 0.85)
+			"ocean":
+				ground = Color(0.2, 0.4, 0.66, 0.95)
 		# The whole zone (it was a 400 m square from the first, smaller zones: the rest of a
 		# 1024 m zone showed as dark patches).
 		v.draw_rect(Rect2(_w(o - Vector2(Terrain.HALF, Terrain.HALF)), Vector2(Terrain.SIZE, Terrain.SIZE) * k), ground)
@@ -110,6 +112,8 @@ func _draw_map() -> void:
 			v.draw_polyline(pts, Color(0.42, 0.43, 0.46) if z.type == "north" else Color(0.55, 0.42, 0.3), 2.0)
 		for c in t.crossings:
 			v.draw_circle(_w(o + c), 4.0, Color(1, 0.9, 0.5))
+		if t.ocean:
+			continue                           # (the sea: no town)
 		v.draw_rect(Rect2(_w(o + Vector2(-12, -38)), Vector2(14, 14) * k), Color(0.95, 0.85, 0.6))     # inn
 		var tw := _w(o + Vector2(0, -52))
 		var fnt := get_theme_default_font()
@@ -163,6 +167,10 @@ func _draw_map() -> void:
 			var dw := Vector2(z.position.x + dg.pos.x, z.position.z + dg.pos.z)
 			if dw.distance_to(_center) < 150.0 or dw == quest_to:
 				_cave_mark(v, _w(dw), dw == quest_to)
+	# The way to this zone's town (its plaza), in the inn's colour, under the quests' arrows.
+	var here := World.zones.zone_at(player.global_position)
+	if here and not here.terrain.ocean:
+		_rim_arrow(v, Vector2(here.position.x, here.position.z), Color(0.95, 0.85, 0.6))
 	if quest_to != Vector2.INF:
 		_rim_arrow(v, quest_to, Color(1, 0.62, 0.15))
 	# A champion a quest wants: an arrow the same way, cyan like the quest targets' dots.

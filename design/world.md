@@ -40,6 +40,39 @@
 - Walkable: slopes up to 45°; steeper is a wall.
 - Collision: Godot `HeightMapShape3D` per chunk.
 
+### 2.1 Sea, coasts, rivers and bridges (0.36)
+
+- **Ocean zones** (`ZoneTypes.is_ocean`, type `ocean`): open sea, nothing else (no town, trees
+  or monsters; the minimap shows no town and no arrow there). Placed per 3×3 block of zones: at
+  most one sea in a block, a single zone or a pair (east–west or north–south), never in its
+  last row or column and never in the first ring round the start. So no more than two ocean
+  zones ever touch and no land is cut off. Chance per block by land: Mediterranean 60%,
+  Grassland and North 30%, the deserts and Unholy lands 20%. About 7% of zones are sea.
+- **Coasts** (`Terrain._plan_coast`, `_apply_coast`): every zone looks at the ocean zones round
+  it (its 3×3) and measures each point's distance to their squares in world space, so the
+  shore matches across zone borders. The shore runs 60–280 m inside the ocean zone's
+  neighbours (noise along it, plus coves and points). Its look varies with noise: a sand beach
+  (32 m wide) or low cliffs up to 16 m; inland the normal terrain returns over 140–320 m. No
+  mountain rim on a sea side, no crossing to an ocean zone. Small **islands** lie off the shore.
+  Sea level −6 m, the floor 16 m below it.
+- **Harbour towns** (`ZoneTypes.harbor_town`): a land zone with exactly one ocean neighbour,
+  always in the Mediterranean, otherwise 30%. A bay brings the shore to ~90 m from the plaza,
+  a road leads down to a timber **pier** with rowing and sailing boats tied up (bobbing), and a
+  rowing boat lies on the beach (`Waterfront.harbor`).
+- **The water** (`shaders/sea.gdshader`): turquoise over sand in the shallows, deep blue
+  further out (from the depth buffer), waves, foam along the shore. Beaches and lake shores
+  use sand in every land (`sand_tex`; a zone's path texture can be cobbles).
+- **No swimming:** an invisible wall stands where the sea gets ~1.3 m deep
+  (`Terrain._build_sea_wall`); should the hero ever stand deeper than 1.8 m for a second, he is
+  put back where he last stood safely ("Too deep to swim", `Player._deep_water`).
+- **Rivers** start on a land side and run into the sea (a zone with a coast) or into a lake
+  (32–44 m) inside the zone (`_plan_river`, `_mouth_lake`).
+- **Bridges** where a road crosses a river (`_plan_bridges`, `Waterfront.bridge`): an arched
+  stone bridge with parapets in the Mediterranean and the deserts, a timber one on posts with
+  rails elsewhere. Walkable; monsters wade the ford under it.
+- Tests: `--feature river` (every zone has a river), `--feature-log` (rivers, bridges). Seed 1
+  (test runs): ocean at (-2,-2)/(-2,-3) and (-3,0)/(-3,1); harbour town (-2,0).
+
 ## 3. The Grassland (v1)
 
 - Meadows, farmland at the edges, small forests of oaks and birches, a river or lakes, bushes,

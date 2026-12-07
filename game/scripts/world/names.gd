@@ -4,6 +4,11 @@ extends RefCounted
 ## the seed decides, so a zone always has the same name.
 
 const LISTS := {
+	"oadj": ["Wine-Dark", "Azure", "Whispering", "Shining", "Restless", "Silver", "Glass", "Sapphire", "Windward",
+		"Sunlit", "Quiet", "Grey", "Endless", "Salt", "Deep", "Stormy", "Gull", "Coral"],
+	"oname": ["Thalassa", "Corvo", "Merrow", "Ondine", "Kelpa", "Saltmere", "Nerissa", "Brinemouth", "Aegir",
+		"Pelagia", "Skerry", "Dolphin", "Seafoam", "Halcyon", "Tidewater"],
+	"oplace": ["Sea", "Waters", "Deep", "Gulf", "Sound", "Reach", "Shallows", "Expanse"],
 	"gstart": ["Bramble", "Willow", "Oak", "Ash", "Thorn", "Mead", "Fern", "Hazel", "Clover", "Elder",
 		"Briar", "Moss", "Barley", "Rowan", "Sorrel", "Alder", "Heather", "Linden", "Marigold", "Primrose",
 		"Thistle", "Yarrow", "Bracken", "Cress", "Mallow", "Sedge", "Tansy", "Wheat", "Rye", "Larch",
@@ -73,6 +78,12 @@ const LISTS := {
 }
 
 const PATTERNS := {
+	"ocean": [
+		"{oadj} Sea",
+		"Sea of {oname}",
+		"The {oadj} {oplace}",
+		"{oname} {oplace}",
+	],
 	"ancient": [
 		"{eplace} {es1}{es2}{es3}",
 		"{eplace} {es1}{es2}{es3} {eepithet}",
@@ -119,6 +130,7 @@ const PATTERNS := {
 
 ## Town names: one word from the land's syllables ("Thornwick", "Frostvik", "Ravenmora").
 const TOWN_PATTERNS := {
+	"ocean": ["{oname}"],
 	"grassland": ["{gstart}{gend}"],
 	"north": ["{nstart}{nend}"],
 	"desert": ["{ds1}{ds2}{ds3}", "Al-{ds1}{ds2}{ds3}"],

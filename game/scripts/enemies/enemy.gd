@@ -779,7 +779,7 @@ func _physics_process(dt: float) -> void:
 							_swing_at = t + stats.swing_time / stats.buff_mult("attack_speed")
 							_auto_attack()
 					# Spread out around the hero instead of stacking on one spot.
-					var sep := _separation(to_player, dist)
+					var sep := _separation(to_player, dist, speed == 0.0)
 					if sep.length() > 0.05:
 						want = (want * (1.0 if speed > 0.0 else 0.0) + sep).normalized()
 						speed = maxf(speed, 2.5)
@@ -1115,10 +1115,15 @@ func _sees_player(t: float) -> bool:
 	return _sight
 
 
-const SPACING := 0.6                ## of two enemies' radii together they keep apart
+const SPACING := 0.6                ## of two enemies' radii together they keep apart at least
+## ...and what they would rather keep, both radii and this (as before 0.31): standing at the hero
+## they drift apart to it, gently, so their nameplates don't overlap; on the way in (a corridor,
+## a crowd round the hero) only SPACING holds and they squeeze past each other.
+const SPACING_PREFER := 0.3
+const PREFER_PUSH := 0.5
 
 
-func _separation(to_player: Vector3, dist: float) -> Vector3:
+func _separation(to_player: Vector3, dist: float, standing := false) -> Vector3:
 	var sep := Vector3.ZERO
 	var me: float = data.radius
 	for o in World.enemies:
@@ -1131,8 +1136,13 @@ func _separation(to_player: Vector3, dist: float) -> Vector3:
 		# is, for the fight); kept apart by both radii and more, two blocked a maze corridor
 		# with room to spare.
 		var min_d: float = (me + float(o.data.radius)) * SPACING
+		var away := d / l if l > 0.01 else Vector3(randf() - 0.5, 0, randf() - 0.5)
 		if l < min_d:
-			sep += (d / l if l > 0.01 else Vector3(randf() - 0.5, 0, randf() - 0.5)) * (min_d - l)
+			sep += away * (min_d - l)
+		if standing:
+			var pref: float = me + float(o.data.radius) + SPACING_PREFER
+			if l < pref:
+				sep += away * (pref - l) * PREFER_PUSH
 	var keep := me + 0.5
 	if dist < keep:
 		sep -= Vector3(to_player.x, 0, to_player.z).normalized() * (keep - dist) * 2.0

@@ -89,7 +89,7 @@ func _process(_dt: float) -> void:
 	Enemy.prepare_some(4.0)
 	_free_some()
 	var t0 := Time.get_ticks_usec()
-	var timing := OS.get_cmdline_user_args().has("--zone-timing")
+	var timing := World.diag_flag("--zone-timing")
 	while not _staging.is_empty() and (Time.get_ticks_usec() - t0) / 1000.0 < ATTACH_BUDGET:
 		var pc: Array = _staging.pop_front()
 		var t1 := Time.get_ticks_usec()
@@ -201,7 +201,7 @@ func ensure_here(p: Vector3) -> bool:
 func _attach(cell: Vector2i, z: Zone, with_enemies := true) -> void:
 	var ta := Time.get_ticks_usec()
 	add_child(z)
-	if OS.get_cmdline_user_args().has("--zone-timing"):
+	if World.diag_flag("--zone-timing"):
 		print("ZONE %s add_child (terrain): %.1f ms" % [cell, (Time.get_ticks_usec() - ta) / 1000.0])      # test
 	zones[cell] = z
 	LocalPath.forget()                 # (new obstacles)

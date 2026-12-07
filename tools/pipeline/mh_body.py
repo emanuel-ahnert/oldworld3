@@ -1383,10 +1383,10 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     # Great helm: a cylinder with rounded corners from below the chin to a flat top.
     # (Round, not a long oval from the nose's tip to the back of the head: centred a little
     # forward so it still clears the nose.)
-    z0, zt = CHIN_Z - 0.035, TOP_Z + 0.03
+    z0, zt = CHIN_Z - 0.03, TOP_Z + 0.018
     GCY = HCY - (FACE_F - HRB) / 2
-    R = (FACE_F + HRB) / 2 + 0.024
-    rx = max(HRX + 0.03, R * 0.94)
+    R = (FACE_F + HRB) / 2 + 0.014
+    rx = max(HRX + 0.018, R * 0.86)                         # (+3 cm and R * 0.94: a bucket over the head)
     rf = rb = R
     rings = [ring(z, rx + 0.006 * (1 - (z - z0) / (zt - z0)), rf, rb, 2.3, cy=GCY) for z in np.arange(z0, zt, 0.005)]
     rings.append(ring(zt, rx - 0.004, rf - 0.004, rb - 0.004, 2.3, cy=GCY))
@@ -1421,7 +1421,7 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     # Kettle hat: a low crown with a flattened top on a wide brim that dips at its edge.
     zb = EYE_Z + 0.026
     DIP = 0.07                                              # the crown reaches down the back of the head
-    rx2, rf2, rb2 = HRX + 0.028, HRF + 0.032, HRB + 0.03
+    rx2, rf2, rb2 = HRX + 0.02, HRF + 0.024, HRB + 0.022
     rings = [ring(zb - 0.028, rx2 + 0.085, rf2 + 0.085, rb2 + 0.085, dip=DIP), ring(zb - 0.012, rx2 + 0.055, rf2 + 0.055, rb2 + 0.055, dip=DIP),
              ring(zb, rx2 + 0.004, rf2 + 0.004, rb2 + 0.004, dip=DIP)]
     H = zt + 0.0 - zb
@@ -1436,7 +1436,7 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     rings = []
     for t in np.linspace(0.0, 1.0, 44):
         k = max((1 - t) ** 0.55, 0.02)          # (fuller: with ** 0.8 the skull came through near the top)
-        rings.append(ring(zc + t * (TOP_Z + 0.075 - zc), (HRX + 0.028) * k, (HRF + 0.03) * k, (HRB + 0.028) * k,
+        rings.append(ring(zc + t * (TOP_Z + 0.065 - zc), (HRX + 0.02) * k, (HRF + 0.022) * k, (HRB + 0.02) * k,
                           dip=0.075 * max(0.0, 1 - t / 0.45)))       # (the dip spread out: it folded over; the point lower)
     v_, f_ = loft(rings, cap_top=True)
     # The nasal: a solid bar riveted to the rim's front, straight down and standing clear of the
@@ -1445,7 +1445,7 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
         band = HD[(np.abs(HD[:, 2] - z) < 0.006) & (np.abs(HD[:, 0]) < 0.015)]
         return float(band[:, 1].min()) if len(band) else HCY - FACE_F
     z_top, z_bot = zc + 0.016, EYE_Z - 0.05
-    y_top = HCY - (HRF + 0.03) + 0.003                           # (just inside the rim's front)
+    y_top = HCY - (HRF + 0.022) + 0.003                           # (just inside the rim's front)
     y_bot = min(nose_y(z) for z in np.arange(z_bot, zc, 0.004)) - 0.014
     rows = []
     for z in np.linspace(z_top, z_bot, 14):
@@ -1467,7 +1467,7 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     # low point, a ridge down the middle front and back, one wide eye slit right across and a
     # narrow breathing slit below it (a cross with the ridge above), a little flare at the neck.
     rings = []
-    zp = TOP_Z + 0.115                                      # the point
+    zp = TOP_Z + 0.095                                      # the point
     zs0 = TOP_Z - 0.07                                      # where the skull starts to close in
     for z in np.arange(z0 - 0.01, zp, 0.004):
         if z < zs0:

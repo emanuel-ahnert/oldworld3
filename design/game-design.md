@@ -86,8 +86,9 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 - Hero frame (health, rage), target frame (name, level, health, elite marker), action bar with
   cooldown sweeps, cast bar, XP bar, money, floating combat text, zone name on entering.
 - Main menu: Continue, New game (seed), Settings, Quit.
-- Minimap (top right: roads, lakes, settlement, shrines, crossings, enemies, champion) and a
-  world map (M) of the zones visited and seen.
+- Minimap (top right: roads, lakes, the sea, settlement, shrines, crossings, enemies, champion;
+  off the map, an arrow at its rim points to the zone's town) and a world map (M) of the zones
+  visited and seen.
 
 ## 7. Death and Checkpoints
 

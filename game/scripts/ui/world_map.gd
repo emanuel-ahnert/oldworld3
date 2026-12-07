@@ -9,6 +9,7 @@ const CELL := 94.0
 const COLORS := {
 	"grassland": Color(0.36, 0.58, 0.3), "north": Color(0.82, 0.87, 0.93), "desert": Color(0.85, 0.7, 0.42),
 	"ancient": Color(0.93, 0.8, 0.52), "mediterranean": Color(0.45, 0.66, 0.8), "unholy": Color(0.42, 0.3, 0.46),
+	"ocean": Color(0.2, 0.4, 0.68),
 }
 
 static var instance: WorldMap     ## the one in the game (the wizard's teleport opens it to pick)
