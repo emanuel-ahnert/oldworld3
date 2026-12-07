@@ -646,6 +646,7 @@ func _level_passives() -> void:
 	stats.cheat_death_cd = 120.0 if has_passive("Cheat Death") else 0.0
 	stats.prey_on_weak = has_passive("Prey on the Weak")
 	stats.poison_resist = has_passive("Poison Resistance")
+	stats.deep_wounds = has_passive("Deep Wounds")
 	var mm := 1.2 if has_passive("Arcane Domination") else 1.0      # mage perk: 20% more mana
 	if mm != stats.mana_mult:
 		stats.mana_mult = mm
@@ -2026,13 +2027,18 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 
 
 ## Sudden Death (warrior, level 12), on every hit that lands: 10% of the time a blow of 10% of
-## the target's max health on top; and a target left below 20% of its health dies at once.
+## the target's max health on top (30% on a common one); and a target that was already below 20% of its health when
+## the hit landed dies at once. (Judged by its health after the hit, a big blow from 35% down
+## to 15% finished it too: a one-shot from well above 20%.)
 func _sudden_death(e: Enemy) -> void:
 	if not has_passive("Sudden Death") or e.stats.dead:
 		return
+	var low := e.stats.hp_before_hit < e.stats.max_hp * 0.2
 	if randf() < 0.1:
-		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * 0.1)), false, stats)
-	if not e.stats.dead and e.stats.hp < e.stats.max_hp * 0.2:
+		# 30% against the common ones (no champion, no dungeon champion or boss), else 10%.
+		var trash := e.rank == "" and e.champion == ""
+		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * (0.3 if trash else 0.1))), false, stats)
+	if not e.stats.dead and low:
 		e.stats.take_damage(e.stats.hp, false, stats)
 		World.float_text(e.global_position + Vector3(0, 2.0, 0), "Sudden Death", Color(1.0, 0.3, 0.2), 40, e)
 		Audio.sfx("crit", -2.0)
@@ -3459,6 +3465,11 @@ func near_tanner() -> bool:
 	return Combatant.now() < tanner_until
 
 
+## By any of the town's vendors (merchant, gambler, tanner, wizard): each buys the hero's things.
+func near_vendor() -> bool:
+	return near_merchant() or near_gambler() or near_tanner() or near_wizard()
+
+
 ## At a town's tanner: the armour piece `it` (worn or in the bags) dyed `dye` (or given that
 ## finish), for Items.dye_cost.
 func dye_item(it: Dictionary, dye: String) -> void:
@@ -3571,7 +3582,7 @@ func extract_enchant(i: int) -> void:
 
 ## At a merchant or a gambler (he buys back too): sells bag item i.
 func sell(i: int) -> void:
-	if i < 0 or i >= bag.size() or not (near_merchant() or near_gambler()):
+	if i < 0 or i >= bag.size() or not near_vendor():
 		return
 	var it: Dictionary = bag[i]
 	var price := Items.sell_price(it)

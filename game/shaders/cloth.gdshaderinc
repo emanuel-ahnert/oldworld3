@@ -20,6 +20,9 @@ uniform bool lames = false;              // plate: bands drawn on (unused: the p
 // leather 1 studs (rivets in rows), 2 tooled (a pressed lattice); plate 1 gilt edges,
 // 2 etched bands; scale 1 rows of two colours.
 uniform int pattern = 0;
+// Hair: how much finer the strands and locks are (a whole number: the strands go round the head
+// without a seam). Beards 4 (Humanoid: their strands were as coarse as the scalp's, in streaks).
+uniform float hair_fine = 1.0;
 uniform vec4 tint2 : source_color = vec4(0.7, 0.55, 0.25, 1.0);
 // Detail textures (tools/pipeline/detail_textures.py), mipmapped: the fine patterns stay right at
 // every distance (computed per pixel they shimmered, or, faded out, looked like plastic).
@@ -87,10 +90,11 @@ void fragment() {
 		// Hair: strands running down from the crown, gathered in locks, a ragged edge.
 		float th = UV2.x;
 		float ph = UV2.y;
-		float wave = sin(ph * 26.0 + th * 6.2831 * 3.0) * 0.006;
-		vec2 lp = vec2((th + wave) * 28.0, ph * 2.5);
-		float locks = fbm(lp, 28.0);
-		float strands = texture(hair_tex, vec2(th + wave, ph * 5.0 / 8.0)).r;
+		float hf = hair_fine;
+		float wave = sin(ph * 26.0 * hf + th * 6.2831 * 3.0 * hf) * 0.006 / hf;
+		vec2 lp = vec2((th + wave) * 28.0 * hf, ph * 2.5 * hf);
+		float locks = fbm(lp, 28.0 * hf);
+		float strands = texture(hair_tex, vec2((th + wave) * hf, ph * 5.0 / 8.0 * max(1.0, hf * 0.4))).r;      // (finer across, still long)
 		c *= 0.72 + 0.4 * strands + 0.3 * (locks - 0.5);
 		c *= mix(0.75, 1.0, smoothstep(0.0, 0.35, edge));
 		if (edge < 0.4 * (1.0 - locks) - 0.06) {

@@ -2,7 +2,7 @@ class_name Inventory
 extends CanvasLayer
 ## The bags window (B or I): a paper doll on the left (the hero, live, the equipped items in
 ## slots round it; click one to take it off), the hero's numbers,
-## the bag (click: equip or drink, right-click at a merchant: sell, elsewhere: throw away, asked
+## the bag (click: equip or drink, right-click at a vendor: sell, elsewhere: throw away, asked
 ## once) and, close to an inn, the
 ## merchant's goods (click to buy). Doesn't pause the game.
 
@@ -88,7 +88,7 @@ func _ready() -> void:
 	_money = _text(17)
 	mid.add_child(_money)
 	var hint := _text(13)
-	hint.text = "Click: equip / drink / use    Right-click: sell at a merchant or gambler, else throw away\nHover for details    B or I closes"
+	hint.text = "Click: equip / drink / use    Right-click: sell at a vendor, else throw away\nHover for details    B or I closes"
 	hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
 	mid.add_child(hint)
 
@@ -543,8 +543,8 @@ func _rebuild() -> void:
 			b.pressed.connect(player.equip.bind(i))
 			b.gui_input.connect(func(ev: InputEvent):
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
-					# At a merchant: sell; anywhere else: throw away (asked once first).
-					if player.near_merchant() or player.near_gambler():
+					# At a vendor (any of them): sell; anywhere else: throw away (asked once first).
+					if player.near_vendor():
 						player.sell(i)
 					else:
 						player.discard(i))

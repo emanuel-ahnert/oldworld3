@@ -124,7 +124,7 @@ From Oldworld2, with rounds replaced by ticks every 3 s. Damage and healing over
 
 - Radii shrink by 1 m per level the hero is above the enemy (minimum 4 m) and grow by 1 m per
   level below it, as in WoW.
-- **Social pull:** when an enemy enters combat, members of its group within 10 m join.
+- **Social pull:** when an enemy enters combat, members of its group within 10 m join (only the one pulled calls; no chain).
 - **Threat:** v1 is single-player with one hero, so every enemy simply attacks the hero.
 - **Leash:** an enemy that is dragged more than 40 m from its spawn point and hasn't taken
   damage for 6 s runs back, heals to full and resets. It ignores the hero on the way back. While

@@ -280,28 +280,27 @@ func _visual_top() -> float:
 	return top
 
 
-static var _matted := {}
 const FURRED := ["wolf", "direwolf", "snowwolf", "bear", "boar", "bats", "spider"]
 const HAIRY := ["wolf", "direwolf", "snowwolf", "bear", "boar"]     ## shaders/fur
 
 
 ## The generated models come with a metal map (metallic 1.0): fur and hide then shine like
 ## steel in the moonlight. Creatures are never metal; furred ones are fully rough (matte).
-## Once per model (the materials are shared by all its instances).
+## Once per mesh (the materials are shared by all its instances): marked on the mesh itself,
+## not remembered by the file: once no instance was left the model was freed, loaded again
+## glossy, and a path "done" skipped it (dire wolves shone at night after a zone change).
 ## Spirits: see-through bodies of light in their element's colour (shaders/ghost).
 ## (The wisp a deeper blue and denser: pale blue on snow was hardly there.) Glow colour, core alpha.
 const GHOSTS := {"wisp": [Color(0.25, 0.5, 1.0), 0.55], "ember": [Color(1.0, 0.45, 0.12), 0.3], "windspirit": [Color(0.62, 0.95, 0.95), 0.3]}
 
 
 static func _matte(n: Node, path: String) -> void:
-	if _matted.has(path):
-		return
-	_matted[path] = true
 	var kind := path.get_file().get_basename().trim_suffix("_rig")
 	if GHOSTS.has(kind):
 		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-			if mi.mesh == null:
+			if mi.mesh == null or mi.mesh.has_meta("matte"):
 				continue
+			mi.mesh.set_meta("matte", true)
 			var box := mi.mesh.get_aabb()
 			for i in mi.mesh.get_surface_count():
 				var old := mi.mesh.surface_get_material(i) as StandardMaterial3D
@@ -318,8 +317,9 @@ static func _matte(n: Node, path: String) -> void:
 		return
 	var furred := FURRED.has(kind)
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null:
+		if mi.mesh == null or mi.mesh.has_meta("matte"):
 			continue
+		mi.mesh.set_meta("matte", true)
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
 			if mat == null:
@@ -699,7 +699,8 @@ func _physics_process(dt: float) -> void:
 									imp.stats.take_damage(r.amount, r.crit, stats))
 						if humanoid:
 							humanoid.anim.play_shot(["attack1", "attack2", "attack3"][randi() % 3])
-			elif p == null or p.stats.dead or (global_position.distance_to(home) > LEASH and t - _last_hurt > LEASH_GRACE):
+			elif p == null or p.stats.dead or (global_position.distance_to(home) > LEASH and t - _last_hurt > LEASH_GRACE \
+					and not (World.dungeon and World.dungeon.enemies.has(self))):      # (in a dungeon no evading: it follows)
 				_go_home()
 			else:
 				stats.mark_combat()
@@ -743,8 +744,8 @@ func _physics_process(dt: float) -> void:
 					if dist > reach:
 						want = Vector3(to_player.x, 0, to_player.z).normalized()
 						_steer_goal = global_position + to_player
-						if World.dungeon and World.dungeon.plan.has("links"):
-							want = _maze_way(p.global_position, t)       # the Labyrinth: round its walls
+						if World.dungeon:
+							want = _maze_way(p.global_position, t)       # round the walls and the props (Dungeon.way_to)
 					else:
 						# In reach: face the hero and swing (or shoot) on the swing timer.
 						speed = 0.0
@@ -771,8 +772,8 @@ func _physics_process(dt: float) -> void:
 			else:
 				want = h.normalized()
 				_steer_goal = home
-				if World.dungeon and World.dungeon.plan.has("links"):
-					want = _maze_way(home, t)          # home round the Labyrinth's walls
+				if World.dungeon:
+					want = _maze_way(home, t)          # home round the walls and the props
 				speed = data.speed * 1.2
 	if data.get("statue", false):
 		_statue_process(t)
@@ -1054,16 +1055,18 @@ func _face(dir: Vector3, dt: float, rate: float) -> void:
 	rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-rate * dt))
 
 
-## Starts fighting the hero and pulls group members nearby along.
-func engage() -> void:
+## Starts fighting the hero and pulls group members nearby along. Only the one pulled calls:
+## those it calls don't call theirs in turn (a chain ran down a crypt corridor, ten at once).
+func engage(call_others := true) -> void:
 	if state == State.CHASE or state == State.DEAD:
 		return
 	state = State.CHASE
 	stats.mark_combat()
 	_swing_at = Combatant.now() + 0.6
 	Audio.sfx("alert", -8.0)
-	for m in _social_peers():
-		m.engage()
+	if call_others:
+		for m in _social_peers():
+			m.engage(false)
 
 
 ## Who joins when this one is pulled: its group within SOCIAL m; in a dungeon every monster

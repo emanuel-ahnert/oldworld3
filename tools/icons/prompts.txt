@@ -146,4 +146,5 @@ knocked_down | a big bull horn hitting with stars and dust bursting from the imp
 chilled | a single blue frost crystal with cold mist curling around it, pale blue background
 sudden_death | a heavy executioner axe falling with a red slash and a cracked skull below it, dark crimson background
 superior_specimen | a muscular warrior's flexed arm with a bronze armband, wind streaks of speed behind it, warm amber background
+deep_wounds | a deep jagged sword wound torn open in red flesh with dark blood welling and running from it in streams, dark crimson background
 rampage | two crossed bloody battle axes over a roaring red flame of fury, dark red background

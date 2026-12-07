@@ -9,6 +9,9 @@ plastic from a couple of metres): written as 8-bit grey PNGs through ImageMagick
 - metal_grit.png: worn steel for plate: R brushed streaks, G pits and scratches, B wear blotches.
 - hair_strands.png: strands for hair, 128 cells around (x) by 8 down (y), periodic both ways,
   most detail across the strands. The shader reads it at (theta, phi * 5 / 8) from UV2.
+- skin_detail.png: skin for shaders/mh_skin (it looked like smooth plastic): R pores (small
+  round dents, 1 = deepest), G fine creases (ridged noise), B blotches (uneven
+  colour, read at a lower scale). Periodic both ways.
 """
 import pathlib
 import subprocess
@@ -101,7 +104,37 @@ def grit(size=512):
     return np.stack([streak, pits, wear], axis=-1)
 
 
+def skin(size=512):
+    rng = np.random.default_rng(23)
+    y, x = np.mgrid[0:size, 0:size]
+    pores = np.zeros((size, size))
+    for _ in range(3600):                                 # ~ 60 to a row: one every 8-9 texels
+        cx, cy, r = rng.integers(0, size), rng.integers(0, size), rng.uniform(0.9, 2.0)
+        x0, y0 = cx - 4, cy - 4
+        sx = (np.arange(x0, x0 + 9)) % size
+        sy = (np.arange(y0, y0 + 9)) % size
+        dx = np.arange(x0, x0 + 9) - cx
+        dy = (np.arange(y0, y0 + 9) - cy)[:, None]
+        d = np.clip(1 - np.hypot(dx, dy) / r, 0, 1) ** 0.7 * rng.uniform(0.4, 1.0)
+        pores[np.ix_(sy, sx)] = np.maximum(pores[np.ix_(sy, sx)], d)
+    creases = np.zeros((size, size))
+    amp = 0.6
+    for o in range(3):                                    # ridged noise: thin soft creases
+        n = periodic_noise(size, size, 32 * 2 ** o, 32 * 2 ** o, rng)
+        creases += amp * (1 - np.abs(2 * n - 1)) ** 6
+        amp *= 0.55
+    creases = np.clip(creases / creases.max() * 1.3, 0, 1)
+    blot = np.zeros((size, size))
+    amp = 0.5
+    for o in range(4):
+        blot += amp * periodic_noise(size, size, 4 * 2 ** o, 4 * 2 ** o, rng)
+        amp *= 0.5
+    blot = (blot - blot.min()) / (blot.max() - blot.min())
+    return np.stack([pores, creases, blot], axis=-1)
+
+
 if __name__ == "__main__":
     save_rgb("metal_grit.png", grit())
     save("mail_rings.png", mail())
     save("hair_strands.png", strands())
+    save_rgb("skin_detail.png", skin())

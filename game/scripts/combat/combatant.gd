@@ -41,6 +41,7 @@ var crit_chance := 0.05
 var dodge_chance := 0.0               ## melee hits from the front it dodges (enemies: 5%)
 var prey_on_weak := false             ## rogue passive: +10% crit per level above the target
 var poison_resist := false
+var deep_wounds := false           ## warrior perk: own crits bleed 30% more over 9 s (add_wound)
 var sitting := false                  ## resting at a camp fire: every hit on it is a crit
 var ticking := false                  ## true while a damage-over-time tick is being applied            ## rogue passive: poison ticks do 75% less
 var base_crit := 0.05                 ## crit chance without gear
@@ -239,6 +240,27 @@ func add_stack_dot(name: String, duration: float, per_stack: int, source: Combat
 	return stacks
 
 
+## Deep Wounds (warrior perk): a crit of `dealt` bleeds 30% more over DEEP_TICKS ticks. Every
+## proc is a stack of its own, with its own clock and its own ticks: a new crit adds one and
+## renews none (nothing of the earlier ones is lost). One aura, "Deep Wounds (n)".
+const DEEP_SHARE := 0.3
+const DEEP_TICKS := 3
+func add_wound(dealt: int, source: Combatant) -> void:
+	var total := roundi(dealt * DEEP_SHARE)
+	if total <= 0:
+		return
+	var t := now()
+	var d: Dictionary = dots.get("deep_wounds", {})
+	if d.is_empty():
+		d = {"until": t, "next": INF, "amount": 0, "source": source, "heal": false, "drain": false, "parts": []}
+		dots["deep_wounds"] = d
+	# The whole 30% over the ticks: the remainder on the last ones.
+	(d.parts as Array).append({"next": t + TICK, "left": DEEP_TICKS, "total": total, "dealt": 0})
+	d.source = source
+	d.until = maxf(float(d.until), t + DEEP_TICKS * TICK)
+	d["stacks"] = (d.parts as Array).size()
+
+
 ## A physical hit with an element (Paladin's Righteous Strike): Attack vs. Defense, but the
 ## element chart and the element's affinity apply.
 ## Crit chance against `target` (Prey on the Weak adds 10% per level above it, up to 100%).
@@ -308,9 +330,14 @@ var auto_hit := false
 var last_hit_auto := false
 
 
+## Health before the last hit taken (Sudden Death: only a target already low dies at once).
+var hp_before_hit := 0
+
+
 func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	if dead:
 		return
+	hp_before_hit = hp
 	# More damage taken from everything while a vulnerability lasts (Shadow Bolt: "dmg_taken").
 	var vul := buff_mult("dmg_taken")
 	if vul != 1.0 and amount > 0:
@@ -343,6 +370,8 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		if mana < 1.0:
 			buffs.erase("mana_shield")
 	hp = maxi(0, hp - amount)
+	if crit and source and source.deep_wounds and not ticking and amount > 0:
+		add_wound(amount, source)
 	if not ticking or in_combat():
 		mark_combat()                  # (a lingering damage-over-time tick doesn't start a fight)
 	if uses_rage:
@@ -412,6 +441,32 @@ func _process(dt: float) -> void:
 			buffs.erase(k)
 	for k in dots.keys():
 		var d: Dictionary = dots[k]
+		if d.has("parts"):
+			# Stacks with their own clocks (Deep Wounds): every one ticks its share when due.
+			var due := 0
+			var parts: Array = d.parts
+			for pt: Dictionary in parts:
+				if t >= float(pt.next):
+					pt.next = float(pt.next) + TICK
+					var n := int(pt.total) / DEEP_TICKS
+					if int(pt.left) == 1:
+						n = int(pt.total) - int(pt.dealt)            # the last tick: what is left
+					pt.dealt = int(pt.dealt) + n
+					pt.left = int(pt.left) - 1
+					due += n
+			d.parts = parts.filter(func(pt): return int(pt.left) > 0)
+			d.stacks = (d.parts as Array).size()
+			if due > 0:
+				if not is_instance_valid(d.source):
+					d.source = null
+				ticking = true
+				take_damage(due, false, d.source)
+				ticking = false
+				if dead:
+					return
+			if (d.parts as Array).is_empty():
+				dots.erase(k)
+			continue
 		if t >= float(d.next):
 			d.next = float(d.next) + TICK
 			if d.heal:

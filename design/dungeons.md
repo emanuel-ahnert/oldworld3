@@ -32,8 +32,16 @@
 - **Smaller groups** because of that: 1–2 monsters, never 3, and no two groups closer than
   14 m with open way between them (`Dungeon.GROUP_GAP`), so a pull brings one group, not 4-5. Inside a dungeon a pulled
   monster brings along **every monster within 10 m, of any kind**, with open way between them
-  (not through the rock of the next tunnel), and they in turn theirs (`Enemy._social_peers`).
+  (not through the rock of the next tunnel); only the one pulled calls, those it brings call no one in turn (`Enemy._social_peers`).
   A sapped or polymorphed monster is never pulled along, and calls nobody.
+- **No evading in a dungeon:** a monster after the hero follows him however far from its spot
+  (outside, past 40 m and 6 s unhurt, it gives up: "Evade"); it goes home only when he dies.
+- **Round corners and props:** chasing (and going home) a monster takes the way round, not
+  straight at the hero: in the Labyrinth through its cells, elsewhere (tunnels, caves, the
+  crypt, the tomb) on a route grid of 0.5 m cells, open 0.55 m from the rock and closed where a
+  prop stands (a shelf in a niche, a cross or a coffin in the way, crates, the brazier), grown
+  by a body's width; Godot's A* (`Dungeon._grid_way`), the grid built on the first chase
+  (~50 ms). Straight at the hero they stuck at corners and on the crypt's shelves.
 - **Patrols by the bosses:** a group within 12 m of a boss chamber's edge walks back and forth
   between its spot and one 11 m further from the chamber, a few seconds' look round at each end
   (`Dungeon._patrol_out`), so it can be pulled out there; a pull never brings a boss along (a

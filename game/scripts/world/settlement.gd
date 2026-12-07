@@ -289,6 +289,43 @@ func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: floa
 	return n
 
 
+## The townsfolk's greetings, one picked at random each time the hero walks up (each still says
+## what they do; never which key to press).
+const MERCHANT_SAYS := [
+	"Welcome, traveller! Fine wares, fair prices. Anything to sell?",
+	"Back from the wilds? Whatever you dragged home, I'll weigh it in silver.",
+	"Potions, blades, a good pair of boots. And I buy what the monsters were carrying.",
+	"Mind the mud on my floor. Now, buying or selling?",
+	"Fresh stock in this week! Well, fresh-ish. Have a look.",
+	"You look like someone with heavy bags and light pockets. I can fix that.",
+	"No haggling before noon. After noon, still no haggling. What do you need?",
+]
+const WIZARD_SAYS := [
+	"Enchanted steel? I can extract the enchant into an orb. Or send you to any land you have walked before. For a price.",
+	"An enchant can be drawn out of a blade and kept in an orb, the steel unharmed. And the roads are long; I can fold them, to places you know.",
+	"Mind the circles on the floor. Did you come for an orb, or to travel where you have been before?",
+	"The stars say you have far to go. I say: one gold and I send you to any land you have seen.",
+	"I pull enchantments into orbs and send travellers across the world. The second one is trickier on the stomach.",
+	"Careful, that jar bites. Now: an enchant to extract, or a journey to make?",
+]
+const GAMBLER_SAYS := [
+	"Feeling lucky? Pick one, pay up, and see what you get.",
+	"Every blade a mystery until it's yours! Rusty or legendary, the gods decide. And my prices.",
+	"Step up, step up! Plain steel today, a hero's heirloom tomorrow. Who knows? Not me, honest.",
+	"Last fellow walked off with a sword fit for a king. The one before with a very ordinary helmet.",
+	"Fortune favours the bold. And the ones with coin. Pick one.",
+	"Plain to look at, but what it really is, nobody knows till you pay. That's half the fun. The other half is my cut.",
+]
+const TANNER_SAYS := [
+	"Tired of that colour? Leather, cloth, even steel: I dye it, blacken it, gild it. For a price.",
+	"That armour's seen better days, and duller colours. Let me give it a new one.",
+	"Black for the night roads, red to frighten the goblins, gold to impress the innkeeper. Your choice.",
+	"Smells like the tannery, I know. You get used to it. What colour will it be?",
+	"Any hide, any cloth, any plate. Bring it here and it walks out looking new.",
+	"Blood stains? I've seen worse. I'll dye over them, no questions asked.",
+]
+
+
 func _process(_dt: float) -> void:
 	var p := World.player
 	if p == null or p.stats.dead:
@@ -303,7 +340,7 @@ func _process(_dt: float) -> void:
 	var mg := to_global(MERCHANT_AT)
 	if Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH:
 		if p.merchant_until < Combatant.now():
-			p.message.emit("%s <Merchant>: \"Welcome, traveller! Fine wares, fair prices. Anything to sell?\"" % merchant_name)
+			p.message.emit("%s <Merchant>: \"%s\"" % [merchant_name, MERCHANT_SAYS.pick_random()])
 		p.merchant_until = Combatant.now() + 0.5
 		p.merchant_key = Quests.key_of((get_parent() as Zone).cell)
 		p.merchant_name = merchant_name
@@ -324,7 +361,7 @@ func _process(_dt: float) -> void:
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
 	if near_wizard:
 		if not _at_wizard:
-			p.message.emit("%s <Wizard>: \"Enchanted steel? I can extract the enchant into an orb. Or send you to any land you have walked before. For a price.\"" % wizard_name)
+			p.message.emit("%s <Wizard>: \"%s\"" % [wizard_name, WIZARD_SAYS.pick_random()])
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard
@@ -346,7 +383,7 @@ func _process(_dt: float) -> void:
 	var near_gambler := gambler_name != "" and Vector2(p.global_position.x - gg.x, p.global_position.z - gg.z).length() < GAMBLER_REACH
 	if near_gambler:
 		if not _at_gambler:
-			p.message.emit("%s <Gambler>: \"Feeling lucky? Pick one, pay up, and see what you get.\"" % gambler_name)
+			p.message.emit("%s <Gambler>: \"%s\"" % [gambler_name, GAMBLER_SAYS.pick_random()])
 		p.gambler_until = Combatant.now() + 0.5
 		p.gambler_name = gambler_name
 	_at_gambler = near_gambler
@@ -354,7 +391,7 @@ func _process(_dt: float) -> void:
 	var near_tanner := tanner_name != "" and Vector2(p.global_position.x - tg.x, p.global_position.z - tg.z).length() < TANNER_REACH
 	if near_tanner:
 		if not _at_tanner:
-			p.message.emit("%s <Tanner>: \"Tired of that colour? Leather, cloth, even steel: I dye it, blacken it, gild it. For a price.\"" % tanner_name)
+			p.message.emit("%s <Tanner>: \"%s\"" % [tanner_name, TANNER_SAYS.pick_random()])
 		p.tanner_until = Combatant.now() + 0.5
 		p.tanner_name = tanner_name
 	_at_tanner = near_tanner

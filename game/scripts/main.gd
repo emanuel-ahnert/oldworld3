@@ -482,6 +482,61 @@ func _heads() -> void:
 	player.visible = false
 
 
+## Test (--nav-test, in a dungeon): one monster after another (up to 6) pulled from a spot
+## 12-24 m off, round a corner from it (no straight way), the hero immune and still: whether and
+## how soon it reaches him (Dungeon.way_to on the route grid), else where it got stuck.
+var _nav_e: Enemy
+var _nav_t0 := 0.0
+var _nav_done: Array = []
+var _nav_last := Vector3.ZERO
+func _nav_test() -> void:
+	var dg := World.dungeon
+	var t := Combatant.now()
+	player.stats.immune_until = t + 100.0
+	if _nav_e and is_instance_valid(_nav_e):
+		var d := _nav_e.global_position.distance_to(player.global_position)
+		if d < 3.5 or t - _nav_t0 > 25.0 or _nav_e.stats.dead:
+			print("NAVTEST %s %s in %.1f s (dist %.1f) at %s" % [_nav_e.kind, "ARRIVED" if d < 3.5 else "FAILED", t - _nav_t0, d, _nav_e.global_position.snapped(Vector3.ONE * 0.1)])
+			_nav_e.set_physics_process(false)
+			_nav_e.visible = false
+			_nav_e = null
+		elif _frame % 60 == 0:
+			print("  nav %s %.1f s dist %.1f moved %.1f state %d" % [_nav_e.kind, t - _nav_t0, d, _nav_e.global_position.distance_to(_nav_last), _nav_e.state])
+			_nav_last = _nav_e.global_position
+		return
+	if _nav_done.size() >= 6:
+		return
+	if dg._nav == null:
+		dg._nav_build()
+	for e: Enemy in dg.enemies:
+		if not is_instance_valid(e) or e.stats.dead or e.rank == "boss" or _nav_done.has(e) or e.state != Enemy.State.IDLE:
+			continue
+		var le := dg.to_local(e.global_position)
+		var here := Vector2(le.x, le.z)
+		var best := Vector2.INF
+		for k in 400:
+			var q := here + Vector2.from_angle(randf() * TAU) * randf_range(12.0, 24.0)
+			var c := dg._nav_id(q)
+			if dg._nav.is_in_boundsv(c) and not dg._nav.is_point_solid(c) and not dg._nav_line(here, q) \
+					and dg._nav.get_id_path(dg._nav_open_near(here), c).size() > 0:
+				best = q
+				break
+		_nav_done.append(e)
+		if best == Vector2.INF:
+			continue
+		for o: Enemy in dg.enemies:              # (the others stay out of it)
+			if o != e and is_instance_valid(o):
+				o.set_physics_process(false)
+		player.global_position = dg.to_global(Vector3(best.x, 0.1, best.y))
+		_nav_e = e
+		_nav_t0 = Combatant.now()
+		_nav_last = e.global_position
+		e.set_physics_process(true)
+		e.engage(false)
+		print("NAVTEST start %s from %s to %s" % [e.kind, here.snapped(Vector2.ONE * 0.1), best.snapped(Vector2.ONE * 0.1)])
+		return
+
+
 ## Test: every class's hero bareheaded in a row (hair, beards), turned --heads-turn degrees,
 ## raised --heads-goblin-lift m (the faces at the camera's height).
 func _class_heads() -> void:
@@ -958,6 +1013,8 @@ func _process(_dt: float) -> void:
 		player.rotation.y = fy + World.dungeon.global_rotation.y
 		player.cam_yaw = deg_to_rad(float(args.get("crypt-yaw", "0")))
 		print("CRYPT VIEW %s of %d at %s; kinds %s" % [pick[0], sp.size(), pick[1], sp.map(func(f): return f[0])])
+	if args.has("nav-test") and World.dungeon and _frame >= 60:
+		_nav_test()
 	if args.has("statue-log") and World.dungeon:
 		# Test: the nearest living statue brought 4 m before the hero (in view), then its state.
 		var st: Enemy = null
@@ -1343,7 +1400,8 @@ func _process(_dt: float) -> void:
 			var from := int(args["lineup-class"]) if str(args["lineup-class"]).is_valid_int() else 0
 			for cls: String in names.slice(from, from + 5):
 				var kit := Items.starter_kit(cls)
-				kit["head"] = {"name": "x", "slot": "head", "kind": Items.CLASS_ARMOR[cls], "class": cls, "ilvl": 1, "rarity": "common", "stats": {}}
+				if not args.has("lineup-bare"):          # (--lineup-bare: no headgear, the hair and beard seen)
+					kit["head"] = {"name": "x", "slot": "head", "kind": Items.CLASS_ARMOR[cls], "class": cls, "ilvl": 1, "rarity": "common", "stats": {}}
 				if args.has("lineup-dyed"):
 					# Test: the class headgear dyed (the --lineup-dyed'th dye of its palette).
 					var ds := Items.dyes_for(Items.dye_kind(kit.head))

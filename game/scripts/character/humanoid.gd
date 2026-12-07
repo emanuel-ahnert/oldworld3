@@ -134,6 +134,7 @@ const MH := "res://assets/characters/mh/%s/"
 const MAIL_TEX := preload("res://assets/characters/mh/mail_rings.png")
 const HAIR_TEX := preload("res://assets/characters/mh/hair_strands.png")
 const GRIT_TEX := preload("res://assets/characters/mh/metal_grit.png")
+const SKIN_TEX := preload("res://assets/characters/mh/skin_detail.png")
 const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
 	# The class headgear (Player.CLASS_HEAD_LOOKS): helms as plate, the rest cloth and leather.
 	"gear/paladin_head": 4, "gear/priest_trim": 4, "gear/rogue_head": 1, "gear/warlock_horns": 1, "gear/shaman_band": 1}
@@ -174,6 +175,8 @@ func _build_mh(cfg: Dictionary) -> void:
 			_skin_mat = ShaderMaterial.new()
 			_skin_mat.shader = preload("res://shaders/mh_skin.gdshader")
 			_skin_mat.set_shader_parameter("tex", sm.albedo_texture)
+			_skin_mat.set_shader_parameter("detail", SKIN_TEX)
+			_skin_mat.set_shader_parameter("detail_debug", OS.get_cmdline_user_args().has("--skin-debug"))
 			if cfg.has("mh_skin"):
 				_skin_mat.set_shader_parameter("pallor", cfg.mh_skin)
 				_skin_mat.set_shader_parameter("pale", 0.85)
@@ -218,11 +221,18 @@ func _arm_clear() -> ArmClear:
 	return ac
 
 
+const TOPS := ["shirt", "gear/cloth_chest", "gear/cloth_robe", "gear/leather_chest", "gear/leather_coat", "gear/mail_chest",
+	"gear/plate_chest", "gear/scale_chest"]
+
+
 func set_dress(dress: Dictionary) -> void:
 	var dir := MH % mh
 	var bulk := func(k: String) -> bool: return dress.keys().any(func(p): return k in String(p))
 	_arm_clear().deg = 11.0 if bulk.call("plate_") else (9.0 if (bulk.call("mail_") or bulk.call("scale_") or bulk.call("coat") or bulk.call("robe")) else 6.0)
 	var covered := dress.keys().any(func(k): return "_head" in String(k) or String(k).ends_with("_cap"))
+	# A top on: the torso's skin under it isn't drawn (shaders/mh_skin "covered").
+	if _skin_mat:
+		_skin_mat.set_shader_parameter("covered", dress.keys().any(func(k): return String(k) in TOPS))
 	# A closed helm or the leather mask hides the beard too.
 	var face_hidden := ["gear/plate_head", "gear/leather_head", "gear/plate_head_visor", "gear/paladin_head", "gear/rogue_veil"].any(
 		func(k): return dress.has(k))
@@ -258,6 +268,7 @@ func set_dress(dress: Dictionary) -> void:
 		var look: Variant = dress[part]
 		m.set_shader_parameter("tint", look[0] if look is Array else look)
 		m.set_shader_parameter("pattern", int(look[1]) if look is Array else 0)
+		m.set_shader_parameter("hair_fine", 4.0 if part.begins_with("beard") else 1.0)     # (finer strands in a beard)
 		if look is Array:
 			m.set_shader_parameter("tint2", look[2])
 		m.set_shader_parameter("kind", mh_kind(part))

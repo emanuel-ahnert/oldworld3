@@ -474,9 +474,17 @@ for k_, i_ in enumerate(_skull):
 _kd.balance()
 EARS = {i_ for i_ in FLAGS["ears"] if _kd.find(Vector(tuple(V[i_])))[2] > 0.015}
 print("STEALTH MASK ears %d of %d, mouth %d vertices" % (len(EARS), len(FLAGS["ears"]), len(MOUTH)))
+# COLOR.b = 1: the torso's skin, always under a top (shirt, robe, armour) when one is worn:
+# not drawn then (shaders/mh_skin: covered). It clipped through at the waist, and between a robe
+# and its sash it looked like a belt the colour of skin. From over the hem (the shirt ends at
+# HEM) to under the collar.
+_hem_z, _neck_z = float(J["LeftUpperLeg"].z) + 0.01, float(J["Neck"].z) + 0.01
+TORSO_SKIN = {v_.index for v_ in body.data.vertices if dominant(v_) in ("Hips", "Spine", "Chest", "UpperChest")
+              and _hem_z + 0.04 < V[v_.index][2] < _neck_z - 0.07}
+print("TORSO SKIN %d vertices" % len(TORSO_SKIN))
 _mask = body.data.color_attributes.new("Stealth", "FLOAT_COLOR", "POINT")
 for i_ in range(len(V)):
-    _mask.data[i_].color = (1.0, 0.0, 0.0, 1.0) if (i_ in EARS or i_ in MOUTH) else (0.0, 0.0, 0.0, 1.0)
+    _mask.data[i_].color = (1.0 if (i_ in EARS or i_ in MOUTH) else 0.0, 0.0, 1.0 if i_ in TORSO_SKIN else 0.0, 1.0)
 body.data.color_attributes.active_color = _mask
 common.export_glb([rig, body], OUT / "body.glb", animations=True)
 body.data.color_attributes.remove(_mask)            # (the gear copied from the body: their own colours)
@@ -1764,10 +1772,9 @@ if SEX == "male":
 
     mouth_box = ("face", EYE_Y + 0.035, LIP_TOP + 0.001, LIP_BOT - 0.002, LIP_W + 0.003)
     over_lip = plane((0, 0, LIP_TOP + 0.017), UP, (0.0, EYE_Y, LIP_TOP + 0.03), 0.05)
-    shell("beard_full", front_face, [cheek_line(1), cheek_line(-1), over_lip, mouth_box, plane((0, 0, CHIN_Z - 0.045), DOWN)],
-          0.004, lambda p: 0.006 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
-    # The rogue's: kept to the jaw (the full beard ran down the front of the neck), its
-    # sideburns up in front of the ears into the hair (under it), so the two meet.
+    # The rogue's (and the full beard's) shape: kept to the jaw (the full beard ran down the
+    # front of the neck and clipped through collars and gorgets), its sideburns up in front of
+    # the ears into the hair (under it), so the two meet.
     def short_face(i):
         p = V[i]
         return DOM[i] == "Head" and i not in FLAGS["ears"] and i not in EYE_SET and p[1] < EYE_Y + 0.1 and p[2] < EYE_Z + 0.035
@@ -1779,7 +1786,21 @@ if SEX == "male":
         nrm = nrm if nrm[2] > 0 else -nrm
         return plane(A, nrm, (side * 0.055, EYE_Y + 0.02, (EYE_Z + LIP_TOP) / 2 + 0.01), 0.085)
 
+    def low_cheek(side):
+        """The full beard's cheeks: in front (not the sideburns) the edge lower, from under the
+        cheekbone down to the mouth's corner (it covered the cheeks up to the eyes)."""
+        A = np.array((side * 0.072, EYE_Y + 0.03, EYE_Z - 0.03))
+        B = np.array((side * (LIP_W + 0.012), EYE_Y - 0.005, LIP_TOP + 0.008))
+        nrm = np.cross(B - A, (0.0, 1.0, 0.0))
+        nrm = nrm if nrm[2] > 0 else -nrm
+        return plane(A, nrm, (side * 0.05, EYE_Y - 0.005, EYE_Z - 0.02), 0.048)
+
     under_jaw = plane((0, EYE_Y, CHIN_Z + 0.004), (0, 0.5, -1.0))     # the underside back to the neck goes
+    # The full beard: the short one's sideburns and jaw, lower on the cheeks, a little below the
+    # chin (its fullness hangs there), the underside back to the neck bare.
+    shell("beard_full", short_face, [sideburn_line(1), sideburn_line(-1), low_cheek(1), low_cheek(-1), over_lip, mouth_box,
+          plane((0, 0, CHIN_Z - 0.016), DOWN), plane((0, EYE_Y, CHIN_Z - 0.004), (0, 0.5, -1.0))],
+          0.004, lambda p: 0.006 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
     shell("beard_short", short_face, [sideburn_line(1), sideburn_line(-1), over_lip, mouth_box, plane((0, 0, CHIN_Z - 0.012), DOWN), under_jaw],
           0.004, lambda p: 0.005 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
     gw = LIP_W + 0.008

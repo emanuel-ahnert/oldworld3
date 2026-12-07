@@ -36,12 +36,13 @@ From Oldworld2 (HP × 4, see [mechanics.md](mechanics.md#3-stats)); growth per l
 | 2 | **Rend** | Bleed 10 rounds | Bleed: 1/32 of max HP every 3 s for 15 s | 10 rage | GCD |
 | 3 | **Enrage** (perk: always on) | On crits taken | Taking a crit (or 30% on any hit) gives +25% damage for 12 s | — | — |
 | 4 | **Superior Specimen** (perk, new) | — | 20% faster movement; sprinting drains stamina half as fast | — | — |
+| 5 | **Deep Wounds** (perk, new) | — | Your crits bleed another 30% of their damage over 9 s (3 ticks, every 3 s); every crit adds its own stack with its own clock, the earlier ones not refreshed, so no damage is lost | — | — |
 | 4 | **Thunder Clap** (new) | — | Area: power 25 to all enemies within 8 m, slows their attacks by 20% for 10 s. Answer to packs | 20 rage | 6 s |
 | 6 | **Charge** | First round, stun, +15 rage | Rush to the target from 8–25 m, stun 1.5 s, +15 rage; out of combat only | 0, gives 15 rage | 15 s |
 | 8 | **Second Wind** (passive) | Regen on hit | 30% chance when hit (always on a crit taken): heals 3% of max HP every 3 s for 9 s; refreshes, doesn't stack | — | — |
 | 10 | **Juggernaut** (passive, new) | — | Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting | — | — |
 | 12 | **Whirlwind** (new) | — | Spin with the blade out: power 40 to every enemy within 4 m once a second, 10 rage a second until rage runs out or pressed again; every kill by it takes 5 s off its cooldown; moving allowed, no other abilities (but Battle Cry) and no auto-attack meanwhile. Not on the bar by default (abilities menu, N) | 10 rage per second | 1 min |
-| 12 | **Sudden Death** (passive, new) | — | Any hit kills a target below 20% of its health at once; 10% of hits also deal 10% of the target's max health on top (melee hits and Whirlwind) | — | — |
+| 12 | **Sudden Death** (passive, new) | — | Any hit on a target already below 20% of its health kills it at once; 10% of hits also deal 10% of the target's max health on top, 30% against ordinary enemies (not champions or bosses) (melee hits and Whirlwind) | — | — |
 | 16 | **Rampage** (passive, new) | — | 25% of attacks also strike the nearest other enemy within 6 m; every kill gives 25 rage | — | — |
 
 - **Thunder Clap** is new: real-time combat brings packs, and a pure single-target kit made

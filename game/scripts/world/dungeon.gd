@@ -709,11 +709,14 @@ const WAY_CLEAR := 0.7            ## m a way keeps clear of the rock (a body's w
 ## The way from a global point toward another in the maze (plan "nodes" and "links": its cells):
 ## the goal itself when the way there is open, else the furthest cell along the shortest route
 ## that is in the open from here (chasing straight at the hero, monsters ran into the walls).
-## Elsewhere (tunnels and caves) the goal.
+## Elsewhere (tunnels and caves, the crypt, the tomb) round the rock and the props on the
+## route grid (_grid_way).
 func way_to(from: Vector3, to: Vector3) -> Vector3:
 	var lf0 := to_local(from)
 	var lt0 := to_local(to)
-	if not plan.has("links") or _open2(Vector2(lf0.x, lf0.z), Vector2(lt0.x, lt0.z), WAY_CLEAR):
+	if not plan.has("links"):
+		return _grid_way(lf0, lt0, to)
+	if _open2(Vector2(lf0.x, lf0.z), Vector2(lt0.x, lt0.z), WAY_CLEAR):
 		return to
 	var lf := to_local(from)
 	var lt := to_local(to)
@@ -745,6 +748,157 @@ func way_to(from: Vector3, to: Vector3) -> Vector3:
 		var q: Vector2 = nodes[route[k]]
 		if _open2(here, q, WAY_CLEAR):
 			best = q
+		else:
+			break
+	return to_global(Vector3(best.x, lf.y, best.y))
+
+
+## The route grid of the tunnels and caves (built the first time a monster asks): NAV_CELL m
+## cells, blocked within NAV_CLEAR m of the rock and where a prop stands (a shelf in a niche, a
+## cross or a coffin in the way, a crate, the brazier), grown by a body's width. Chasing straight
+## at the hero, the monsters stuck at a corner or on a shelf; now they go round (Godot's A*).
+const NAV_CELL := 0.5
+const NAV_CLEAR := 0.55
+const NAV_PROP_GROW := 0.4
+var _nav: AStarGrid2D
+var _nav_org := Vector2.ZERO
+
+
+func _nav_build() -> void:
+	var us := Time.get_ticks_usec()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	var i := 0
+	while i < _prims.size():
+		var r := maxf(_prims[i + 4], _prims[i + 5]) + 1.0
+		lo = lo.min(Vector2(minf(_prims[i], _prims[i + 2]) - r, minf(_prims[i + 1], _prims[i + 3]) - r))
+		hi = hi.max(Vector2(maxf(_prims[i], _prims[i + 2]) + r, maxf(_prims[i + 1], _prims[i + 3]) + r))
+		i += 6
+	_nav_org = lo
+	var size := Vector2i(ceili((hi.x - lo.x) / NAV_CELL) + 1, ceili((hi.y - lo.y) / NAV_CELL) + 1)
+	_nav = AStarGrid2D.new()
+	_nav.region = Rect2i(Vector2i.ZERO, size)
+	_nav.cell_size = Vector2(NAV_CELL, NAV_CELL)
+	_nav.offset = lo
+	_nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_nav.update()
+	_nav.fill_solid_region(_nav.region, true)
+	# Open: only near a tunnel or cave (their boxes), where the field says so.
+	var cand := {}
+	i = 0
+	while i < _prims.size():
+		var r := maxf(_prims[i + 4], _prims[i + 5])
+		var a := _nav_id(Vector2(minf(_prims[i], _prims[i + 2]) - r, minf(_prims[i + 1], _prims[i + 3]) - r))
+		var b := _nav_id(Vector2(maxf(_prims[i], _prims[i + 2]) + r, maxf(_prims[i + 1], _prims[i + 3]) + r))
+		for x in range(a.x, b.x + 1):
+			for z in range(a.y, b.y + 1):
+				cand[Vector2i(x, z)] = true
+		i += 6
+	for c: Vector2i in cand:
+		if _nav.is_in_boundsv(c) and sdf(_nav_org + Vector2(c) * NAV_CELL) < -NAV_CLEAR:
+			_nav.set_point_solid(c, false)
+	# The props: every collision box (but the rock and the floor, and the light's unseen gate)
+	# standing at a body's height.
+	var inv := global_transform.affine_inverse()
+	var props := 0
+	for cs: CollisionShape3D in find_children("*", "CollisionShape3D", true, false):
+		var body := cs.get_parent() as CollisionObject3D
+		if body == null or not (body.collision_layer & 1) or cs.shape == null or cs.shape is ConcavePolygonShape3D:
+			continue
+		var box := _shape_box(cs.shape)
+		if box.size == Vector3.ZERO:
+			continue
+		var lb: AABB = (inv * cs.global_transform) * box
+		if lb.end.y < 0.25 or lb.position.y > 1.6 or lb.size.x > 8.0 or lb.size.z > 8.0:
+			continue
+		var a := _nav_id(Vector2(lb.position.x, lb.position.z) - Vector2.ONE * NAV_PROP_GROW)
+		var b := _nav_id(Vector2(lb.end.x, lb.end.z) + Vector2.ONE * NAV_PROP_GROW)
+		for x in range(a.x, b.x + 1):
+			for z in range(a.y, b.y + 1):
+				if _nav.is_in_bounds(x, z):
+					_nav.set_point_solid(Vector2i(x, z), true)
+		props += 1
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("NAV %dx%d, %d candidate cells, %d props, %.0f ms" % [size.x, size.y, cand.size(), props, (Time.get_ticks_usec() - us) / 1000.0])      # test
+
+
+static func _shape_box(sh: Shape3D) -> AABB:
+	if sh is BoxShape3D:
+		var e: Vector3 = (sh as BoxShape3D).size
+		return AABB(-e * 0.5, e)
+	if sh is CylinderShape3D:
+		var c := sh as CylinderShape3D
+		return AABB(Vector3(-c.radius, -c.height * 0.5, -c.radius), Vector3(c.radius * 2.0, c.height, c.radius * 2.0))
+	if sh is CapsuleShape3D:
+		var k := sh as CapsuleShape3D
+		return AABB(Vector3(-k.radius, -k.height * 0.5, -k.radius), Vector3(k.radius * 2.0, k.height, k.radius * 2.0))
+	if sh is SphereShape3D:
+		var r := (sh as SphereShape3D).radius
+		return AABB(-Vector3.ONE * r, Vector3.ONE * r * 2.0)
+	if sh is ConvexPolygonShape3D:
+		var pts := (sh as ConvexPolygonShape3D).points
+		if pts.is_empty():
+			return AABB()
+		var bb := AABB(pts[0], Vector3.ZERO)
+		for p in pts:
+			bb = bb.expand(p)
+		return bb
+	return AABB()
+
+
+func _nav_id(q: Vector2) -> Vector2i:
+	return Vector2i(roundi((q.x - _nav_org.x) / NAV_CELL), roundi((q.y - _nav_org.y) / NAV_CELL))
+
+
+## The open cell nearest to q (the hero's own may count as blocked: close by a wall or a prop).
+func _nav_open_near(q: Vector2) -> Vector2i:
+	var c := _nav_id(q)
+	for r in 5:
+		var best := Vector2i(-1, -1)
+		var bd := INF
+		for x in range(c.x - r, c.x + r + 1):
+			for z in range(c.y - r, c.y + r + 1):
+				if maxi(absi(x - c.x), absi(z - c.y)) != r or not _nav.is_in_bounds(x, z) or _nav.is_point_solid(Vector2i(x, z)):
+					continue
+				var d := Vector2(x - c.x, z - c.y).length()
+				if d < bd:
+					bd = d
+					best = Vector2i(x, z)
+		if bd < INF:
+			return best
+	return Vector2i(-1, -1)
+
+
+## Whether the straight way from a to b keeps to open cells.
+func _nav_line(a: Vector2, b: Vector2) -> bool:
+	var steps := maxi(1, ceili(a.distance_to(b) / (NAV_CELL * 0.5)))
+	for k in range(1, steps):
+		var c := _nav_id(a.lerp(b, float(k) / steps))
+		if not _nav.is_in_boundsv(c) or _nav.is_point_solid(c):
+			return false
+	return true
+
+
+## Toward `to` round the rock and the props: straight when that way is open, else the furthest
+## point of the route found that can be walked to straight from here.
+func _grid_way(lf: Vector3, lt: Vector3, to: Vector3) -> Vector3:
+	if _nav == null:
+		_nav_build()
+	var here := Vector2(lf.x, lf.z)
+	var goal := Vector2(lt.x, lt.z)
+	if _nav_line(here, goal):
+		return to
+	var a := _nav_open_near(here)
+	var b := _nav_open_near(goal)
+	if a.x < 0 or b.x < 0:
+		return to
+	var route := _nav.get_point_path(a, b, true)
+	if route.size() < 2:
+		return to
+	var best: Vector2 = route[1]
+	for k in range(2, mini(route.size(), 24)):
+		if _nav_line(here, route[k]):
+			best = route[k]
 		else:
 			break
 	return to_global(Vector3(best.x, lf.y, best.y))
@@ -1283,12 +1437,19 @@ func _build_monsters() -> void:
 			kept.append(sp)
 	# The way in stays quiet: only the hub's group within ENTRY_QUIET of where the hero comes in
 	# (in the Pyramid Tomb three groups stood 20-26 m off and came at him together).
+	# (Filters the spaced-out spots: rebuilt from all of them, 0.32 spawned every spot, packed.)
 	var way_in := Vector2(SPAWN.x, SPAWN.z)
-	kept = []
-	for si in spots.size():
-		if si == 0 or (spots[si][0] as Vector2).distance_to(way_in) >= ENTRY_QUIET:
-			kept.append(spots[si])
-	spots = kept
+	spots = []
+	for si in kept.size():
+		if si == 0 or (kept[si][0] as Vector2).distance_to(way_in) >= ENTRY_QUIET:
+			spots.append(kept[si])
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		var close := INF
+		for a in spots.size():
+			for b in range(a + 1, spots.size()):
+				if _open2(spots[a][0], spots[b][0]):
+					close = minf(close, (spots[a][0] as Vector2).distance_to(spots[b][0]))
+		print("GROUPS %d, closest in the open %.1f m" % [spots.size(), close])      # test (--dungeon)
 	if OS.get_cmdline_user_args().has("--dungeon-bosses"):
 		spots.clear()                    # test: only the bosses
 	for sp in spots:
