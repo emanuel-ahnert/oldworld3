@@ -120,6 +120,9 @@ func _ready() -> void:
 	_msg.offset_right = 400
 	_msg.offset_top = 150
 	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Long words (NPCs' speech) broken into lines within its 800 px: in one line they ran out
+	# under the minimap.
+	_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_msg.add_theme_color_override("font_color", Color(1, 0.85, 0.35))
 	_stamina = _bar(Color(0.95, 0.8, 0.25))
 	_stamina.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)

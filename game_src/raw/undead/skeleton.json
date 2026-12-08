@@ -1,0 +1,19 @@
+{
+  "job": "e96251a876",
+  "files": [
+    "undead/skeleton.glb",
+    "undead/skeleton.preview.png",
+    "undead/skeleton.image.png"
+  ],
+  "seed": 2121,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.5,
+    "image-to-3d": 44.1,
+    "preview": 0.9,
+    "export-glb": 4.4,
+    "total": 116.2
+  },
+  "server_dir": "2026-12-08/035001-e96251a876-3d-render-of-a-single-skeleton-warrior-s",
+  "used_seed": 2122
+}

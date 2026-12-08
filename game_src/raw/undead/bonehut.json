@@ -1,0 +1,19 @@
+{
+  "job": "21edc11dce",
+  "files": [
+    "undead/bonehut.glb",
+    "undead/bonehut.preview.png",
+    "undead/bonehut.image.png"
+  ],
+  "seed": 2103,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 75.5,
+    "preview": 1.2,
+    "export-glb": 8.9,
+    "total": 119.0
+  },
+  "server_dir": "2026-12-08/033815-21edc11dce-3d-render-of-a-single-hut-built-of-bones",
+  "used_seed": 2103
+}

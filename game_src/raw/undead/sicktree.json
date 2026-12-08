@@ -1,0 +1,19 @@
+{
+  "job": "0b85ccf450",
+  "files": [
+    "undead/sicktree.glb",
+    "undead/sicktree.preview.png",
+    "undead/sicktree.image.png"
+  ],
+  "seed": 2111,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.4,
+    "image-to-3d": 75.7,
+    "preview": 1.2,
+    "export-glb": 10.0,
+    "total": 153.6
+  },
+  "server_dir": "2026-12-08/034153-0b85ccf450-3d-render-of-a-single-sickly-diseased-tr",
+  "used_seed": 2112
+}

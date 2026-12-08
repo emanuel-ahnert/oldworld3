@@ -1,0 +1,19 @@
+{
+  "job": "478d091dff",
+  "files": [
+    "houses2/roundhut.glb",
+    "houses2/roundhut.preview.png",
+    "houses2/roundhut.image.png"
+  ],
+  "seed": 2014,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 88.6,
+    "preview": 1.4,
+    "export-glb": 11.4,
+    "total": 134.7
+  },
+  "server_dir": "2026-12-08/030243-478d091dff-3d-render-of-a-single-round-viking-hut-o",
+  "used_seed": 2014
+}

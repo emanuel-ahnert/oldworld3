@@ -81,11 +81,11 @@ const BLIZZARD_RADIUS := 8.0
 ## Rogue abilities (Oldworld2's Rogue in real time). energy: cost.
 const ABILITIES_ROGUE := [
 	{"id": "quick_stab", "name": "Quick Stab", "key": 1, "level": 1, "energy": 40, "cd": 0.0, "power": 45.0},
-	{"id": "stealth", "name": "Stealth", "key": 2, "level": 1, "energy": 0, "cd": 6.0},
-	{"id": "eviscerate", "name": "Eviscerate", "key": 3, "level": 2, "energy": 20, "cd": 0.0, "power_per_cp": 27.0},
+	{"id": "stealth", "name": "Stealth", "key": 5, "level": 1, "energy": 0, "cd": 6.0},
+	{"id": "eviscerate", "name": "Eviscerate", "key": 4, "level": 2, "energy": 20, "cd": 0.0, "power_per_cp": 27.0},
 	{"id": "knife_throw", "name": "Knife Throw", "key": 7, "level": 4, "energy": 30, "cd": 4.0, "power": 45.0, "range": 25.0, "min_range": 5.0, "element": "Physical"},
-	{"id": "poisoned_blade", "name": "Poisoned Blade", "key": 4, "level": 3, "energy": 30, "cd": 0.0, "power": 20.0},
-	{"id": "cheap_shot", "name": "Cheap Shot", "key": 5, "level": 10, "energy": 25, "cd": 20.0, "power": 10.0},
+	{"id": "poisoned_blade", "name": "Poisoned Blade", "key": 2, "level": 3, "energy": 30, "cd": 0.0, "power": 20.0},
+	{"id": "cheap_shot", "name": "Cheap Shot", "key": 3, "level": 10, "energy": 25, "cd": 20.0, "power": 10.0},
 	{"id": "gut_slash", "name": "Gut Slash", "key": 6, "level": 8, "energy": 30, "cd": 0.0, "power": 75.0},
 	{"id": "gouge", "name": "Gouge", "key": 8, "level": 5, "energy": 15, "cd": 10.0},
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},

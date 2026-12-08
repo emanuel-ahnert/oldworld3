@@ -94,8 +94,12 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
 
 ## 6. Status Effects
 
-From Oldworld2, with rounds replaced by ticks every 3 s. Damage and healing over time stay
-**fractions of the target's max HP**, so they matter at every level.
+From Oldworld2, with rounds replaced by ticks every 3 s. The heroes' damage and healing over
+time stay **fractions of the target's max HP**, so they matter at every level. Monsters' damage
+over time on the hero (poison, bleeding, burning, disease, Life Drain) is a set amount per tick
+instead (0.38), rolled once when it lands from the monster's Attack against the hero's Defense
+(burning and Life Drain: Magic against Resistance), about two thirds of its swing
+(`Enemy.DOT_POWER`): a share of his health hit a plated warrior as hard as a mage.
 
 | Effect | Real-time version |
 |--------|-------------------|

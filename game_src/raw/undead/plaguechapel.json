@@ -1,0 +1,19 @@
+{
+  "job": "60933c62fa",
+  "files": [
+    "undead/plaguechapel.glb",
+    "undead/plaguechapel.preview.png",
+    "undead/plaguechapel.image.png"
+  ],
+  "seed": 2221,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.6,
+    "image-to-3d": 51.3,
+    "preview": 1.0,
+    "export-glb": 5.5,
+    "total": 124.5
+  },
+  "server_dir": "2026-12-08/040758-60933c62fa-3d-render-of-a-single-small-rotten-woode",
+  "used_seed": 2222
+}

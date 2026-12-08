@@ -1,0 +1,19 @@
+{
+  "job": "64a3db9f69",
+  "files": [
+    "houses2/stonehut.glb",
+    "houses2/stonehut.preview.png",
+    "houses2/stonehut.image.png"
+  ],
+  "seed": 2013,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.6,
+    "image-to-3d": 66.2,
+    "preview": 1.1,
+    "export-glb": 7.5,
+    "total": 141.5
+  },
+  "server_dir": "2026-12-08/030021-64a3db9f69-3d-render-of-a-single-nordic-house-of-ro",
+  "used_seed": 2014
+}

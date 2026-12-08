@@ -1,0 +1,19 @@
+{
+  "job": "6fe3c2f7fe",
+  "files": [
+    "houses2/cottage.glb",
+    "houses2/cottage.preview.png",
+    "houses2/cottage.image.png"
+  ],
+  "seed": 2201,
+  "timings": {
+    "text-to-image": 31.0,
+    "check-image": 2.3,
+    "image-to-3d": 84.4,
+    "preview": 1.4,
+    "export-glb": 11.7,
+    "total": 130.8
+  },
+  "server_dir": "2026-12-08/035817-6fe3c2f7fe-3d-render-of-a-single-small-medieval-cot",
+  "used_seed": 2201
+}

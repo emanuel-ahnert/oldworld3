@@ -695,7 +695,7 @@ const FEATURE_SAFE := 170.0          ## m round the settlement kept clear of rid
 ## Per zone type: chances of a ridge, a river, a volcano (the rest: none of them).
 const FEATURES := {
 	"grassland": [0.35, 0.45, 0.0], "north": [0.5, 0.25, 0.0], "desert": [0.45, 0.15, 0.0],
-	"ancient": [0.3, 0.45, 0.0], "mediterranean": [0.25, 0.2, 0.4], "unholy": [0.45, 0.2, 0.0],
+	"ancient": [0.3, 0.45, 0.0], "mediterranean": [0.25, 0.2, 0.4], "unholy": [0.45, 0.2, 0.0], "undead": [0.4, 0.25, 0.0],
 }
 
 

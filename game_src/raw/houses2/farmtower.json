@@ -1,0 +1,19 @@
+{
+  "job": "ac90bfe2a8",
+  "files": [
+    "houses2/farmtower.glb",
+    "houses2/farmtower.preview.png",
+    "houses2/farmtower.image.png"
+  ],
+  "seed": 2042,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.6,
+    "image-to-3d": 59.8,
+    "preview": 1.1,
+    "export-glb": 6.7,
+    "total": 134.3
+  },
+  "server_dir": "2026-12-08/032228-ac90bfe2a8-3d-render-of-a-single-small-italian-ston",
+  "used_seed": 2043
+}

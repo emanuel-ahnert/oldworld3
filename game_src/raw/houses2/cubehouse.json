@@ -1,0 +1,19 @@
+{
+  "job": "a5c3d5e987",
+  "files": [
+    "houses2/cubehouse.glb",
+    "houses2/cubehouse.preview.png",
+    "houses2/cubehouse.image.png"
+  ],
+  "seed": 2207,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.4,
+    "image-to-3d": 49.9,
+    "preview": 1.0,
+    "export-glb": 4.4,
+    "total": 88.8
+  },
+  "server_dir": "2026-12-08/041904-a5c3d5e987-3d-render-of-a-single-whole-small-whitew",
+  "used_seed": 2207
+}

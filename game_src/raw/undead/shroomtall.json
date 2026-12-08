@@ -1,0 +1,19 @@
+{
+  "job": "5ab67fd326",
+  "files": [
+    "undead/shroomtall.glb",
+    "undead/shroomtall.preview.png",
+    "undead/shroomtall.image.png"
+  ],
+  "seed": 2301,
+  "timings": {
+    "text-to-image": 31.9,
+    "check-image": 2.3,
+    "image-to-3d": 60.2,
+    "preview": 1.2,
+    "export-glb": 7.9,
+    "total": 103.5
+  },
+  "server_dir": "2026-12-08/121828-5ab67fd326-3d-render-of-a-single-very-tall-thin-dis",
+  "used_seed": 2301
+}

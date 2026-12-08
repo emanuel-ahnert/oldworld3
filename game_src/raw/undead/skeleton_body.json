@@ -1,0 +1,15 @@
+{
+  "job": "64009b242c",
+  "files": [
+    "undead/skeleton_body.glb",
+    "undead/skeleton_body.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 40.5,
+    "preview": 0.9,
+    "export-glb": 7.8,
+    "total": 49.2
+  },
+  "server_dir": "2026-12-08/040249-64009b242c-skeleton-body"
+}

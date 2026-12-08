@@ -1,0 +1,19 @@
+{
+  "job": "e2e905fe57",
+  "files": [
+    "undead/skull_head.glb",
+    "undead/skull_head.preview.png",
+    "undead/skull_head.image.png"
+  ],
+  "seed": 2212,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.7,
+    "image-to-3d": 80.6,
+    "preview": 1.2,
+    "export-glb": 9.1,
+    "total": 157.9
+  },
+  "server_dir": "2026-12-08/040341-e2e905fe57-3d-render-of-a-human-skull-with-a-lower",
+  "used_seed": 2213
+}

@@ -74,6 +74,8 @@ func _draw_map() -> void:
 				ground = Color(0.5, 0.52, 0.32, 0.85)
 			"unholy":
 				ground = Color(0.28, 0.3, 0.24, 0.85)
+			"undead":
+				ground = Color(0.4, 0.4, 0.26, 0.85)
 			"ocean":
 				ground = Color(0.2, 0.4, 0.66, 0.95)
 		# The whole zone (it was a 400 m square from the first, smaller zones: the rest of a

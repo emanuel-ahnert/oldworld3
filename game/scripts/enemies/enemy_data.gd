@@ -257,6 +257,53 @@ const WEST_EAST := {
 }
 
 
+# The Undead lands' own (the other face of the east, zone_types "undead"); the zombies and
+# ghouls of the Mausoleum walk there too.
+const UNDEAD := {
+	# A caster in tattered black and sickly green, a hood over a pale bald head: drains life from
+	# afar and raises skeletons out of the ground round the hero (Raise Dead, two at a time).
+	"necromancer": {
+		"name": "Necromancer", "types": ["Dark"], "resistance": 12, "tier": "elite", "hp": 330, "attack": 7, "magic": 15,
+		"defense": 8, "behavior": "normal", "speed": 6.0, "swing": 2.3, "reach": 1.2, "radius": 0.4,
+		"model": "humanoid:necromancer", "scale": 1.0, "group": Vector2i(1, 2), "abilities": ["raise_dead", "life_drain"],
+		"ranged": 15.0, "element": "Dark", "weapon": "dagger",
+		"mh_look": {"mh": "male", "mh_skin": Color(0.66, 0.68, 0.6), "mh_eyes": Color(0.55, 1.0, 0.4), "dress": {
+			"gear/cloth_robe": [Color(0.05, 0.05, 0.045), 1, Color(0.25, 0.36, 0.1)], "gear/cloth_mantle": Color(0.12, 0.16, 0.06),
+			"gear/cloth_head": Color(0.05, 0.05, 0.045), "gear/sash": Color(0.3, 0.4, 0.12), "trousers": Color(0.05, 0.05, 0.05),
+			"gear/cloth_hands": Color(0.06, 0.06, 0.05), "shoes": Color(0.04, 0.035, 0.03)}},
+	},
+	# What the necromancers raise, and what walks the land: bare bones (BoneBody on the base
+	# body's rig, the body hidden), a skull worn over the head, a sword and a shield.
+	"skeleton": {
+		"name": "Skeleton Warrior", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 240, "attack": 11, "defense": 9,
+		"behavior": "normal", "speed": 6.2, "swing": 2.0, "reach": 1.3, "radius": 0.38, "dodge": 0.0,
+		"model": "humanoid:skeleton", "scale": 1.0, "group": Vector2i(2, 3), "bones": true,
+		"weapon": "sword", "shield": true,
+		"head_model": ["res://assets/characters/skeleton/skull_head.glb", Vector3(0, 0.02, 0.01), Vector3.ZERO, 0.27],
+		"abilities": ["cleave"],
+	},
+	# A fallen knight in black rusted plate, a tattered cape; grey as the grave.
+	"death_knight": {
+		"name": "Death Knight", "types": ["Physical", "Dark"], "resistance": 12, "tier": "elite", "hp": 420, "attack": 15, "magic": 10,
+		"defense": 15, "behavior": "normal", "speed": 6.2, "swing": 2.3, "reach": 1.5, "radius": 0.45, "dodge": 0.0,
+		"model": "humanoid:deathknight", "scale": 1.08, "group": Vector2i(1, 1), "weapon": "sword",
+		"abilities": ["cleave", "dark_pact", "infected_bite"],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.55, 0.57, 0.54), "mh_eyes": Color(0.5, 1.0, 0.45), "dress": {"shirt": Color(0.05, 0.05, 0.05),
+			"gear/plate_chest": Color(0.3, 0.27, 0.24), "gear/plate_shoulders": Color(0.27, 0.25, 0.22), "gear/plate_arms": Color(0.27, 0.25, 0.22),
+			"gear/plate_legs": Color(0.27, 0.25, 0.22), "gear/plate_skirt": Color(0.27, 0.25, 0.22), "gear/plate_hands": Color(0.22, 0.2, 0.18),
+			"gear/plate_feet": Color(0.22, 0.2, 0.18), "gear/belt_plate": Color(0.2, 0.28, 0.08), "gear/cloth_mantle": Color(0.14, 0.2, 0.07),
+			"gear/plate_head_visor": Color(0.27, 0.25, 0.22), "trousers": Color(0.05, 0.05, 0.05)}},
+	},
+	# Stitched together from the dead: huge, slow, a smash and a rotting bite.
+	"abomination": {
+		"name": "Abomination", "types": ["Physical", "Dark"], "resistance": 7, "tier": "elite", "hp": 480, "attack": 16, "defense": 12,
+		"behavior": "normal", "speed": 4.6, "swing": 2.9, "reach": 1.9, "radius": 0.65, "dodge": 0.0,
+		"model": "humanoid:abomination", "scale": 1.55, "build": Vector3(1.5, 1.0, 1.45), "group": Vector2i(1, 1), "weapon": "club",
+		"tint": Color(0.62, 0.68, 0.55), "abilities": ["troll_smash", "infected_bite"],
+	},
+}
+
+
 # The Frozen Halls' and the Sunken Palace's own (design/dungeons.md).
 const HALLS := {
 	# A shaggy white snow beast, bigger than a man, a yeti's head worn over the body's.
@@ -304,7 +351,7 @@ const HALLS := {
 
 
 static func get_kind(kind: String) -> Dictionary:
-	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, HALLS]:
+	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS]:
 		if d.has(kind):
 			return d[kind]
 	return KINDS.wolf

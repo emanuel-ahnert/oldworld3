@@ -46,7 +46,8 @@ for spec in "plate:spike/ctl/knight2_s32.glb:warrior" "bandit:game_src/raw/outfi
             "jarl:game_src/raw/frozen/jarl.glb:jarl" "efreet:game_src/raw/palace/efreet.glb:efreet" \
             "minotaur:game_src/raw/maze/minotaur.glb:minotaur" "statue:game_src/raw/maze/statue.glb:statue" \
             "merchant:game_src/raw/npc/merchant.glb:merchant" "villager:game_src/raw/npc/villager.glb:villager" \
-            "villager2:game_src/raw/npc/villager2.glb:villager2"; do
+            "villager2:game_src/raw/npc/villager2.glb:villager2" \
+            "skeleton:game_src/raw/undead/skeleton_bare.glb:skeleton" "abomination:game_src/raw/undead/abomination_body.glb:abomination"; do
   IFS=: read -r name src dir <<< "$spec"
   [ -f "$src" ] || continue
   # Full plate: misses get a second, longer-reaching bake instead of the body's skin.

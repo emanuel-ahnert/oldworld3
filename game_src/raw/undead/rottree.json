@@ -1,0 +1,19 @@
+{
+  "job": "b6106baa98",
+  "files": [
+    "undead/rottree.glb",
+    "undead/rottree.preview.png",
+    "undead/rottree.image.png"
+  ],
+  "seed": 2112,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.2,
+    "image-to-3d": 47.0,
+    "preview": 0.9,
+    "export-glb": 4.5,
+    "total": 85.7
+  },
+  "server_dir": "2026-12-08/034429-b6106baa98-3d-render-of-a-single-dead-rotting-tree",
+  "used_seed": 2112
+}

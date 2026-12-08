@@ -1,0 +1,19 @@
+{
+  "job": "95ee2a00a8",
+  "files": [
+    "undead/crow2.glb",
+    "undead/crow2.preview.png",
+    "undead/crow2.image.png"
+  ],
+  "seed": 2311,
+  "timings": {
+    "text-to-image": 31.3,
+    "check-image": 2.3,
+    "image-to-3d": 46.8,
+    "preview": 1.0,
+    "export-glb": 4.7,
+    "total": 86.1
+  },
+  "server_dir": "2026-12-08/122657-95ee2a00a8-3d-render-of-a-single-black-crow-sitting",
+  "used_seed": 2311
+}

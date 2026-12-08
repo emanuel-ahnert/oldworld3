@@ -17,6 +17,8 @@ const LOOKS := {
 		"blossoms": [Color(0.85, 0.2, 0.15), Color(0.95, 0.9, 0.8)], "pebble": Color(0.6, 0.56, 0.5)},
 	"unholy": {"tuft": Color(0.23, 0.235, 0.16), "tufts": 130, "flowers": 0, "pebbles": 12,
 		"blossoms": [], "pebble": Color(0.33, 0.34, 0.31)},
+	"undead": {"tuft": Color(0.36, 0.3, 0.18), "tufts": 120, "flowers": 0, "pebbles": 14,
+		"blossoms": [], "pebble": Color(0.6, 0.58, 0.5)},
 	"north": {"tuft": Color(0.45, 0.4, 0.28), "tufts": 6, "flowers": 0, "pebbles": 5,
 		"blossoms": [], "pebble": Color(0.45, 0.46, 0.5)},
 	"desert": {"tuft": Color(0.55, 0.45, 0.27), "tufts": 6, "flowers": 0, "pebbles": 14,

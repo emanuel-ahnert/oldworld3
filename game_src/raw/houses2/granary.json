@@ -1,0 +1,19 @@
+{
+  "job": "6c2caa85f4",
+  "files": [
+    "houses2/granary.glb",
+    "houses2/granary.preview.png",
+    "houses2/granary.image.png"
+  ],
+  "seed": 2034,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 65.1,
+    "preview": 1.0,
+    "export-glb": 5.2,
+    "total": 104.7
+  },
+  "server_dir": "2026-12-08/031832-6c2caa85f4-3d-render-of-a-single-ancient-egyptian-g",
+  "used_seed": 2034
+}

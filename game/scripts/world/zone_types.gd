@@ -13,7 +13,7 @@ const TYPES := {
 		"bushes": true,
 		"farms": 2, "enemies": {"wolf": 12, "boar": 10, "spider": 6, "bear": 5, "goblin": 6, "bandit": 6},
 		"dungeons": ["goblin_lair"],     # design/dungeons.md
-		"inn": "res://assets/buildings/inn.glb", "houses": ["res://assets/buildings/house1.glb", "res://assets/buildings/house2.glb"],
+		"inn": "res://assets/buildings/inn.glb", "houses": ["res://assets/buildings/house1.glb", "res://assets/buildings/house2.glb", "res://assets/buildings/townhouse.glb", "res://assets/buildings/cottage.glb", "res://assets/buildings/stonefarm.glb", "res://assets/buildings/smithy.glb"],
 		"music": "grassland", "village_music": "village", "names": "grassland",
 		"fog": Color(0.66, 0.77, 0.9), "sun": Color(1.0, 0.95, 0.85), "frozen_lakes": false,
 		"rock_tint": Color(1.06, 0.94, 0.8), "rock_moss": Color(0.3, 0.42, 0.15, 0.6),
@@ -27,7 +27,7 @@ const TYPES := {
 		"bushes": false,
 		"farms": 1, "enemies": {"snow_wolf": 14, "frost_wisp": 8, "ice_troll": 6, "berserker": 6},
 		"dungeons": ["frozen_halls"],   # design/dungeons.md
-		"inn": "res://assets/buildings/longhouse.glb", "houses": ["res://assets/buildings/longhouse.glb"],
+		"inn": "res://assets/buildings/longhouse.glb", "houses": ["res://assets/buildings/longhouse.glb", "res://assets/buildings/logcabin.glb", "res://assets/buildings/vikinghouse.glb", "res://assets/buildings/stonehut.glb", "res://assets/buildings/roundhut.glb"],
 		"music": "north", "village_music": "hall", "names": "north",
 		"fog": Color(0.76, 0.84, 0.95), "sun": Color(0.94, 0.96, 1.0), "frozen_lakes": true,
 		"rock_tint": Color(0.86, 0.93, 1.08),
@@ -42,7 +42,7 @@ const TYPES := {
 		"bushes": false,
 		"enemies": {"sand_snake": 12, "scorpion": 12, "ember_spirit": 8, "nomad": 6},
 		"dungeons": ["sunken_palace"],  # design/dungeons.md
-		"inn": "res://assets/buildings/sandinn.glb", "houses": ["res://assets/buildings/domehouse.glb"],
+		"inn": "res://assets/buildings/sandinn.glb", "houses": ["res://assets/buildings/domehouse.glb", "res://assets/buildings/sandhouse.glb", "res://assets/buildings/awninghouse.glb", "res://assets/buildings/adobe.glb", "res://assets/buildings/towerhouse.glb"],
 		"music": "desert", "village_music": "oasis", "names": "desert",
 		"fog": Color(0.92, 0.84, 0.7), "distance_fog": false, "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
 		"sky": [Color(0.3, 0.52, 0.85), Color(0.9, 0.82, 0.68)],
@@ -55,7 +55,7 @@ const TYPES := {
 		"oasis": true, "trees": {"palm": 0.7, "drybush": 0.3},
 		"bushes": false,
 		"enemies": {"scarab": 10, "cobra": 10, "mummy": 10, "tomb_guardian": 5},
-		"inn": "res://assets/buildings/temple.glb", "houses": ["res://assets/buildings/mudhouse.glb"],
+		"inn": "res://assets/buildings/temple.glb", "houses": ["res://assets/buildings/mudhouse.glb", "res://assets/buildings/egypthouse.glb", "res://assets/buildings/egyptstone.glb", "res://assets/buildings/reedhut.glb", "res://assets/buildings/granary.glb"],
 		"landmarks": true,
 		"dungeons": ["pyramid"],        # design/dungeons.md: inside the great pyramid of the first group
 		"music": "ancient", "village_music": "oasis", "names": "ancient",
@@ -71,7 +71,7 @@ const TYPES := {
 		"bushes": true, "bush_kind": "lavender",
 		"farms": 2, "enemies": {"crab": 10, "wind_spirit": 8, "corsair": 6, "hoplite": 6},
 		"dungeons": ["labyrinth"],      # design/dungeons.md: under a ruined palace
-		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb"], "farmhouses": ["res://assets/buildings/whitehouse.glb"],
+		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb", "res://assets/buildings/farmtower.glb"], "farmhouses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/farmtower.glb"],
 		"grime": 1.0,         # the whitewashed houses came out spotless: weathered hard (Placement.weather)
 		"distance_fog": false,  # clear Mediterranean air, like the deserts
 		"music": "mediterranean", "village_music": "harbor", "names": "mediterranean",
@@ -103,19 +103,45 @@ const TYPES := {
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
 		"farms": 1, "enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
-		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb"], "farmhouses": ["res://assets/buildings/gothichouse.glb"],
+		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb", "res://assets/buildings/crooked.glb", "res://assets/buildings/chapel.glb", "res://assets/buildings/manor.glb"], "farmhouses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crooked.glb"],
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
 		"fog": Color(0.34, 0.37, 0.33), "fog_density": 0.011, "fog_end": 170.0, "sun": Color(0.8, 0.88, 0.66), "sun_energy": 0.68, "frozen_lakes": false,
 		"sky": [Color(0.16, 0.12, 0.2), Color(0.36, 0.42, 0.3)],
 		"rock_tint": Color(0.86, 0.78, 0.95), "rock_moss": Color(0.3, 0.38, 0.16, 0.45),
 		"night_fog": Color(0.1, 0.15, 0.11), "night_sky": [Color(0.02, 0.05, 0.03), Color(0.07, 0.12, 0.08)],
 	},
+	# The Undead lands: the other face of the east (land_type_at: half its zones), the
+	# necromancers' country. A plague on everything: yellow-green sickly grass, ashen mud paths,
+	# rotting grey-green trees and fungus, bone piles; a pale yellow-green haze. The walking dead
+	# (zombies, ghouls, skeletons), the necromancers raising them, death knights, abominations.
+	"undead": {
+		"clouds": 0.8, "cloud_tint": Color(0.6, 0.62, 0.5),
+		"name": "Undead lands",
+		"ground": {"grass": "res://assets/terrain/undead_grass.png", "dirt": "res://assets/terrain/undead_path.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png",
+			"sand": "res://assets/terrain/undead_path.png", "shore_tint": Color(0.42, 0.4, 0.33), "shore_base": 0.3, "shore_detail": 0.9},
+		"ground_tint": Color(1, 1, 1), "grass_tint": Color(0.46, 0.39, 0.26, 0.3), "snow": 0.5, "bare": 0.9, "tree_density": 1.1, "forest_min": 0.55, "view_range": 110.0,
+		# Bare dead trees and tree-sized rotten mushrooms, crows in them; half-eaten bodies in the grass.
+		"trees": {"shroomtree": 0.2, "shroomtall": 0.2, "rottree": 0.25, "baretree": 0.35}, "crows": 0.15,
+		"bushes": true, "bush_kind": {"fungus": 0.4, "sickbush": 0.3, "bonepile": 0.18, "cadaver": 0.12}, "bush_density": 1.6, "eyes": false,
+		"graveyards": 6,
+		"farms": 1, "enemies": {"necromancer": 8, "zombie": 12, "ghoul": 10, "skeleton": 12, "death_knight": 4, "abomination": 3},
+		"dungeons": ["mausoleum"],
+		"inn": "res://assets/buildings/necrotower.glb", "inn_size": 11.0,     # (a tower: narrow and tall)
+		"houses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/ruinhouse.glb", "res://assets/buildings/bonehut.glb",
+			"res://assets/buildings/plaguechapel.glb", "res://assets/buildings/bonehouse.glb", "res://assets/buildings/gothichouse.glb"],
+		"farmhouses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/ruinhouse.glb"],
+		"music": "unholy", "village_music": "chapel", "names": "unholy", "grime": 0.9,
+		"fog": Color(0.42, 0.44, 0.32), "fog_density": 0.012, "fog_end": 160.0, "sun": Color(0.86, 0.9, 0.6), "sun_energy": 0.62, "frozen_lakes": false,
+		"sky": [Color(0.22, 0.24, 0.16), Color(0.46, 0.48, 0.32)],
+		"rock_tint": Color(0.9, 0.9, 0.78), "rock_moss": Color(0.42, 0.44, 0.18, 0.5),
+		"night_fog": Color(0.1, 0.12, 0.07), "night_sky": [Color(0.03, 0.04, 0.02), Color(0.09, 0.11, 0.06)],
+	},
 }
 
 
 ## Type of the zone at grid cell (cx, cz): the start is Grassland; going north leads to the North
 ## (Oldworld2: the larger offset decides the direction; the first ring stays Grassland with 30%
-## chance); south leads to the Desert (Middle Eastern or Ancient), east to the Unholy lands,
+## chance); south leads to the Desert (Middle Eastern or Ancient), east to the Unholy or the Undead lands,
 ## west to the Mediterranean. Between them, on the diagonals, Grassland again.
 static func type_at(cell: Vector2i, seed: int) -> String:
 	if is_ocean(cell, seed):
@@ -128,7 +154,7 @@ static func type_at(cell: Vector2i, seed: int) -> String:
 ## side. So seas never run into each other (no more than two sea zones together), every land zone
 ## keeps two land neighbours on the always-land lines, and all the land stays one connected
 ## world. None round the start (the first ring). More of them off the Mediterranean.
-const OCEAN_CHANCE := {"mediterranean": 0.6, "grassland": 0.3, "north": 0.3, "desert": 0.2, "ancient": 0.2, "unholy": 0.2}
+const OCEAN_CHANCE := {"mediterranean": 0.6, "grassland": 0.3, "north": 0.3, "desert": 0.2, "ancient": 0.2, "unholy": 0.2, "undead": 0.2}
 
 
 static func is_ocean(cell: Vector2i, seed: int) -> bool:
@@ -192,14 +218,21 @@ static func land_type_at(cell: Vector2i, seed: int) -> String:
 		n.seed = seed + 404
 		n.frequency = 0.35
 		return "ancient" if n.get_noise_2d(cell.x, cell.y) > 0.0 else "desert"
-	return "unholy" if cell.x > 0 else "mediterranean"
+	if cell.x < 0:
+		return "mediterranean"
+	# The east: the Unholy lands or the Undead lands, half and half; smooth noise over the grid
+	# (as the desert's) keeps neighbours mostly of one kind.
+	var u := FastNoiseLite.new()
+	u.seed = seed + 505
+	u.frequency = 0.35
+	return "undead" if u.get_noise_2d(cell.x, cell.y) > 0.0 else "unholy"
 
 
 ## The zone the hero started in (difficulty 1); difficulty rises by one per step away from it
 ## (Oldworld2: the chosen start zone is difficulty 1).
 static var home := Vector2i.ZERO
 
-const START_TYPES := ["grassland", "north", "desert", "ancient", "mediterranean", "unholy"]
+const START_TYPES := ["grassland", "north", "desert", "ancient", "mediterranean", "unholy", "undead"]
 
 
 ## A zone the hero has outgrown: OUTGROWN levels or more above its normal monsters' range

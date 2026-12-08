@@ -1,0 +1,19 @@
+{
+  "job": "a87bfadacc",
+  "files": [
+    "houses2/chapel.glb",
+    "houses2/chapel.preview.png",
+    "houses2/chapel.image.png"
+  ],
+  "seed": 2052,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 44.1,
+    "preview": 0.9,
+    "export-glb": 4.3,
+    "total": 82.7
+  },
+  "server_dir": "2026-12-08/033004-a87bfadacc-3d-render-of-a-single-small-gothic-stone",
+  "used_seed": 2052
+}

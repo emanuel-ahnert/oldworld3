@@ -1,0 +1,19 @@
+{
+  "job": "8e71c1d4a7",
+  "files": [
+    "houses2/egyptstone.glb",
+    "houses2/egyptstone.preview.png",
+    "houses2/egyptstone.image.png"
+  ],
+  "seed": 2032,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.4,
+    "image-to-3d": 97.4,
+    "preview": 1.4,
+    "export-glb": 11.4,
+    "total": 143.7
+  },
+  "server_dir": "2026-12-08/031357-8e71c1d4a7-3d-render-of-a-single-ancient-egyptian-s",
+  "used_seed": 2032
+}

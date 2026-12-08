@@ -135,7 +135,7 @@ func _collision(terrain: Terrain, openings: Array[float], half_gate: float) -> v
 ## palm trunks in the Desert, acacia by the pyramids, olive and cypress by the sea, charred wood
 ## in the Unholy lands (textures generated, tools/pipeline/seamless.py; assets/wood).
 const WOOD := {"grassland": "oak", "north": "pine", "desert": "palm", "ancient": "acacia",
-	"mediterranean": "olive", "unholy": "charred"}
+	"mediterranean": "olive", "unholy": "charred", "undead": "charred"}
 ## Warms a bark that the sky light would otherwise turn grey-blue.
 const WARM := {"oak": Color(1.0, 0.86, 0.7), "olive": Color(1.0, 0.9, 0.76)}
 

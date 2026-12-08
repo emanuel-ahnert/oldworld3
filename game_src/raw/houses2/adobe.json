@@ -1,0 +1,19 @@
+{
+  "job": "77ce821200",
+  "files": [
+    "houses2/adobe.glb",
+    "houses2/adobe.preview.png",
+    "houses2/adobe.image.png"
+  ],
+  "seed": 2204,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 59.5,
+    "preview": 1.1,
+    "export-glb": 5.5,
+    "total": 99.6
+  },
+  "server_dir": "2026-12-08/041338-77ce821200-3d-render-of-a-single-two-storey-square",
+  "used_seed": 2204
+}

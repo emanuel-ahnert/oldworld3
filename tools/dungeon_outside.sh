@@ -10,7 +10,7 @@ mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 zones=("$@")
-[ ${#zones[@]} -eq 0 ] && zones=(grassland north desert ancient mediterranean unholy)
+[ ${#zones[@]} -eq 0 ] && zones=(grassland north desert ancient mediterranean unholy undead)
 for z in "${zones[@]}"; do
   dist=5
   [ "$z" = ancient ] && dist=30      # (the pyramid's position is its middle: out past its face)

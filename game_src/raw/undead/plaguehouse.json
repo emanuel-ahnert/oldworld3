@@ -1,0 +1,19 @@
+{
+  "job": "522242ffb5",
+  "files": [
+    "undead/plaguehouse.glb",
+    "undead/plaguehouse.preview.png",
+    "undead/plaguehouse.image.png"
+  ],
+  "seed": 2101,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.6,
+    "image-to-3d": 69.2,
+    "preview": 1.2,
+    "export-glb": 8.0,
+    "total": 145.1
+  },
+  "server_dir": "2026-12-08/033312-522242ffb5-3d-render-of-a-single-rotten-wooden-plag",
+  "used_seed": 2102
+}

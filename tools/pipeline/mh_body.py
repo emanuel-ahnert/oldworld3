@@ -1555,8 +1555,10 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
 
     # Rogue: a deep leather hood drawn forward to a point, the face in its shadow (a dark veil
     # from the chin to the brow, a little back from the hood's rim).
-    hood("rogue_head", 0.12, ("face", EYE_Y + 0.035, EYE_Z + 0.03, CHIN_Z - 0.03, 0.06), 0.024,
-         plus(volume(0.045, 0.045), brim(0.05), peak(0.05)))
+    # (Close round the head like the plain hood, a little more peak and rim: with the earlier
+    # room it stood far out round the head, much too big.)
+    hood("rogue_head", 0.12, ("face", EYE_Y + 0.035, EYE_Z + 0.03, CHIN_Z - 0.03, 0.06), 0.02,
+         plus(volume(0.026, 0.022), brim(0.026), peak(0.032)))
     def veil():
         return hull_obj("veil", [(lambda i: DOM[i] == "Head" and V[i][1] < EYE_Y + 0.05 and abs(V[i][0]) < 0.075,
                                   EYE_Z + 0.03, CHIN_Z - 0.03, False)], 0.02)

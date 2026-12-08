@@ -1,0 +1,19 @@
+{
+  "job": "0a98938fe4",
+  "files": [
+    "houses2/smithy.glb",
+    "houses2/smithy.preview.png",
+    "houses2/smithy.image.png"
+  ],
+  "seed": 2203,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 63.8,
+    "preview": 1.1,
+    "export-glb": 6.8,
+    "total": 105.2
+  },
+  "server_dir": "2026-12-08/041152-0a98938fe4-3d-render-of-a-single-medieval-blacksmit",
+  "used_seed": 2203
+}

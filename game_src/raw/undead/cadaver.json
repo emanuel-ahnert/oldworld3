@@ -1,0 +1,19 @@
+{
+  "job": "0fafadef5a",
+  "files": [
+    "undead/cadaver.glb",
+    "undead/cadaver.preview.png",
+    "undead/cadaver.image.png"
+  ],
+  "seed": 2304,
+  "timings": {
+    "text-to-image": 31.5,
+    "check-image": 2.3,
+    "image-to-3d": 40.6,
+    "preview": 0.9,
+    "export-glb": 4.3,
+    "total": 79.6
+  },
+  "server_dir": "2026-12-08/122322-0fafadef5a-3d-render-of-a-single-half-eaten-rotting",
+  "used_seed": 2304
+}

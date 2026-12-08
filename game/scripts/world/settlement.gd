@@ -38,6 +38,10 @@ const GUARD_LOOKS := {
 	"unholy": {"mh": "male", "dress": {"gear/leather_chest": DARK, "gear/belt": Color(0.06, 0.05, 0.05), "gear/leather_legs": DARK,
 		"gear/leather_hands": DARK, "gear/leather_feet": DARK, "gear/leather_head": Color(0.08, 0.07, 0.07)},
 		"weapon": "res://assets/characters/warrior/sword.glb"},
+	# The plague towns' watch: a plague doctor's leather and a beaked-looking leather mask.
+	"undead": {"mh": "male", "dress": {"gear/leather_coat": Color(0.18, 0.16, 0.12), "gear/belt": Color(0.1, 0.08, 0.06), "gear/leather_legs": Color(0.12, 0.11, 0.09),
+		"gear/leather_hands": Color(0.08, 0.07, 0.06), "gear/leather_feet": Color(0.1, 0.08, 0.06), "gear/leather_head": Color(0.2, 0.18, 0.13)},
+		"weapon": "res://assets/weapons/mace.glb"},
 }
 
 var _at_inn := false
@@ -146,12 +150,21 @@ func build(zone: Zone, seed: int) -> void:
 	rng.seed = seed + 70
 	# The inn north of the plaza, its front toward the plaza center.
 	var inn_pos := Vector3(0, 0, -30)
-	_place(zone.info.inn, terrain, inn_pos, 13.0 if zone.type == "grassland" else 18.0, 0.0)
+	_place(zone.info.inn, terrain, inn_pos, float(zone.info.get("inn_size", 13.0 if zone.type == "grassland" else 18.0)), 0.0)
 	checkpoints.append({"name": "the inn", "pos": inn_pos + origin, "spawn": Vector3(0, 0, -16) + origin})
 	# Houses on a ring around the plaza, not on roads and not in front of the inn.
 	# The whole footprint clear of the road (the middle 11 m off it let a big house reach onto
 	# it); a second, wider ring when the first has too few free places.
-	var houses: Array = zone.info.houses
+	# Each town draws its houses from the land's in a shuffled order (no model twice before every
+	# one has stood: towns showed the same one or two over and over).
+	var houses: Array = zone.info.houses.duplicate()
+	var hrng := RandomNumberGenerator.new()
+	hrng.seed = hash([seed, "houses"])
+	for i in range(houses.size() - 1, 0, -1):
+		var j := hrng.randi_range(0, i)
+		var t = houses[i]
+		houses[i] = houses[j]
+		houses[j] = t
 	var placed := 0
 	var spots: Array[Vector3] = []
 	for ring in [[31.0, 12, 0.2], [37.0, 16, 0.0]]:
@@ -160,7 +173,9 @@ func build(zone: Zone, seed: int) -> void:
 				break
 			var a := TAU * i / float(ring[1]) + float(ring[2])
 			var p := Vector3(sin(a) * float(ring[0]), 0, -cos(a) * float(ring[0]))
-			var size := rng.randf_range(8.5, 10.0) * (1.4 if zone.type == "north" else 1.0)
+			var house: String = houses[placed % houses.size()]
+			# (the North's longhouses long and low: bigger; its cabins and huts as any house)
+			var size := rng.randf_range(8.5, 10.0) * (1.4 if house.get_file() == "longhouse.glb" else 1.0)
 			if terrain.road_distance(p.x, p.z) < size * 0.71 + Terrain.ROAD_WIDTH + 1.5 or p.distance_to(inn_pos) < 15.0 + size * 0.5:
 				continue
 			if float(ring[0]) + size * 0.71 > Palisade.RADIUS - 1.5:
@@ -168,7 +183,7 @@ func build(zone: Zone, seed: int) -> void:
 			if spots.any(func(q): return q.distance_to(p) < size * 1.25):
 				continue
 			var yaw := atan2(p.x, p.z) + PI        # face the plaza
-			_place(houses[placed % houses.size()], terrain, p, size, yaw)
+			_place(house, terrain, p, size, yaw)
 			if OS.get_cmdline_user_args().has("--town-report"):
 				print("HOUSE %s at %s: %.1f m clear of the road's edge" % [zone.type, p.snapped(Vector3.ONE), terrain.road_distance(p.x, p.z) - size * 0.71 - Terrain.ROAD_WIDTH])   # test
 			spots.append(p)
@@ -306,6 +321,7 @@ func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: floa
 	var n: Node3D = load(path).instantiate()
 	add_child(n)
 	Placement.put_on_ground(n, terrain, pos, size, yaw, by_height, 0.15)
+	Placement.add_footing(n, path)
 	if path.get_file() == "pyramid.glb":
 		Placement.add_hull_collision(n)        # its sloping sides right to the foot
 	else:

@@ -1,0 +1,19 @@
+{
+  "job": "52b533df4d",
+  "files": [
+    "undead/cadaver2.glb",
+    "undead/cadaver2.preview.png",
+    "undead/cadaver2.image.png"
+  ],
+  "seed": 2305,
+  "timings": {
+    "text-to-image": 31.3,
+    "check-image": 2.3,
+    "image-to-3d": 53.5,
+    "preview": 1.0,
+    "export-glb": 5.5,
+    "total": 93.6
+  },
+  "server_dir": "2026-12-08/122443-52b533df4d-3d-render-of-a-single-half-eaten-carcass",
+  "used_seed": 2305
+}

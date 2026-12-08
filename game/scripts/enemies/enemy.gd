@@ -586,11 +586,16 @@ func plate_name() -> String:
 	return data.name + ("  (Elite)" if data.tier == "elite" else "")
 
 
+## A weapon's model: assets/weapons, the sword the warrior's own.
+static func _weapon_path(w: String) -> String:
+	return "res://assets/characters/warrior/sword.glb" if w == "sword" else "res://assets/weapons/%s.glb" % w
+
+
 func _humanoid_cfg(outfit: String) -> Dictionary:
 	if data.has("mh_look"):
 		# Dressed on the MakeHuman body like the heroes (the baked outfit's head came out smeared).
 		var ml: Dictionary = (data.mh_look as Dictionary).duplicate()
-		var wp := "res://assets/weapons/%s.glb" % data.get("weapon", "")
+		var wp := _weapon_path(String(data.get("weapon", "")))
 		if data.has("weapon") and ResourceLoader.exists(wp):
 			ml["weapon"] = wp
 		return ml
@@ -600,12 +605,12 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 		# No outfit generated yet: the base body, tinted.
 		cfg.pick = [0, 0, 0, 0, 0]
 		cfg.tint_a = data.get("tint", Color(0.55, 0.75, 0.45) if outfit == "goblin" else Color(0.7, 0.6, 0.55))
-	var w := "res://assets/weapons/%s.glb" % data.get("weapon", "dagger")
+	var w := _weapon_path(String(data.get("weapon", "dagger")))
 	if data.has("weapon") and ResourceLoader.exists(w):
 		cfg.weapon = w
 	if data.get("shield", false):
 		cfg.shield = "res://assets/weapons/shield.glb"
-	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint", "head_model"]:
+	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint", "head_model", "bones"]:
 		if data.has(k):
 			cfg[k] = data[k]
 	if data.has("head_tint"):
@@ -1268,7 +1273,7 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + 12.0
 					var p := World.player
-					p.stats.add_dot("poison", 15.0, 0.04, stats)
+					_dot_on(p, "poison", 15.0, DOT_POWER)
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
 					_hit_later(CharAnimator.impact("attack2") if humanoid else _strike(), 20.0, "Poisoned Blade")
@@ -1287,7 +1292,7 @@ func _use_abilities(t: float, dist: float) -> void:
 			"life_drain":
 				if dist < 20.0:
 					_cooldowns[a] = t + 15.0
-					World.player.stats.add_dot("life_drain", 12.0, 0.04, stats, false, true)
+					_dot_on(World.player, "life_drain", 12.0, DOT_POWER, "Dark", true)
 			"mesmerize":
 				if dist < 10.0 and stats.hp < stats.max_hp * 0.8:
 					_cooldowns[a] = t + 25.0
@@ -1298,9 +1303,9 @@ func _use_abilities(t: float, dist: float) -> void:
 					var p := World.player
 					var dot: String = {"venom_bite": "poison", "fire_brand": "burn", "savage_bite": "bleed", "infected_bite": "disease"}[a]
 					if a == "infected_bite":
-						p.stats.add_dot(dot, Combatant.DISEASE_TIME, 0.025, stats)     # longer, weaker; halves healing
+						_dot_on(p, dot, Combatant.DISEASE_TIME, DOT_POWER * 0.7)     # weaker; halves healing
 					else:
-						p.stats.add_dot(dot, 15.0, 0.04, stats)
+						_dot_on(p, dot, 15.0, DOT_POWER, "Fire" if dot == "burn" else "")
 					var delay := _strike()
 					if humanoid:
 						humanoid.anim.play_shot("attack2")
@@ -1396,10 +1401,81 @@ func _use_abilities(t: float, dist: float) -> void:
 					callout("Ring of Fire", Color(1.0, 0.55, 0.2))
 					if humanoid:
 						humanoid.anim.play_shot("cast")
+			"raise_dead":
+				# Necromancer: skeletons claw their way out of the ground between him and the
+				# hero, two at a time while the last two stand (RAISE_MAX in a life).
+				if dist < 24.0 and _raised < RAISE_MAX and _minions.filter(func(m): return is_instance_valid(m) and not m.stats.dead).is_empty():
+					_cooldowns[a] = t + 18.0
+					_raise_dead()
+					callout("Raise Dead", Color(0.6, 1.0, 0.45))
+					if humanoid:
+						humanoid.anim.play_shot("cast")
 			"sacred_ward":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff(a):
 					_cooldowns[a] = t + 25.0
 					stats.add_buff(a, 10.0, {"defense": 1.5})
+
+
+const RAISE_MAX := 6
+const RAISE_KIND := "skeleton"
+var _raised := 0                   ## skeletons this necromancer raised (since it last rose)
+var _minions: Array = []
+var summoned := false              ## raised by a necromancer: never respawns
+
+
+## Two skeletons rise from the ground a few metres toward the hero, in a puff of sickly
+## green; they join the fight at once and stay dead when killed.
+func _raise_dead() -> void:
+	var host := get_parent()
+	var pl := World.player
+	if host == null or pl == null:
+		return
+	var to := pl.global_position - global_position
+	to.y = 0.0
+	var fwd := to.normalized() if to.length() > 0.5 else -global_basis.z
+	var side := fwd.cross(Vector3.UP)
+	var reach := clampf(to.length() * 0.5, 2.5, 6.0)
+	var made: Array[Enemy] = []
+	for k in 2:
+		var p := global_position + fwd * reach + side * (2.0 if k == 0 else -2.0)
+		p.y = global_position.y if World.dungeon else World.height_at(p.x, p.z)
+		var e := Enemy.new()
+		e.setup(RAISE_KIND, maxi(1, stats.level - 1), p)
+		e.no_respawn = true
+		e.summoned = true
+		e.prepare()
+		host.add_child(e)
+		e.global_position = p
+		e.home = p
+		e.rotation.y = atan2(-fwd.x, -fwd.z) + PI
+		made.append(e)
+		_minions.append(e)
+		_raised += 1
+		# Registered where the others are: the dungeon's list is World.enemies inside, the
+		# zone's leaves World.enemies with the zone.
+		var dg: Dungeon = World.dungeon
+		if dg and dg.enemies.has(self):
+			dg.enemies.append(e)
+		else:
+			if host is Spawner:
+				(host as Spawner).zone.enemies.append(e)
+			World.enemies.append(e)
+		SpellFx.Shatter.burst(p + Vector3(0, 0.3, 0), Color(0.55, 0.95, 0.35), 1.1)
+		e.rise_from_ground()
+	for e in made:
+		e.group = made
+		e.engage(false)
+
+
+## Out of the ground: the model starts buried and climbs up over RISE_TIME s.
+const RISE_TIME := 1.1
+func rise_from_ground() -> void:
+	if _model == null:
+		return
+	var y := _model.position.y
+	_model.position.y = y - 1.9
+	var tw := create_tween()
+	tw.tween_property(_model, "position:y", y, RISE_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## An ability's name over him, above the nameplate (apart from the combat numbers, which
@@ -1829,6 +1905,23 @@ func _hit_later(delay: float, power: float, label: String) -> void:
 		_hit_player(power, label))
 
 
+## Damage over time on the hero (poison, bleeding, burning, disease, Life Drain): each tick a
+## set amount, rolled once from this enemy's Attack against his Defense (an element: its Magic
+## against his Resistance), no crits. (It was a share of the hero's health: ticks of 1.5-2
+## swings, as hard on a plated warrior as on a mage.)
+const DOT_POWER := 10.0
+
+
+func _dot_on(p: Player, dot: String, duration: float, power: float, element := "", drain := false) -> void:
+	if p == null or p.stats.dead:
+		return
+	var r := stats.roll_spell(p.stats, power, element) if element != "" else stats.roll_damage(p.stats, power)
+	var amount: int = r.amount
+	if r.crit:
+		amount = roundi(amount / Rules.CRIT_ABILITY)
+	p.stats.add_dot_amount(dot, maxi(1, roundi(duration / Combatant.TICK)), amount, stats, drain)
+
+
 func _hit_player(power: float, label: String, melee := true) -> void:
 	var p := World.player
 	if p == null or p.stats.dead:
@@ -2140,6 +2233,7 @@ func _respawn() -> void:
 	if _visual is BatSwarm:
 		(_visual as BatSwarm).reset()
 	_howled = false
+	_raised = 0
 	if humanoid:
 		humanoid.anim.set_move("idle")
 	if _canim:

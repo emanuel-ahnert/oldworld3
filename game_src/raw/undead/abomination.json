@@ -1,0 +1,19 @@
+{
+  "job": "c9c681ae75",
+  "files": [
+    "undead/abomination.glb",
+    "undead/abomination.preview.png",
+    "undead/abomination.image.png"
+  ],
+  "seed": 2122,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 49.7,
+    "preview": 1.0,
+    "export-glb": 4.9,
+    "total": 88.9
+  },
+  "server_dir": "2026-12-08/035159-c9c681ae75-3d-render-of-a-single-hulking-undead-fle",
+  "used_seed": 2122
+}

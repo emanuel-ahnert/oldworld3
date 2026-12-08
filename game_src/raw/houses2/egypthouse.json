@@ -1,0 +1,19 @@
+{
+  "job": "cd02b0526d",
+  "files": [
+    "houses2/egypthouse.glb",
+    "houses2/egypthouse.preview.png",
+    "houses2/egypthouse.image.png"
+  ],
+  "seed": 2031,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 77.3,
+    "preview": 1.2,
+    "export-glb": 7.0,
+    "total": 118.9
+  },
+  "server_dir": "2026-12-08/031155-cd02b0526d-3d-render-of-a-single-small-ancient-egyp",
+  "used_seed": 2031
+}

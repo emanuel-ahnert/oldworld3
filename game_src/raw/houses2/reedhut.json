@@ -1,0 +1,19 @@
+{
+  "job": "2a6941bce5",
+  "files": [
+    "houses2/reedhut.glb",
+    "houses2/reedhut.preview.png",
+    "houses2/reedhut.image.png"
+  ],
+  "seed": 2033,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.6,
+    "image-to-3d": 53.4,
+    "preview": 1.1,
+    "export-glb": 6.4,
+    "total": 127.7
+  },
+  "server_dir": "2026-12-08/031622-2a6941bce5-3d-render-of-a-single-ancient-egyptian-h",
+  "used_seed": 2034
+}

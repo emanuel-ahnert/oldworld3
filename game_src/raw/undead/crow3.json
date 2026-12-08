@@ -1,0 +1,19 @@
+{
+  "job": "619841799e",
+  "files": [
+    "undead/crow3.glb",
+    "undead/crow3.preview.png",
+    "undead/crow3.image.png"
+  ],
+  "seed": 2312,
+  "timings": {
+    "text-to-image": 31.3,
+    "check-image": 2.3,
+    "image-to-3d": 50.2,
+    "preview": 1.0,
+    "export-glb": 5.3,
+    "total": 90.1
+  },
+  "server_dir": "2026-12-08/122824-619841799e-3d-render-of-a-single-black-raven-perche",
+  "used_seed": 2312
+}

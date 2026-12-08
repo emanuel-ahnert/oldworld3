@@ -1,0 +1,15 @@
+{
+  "job": "db51033c5c",
+  "files": [
+    "undead/skeleton_bare.glb",
+    "undead/skeleton_bare.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 40.3,
+    "preview": 0.9,
+    "export-glb": 7.5,
+    "total": 48.6
+  },
+  "server_dir": "2026-12-08/042415-db51033c5c-skeleton-bare"
+}

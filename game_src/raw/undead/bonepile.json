@@ -1,0 +1,19 @@
+{
+  "job": "18436692fe",
+  "files": [
+    "undead/bonepile.glb",
+    "undead/bonepile.preview.png",
+    "undead/bonepile.image.png"
+  ],
+  "seed": 2114,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.6,
+    "image-to-3d": 64.7,
+    "preview": 1.1,
+    "export-glb": 8.0,
+    "total": 140.7
+  },
+  "server_dir": "2026-12-08/034739-18436692fe-3d-render-of-a-single-pile-of-old-bones",
+  "used_seed": 2115
+}

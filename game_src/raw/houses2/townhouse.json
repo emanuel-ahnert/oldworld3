@@ -1,0 +1,19 @@
+{
+  "job": "e36d062e7a",
+  "files": [
+    "houses2/townhouse.glb",
+    "houses2/townhouse.preview.png",
+    "houses2/townhouse.image.png"
+  ],
+  "seed": 2004,
+  "timings": {
+    "text-to-image": 93.3,
+    "check-image": 7.0,
+    "image-to-3d": 92.5,
+    "preview": 2.6,
+    "export-glb": 6.6,
+    "total": 202.0
+  },
+  "server_dir": "2026-12-08/025215-e36d062e7a-3d-render-of-a-single-narrow-two-storey",
+  "used_seed": 2006
+}

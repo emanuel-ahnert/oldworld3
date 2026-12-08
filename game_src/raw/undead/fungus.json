@@ -1,0 +1,19 @@
+{
+  "job": "decf96cc12",
+  "files": [
+    "undead/fungus.glb",
+    "undead/fungus.preview.png",
+    "undead/fungus.image.png"
+  ],
+  "seed": 2223,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 51.0,
+    "preview": 1.0,
+    "export-glb": 5.1,
+    "total": 90.5
+  },
+  "server_dir": "2026-12-08/042034-decf96cc12-3d-render-of-a-single-giant-diseased-mus",
+  "used_seed": 2223
+}

@@ -1,0 +1,19 @@
+{
+  "job": "d635a92165",
+  "files": [
+    "undead/bonehouse.glb",
+    "undead/bonehouse.preview.png",
+    "undead/bonehouse.image.png"
+  ],
+  "seed": 2222,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 62.8,
+    "preview": 1.1,
+    "export-glb": 7.5,
+    "total": 104.9
+  },
+  "server_dir": "2026-12-08/041005-d635a92165-3d-render-of-a-single-crooked-plague-doc",
+  "used_seed": 2222
+}

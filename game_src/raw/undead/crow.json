@@ -1,0 +1,19 @@
+{
+  "job": "c6d1be210a",
+  "files": [
+    "undead/crow.glb",
+    "undead/crow.preview.png",
+    "undead/crow.image.png"
+  ],
+  "seed": 2303,
+  "timings": {
+    "text-to-image": 31.8,
+    "check-image": 2.3,
+    "image-to-3d": 44.2,
+    "preview": 0.9,
+    "export-glb": 4.4,
+    "total": 83.6
+  },
+  "server_dir": "2026-12-08/122157-c6d1be210a-3d-render-of-a-single-black-crow-perched",
+  "used_seed": 2303
+}

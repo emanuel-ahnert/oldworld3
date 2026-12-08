@@ -1,0 +1,19 @@
+{
+  "job": "ed5a6de5b0",
+  "files": [
+    "houses2/logcabin.glb",
+    "houses2/logcabin.preview.png",
+    "houses2/logcabin.image.png"
+  ],
+  "seed": 2011,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 84.9,
+    "preview": 2.8,
+    "export-glb": 8.9,
+    "total": 129.9
+  },
+  "server_dir": "2026-12-08/025539-ed5a6de5b0-3d-render-of-a-single-nordic-log-cabin-o",
+  "used_seed": 2011
+}

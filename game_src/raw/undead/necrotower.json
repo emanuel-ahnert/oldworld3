@@ -1,0 +1,19 @@
+{
+  "job": "dd0d7c54ee",
+  "files": [
+    "undead/necrotower.glb",
+    "undead/necrotower.preview.png",
+    "undead/necrotower.image.png"
+  ],
+  "seed": 2104,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 53.5,
+    "preview": 1.1,
+    "export-glb": 6.6,
+    "total": 94.6
+  },
+  "server_dir": "2026-12-08/034016-dd0d7c54ee-3d-render-of-a-single-necromancer-s-towe",
+  "used_seed": 2104
+}

@@ -1,0 +1,19 @@
+{
+  "job": "515d12f3e7",
+  "files": [
+    "houses2/vikinghouse.glb",
+    "houses2/vikinghouse.preview.png",
+    "houses2/vikinghouse.image.png"
+  ],
+  "seed": 2012,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.5,
+    "image-to-3d": 69.1,
+    "preview": 1.2,
+    "export-glb": 8.4,
+    "total": 145.5
+  },
+  "server_dir": "2026-12-08/025753-515d12f3e7-3d-render-of-a-single-small-viking-woode",
+  "used_seed": 2013
+}

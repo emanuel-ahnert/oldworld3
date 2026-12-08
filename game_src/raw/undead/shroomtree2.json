@@ -1,0 +1,1 @@
+gen3d: job 6294b1c406 failed: RuntimeError: no clean single-object image after 3 tries (last: object touches the image border (cropped)). Rephrase the prompt to describe one object, or pass your own image to image-to-3d.

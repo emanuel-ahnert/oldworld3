@@ -1,0 +1,15 @@
+{
+  "job": "e041f33f8c",
+  "files": [
+    "undead/deathknight.glb",
+    "undead/deathknight.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 40.6,
+    "preview": 0.9,
+    "export-glb": 8.5,
+    "total": 50.0
+  },
+  "server_dir": "2026-12-08/035705-e041f33f8c-deathknight"
+}

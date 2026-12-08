@@ -1,0 +1,19 @@
+{
+  "job": "4c8f99e8b0",
+  "files": [
+    "houses2/greekstone.glb",
+    "houses2/greekstone.preview.png",
+    "houses2/greekstone.image.png"
+  ],
+  "seed": 2206,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 37.9,
+    "preview": 0.9,
+    "export-glb": 3.8,
+    "total": 76.0
+  },
+  "server_dir": "2026-12-08/041745-4c8f99e8b0-3d-render-of-a-single-whole-greek-villag",
+  "used_seed": 2206
+}

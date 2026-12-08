@@ -1,0 +1,19 @@
+{
+  "job": "ef10b0ff70",
+  "files": [
+    "houses2/manor.glb",
+    "houses2/manor.preview.png",
+    "houses2/manor.image.png"
+  ],
+  "seed": 2053,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 59.9,
+    "preview": 1.1,
+    "export-glb": 7.0,
+    "total": 101.4
+  },
+  "server_dir": "2026-12-08/033129-ef10b0ff70-3d-render-of-a-single-decrepit-black-woo",
+  "used_seed": 2053
+}

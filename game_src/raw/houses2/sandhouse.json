@@ -1,0 +1,19 @@
+{
+  "job": "4dc2f82baf",
+  "files": [
+    "houses2/sandhouse.glb",
+    "houses2/sandhouse.preview.png",
+    "houses2/sandhouse.image.png"
+  ],
+  "seed": 2021,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 85.8,
+    "preview": 1.3,
+    "export-glb": 9.4,
+    "total": 129.9
+  },
+  "server_dir": "2026-12-08/030500-4dc2f82baf-3d-render-of-a-single-flat-roofed-sandst",
+  "used_seed": 2021
+}

@@ -1,0 +1,19 @@
+{
+  "job": "00fe949f30",
+  "files": [
+    "houses2/awninghouse.glb",
+    "houses2/awninghouse.preview.png",
+    "houses2/awninghouse.image.png"
+  ],
+  "seed": 2023,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 70.7,
+    "preview": 1.1,
+    "export-glb": 5.6,
+    "total": 110.8
+  },
+  "server_dir": "2026-12-08/030842-00fe949f30-3d-render-of-a-single-desert-merchant-ho",
+  "used_seed": 2023
+}

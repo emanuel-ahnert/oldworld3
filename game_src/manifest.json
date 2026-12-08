@@ -1520,6 +1520,611 @@
         }
       ],
       "note": "replaces the coiled cobra (job 952493819e): stretched out, the clips coil it up; at resolution 512 the head came out a featureless lump"
+    },
+    "raw/houses2/townhouse.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single narrow two storey medieval townhouse with a stone ground floor, a half-timbered upper floor and a brown tiled roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2004,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "e36d062e7a",
+          "server_dir": "2026-12-08/025215-e36d062e7a-3d-render-of-a-single-narrow-two-storey"
+        }
+      ]
+    },
+    "raw/houses2/logcabin.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single nordic log cabin of thick round logs with a turf grass roof and a small porch, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2011,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "ed5a6de5b0",
+          "server_dir": "2026-12-08/025539-ed5a6de5b0-3d-render-of-a-single-nordic-log-cabin-o"
+        }
+      ]
+    },
+    "raw/houses2/vikinghouse.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single small viking wooden house with carved dragon head gables and a dark wooden shingle roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2012,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "515d12f3e7",
+          "server_dir": "2026-12-08/025753-515d12f3e7-3d-render-of-a-single-small-viking-woode"
+        }
+      ]
+    },
+    "raw/houses2/stonehut.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single nordic house of rough grey stone walls with a steep wooden roof and a stone chimney, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2013,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "64a3db9f69",
+          "server_dir": "2026-12-08/030021-64a3db9f69-3d-render-of-a-single-nordic-house-of-ro"
+        }
+      ]
+    },
+    "raw/houses2/roundhut.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single round viking hut of stone walls with a conical thatched roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2014,
+          "faces": 10000,
+          "texture": 1024,
+          "job": "478d091dff",
+          "server_dir": "2026-12-08/030243-478d091dff-3d-render-of-a-single-round-viking-hut-o"
+        }
+      ]
+    },
+    "raw/houses2/sandhouse.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single flat-roofed sandstone desert house with arched windows and a wooden ladder to the roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2021,
+          "faces": 10000,
+          "texture": 1024,
+          "job": "4dc2f82baf",
+          "server_dir": "2026-12-08/030500-4dc2f82baf-3d-render-of-a-single-flat-roofed-sandst"
+        }
+      ]
+    },
+    "raw/houses2/awninghouse.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single desert merchant house of pale sandstone with a striped cloth awning and a small dome, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2023,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "00fe949f30",
+          "server_dir": "2026-12-08/030842-00fe949f30-3d-render-of-a-single-desert-merchant-ho"
+        }
+      ]
+    },
+    "raw/houses2/egypthouse.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single small ancient egyptian mud brick house with a flat roof and a painted door frame, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2031,
+          "faces": 10000,
+          "texture": 1024,
+          "job": "cd02b0526d",
+          "server_dir": "2026-12-08/031155-cd02b0526d-3d-render-of-a-single-small-ancient-egyp"
+        }
+      ]
+    },
+    "raw/houses2/egyptstone.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single ancient egyptian sandstone house with two lotus columns at the entrance, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2032,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "8e71c1d4a7",
+          "server_dir": "2026-12-08/031357-8e71c1d4a7-3d-render-of-a-single-ancient-egyptian-s"
+        }
+      ]
+    },
+    "raw/houses2/reedhut.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single ancient egyptian hut of reeds and mud with a palm frond roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2033,
+          "faces": 10000,
+          "texture": 1024,
+          "job": "2a6941bce5",
+          "server_dir": "2026-12-08/031622-2a6941bce5-3d-render-of-a-single-ancient-egyptian-h"
+        }
+      ]
+    },
+    "raw/houses2/granary.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single ancient egyptian granary of mud bricks with a rounded dome top, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2034,
+          "faces": 8000,
+          "texture": 1024,
+          "job": "6c2caa85f4",
+          "server_dir": "2026-12-08/031832-6c2caa85f4-3d-render-of-a-single-ancient-egyptian-g"
+        }
+      ]
+    },
+    "raw/houses2/farmtower.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single small italian stone farmhouse with a terracotta roof and a little bell tower, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2042,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "ac90bfe2a8",
+          "server_dir": "2026-12-08/032228-ac90bfe2a8-3d-render-of-a-single-small-italian-ston"
+        }
+      ]
+    },
+    "raw/houses2/crooked.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single crooked dark timber house with a steep black roof and a leaning chimney, gothic, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2051,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "6eaa5a9510",
+          "server_dir": "2026-12-08/032723-6eaa5a9510-3d-render-of-a-single-crooked-dark-timbe"
+        }
+      ]
+    },
+    "raw/houses2/chapel.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single small gothic stone chapel of dark stone with a pointed bell tower, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2052,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "a87bfadacc",
+          "server_dir": "2026-12-08/033004-a87bfadacc-3d-render-of-a-single-small-gothic-stone"
+        }
+      ]
+    },
+    "raw/houses2/manor.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single decrepit black wooden gothic manor house with boarded up windows and a gabled roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2053,
+          "faces": 14000,
+          "texture": 1024,
+          "job": "ef10b0ff70",
+          "server_dir": "2026-12-08/033129-ef10b0ff70-3d-render-of-a-single-decrepit-black-woo"
+        }
+      ]
+    },
+    "raw/undead/plaguehouse.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single rotten wooden plague house with a crooked sagging roof, sickly green mold on the walls and boarded windows, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2101,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "522242ffb5",
+          "server_dir": "2026-12-08/033312-522242ffb5-3d-render-of-a-single-rotten-wooden-plag"
+        }
+      ]
+    },
+    "raw/undead/ruinhouse.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single ruined stone cottage with a half collapsed roof, rotten beams and pale green moss, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2102,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "34cd9f8115",
+          "server_dir": "2026-12-08/033539-34cd9f8115-3d-render-of-a-single-ruined-stone-cotta"
+        }
+      ]
+    },
+    "raw/undead/bonehut.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single hut built of bones and skulls with a tattered hide roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2103,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "21edc11dce",
+          "server_dir": "2026-12-08/033815-21edc11dce-3d-render-of-a-single-hut-built-of-bones"
+        }
+      ]
+    },
+    "raw/undead/necrotower.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single necromancer's tower of black stone with glowing green windows and a pointed roof, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2104,
+          "faces": 14000,
+          "texture": 1024,
+          "job": "dd0d7c54ee",
+          "server_dir": "2026-12-08/034016-dd0d7c54ee-3d-render-of-a-single-necromancer-s-towe"
+        }
+      ]
+    },
+    "raw/undead/rottree.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single dead rotting tree with a split hollow trunk, sickly yellow-green lichen and a few pale leaves, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2112,
+          "faces": 8000,
+          "texture": 1024,
+          "job": "b6106baa98",
+          "server_dir": "2026-12-08/034429-b6106baa98-3d-render-of-a-single-dead-rotting-tree"
+        }
+      ]
+    },
+    "raw/undead/bonepile.glb": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single pile of old bones and skulls, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2114,
+          "faces": 4000,
+          "texture": 1024,
+          "job": "18436692fe",
+          "server_dir": "2026-12-08/034739-18436692fe-3d-render-of-a-single-pile-of-old-bones"
+        }
+      ]
+    },
+    "raw/undead/grass.png": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "close-up texture of sickly diseased yellow-green grass with grey patches of mold and dark soil, seen from directly above, top down, flat even lighting, no shadows, stylized game texture, seamless tileable",
+          "negative": "stones, objects, text, flowers",
+          "seed": 2131
+        },
+        {
+          "script": "tools/pipeline/seamless.py",
+          "args": "<in> game/assets/terrain/undead_grass.png 1024"
+        },
+        {
+          "script": "magick",
+          "args": "game/assets/terrain/undead_grass.png -modulate 92,62"
+        },
+        {
+          "script": "magick",
+          "args": "game/assets/terrain/undead_grass.png -modulate 85,55,82",
+          "note": "dead and brown (it read as living green grass); batch 22/23's dead grass images (straw, fur) not used"
+        }
+      ]
+    },
+    "raw/undead/path.png": {
+      "batch": "batch20.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "close-up texture of grey ashen mud path with small bone fragments, seen from directly above, top down, flat even lighting, no shadows, stylized game texture, seamless tileable",
+          "negative": "objects, text, skulls",
+          "seed": 2132
+        },
+        {
+          "script": "tools/pipeline/seamless.py",
+          "args": "<in> game/assets/terrain/undead_path.png 1024"
+        }
+      ]
+    },
+    "raw/houses2/cottage.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single small medieval cottage with whitewashed walls, a dark timber frame and a thick thatched straw roof, walls standing straight on the ground, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2201,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "6fe3c2f7fe",
+          "server_dir": "2026-12-08/035817-6fe3c2f7fe-3d-render-of-a-single-small-medieval-cot"
+        }
+      ]
+    },
+    "raw/houses2/stonefarm.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single medieval stone farmhouse of grey fieldstone with a grey slate roof, a wooden door and small windows, walls standing straight on the ground, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2202,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "247fd73a71",
+          "server_dir": "2026-12-08/040030-247fd73a71-3d-render-of-a-single-medieval-stone-far"
+        }
+      ]
+    },
+    "raw/undead/skull_head.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a human skull with a lower jaw, yellowed old bone, dark empty eye sockets with a faint green glow, cracked, only the skull, side three-quarter view, game asset, soft studio light",
+          "negative": "body, shoulders, torso, base, flat, 2D, multiple",
+          "seed": 2212,
+          "faces": 4000,
+          "texture": 1024,
+          "job": "e2e905fe57",
+          "server_dir": "2026-12-08/040341-e2e905fe57-3d-render-of-a-human-skull-with-a-lower"
+        },
+        {
+          "tool": "magick skull_head_0.png -colorspace gray -level 5%,95% -fill 'rgb(222,208,176)' -tint 100 -colorspace sRGB skull_head_0.png",
+          "note": "installed texture recoloured to plain bone (the green glow patches read as a green skull in game)"
+        }
+      ]
+    },
+    "raw/undead/abomination_body.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "full body hulking undead flesh abomination, huge and fat, stitched patchwork pale grey-green skin with crude black stitches and rusty hooks, a torn leather apron, a small bald stitched head, no weapon, front view, stylized fantasy game character, hand-painted texture style",
+          "object": true,
+          "control": "spike/control/depth.png",
+          "control_scale": 0.6,
+          "control_end": 0.75,
+          "seed": 2213
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/undead/abomination_body.png",
+          "seed": 7,
+          "faces": 60000,
+          "texture": 2048,
+          "job": "8e638474cd",
+          "server_dir": "2026-12-08/040706-8e638474cd-abomination-body"
+        }
+      ]
+    },
+    "raw/undead/plaguechapel.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single small rotten wooden chapel with a crooked bell tower, sagging moss green roof and boarded windows, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2221,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "60933c62fa",
+          "server_dir": "2026-12-08/040758-60933c62fa-3d-render-of-a-single-small-rotten-woode"
+        }
+      ]
+    },
+    "raw/undead/bonehouse.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single crooked plague doctor's house of grey stone and rotten timber with a sagging roof, sickly green lanterns by the door, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2222,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "d635a92165",
+          "server_dir": "2026-12-08/041005-d635a92165-3d-render-of-a-single-crooked-plague-doc"
+        }
+      ]
+    },
+    "raw/houses2/smithy.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single medieval blacksmith house, a timber framed cottage with a big stone chimney and an open forge shed with a wooden shingle roof at its side, walls standing straight on the ground, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2203,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "0a98938fe4",
+          "server_dir": "2026-12-08/041152-0a98938fe4-3d-render-of-a-single-medieval-blacksmit"
+        }
+      ]
+    },
+    "raw/houses2/adobe.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single two storey square adobe mud brick house with small windows, wooden shutters and a flat roof with a low parapet, walls standing straight on the ground, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2204,
+          "faces": 10000,
+          "texture": 1024,
+          "job": "77ce821200",
+          "server_dir": "2026-12-08/041338-77ce821200-3d-render-of-a-single-two-storey-square"
+        }
+      ]
+    },
+    "raw/houses2/towerhouse.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single arabian mud brick house with a small square tower on one corner, a wooden door and small windows, walls standing straight on the ground, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2205,
+          "faces": 12000,
+          "texture": 1024,
+          "job": "afcc006171",
+          "server_dir": "2026-12-08/041521-afcc006171-3d-render-of-a-single-arabian-mud-brick"
+        }
+      ]
+    },
+    "raw/undead/fungus.glb": {
+      "batch": "batch21.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single giant diseased mushroom with a pale sickly green cap with purple spots on a thick pale stem, one mushroom, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2223,
+          "faces": 4000,
+          "texture": 1024,
+          "job": "decf96cc12",
+          "server_dir": "2026-12-08/042034-decf96cc12-3d-render-of-a-single-giant-diseased-mus"
+        }
+      ]
+    },
+    "raw/undead/skeleton_bare.glb": {
+      "batch": "batch21b.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "full body undead skeleton warrior made only of bare ivory white bones, a visible ribcage, spine and pelvis, thin bony arms and legs, no clothes, no skin, only a small torn black loincloth and a rusty iron belt, a bare skull, no weapon, front view, stylized fantasy game character, hand-painted texture style",
+          "object": true,
+          "control": "spike/control/depth.png",
+          "control_scale": 0.6,
+          "control_end": 0.75,
+          "seed": 2214
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/undead/skeleton_bare.png",
+          "seed": 7,
+          "faces": 60000,
+          "texture": 2048,
+          "job": "db51033c5c",
+          "server_dir": "2026-12-08/042415-db51033c5c-skeleton-bare"
+        }
+      ]
+    },
+    "nature/shroomtree.glb": {
+      "batch": "batch22.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single giant tree-sized diseased mushroom with a tall thick pale grey stalk and a wide drooping sickly olive-brown cap covered in dark rotten spots and pustules, slimy, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2201,
+          "faces": 8000,
+          "texture": 1024,
+          "job": "a02f2d2e7d",
+          "server_dir": "2026-12-08/121251-a02f2d2e7d-3d-render-of-a-single-giant-tree-sized-d"
+        }
+      ]
+    },
+    "nature/shroomtall.glb": {
+      "batch": "batch23.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single very tall thin diseased mushroom like a tree, a long slender slightly bent pale grey stalk with a ring, a small drooping sickly olive-brown cap with dark rot spots, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2301,
+          "faces": 8000,
+          "texture": 1024,
+          "job": "5ab67fd326",
+          "server_dir": "2026-12-08/121828-5ab67fd326-3d-render-of-a-single-very-tall-thin-dis"
+        },
+        {
+          "script": "tools/pipeline/recolor.py",
+          "args": "<model> game/assets/nature/shroomtall.glb 0.42,0.38,0.18 0.35",
+          "note": "came out a red toadstool: the cap to sickly olive"
+        }
+      ]
+    },
+    "nature/cadaver.glb": {
+      "batch": "batch23.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single half eaten rotting human corpse lying on its back on the ground, torn grey rags, exposed ribs, pale grey skin, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped",
+          "seed": 2304,
+          "faces": 8000,
+          "texture": 1024,
+          "job": "0fafadef5a",
+          "server_dir": "2026-12-08/122322-0fafadef5a-3d-render-of-a-single-half-eaten-rotting"
+        }
+      ]
+    },
+    "nature/crow.glb": {
+      "batch": "batch23b.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a single black crow sitting still, wings folded tightly against its body, compact round body, standing on two feet, beak forward, small bird, three-quarter view, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, platform, cropped, flying, spread wings, open wings, in flight",
+          "seed": 2311,
+          "faces": 3000,
+          "texture": 1024,
+          "job": "95ee2a00a8",
+          "server_dir": "2026-12-08/122657-95ee2a00a8-3d-render-of-a-single-black-crow-sitting"
+        }
+      ],
+      "note": "batch 23's crow flew (wings spread); tools/pipeline/reduce.py could not make it smaller, the original kept"
     }
   }
 }

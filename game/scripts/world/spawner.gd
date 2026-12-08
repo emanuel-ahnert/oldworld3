@@ -212,6 +212,7 @@ const CHAMPION_NAMES := {
 	"ancient": ["Thessa", "Akhet", "Nefru", "Seti", "Meru", "Khafra", "Tiye", "Ramet", "Anhur", "Isra", "Djed", "Menna", "Kamut", "Sennu", "Hatti", "Ptahmes"],
 	"mediterranean": ["Dravic", "Leonid", "Kassia", "Nikos", "Thalia", "Doros", "Ione", "Stavros", "Melina", "Kastor", "Phaedra", "Aris", "Zoe", "Lykon", "Daphne", "Teukros"],
 	"unholy": ["Mordrek", "Vessa", "Malva", "Corvax", "Sable", "Morwen", "Grisk", "Lenore", "Vorn", "Ashra", "Kragg", "Nyx", "Ulrik", "Hesper", "Draven", "Mirela"],
+	"undead": ["Morbus", "Ossia", "Vexil", "Carrow", "Thrane", "Maul", "Sepra", "Gaunt", "Mortha", "Ravek", "Ulna", "Cindra", "Skarn", "Pestra", "Draug", "Wither"],
 }
 const CHAMPION_TITLES := ["the Cruel", "Ironhand", "the Red", "Bonecutter", "the Grim", "Blackheart", "the Butcher", "Two-Scars",
 	"the Unbroken", "Skullsplitter", "the Hound", "One-Eye", "the Wolf", "Gutripper", "the Merciless", "Stonefist",
@@ -220,6 +221,7 @@ const LAND_TITLES := {
 	"grassland": ["of the Barrows", "Hedgebreaker", "the Reaver"], "north": ["the Frostbitten", "Icebeard", "of the Long Night"],
 	"desert": ["Sandscourge", "of the Dunes", "the Sunburnt"], "ancient": ["the Tomb-Robber", "of the Sands of Old", "the Cursed"],
 	"mediterranean": ["the Corsair", "Saltblood", "of the Cliffs"], "unholy": ["the Ghoulfriend", "Gravewalker", "the Pale"],
+	"undead": ["the Plaguebringer", "Bonelord", "the Rotting", "Deathless"],
 }
 
 

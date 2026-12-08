@@ -1,0 +1,19 @@
+{
+  "job": "34cd9f8115",
+  "files": [
+    "undead/ruinhouse.glb",
+    "undead/ruinhouse.preview.png",
+    "undead/ruinhouse.image.png"
+  ],
+  "seed": 2102,
+  "timings": {
+    "text-to-image": 62.2,
+    "check-image": 4.5,
+    "image-to-3d": 75.9,
+    "preview": 1.3,
+    "export-glb": 9.2,
+    "total": 153.1
+  },
+  "server_dir": "2026-12-08/033539-34cd9f8115-3d-render-of-a-single-ruined-stone-cotta",
+  "used_seed": 2103
+}

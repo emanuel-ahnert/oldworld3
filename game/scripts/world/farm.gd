@@ -8,7 +8,7 @@ extends Node3D
 
 const BARN := "res://assets/buildings/barn.glb"
 const CLEAR := 42.0              ## m round the middle kept free of monsters
-const CROPS := {"grassland": "wheat", "mediterranean": "lavender", "unholy": "pumpkin"}
+const CROPS := {"grassland": "wheat", "mediterranean": "lavender", "unholy": "pumpkin", "undead": "pumpkin"}
 ## The layout, farm-local (+Z toward the town): [x, z] of the buildings, the pen, the fields.
 ## The fields in the middle; the farmhouse at their head and the barn on their right, both
 ## with their doors toward them; the pig pen on their left by the house.
@@ -120,6 +120,7 @@ func _put(path: String, at: Vector3, size: float, yaw: float) -> void:
 	var n: Node3D = load(path).instantiate()
 	add_child(n)
 	Placement.put_on_ground(n, terrain, Vector3(at.x, 0, at.z), size, yaw, false, 0.15)
+	Placement.add_footing(n, path)
 	Placement.add_box_collision(n)
 
 

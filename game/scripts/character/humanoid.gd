@@ -98,6 +98,8 @@ func build(cfg: Dictionary) -> void:
 		_skel.add_child(pr)
 		_body.position.y = -pr.drop()
 	_mesh.material_override = mat
+	if cfg.get("bones", false):
+		_bone_body()
 	for key in cfg.get("layers", {}):
 		set_layer(key, cfg.layers[key])
 	if cfg.has("robe"):
@@ -111,6 +113,8 @@ func build(cfg: Dictionary) -> void:
 		var att := _attach("Head", String(hm[0]), hm[1], hm[2], float(hm[3]))
 		if att:
 			_held["head_model"] = att
+			if cfg.get("bones", false):
+				_matte_bone(att)
 			if _layers.has("hair"):
 				(_layers["hair"] as MeshInstance3D).visible = false
 	if cfg.has("weapon"):
@@ -124,6 +128,44 @@ func build(cfg: Dictionary) -> void:
 	add_child(trail)
 	_fit_trail()
 	anim.shot_started.connect(trail.swing)
+
+
+## Bare bones instead of the body (the Skeleton Warrior): BoneBody's skinned skeleton on the
+## same rig, the body itself hidden.
+static var _bone_mat: StandardMaterial3D
+
+
+func _bone_body() -> void:
+	if _bone_mat == null:
+		_bone_mat = StandardMaterial3D.new()
+		_bone_mat.vertex_color_use_as_albedo = true
+		_bone_mat.vertex_color_is_srgb = true
+		_bone_mat.roughness = 0.88
+		_bone_mat.metallic_specular = 0.2
+	var bm := MeshInstance3D.new()
+	bm.name = "Bones"
+	bm.mesh = BoneBody.mesh_for(_skel, _mesh.skin)
+	bm.skin = _mesh.skin
+	bm.material_override = _bone_mat
+	bm.transform = _mesh.transform
+	_mesh.get_parent().add_child(bm)
+	bm.skeleton = bm.get_path_to(_skel)
+	_mesh.visible = false
+
+
+## The skull worn with the bones: dull old bone like them (it came glossy, a wet shine).
+func _matte_bone(n: Node) -> void:
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if m:
+				var m2 := m.duplicate() as StandardMaterial3D
+				m2.metallic = 0.0
+				m2.metallic_texture = null
+				m2.roughness = 0.88
+				m2.roughness_texture = null
+				m2.metallic_specular = 0.2
+				mi.set_surface_override_material(i, m2)
 
 
 ## A MakeHuman body (tools/pipeline/mh_body.py; townsfolk so far): its own skeleton with the

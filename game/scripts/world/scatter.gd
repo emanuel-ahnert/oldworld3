@@ -36,6 +36,20 @@ const KINDS := {
 	"bush": {"path": "res://assets/nature/bush.glb", "h": Vector2(1.0, 1.8), "sink": 0.3, "trunk": 0.0},
 	"deadbush": {"path": "res://assets/nature/thicket.glb", "h": Vector2(1.0, 1.7), "sink": 0.08, "trunk": 0.0},
 	"boulder": {"path": "res://assets/nature/boulder.glb", "h": Vector2(0.8, 2.6), "sink": 0.25, "trunk": 0.0},
+	# The Undead lands: rotting trees (generated), the thickets gone brown, fungus and bone piles
+	# for bushes.
+	"rottree": {"path": "res://assets/nature/rottree.glb", "h": Vector2(6.0, 9.5), "sink": 0.2, "trunk": 0.45},
+	"sickbush": {"path": "res://assets/nature/thicket.glb", "h": Vector2(1.0, 1.7), "sink": 0.08, "trunk": 0.0, "tint": Color(0.95, 0.72, 0.42)},
+	"fungus": {"path": "res://assets/nature/fungus.glb", "h": Vector2(0.7, 1.6), "sink": 0.05, "trunk": 0.0},
+	"bonepile": {"path": "res://assets/nature/bonepile.glb", "h": Vector2(0.4, 0.8), "sink": 0.05, "trunk": 0.0},
+	# Mushrooms as big as trees, spotted with rot (generated; the tall one recoloured from a red
+	# toadstool: tools/pipeline/recolor.py).
+	"shroomtree": {"path": "res://assets/nature/shroomtree.glb", "h": Vector2(5.0, 8.0), "sink": 0.15, "trunk": 0.7, "matte": true},
+	"shroomtall": {"path": "res://assets/nature/shroomtall.glb", "h": Vector2(6.0, 9.5), "sink": 0.15, "trunk": 0.4, "matte": true, "tint": Color(0.8, 0.78, 0.7)},
+	# The dead tree without its last leaves (the Undead lands: nothing green left).
+	"baretree": {"path": "res://assets/nature/deadtree.glb", "h": Vector2(7.0, 11.0), "sink": 0.2, "trunk": 0.35, "bare": true},
+	# Half-eaten bodies in the grass (generated), dirtied.
+	"cadaver": {"path": "res://assets/nature/cadaver.glb", "h": Vector2(0.4, 0.5), "sink": 0.06, "trunk": 0.0, "tint": Color(0.78, 0.72, 0.62)},
 }
 
 ## How wide each model is at the ground (roots, low branches), as a fraction of its height
@@ -43,7 +57,8 @@ const KINDS := {
 ## the tree is sunk to the lowest point under it, or, when that is more than MAX_DROP m, a
 ## narrow-based tree of the zone grows there instead (or none).
 const BASE := {"beech": 0.04, "linden": 0.05, "birch": 0.02, "oak": 0.37, "palm": 0.2, "cactus": 0.35,
-	"olive": 0.1, "cypress": 0.02, "deadtree": 0.08, "darkpine": 0.06, "pine1": 0.06, "pine2": 0.08}
+	"olive": 0.1, "cypress": 0.02, "deadtree": 0.08, "darkpine": 0.06, "pine1": 0.06, "pine2": 0.08,
+	"rottree": 0.5, "shroomtree": 0.15, "shroomtall": 0.15, "baretree": 0.08}
 const MAX_DROP := 0.45
 
 ## Vegetation within x m of the camera is invisible, from y m on solid (dithered between).
@@ -55,6 +70,12 @@ const CARD_TREES := ["beech", "linden", "birch", "olive", "cypress", "bush", "pi
 const TREES := {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1}
 
 var counts := {}
+## Crows perched in the trees (zone info "crows": the share of trees with some; the Undead
+## lands): decoration only, no collision, not targetable. On upward-facing spots of the upper
+## crown (branches, mushroom caps: _perches), CROW_SIZE m tall, 1-3 to a tree.
+const CROW := "res://assets/nature/crow.glb"
+const CROW_SIZE := 0.45
+var _crows := 0.0
 var _eyes := false             ## eyes flare up in the bushes (Unholy lands, BushEyes)
 var forest: FastNoiseLite      ## forest density noise (also used by the enemy spawner)
 var _trees: Dictionary = TREES
@@ -79,6 +100,7 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 	var bush_density: float = info.get("bush_density", 1.0)
 	var forest_min: float = info.get("forest_min", 0.62)       ## forest noise above this grows trees
 	_eyes = info.get("eyes", false)
+	_crows = float(info.get("crows", 0.0))
 	var oasis: bool = info.get("oasis", false)        ## palms only by the water holes (and rings of them there)
 	forest = FastNoiseLite.new()
 	forest.seed = seed + 10
@@ -210,16 +232,20 @@ func build() -> void:
 		var sph := SphereShape3D.new()
 		sph.radius = hgt * 0.28
 		_collide("CanopyCollision", origin + Vector3(0, hgt * 0.62, 0), sph)
+	var crow_model := _load_mesh(CROW) if _crows > 0.0 and ResourceLoader.exists(CROW) else {}
+	var crows := {}          ## chunk key -> [Transform3D]
 	for kind in KINDS:
 		var spec: Dictionary = KINDS[kind]
 		if not ResourceLoader.exists(spec.path):
 			push_warning("scatter: missing %s" % spec.path)
 			continue
-		var model := _load_mesh(spec.path, spec.get("tint", Color.WHITE), float(spec.get("snow", 0.0)))
+		var model := _load_mesh(spec.path, spec.get("tint", Color.WHITE), float(spec.get("snow", 0.0)), bool(spec.get("bare", false)), bool(spec.get("matte", false)))
 		if model.is_empty():
 			continue
 		var mesh: Mesh = model.mesh
 		var aabb: AABB = model.aabb
+		if not crow_model.is_empty() and spec.trunk > 0.0 and not model.has("perch"):
+			model.perch = _perches(mesh, aabb)          # (only where crows sit: read once, kept)
 		counts[kind] = 0
 		for key in placed[kind]:
 			var list: Array = placed[kind][key]
@@ -236,6 +262,8 @@ func build() -> void:
 				# Scale to the wanted height and put the model's bottom on the ground.
 				var local := Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s))
 				xf[k] = t * local
+				if not crow_model.is_empty() and model.has("perch") and not (model.perch as PackedVector3Array).is_empty():
+					_perch_crows(xf[k], model.perch, crow_model, t.origin, crows, key)
 				if kind == "boulder":
 					# Boulders block like walls (the hero, monsters, line of sight): a cylinder a
 					# little inside the rock's footprint, as tall as it stands out of the ground.
@@ -252,6 +280,23 @@ func build() -> void:
 			mmi.name = "%s_%d_%d" % [kind, key.x, key.y]
 			add_child(mmi)
 			counts[kind] += list.size()
+	if not crow_model.is_empty():
+		counts["crow"] = 0
+		for key in crows:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = crow_model.mesh
+			mm.instance_count = crows[key].size()
+			World.mm_fill(mm, crows[key])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = minf(view_range, 60.0)
+			mmi.visibility_range_end_margin = 10.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			mmi.name = "crow_%d_%d" % [key.x, key.y]
+			add_child(mmi)
+			counts["crow"] += crows[key].size()
 	if _eyes and placed.has("deadbush"):
 		var eyes := BushEyes.new()
 		eyes.name = "BushEyes"
@@ -259,6 +304,48 @@ func build() -> void:
 			for it: Array in placed["deadbush"][key]:
 				eyes.spots.append([(it[0] as Transform3D).origin, it[1]])
 		add_child(eyes)
+
+
+## 1-3 crows on a tree (placed by its transform `tree`, the model's perches), for _crows of the
+## trees; the same ones each time (seeded by the tree's spot).
+func _perch_crows(tree: Transform3D, perch: PackedVector3Array, crow: Dictionary, at: Vector3, crows: Dictionary, key: Vector2i) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([roundi(at.x * 10.0), roundi(at.z * 10.0), "crows"])
+	if rng.randf() >= _crows:
+		return
+	var aabb: AABB = crow.aabb
+	var s := CROW_SIZE / aabb.size.y
+	if not crows.has(key):
+		crows[key] = []
+	for i in rng.randi_range(1, 3):
+		var p := tree * perch[rng.randi() % perch.size()]
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+		var off := b * Vector3(-aabb.get_center().x, -aabb.position.y, -aabb.get_center().z)
+		crows[key].append(Transform3D(b, p + off))
+
+
+## Where a crow can sit on a model: vertices of the upper crown (above 40% of its height) facing
+## up, at most 64 of them spread over the model.
+static func _perches(mesh: Mesh, aabb: AABB) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var lo := aabb.position.y + aabb.size.y * 0.4
+	var hi := aabb.end.y - aabb.size.y * 0.02
+	for si in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		if n.size() != v.size():
+			continue
+		for i in v.size():
+			if v[i].y > lo and v[i].y < hi and n[i].y > 0.8:
+				out.append(v[i])
+	if out.size() > 64:
+		var step := out.size() / 64.0
+		var few := PackedVector3Array()
+		for i in 64:
+			few.append(out[int(i * step)])
+		out = few
+	return out
 
 
 ## First mesh of a glTF scene and its bounds. Generated models are a single mesh on an
@@ -269,14 +356,16 @@ func build() -> void:
 static var _models := {}
 
 
-func _load_mesh(path: String, tint := Color.WHITE, snow := 0.0) -> Dictionary:
-	var key := "%s|%s|%.3f" % [path, tint, snow]
+func _load_mesh(path: String, tint := Color.WHITE, snow := 0.0, bare := false, matte := false) -> Dictionary:
+	var key := "%s|%s|%.3f|%s|%s" % [path, tint, snow, bare, matte]
 	if not _models.has(key):
-		_models[key] = _make_mesh(path, tint, snow)
+		_models[key] = _make_mesh(path, tint, snow, bare, matte)
 	return _models[key]
 
 
-func _make_mesh(path: String, tint: Color, snow: float) -> Dictionary:
+## bare: without the leaf cards (the double-sided surfaces). matte: no metal, no shine (the
+## mushroom caps came out like gilded metal).
+func _make_mesh(path: String, tint: Color, snow: float, bare := false, matte := false) -> Dictionary:
 	var scene: Node3D = load(path).instantiate()
 	var found := scene.find_children("*", "MeshInstance3D", true, false)
 	if found.is_empty():
@@ -290,6 +379,12 @@ func _make_mesh(path: String, tint: Color, snow: float) -> Dictionary:
 	# dithered out close to the camera (gone within NEAR_FADE.x m, solid from NEAR_FADE.y m), so
 	# a camera pushed into a crown sees through the branches instead of a dark wall of them.
 	mesh = mesh.duplicate()
+	if bare and mesh is ArrayMesh:
+		var am := mesh as ArrayMesh
+		for i in range(am.get_surface_count() - 1, -1, -1):
+			var lm := am.surface_get_material(i) as BaseMaterial3D
+			if lm and lm.cull_mode == BaseMaterial3D.CULL_DISABLED:
+				am.surface_remove(i)
 	var cards := path.get_file().get_basename() in CARD_TREES
 	for i in mesh.get_surface_count():
 		var m := mesh.surface_get_material(i)
@@ -307,6 +402,11 @@ func _make_mesh(path: String, tint: Color, snow: float) -> Dictionary:
 			var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
 			if tint != Color.WHITE:
 				c.albedo_color = c.albedo_color * tint
+			if matte:
+				c.metallic = 0.0
+				c.metallic_texture = null
+				c.roughness = 0.9
+				c.roughness_texture = null
 			c.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 			c.distance_fade_min_distance = NEAR_FADE.x
 			c.distance_fade_max_distance = NEAR_FADE.y

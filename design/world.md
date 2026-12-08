@@ -8,7 +8,7 @@
 - **Endless and seeded:** the same seed always gives the same world. Zones are generated when
   the hero gets near them.
 - **Zone grid** (from Oldworld2): each zone is a roughly square cell. The Grassland is in the
-  middle; north leads to the North, east to the Unholy lands, west to the Mediterranean, south
+  middle; north leads to the North, east to the Unholy or the Undead lands, west to the Mediterranean, south
   to the Mediterranean or the Desert, with a chance to stay the same type. Difficulty is
   1 + the zone's steps from the start (east/west plus north/south: the zones meet only at
   their sides, so a diagonal is two steps); enemy levels at difficulty d are 5d−4 to 5d.
@@ -191,7 +191,14 @@ dungeons, treasure.
 - **Lakes:** 2–3 per zone, irregular shores, shallow (wade through); frozen and walkable in the
   North. Goblin camps sit by the water.
 - **Settlement:** inn (checkpoint) north of the plaza, houses around it, a well; shrines halfway
-  along long roads. The North uses longhouses.
+  along long roads. The North uses longhouses. Each land has several house models (0.38: four
+  to six); a town draws them in a shuffled order of its own, so no model stands twice in a town
+  before all have stood. **Foundations** (`Placement.add_footing`): a generated house whose walls
+  stop short of its lowest point (a step, a sloping base: it was set on the ground by that
+  point and the walls floated above it, the grassland's red-roofed houses most of all) gets a
+  plinth: the hull of the walls' foot (the lowest level whose vertices span most of the
+  footprint), drawn in a little, from there 3 m down into the ground, stone of the house's own
+  colour (sampled from its texture at the foot). Worked out once per model.
 - **North enemies** (`EnemyData.NORTH`): Snow Wolf (packs, Howl), Frost Wisp (floats, shoots ice
   from 14 m), Ice Troll (big, slow, Troll Smash), Berserker (elite, goes berserk at half health,
   Cleave). Fallback models are used until a generated one exists.
@@ -225,6 +232,31 @@ dungeons, treasure.
   bush 15–55 m ahead of the camera, stare for under a second (sometimes blinking) and close;
   at most two at a time; never in a bush within 13 m of the hero, and open ones close at once
   when the hero comes that close. `--eyes` shows many, often (screenshots).
+- **Undead lands (0.38):** the other face of the east: an eastern zone is the Unholy lands or
+  the Undead lands, half and half, by smooth noise over the grid like the two deserts
+  (`ZoneTypes.land_type_at`), so neighbours mostly share it. The necromancers' country, a plague
+  on everything: sickly yellow-green grass with grey mould (`undead_grass`), ashen mud paths
+  with bone splinters (`undead_path`, also its shores), the grass gone dead and brown (the
+  texture's colour shifted), no green left in the trees: bare dead trees (`baretree`: the dead
+  tree without its leaf cards), rotting trees (`rottree`), and rotten mushrooms as big as trees
+  (`shroomtree`, `shroomtall`, matte; the tall one recoloured from a red toadstool by
+  `tools/pipeline/recolor.py`). Crows sit in 15% of the trees, one to three on upward-facing
+  spots of the upper crown (`Scatter._perches`; zone key `crows`, decoration only, no collision,
+  drawn within 60 m). Among the bushes: pale fungus, bone piles, brown thickets and
+  half-eaten bodies (`cadaver`). A pale yellow-green haze. Six graveyards, the
+  Mausoleum, one farm (rotten pumpkins). Plague houses, ruined cottages, bone huts, a rotten
+  chapel and a plague doctor's house round the plaza; the inn is a necromancer's black tower.
+  The watch wear plague doctors' leather. Enemies (`EnemyData.UNDEAD`, with the Mausoleum's
+  zombies and ghouls): **Necromancer** (elite caster in black and green robes, Life Drain from
+  15 m; **Raise Dead**: two skeletons claw their way out of the ground between him and the hero,
+  again once both are down, six in a life; raised ones never respawn), **Skeleton Warrior**
+  (bare bones: `BoneBody` builds ribs, spine, pelvis and limb bones as one mesh skinned to the
+  base body's rig, the body hidden; the generated skull worn over the head; sword and shield,
+  Cleave),
+  **Death Knight** (elite in black rusted plate, Cleave, Dark Pact, a diseased blow),
+  **Abomination** (elite, huge and slow: Troll Smash and a rotting bite).
+  A start land too (title paintings `title/undead_<class>.jpg`); the hero starts in the
+  nearest Undead zone, difficulty 1 there.
 - **Ground:** the terrain shader adds drier and darker grass patches, bare-soil spots and soil
   grit (zone key `bare`); **ground clutter** (`world/clutter.gd`) puts grass tufts, flowers and
   pebbles near the hero, more on High graphics quality.

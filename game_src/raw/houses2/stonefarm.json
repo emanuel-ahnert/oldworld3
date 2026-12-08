@@ -1,0 +1,19 @@
+{
+  "job": "247fd73a71",
+  "files": [
+    "houses2/stonefarm.glb",
+    "houses2/stonefarm.preview.png",
+    "houses2/stonefarm.image.png"
+  ],
+  "seed": 2202,
+  "timings": {
+    "text-to-image": 31.1,
+    "check-image": 2.3,
+    "image-to-3d": 51.4,
+    "preview": 1.0,
+    "export-glb": 5.0,
+    "total": 90.8
+  },
+  "server_dir": "2026-12-08/040030-247fd73a71-3d-render-of-a-single-medieval-stone-far",
+  "used_seed": 2202
+}
