@@ -600,6 +600,10 @@ def detail(ob, hair=False, ignore=None):
     me = ob.data
     ed = edge_distance(me, ignore)
     ao = occlusion(me)
+    # (A shell copied from the body brought the body's own colours, its mask: exported first as
+    # COLOR_0, the only one Godot reads, these went to COLOR_1, unseen: the beards had no edge.)
+    for old in list(me.color_attributes):
+        me.color_attributes.remove(old)
     ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
     cy = float(J["Chest"].y)
     for i in range(len(me.vertices)):

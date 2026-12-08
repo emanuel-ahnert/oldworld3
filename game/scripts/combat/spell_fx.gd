@@ -1256,7 +1256,7 @@ class DrainRay extends Node3D:
 			queue_free()
 			return
 		var a := caster.global_position + Vector3(0, 1.35, 0) - caster.global_basis.z * 0.45
-		var b := target.global_position + Vector3(0, 0.8, 0)
+		var b: Vector3 = target.aim_point() if target.has_method("aim_point") else target.global_position + Vector3(0, 0.8, 0)
 		var cam := get_viewport().get_camera_3d()
 		var t := Time.get_ticks_msec() / 1000.0
 		_mesh.clear_surfaces()

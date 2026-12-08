@@ -2247,6 +2247,7 @@ func _set_stealth(on: bool) -> void:
 	if model.mat:
 		model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
 	model.set_fade(0.5 if stealthed else 0.0)
+	model.set_smoke(stealthed)
 	model.set_sneak(stealthed and camp == null)      # sitting at the fire: the crouch when he gets up
 	message.emit("Stealth" if stealthed else "")
 
@@ -2274,6 +2275,7 @@ func _break_stealth() -> void:
 		if model.mat:
 			model.mat.set_shader_parameter("stealth", 0.0)
 		model.set_fade(0.0)
+		model.set_smoke(false)
 		model.set_sneak(false)
 		if not has_passive("Master of Subtlety"):          # (it takes the cooldown away)
 			cooldowns["stealth"] = Combatant.now() + 6.0

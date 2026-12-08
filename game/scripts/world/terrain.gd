@@ -375,16 +375,16 @@ func _build_water() -> void:
 		ice.uv1_scale = Vector3(0.12, 0.12, 0.12)
 		ice.roughness = 0.15
 		ice.metallic_specular = 0.8
+		ice.vertex_color_use_as_albedo = true
+		ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ice.cull_mode = BaseMaterial3D.CULL_DISABLED
 		for l in lakes:
 			var mi := MeshInstance3D.new()
-			var disc := CylinderMesh.new()
-			disc.top_radius = float(l.radius) * 1.45
-			disc.bottom_radius = float(l.radius) * 1.45
-			disc.height = 0.02
-			disc.radial_segments = 48
-			mi.mesh = disc
+			mi.mesh = _ice_sheet(l)
 			mi.material_override = ice
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.position = Vector3(l.center.x, float(l.level), l.center.y)
+			mi.name = "Ice"
 			add_child(mi)
 		return
 	var mat := water_material("lake")
@@ -402,6 +402,46 @@ func _build_water() -> void:
 		mi.position = Vector3(l.center.x, float(l.level), l.center.y)
 		mi.name = "Lake"
 		add_child(mi)
+
+
+## A frozen lake's ice: a sheet in the lake's own irregular outline (_shape), its edge ICE_IN m
+## inside the flat lake bed and fading out over ICE_FADE m. (A round disc showed only where it
+## cut through the rising banks: a blocky edge along the terrain's 2 m grid.)
+const ICE_IN := 2.4
+const ICE_FADE := 2.2
+
+
+func _ice_sheet(l: Dictionary) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 120
+	var r := float(l.radius)
+	var inner := []
+	var outer := []
+	for k in n:
+		var a := TAU * k / n
+		var dir := Vector2(cos(a), sin(a))
+		var edge := r * _shape(l, dir) - ICE_IN
+		inner.append(dir * maxf(edge - ICE_FADE, 0.5))
+		outer.append(dir * maxf(edge, 1.0))
+	var white := Color(1, 1, 1, 1)
+	var clear := Color(1, 1, 1, 0)
+	var put := func(v: Vector2, c: Color) -> void:
+		st.set_color(c)
+		st.set_normal(Vector3.UP)
+		st.add_vertex(Vector3(v.x, 0.0, v.y))
+	for k in n:
+		var k2 := (k + 1) % n
+		put.call(Vector2.ZERO, white)
+		put.call(inner[k], white)
+		put.call(inner[k2], white)
+		put.call(inner[k], white)
+		put.call(outer[k], clear)
+		put.call(outer[k2], clear)
+		put.call(inner[k], white)
+		put.call(outer[k2], clear)
+		put.call(inner[k2], white)
+	return st.commit()
 
 
 ## What stands round the plaza (Settlement): [x, z, radius]; a road keeps clear of them: the
@@ -554,6 +594,14 @@ func _build_material() -> void:
 	material.set_shader_parameter("noise_tex", _noise())
 	material.set_shader_parameter("soil_tex", load("res://assets/terrain/dirt.png"))
 	material.set_shader_parameter("sand_tex", load(g.get("sand", "res://assets/terrain/sand.png")))
+	if zone and zone.type == "ocean":
+		# A sea zone's beaches and islands: the sand of the land the sea lies in (the North's grey).
+		var land: Dictionary = ZoneTypes.TYPES[ZoneTypes.land_type_at(zone.cell, Game.seed)].ground
+		g = g.duplicate()           # (the zone type's own stays as it is)
+		for k in ["sand", "shore_tint", "shore_base", "shore_detail"]:
+			if land.has(k):
+				g[k] = land[k]
+		material.set_shader_parameter("sand_tex", load(g.get("sand", "res://assets/terrain/sand.png")))
 	if g.has("shore_tint"):
 		var st: Color = g.shore_tint
 		material.set_shader_parameter("shore_tint", Vector3(st.r, st.g, st.b))
@@ -1809,6 +1857,7 @@ func _build_sea() -> void:
 			var w := CHUNK * STEP
 			for v in [Vector3(x0, 0, z0), Vector3(x0 + w, 0, z0), Vector3(x0, 0, z0 + w), Vector3(x0 + w, 0, z0), Vector3(x0 + w, 0, z0 + w), Vector3(x0, 0, z0 + w)]:
 				st.set_normal(Vector3.UP)
+				st.set_color(Color(_cold_at(v), 0, 0))
 				st.add_vertex(v + Vector3(0, SEA_LEVEL, 0))
 	if not any:
 		return
@@ -1821,6 +1870,31 @@ func _build_sea() -> void:
 
 
 static var _water_mats := {}
+
+
+## How cold the sea is at a zone-local point (0..1, the vertex colour's red; shaders/water
+## mixes in its cold colours): the lands' "cold_sea" (the North) blended between the zone
+## centres around it, so it is the same on both sides of a zone's edge (no seam in the water).
+## A sea zone counts as the land it lies in.
+var _cold := {}
+
+
+func _cold_at(local: Vector3) -> float:
+	var c: Vector2i = zone.cell if zone else Vector2i.ZERO
+	var fx := c.x + local.x / SIZE
+	var fz := c.y + local.z / SIZE
+	var i0 := floori(fx)
+	var j0 := floori(fz)
+	var tx := fx - i0
+	var tz := fz - j0
+	var v := func(i: int, j: int) -> float:
+		var key := Vector2i(i, j)
+		if not _cold.has(key):
+			_cold[key] = float(ZoneTypes.TYPES[ZoneTypes.land_type_at(key, Game.seed)].get("cold_sea", 0.0))
+		return _cold[key]
+	var a := lerpf(v.call(i0, j0), v.call(i0 + 1, j0), smoothstep(0.0, 1.0, tx))
+	var b := lerpf(v.call(i0, j0 + 1), v.call(i0 + 1, j0 + 1), smoothstep(0.0, 1.0, tx))
+	return lerpf(a, b, smoothstep(0.0, 1.0, tz))
 
 
 ## The water's material (shaders/water), one for each kind, shared by every zone: "lake" and

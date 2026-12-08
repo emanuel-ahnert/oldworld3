@@ -80,6 +80,18 @@ vec3 bump(vec3 n, vec3 pos, float h, float k) {
 	return normalize(abs(det) * n - k * grad);
 }
 
+// A beard (hair_fine > 2): thin toward its edge, down to the skin (it ended in a slab's rim, the
+// cut planes' straight lines), and lumpy over the jaw (it lay smooth on it like a mask).
+void vertex() {
+	if (kind == 2 && hair_fine > 2.0) {
+		float e = smoothstep(0.0, 0.12, COLOR.r);
+		// (Lumps a few cm across: finer than the mesh, its triangles folded over, their dark
+		// backs in patches.)
+		float lump = vnoise(vec2(UV2.x * 26.0, UV2.y * 9.0), 26.0) * 0.65 + vnoise(vec2(UV2.x * 52.0, UV2.y * 17.0), 52.0) * 0.35 - 0.5;
+		VERTEX += NORMAL * (-0.002 * (1.0 - e) + 0.006 * lump * e);
+	}
+}
+
 
 void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
@@ -95,14 +107,38 @@ void fragment() {
 		vec2 lp = vec2((th + wave) * 28.0 * hf, ph * 2.5 * hf);
 		float locks = fbm(lp, 28.0 * hf);
 		float strands = texture(hair_tex, vec2((th + wave) * hf, ph * 5.0 / 8.0 * max(1.0, hf * 0.4))).r;      // (finer across, still long)
-		c *= 0.72 + 0.4 * strands + 0.3 * (locks - 0.5);
-		c *= mix(0.75, 1.0, smoothstep(0.0, 0.35, edge));
-		if (edge < 0.4 * (1.0 - locks) - 0.06) {
-			discard;                       // the hairline and the nape fray into tufts
+		if (hf > 2.0) {
+			// A beard: short curls in tufts rather than long streaks, the strands less marked;
+			// toward its edge it thins out in wisps along the hairs (a ragged line, the skin
+			// showing between), not the cut's straight one.
+			vec2 tp = vec2(th * 130.0, ph * 55.0);
+			float tufts = fbm(tp, 130.0);
+			float curl = vnoise(vec2(th * 520.0, ph * 190.0), 520.0);
+			// Hairs as thin dashes down the beard (about 1.5 mm by 12 mm), in wisps; the closer to
+			// the edge the fewer (thinning out to the skin, a soft ragged line).
+			float hairs = vnoise(vec2(th * 380.0, ph * 26.0), 380.0);
+			float wisp = vnoise(vec2(th * 180.0, ph * 16.0), 180.0);
+			float k = keep(vec2(th * 380.0, ph * 26.0));
+			float dense = smoothstep(0.0, 0.12, edge) * (0.75 + 0.5 * wisp);
+			float hn = mix(0.5, hairs, k) * 0.65 + wisp * 0.35;
+			if (hn > dense * 1.25 + 0.08 * (1.0 - k) || edge < 0.006) {
+				discard;
+			}
+			c *= 0.85 + 0.14 * strands + 0.16 * (tufts - 0.5) + 0.1 * (curl - 0.5) * keep(vec2(th * 520.0, ph * 190.0));
+			c *= mix(0.6, 1.0, smoothstep(0.0, 0.12, edge));         // thin at the edge: darker, the skin under it
+			ROUGHNESS = 0.7;
+			SPECULAR = 0.18;
+			NORMAL = bump(n, VERTEX, tufts, 0.012);       // (gently: steeper, the light broke into dark patches)
+		} else {
+			c *= 0.72 + 0.4 * strands + 0.3 * (locks - 0.5);
+			c *= mix(0.75, 1.0, smoothstep(0.0, 0.35, edge));
+			if (edge < 0.4 * (1.0 - locks) - 0.06) {
+				discard;                       // the hairline and the nape fray into tufts
+			}
+			ROUGHNESS = 0.62;
+			SPECULAR = 0.22;
+			NORMAL = bump(n, VERTEX, locks * 0.7 + strands * 0.3, 0.1);
 		}
-		ROUGHNESS = 0.62;
-		SPECULAR = 0.22;
-		NORMAL = bump(n, VERTEX, locks * 0.7 + strands * 0.3, 0.1);
 	} else if (kind == 3) {
 		// Mail: rows of rings, each row offset by half a ring; dark between them (mail_tex, its
 		// mipmaps average the rings further off).
@@ -283,6 +319,15 @@ void fragment() {
 	}
 	ALBEDO = c;
 #ifdef FADE
-	ALPHA = fade_alpha;
+	// See-through by a screen-space dither, not blending: every part drops the same pixels, so
+	// where two overlap (the belt over the trousers, the boots' tops) the front one shows or
+	// nothing does (blended, the layers stacked up darker).
+	{
+		ivec2 q = ivec2(FRAGCOORD.xy) % 4;
+		const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+		if (fade_alpha <= (BAYER[q.y * 4 + q.x] + 0.5) / 16.0) {
+			discard;
+		}
+	}
 #endif
 }

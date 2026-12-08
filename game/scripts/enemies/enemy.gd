@@ -264,6 +264,67 @@ func prepare() -> void:
 
 ## The top of the creature's model (its meshes, in the visual's own space, the visual's own
 ## offset left out): how tall it is.
+## Long four-legged creatures (wolves, boars, bears, spiders...) lean with the slope under them,
+## nose up the hill: level, their front or hind legs hung in the air on a hillside. Only those
+## longer than tall (humanoids and tall things stand upright); flyers and serpents have their own.
+## The ground taken at the nose and the tail, the lean eased in.
+var _body_len := -1.0        ## m along its facing, as scaled (0: not a leaner)
+
+
+func _slope_pitch(dt: float) -> void:
+	if _body_len < 0.0:
+		_body_len = 0.0
+		if not humanoid and _visual and not (_visual is Serpent) and float(data.get("float", 0.0)) == 0.0:
+			var bb := _visual_bounds()
+			if bb.size.z > bb.size.y * 1.15:
+				_body_len = bb.size.z * _model.scale.z
+	if _body_len <= 0.0:
+		return
+	var fwd := -global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var half := _body_len * 0.45
+	var p := global_position
+	var hf := World.height_at(p.x + fwd.x * half, p.z + fwd.z * half)
+	var hb := World.height_at(p.x - fwd.x * half, p.z - fwd.z * half)
+	var want := clampf(atan2(hf - hb, half * 2.0), -0.6, 0.6)
+	_model.rotation.x = lerpf(_model.rotation.x, want, 1.0 - exp(-8.0 * dt))
+
+
+## The creature model's bounds in _model's space (unscaled by it).
+func _visual_bounds() -> AABB:
+	var out := AABB()
+	var first := true
+	for mi: MeshInstance3D in _visual.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var xf := mi.transform
+		var n := mi.get_parent()
+		while n != _visual and n is Node3D:
+			xf = (n as Node3D).transform * xf
+			n = n.get_parent()
+		var b := _visual.transform * xf * mi.mesh.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
+
+
+## Where spells aim at it (Drain Life's ray): in the upper part of its body, not the very top
+## (about 70% of its height: a humanoid's chest, a beast's back and shoulders), with its size.
+var _aim_h := -1.0
+
+
+func aim_point() -> Vector3:
+	if _aim_h < 0.0:
+		if humanoid:
+			_aim_h = 1.85 * 0.7 * _model.scale.y
+		elif _visual:
+			_aim_h = _visual_top() * 0.7 * _model.scale.y + float(data.get("float", 0.0)) * _model.scale.y
+		else:
+			return global_position + Vector3(0, 0.8, 0)
+	return _model.global_position + Vector3(0, _aim_h, 0)
+
+
 func _visual_top() -> float:
 	var top := 0.6
 	var first := true
@@ -2188,11 +2249,31 @@ func _dead_process(t: float) -> void:
 		_model.rotation.z = side * (PI / 2 * f * f - bounce)
 		_model.rotation.x = -0.35 * sin(r * PI)
 		_model.position.y = 0.1 * sin(r * PI) + 0.15 * f * f + bounce * 0.15
+	if humanoid and since > 1.4 and since < 3.5:          # (the fall is over by about 1.2 s)
+		_settle_corpse()
 	# Corpses lie until the hero looks away (never vanishing in sight), then go.
 	if visible and since > CORPSE and not _in_view(global_position):
 		visible = false
 	if since > RESPAWN and not no_respawn and World.player.global_position.distance_to(home) > 60.0 and not _in_view(home):
 		_respawn()
+
+
+## A humanoid corpse sinks until its body lies on the ground: the backward death props it on
+## one hand, and big ones (ice trolls at 1.35) hung in the air over it. The lowest of the
+## torso's bones and the head is brought down to the body's half thickness above the ground
+## under it; a hand or a club goes into the ground instead.
+const CORPSE_REST := 0.11            ## m (at scale 1): a lying body's middle above the ground
+
+
+func _settle_corpse() -> void:
+	var gap := INF
+	for b in ["Hips", "Spine", "Chest", "UpperChest", "Head"]:
+		var p := humanoid.bone_global(b)
+		if p == Vector3.INF:
+			continue
+		gap = minf(gap, p.y - World.height_at(p.x, p.z) - CORPSE_REST * float(data.get("scale", 1.0)))
+	if gap > 0.02 and gap < 2.0:
+		_model.position.y -= minf(gap, 1.2 * get_process_delta_time())
 
 
 ## Whether p could be on screen: in the camera's view and not too far off (behind hills counts
@@ -2252,6 +2333,7 @@ func _animate(dt: float, speed: float) -> void:
 		if humanoid and sapped:
 			humanoid.anim.set_move("idle", 0.6)
 			return
+	_slope_pitch(dt)
 	if humanoid:
 		var st := "idle"
 		var rate := 1.0

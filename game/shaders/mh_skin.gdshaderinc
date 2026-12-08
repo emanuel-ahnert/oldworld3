@@ -47,28 +47,40 @@ void fragment() {
 	vec2 dc = du * 0.4 + 0.53;
 	vec3 g = texture(detail, dc).rgb;
 	float coarse = 1.0 - smoothstep(0.25, 0.6, max(fwidth(dc.x), fwidth(dc.y)) * 512.0 / 8.0);
-	c *= 1.0 - (0.16 * d.r + 0.06 * d.g) * fine - (0.14 * g.r + 0.08 * g.g) * coarse;
-	c *= mix(vec3(0.96, 1.0, 1.03), vec3(1.05, 0.965, 0.945), blot);      // a little redder here and there
+	c *= 1.0 - (0.12 * d.r + 0.06 * d.g) * fine - (0.05 * g.r + 0.07 * g.g) * coarse;
+	c *= mix(vec3(0.95, 1.0, 1.04), vec3(1.06, 0.955, 0.935), blot);      // a little redder here and there
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	ALBEDO = mix(c, pallor * (0.45 + 0.9 * l), pale);
-	ROUGHNESS = clamp(rough + (0.16 * d.r + 0.08 * d.g) * fine + 0.1 * g.r * coarse - 0.06 * (blot - 0.5), 0.0, 1.0);
+	ROUGHNESS = clamp(rough + (0.16 * d.r + 0.08 * d.g) * fine + 0.1 * g.r * coarse - 0.08 * (blot - 0.5), 0.0, 1.0);
 	SPECULAR = 0.3;
-	vec3 n = normalize(NORMAL);
 	{
-		float h = -(d.r * 0.7 + d.g * 0.3) * fine - (g.r * 0.8 + g.g * 0.4) * coarse;
-		vec3 dpdx = dFdx(VERTEX);
-		vec3 dpdy = dFdy(VERTEX);
-		vec3 r1 = cross(dpdy, n);
-		vec3 r2 = cross(n, dpdx);
-		float det = dot(dpdx, r1);
-		vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-		NORMAL = normalize(abs(det) * n - 0.0006 * grad);      // (tilt about 0.0006 x the height change per m)
+		// The dents as a normal map, the slope read from the texture itself a texel either side
+		// (screen-space derivatives gave every 2x2 pixels one slope: the pores a grid of squares).
+		const float TX = 1.0 / 512.0;
+		vec2 hf = vec2(
+			(texture(detail, du + vec2(TX, 0)).r * 0.7 + texture(detail, du + vec2(TX, 0)).g * 0.3) - (texture(detail, du - vec2(TX, 0)).r * 0.7 + texture(detail, du - vec2(TX, 0)).g * 0.3),
+			(texture(detail, du + vec2(0, TX)).r * 0.7 + texture(detail, du + vec2(0, TX)).g * 0.3) - (texture(detail, du - vec2(0, TX)).r * 0.7 + texture(detail, du - vec2(0, TX)).g * 0.3)) * fine;
+		vec2 hg = vec2(
+			(texture(detail, dc + vec2(TX, 0)).r * 0.8 + texture(detail, dc + vec2(TX, 0)).g * 0.4) - (texture(detail, dc - vec2(TX, 0)).r * 0.8 + texture(detail, dc - vec2(TX, 0)).g * 0.4),
+			(texture(detail, dc + vec2(0, TX)).r * 0.8 + texture(detail, dc + vec2(0, TX)).g * 0.4) - (texture(detail, dc - vec2(0, TX)).r * 0.8 + texture(detail, dc - vec2(0, TX)).g * 0.4)) * coarse;
+		vec2 slope = hf * 0.8 + hg * 0.5;          // (dents: down into the skin)
+		NORMAL_MAP = normalize(vec3(slope, 1.0)) * 0.5 + 0.5;
+		NORMAL_MAP_DEPTH = 1.0;
 	}
 	SSS_STRENGTH = 0.35 * (1.0 - pale);
 	if (detail_debug) {
 		ALBEDO = vec3(d.r, d.g, fine);
 	}
 #ifdef FADE
-	ALPHA = fade_alpha;
+	// See-through by a screen-space dither, not blending: every part drops the same pixels, so
+	// where two overlap (the belt over the trousers, the boots' tops) the front one shows or
+	// nothing does (blended, the layers stacked up darker).
+	{
+		ivec2 q = ivec2(FRAGCOORD.xy) % 4;
+		const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+		if (fade_alpha <= (BAYER[q.y * 4 + q.x] + 0.5) / 16.0) {
+			discard;
+		}
+	}
 #endif
 }

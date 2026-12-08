@@ -941,6 +941,20 @@ var _fade_mats := {}               ## material -> its see-through copy (set_fade
 var _skin_mat: ShaderMaterial          ## the MakeHuman body's skin (shaders/mh_skin)
 
 
+## Grey smoke winding round the body (a rogue in stealth: StealthSmoke), faded in and out.
+var _smoke: StealthSmoke
+
+
+func set_smoke(on: bool) -> void:
+	if _smoke == null:
+		if not on or _skel == null:
+			return
+		_smoke = StealthSmoke.new()
+		add_child(_smoke)
+		_smoke.build(_skel)
+	_smoke.set_on(on)
+
+
 func set_fade(f: float) -> void:
 	_fade = f
 	if _skin_mat:
@@ -956,6 +970,15 @@ func set_fade(f: float) -> void:
 		_eye_mat.set_shader_parameter("hidden", f > 0.0)      # (through a see-through head they shone out of the back of it)
 	for gi in find_children("*", "GeometryInstance3D", true, false):
 		var g := gi as GeometryInstance3D
+		# No shadow while see-through: dithered, the parts still cast half a one, dark on the
+		# ground right under the soles (the boots' undersides looked solid through it).
+		if f > 0.0:
+			if not g.has_meta("fade_shadow"):
+				g.set_meta("fade_shadow", g.cast_shadow)
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif g.has_meta("fade_shadow"):
+			g.cast_shadow = g.get_meta("fade_shadow")
+			g.remove_meta("fade_shadow")
 		if g.material_override is ShaderMaterial and (g.material_override as ShaderMaterial).shader == preload("res://shaders/cloth_fade.gdshader"):
 			g.transparency = 0.0
 			continue

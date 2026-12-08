@@ -25,10 +25,17 @@ uniform float shore_foam = 0.12;   // m of water at the edge that foams
 uniform bool lapping = false;      // the sea: its foam comes and goes with the waves
 uniform bool river = false;
 
+// The sea in cold lands (the North): dark grey-green instead of turquoise, by how cold it is
+// where it lies (the sea mesh's vertex colour, red; Terrain._cold_at).
+uniform vec4 cold_shallow : source_color = vec4(0.17, 0.27, 0.29, 1.0);
+uniform vec4 cold_deep : source_color = vec4(0.03, 0.07, 0.11, 1.0);
+
 varying vec3 wpos;
+varying float cold;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	cold = lapping ? COLOR.r : 0.0;      // (lakes and rivers have no vertex colour: white)
 }
 
 // View-space distance to the opaque scene at a screen point.
@@ -89,7 +96,7 @@ void fragment() {
 
 	// Its own colour comes in with the depth of water, the scene under it goes.
 	float sees = mix(1.0, exp(-thick / clarity), shore);
-	vec3 body = mix(shallow.rgb, deep.rgb, smoothstep(0.0, deep_at, thick));
+	vec3 body = mix(mix(shallow.rgb, cold_shallow.rgb, cold), mix(deep.rgb, cold_deep.rgb, cold), smoothstep(0.0, deep_at, thick));
 
 	// Foam: a band at the shore, broken up by the waves; on the sea it laps in and out.
 	float edge = shore_foam;
