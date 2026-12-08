@@ -4,8 +4,8 @@ extends RefCounted
 ## (Terrain._plan_bridges), a harbour town's pier with boats tied up at it (Terrain._plan_harbor).
 
 const STONE_LANDS := ["mediterranean", "desert", "ancient"]
-const WOOD := Color(0.42, 0.29, 0.17)
-const WOOD_DARK := Color(0.27, 0.18, 0.1)
+const WOOD := Color(0.66, 0.6, 0.53)        # (tints over the grey boards: old, sun-bleached)
+const WOOD_DARK := Color(0.42, 0.36, 0.3)
 const STONE := Color(0.96, 0.9, 0.8)
 
 static var _mats := {}
@@ -23,6 +23,12 @@ static func _mat(kind: String) -> StandardMaterial3D:
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = true
 			m.uv1_scale = Vector3(0.35, 0.35, 0.35)
+		elif kind == "wood":
+			# Old weathered boards (generated, tools/pipeline/seamless.py), tinted by the vertex
+			# colours; mapped on the mesh's own axes (a boat bobs: on the world's the grain swam).
+			m.albedo_texture = load("res://assets/wood/planks.png")
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(0.42, 0.42, 0.42)
 		elif kind == "sail":
 			m.roughness = 1.0
 		_mats[kind] = m
@@ -63,71 +69,120 @@ static func _add(parent: Node3D, st: SurfaceTool, kind: String, collide: bool, n
 	return mi
 
 
-## A bridge over a river (b: Terrain.bridges' entry): in the south and west an arched stone
-## bridge with parapets, elsewhere a timber one on posts with rails. Its deck rises from the bank
-## at each end over the water; walkable (the hero; monsters wade the ford under it).
+## A bridge over a river (b: Terrain.bridges' entry) along its road from bank to bank (its
+## path: it follows the road's bends), put together from pieces: a ramp up from each bank and,
+## between them, as many spans as its length needs (stone ~7 m, timber ~5 m), so it fits any
+## crossing. In the south and west stone: arches between piers standing in the river, the ramps
+## solid down to the ground, parapets. Elsewhere timber: a plank deck on pairs of piles at every
+## joint, cross-beams, rails on posts. Walkable (the hero; monsters wade the ford under it).
 static func bridge(parent: Node3D, b: Dictionary, land: String) -> void:
 	var stone := land in STONE_LANDS
-	var pos: Vector2 = b.pos
-	var dir: Vector2 = b.dir
-	var u := Vector3(dir.x, 0, dir.y)
-	var v := Vector3(-dir.y, 0, dir.x)
-	var span := float(b.span)
+	var terrain := parent as Terrain
+	var path: PackedVector2Array = b.path
+	var cum := PackedFloat32Array([0.0])
+	for i in range(1, path.size()):
+		cum.append(cum[i - 1] + path[i].distance_to(path[i - 1]))
+	var total := cum[cum.size() - 1]
 	var hw := float(b.width) * 0.5
 	var h0 := float(b.h0) - 0.15
 	var h1 := float(b.h1) - 0.15
 	var top := float(b.top)
 	var level := float(b.level)
-	var mid := lerpf(h0, h1, 0.5)
-	var n := 24
-	var deck := func(t: float) -> float:
-		return lerpf(h0, h1, t) + (top - mid) * pow(sin(PI * t), 0.7)
-	var at := func(t: float) -> Vector3:
-		return Vector3(pos.x, 0, pos.y) + u * (t - 0.5) * span
+	var thick := 0.9 if stone else 0.3
+	# The pieces: ramps no steeper than ~1 in 4.5, the spans between them evenly.
+	var r0 := clampf((top - h0) * 4.5, 3.0, total * 0.35)
+	var r1 := clampf((top - h1) * 4.5, 3.0, total * 0.35)
+	var mid := total - r0 - r1
+	var nspan := maxi(1, roundi(mid / (7.0 if stone else 5.0)))
+	var span := mid / nspan
+	var joints: Array[float] = []
+	for j in nspan + 1:
+		joints.append(r0 + j * span)
+	var deck := func(d: float) -> float:
+		if d < r0:
+			return lerpf(h0, top, smoothstep(0.0, 1.0, d / r0))
+		if d > total - r1:
+			return lerpf(top, h1, smoothstep(0.0, 1.0, (d - total + r1) / r1))
+		return top
+	var at := func(d: float) -> Array:                # [position (y 0), along, across]
+		var i := 1
+		while i < cum.size() - 1 and cum[i] < d:
+			i += 1
+		var seg := maxf(cum[i] - cum[i - 1], 0.001)
+		var q := path[i - 1].lerp(path[i], clampf((d - cum[i - 1]) / seg, 0.0, 1.0))
+		var t2 := (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 2, 0)]).normalized()
+		return [Vector3(q.x, 0, q.y), Vector3(t2.x, 0, t2.y), Vector3(-t2.y, 0, t2.x)]
+	var under := func(d: float) -> float:
+		var y: float = deck.call(d) - thick
+		if not stone:
+			return y
+		var g := terrain.height_at((at.call(d)[0] as Vector3).x, (at.call(d)[0] as Vector3).z) if terrain else level
+		if d <= r0 or d >= total - r1:
+			return minf(y, g - 0.4)                   # the ramps solid down to the ground
+		var t := fposmod(d - r0, span) / span         # the arch between two piers
+		return minf(y, level + 0.5 + (top - thick - 0.25 - level - 0.5) * pow(sin(PI * t), 0.45))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var col := STONE if stone else WOOD
-	var thick := 0.9 if stone else 0.3
+	var n := maxi(4, ceili(total / 0.8))
 	for i in n:
-		var t0 := float(i) / n
-		var t1 := float(i + 1) / n
-		var p0: Vector3 = at.call(t0)
-		var p1: Vector3 = at.call(t1)
-		var y0: float = deck.call(t0)
-		var y1: float = deck.call(t1)
-		var a := p0 + Vector3(0, y0, 0)
-		var c := p1 + Vector3(0, y1, 0)
-		# The deck (its top: the walking surface), its sides and underside.
-		_quad(st, a - v * hw, c - v * hw, c + v * hw, a + v * hw, col.lightened(0.05) if stone else WOOD.lightened(0.08 * (i % 2)), Vector3.UP)
-		var under0 := y0 - thick
-		var under1 := y1 - thick
-		if stone:
-			# The arch: the underside curves up over the water from the banks.
-			var arch := func(t: float) -> float:
-				var lift := level + 0.4 + (top - thick - level - 0.4) * pow(sin(PI * t), 0.5)
-				return minf(lerpf(h0, h1, t) - 0.3, lift) if t < 0.12 or t > 0.88 else lift
-			under0 = minf(y0 - thick, arch.call(t0))
-			under1 = minf(y1 - thick, arch.call(t1))
-		for s: float in [-1.0, 1.0]:
-			_quad(st, a + v * hw * s, c + v * hw * s, p1 + v * hw * s + Vector3(0, under1, 0), p0 + v * hw * s + Vector3(0, under0, 0), col, v * s)
-		_quad(st, p0 - v * hw + Vector3(0, under0, 0), p1 - v * hw + Vector3(0, under1, 0), p1 + v * hw + Vector3(0, under1, 0), p0 + v * hw + Vector3(0, under0, 0), col.darkened(0.25), Vector3.DOWN)
-		# Parapets (stone) or rails (timber).
-		for s: float in [-1.0, 1.0]:
-			var e := v * (hw - 0.15) * s
+		var da := total * i / n
+		var db := total * (i + 1) / n
+		var A: Array = at.call(da)
+		var B: Array = at.call(db)
+		var pa: Vector3 = A[0]
+		var pb: Vector3 = B[0]
+		var va: Vector3 = A[2]
+		var vb: Vector3 = B[2]
+		var ya: float = deck.call(da)
+		var yb: float = deck.call(db)
+		var ua: float = under.call(da)
+		var ub: float = under.call(db)
+		var up_a := Vector3(0, ya, 0)
+		var up_b := Vector3(0, yb, 0)
+		var plank := WOOD.lightened(0.1 * float(i % 3) / 2.0) if not stone else STONE.lightened(0.04)
+		_quad(st, pa - va * hw + up_a, pb - vb * hw + up_b, pb + vb * hw + up_b, pa + va * hw + up_a, plank, Vector3.UP)
+		for sg: float in [-1.0, 1.0]:
+			_quad(st, pa + va * hw * sg + up_a, pb + vb * hw * sg + up_b, pb + vb * hw * sg + Vector3(0, ub, 0), pa + va * hw * sg + Vector3(0, ua, 0), col, va * sg)
+		_quad(st, pa - va * hw + Vector3(0, ua, 0), pb - vb * hw + Vector3(0, ub, 0), pb + vb * hw + Vector3(0, ub, 0), pa + va * hw + Vector3(0, ua, 0), col.darkened(0.25), Vector3.DOWN)
+		# Parapets (stone) or a top rail (timber), along each side.
+		for sg: float in [-1.0, 1.0]:
+			var ea := pa + va * (hw - 0.15) * sg
+			var eb := pb + vb * (hw - 0.15) * sg
+			var c := (ea + eb) * 0.5
+			var half := (eb - ea) * 0.5 + Vector3(0, (yb - ya) * 0.5, 0)     # (up the ramps with the deck)
 			if stone:
-				_box(st, (a + c) * 0.5 + e + Vector3(0, 0.4, 0), (c - a) * 0.5, v * 0.15, Vector3(0, 0.4, 0), STONE.darkened(0.08))
+				_box(st, c + Vector3(0, (ya + yb) * 0.5 + 0.4, 0), half, va * 0.15, Vector3(0, 0.4, 0), STONE.darkened(0.08))
 			else:
-				_box(st, (a + c) * 0.5 + e + Vector3(0, 0.95, 0), (c - a) * 0.5, v * 0.06, Vector3(0, 0.06, 0), WOOD_DARK)
-				if i % 4 == 0:
-					_box(st, a + e + Vector3(0, 0.5, 0), u * 0.08, v * 0.08, Vector3(0, 0.5, 0), WOOD_DARK)
+				_box(st, c + Vector3(0, (ya + yb) * 0.5 + 0.95, 0), half, va * 0.06, Vector3(0, 0.06, 0), WOOD_DARK)
 	if not stone:
-		# Posts down into the riverbed under the middle.
-		for t: float in [0.3, 0.5, 0.7]:
-			var p: Vector3 = at.call(t)
-			var y: float = deck.call(t)
-			for s: float in [-1.0, 1.0]:
-				var bottom := level - 1.5
-				_box(st, p + v * (hw - 0.2) * s + Vector3(0, (y + bottom) * 0.5, 0), u * 0.14, v * 0.14, Vector3(0, (y - bottom) * 0.5, 0), WOOD_DARK)
+		# Rail posts every ~2 m; at every joint between pieces a pair of piles down into the bed
+		# and a beam across under the deck.
+		var posts := maxi(2, roundi(total / 2.0))
+		for k in posts + 1:
+			var d := total * k / posts
+			var P: Array = at.call(d)
+			var y: float = deck.call(d)
+			for sg: float in [-1.0, 1.0]:
+				_box(st, (P[0] as Vector3) + (P[2] as Vector3) * (hw - 0.15) * sg + Vector3(0, y + 0.5, 0), (P[1] as Vector3) * 0.07, (P[2] as Vector3) * 0.07, Vector3(0, 0.5, 0), WOOD_DARK)
+		for d: float in joints:
+			var P: Array = at.call(d)
+			var p3: Vector3 = P[0]
+			var y: float = deck.call(d)
+			var g := terrain.height_at(p3.x, p3.z) if terrain else level - 1.0
+			var bottom := minf(g, level) - 1.2
+			for sg: float in [-1.0, 1.0]:
+				_box(st, p3 + (P[2] as Vector3) * (hw - 0.25) * sg + Vector3(0, (y - 0.3 + bottom) * 0.5, 0), (P[1] as Vector3) * 0.16, (P[2] as Vector3) * 0.16, Vector3(0, (y - 0.3 - bottom) * 0.5, 0), WOOD_DARK)
+			_box(st, p3 + Vector3(0, y - 0.42, 0), (P[1] as Vector3) * 0.14, (P[2] as Vector3) * (hw + 0.1), Vector3(0, 0.12, 0), WOOD_DARK)
+	else:
+		# The piers between the arches, from the riverbed up into the deck, cutwaters to the flow.
+		for j in range(1, joints.size() - 1):
+			var P: Array = at.call(joints[j])
+			var p3: Vector3 = P[0]
+			var g := terrain.height_at(p3.x, p3.z) if terrain else level - 1.0
+			var bottom := minf(g, level) - 1.0
+			var y: float = deck.call(joints[j]) - thick
+			_box(st, p3 + Vector3(0, (y + bottom) * 0.5, 0), (P[1] as Vector3) * 0.6, (P[2] as Vector3) * (hw + 0.1), Vector3(0, (y - bottom) * 0.5, 0), STONE.darkened(0.05))
 	_add(parent, st, "stone" if stone else "wood", true, "Bridge")
 
 
@@ -187,7 +242,11 @@ static func harbor(parent: Node3D, terrain: Terrain, rng: RandomNumberGenerator)
 	# A rowboat drawn up on the beach beside the pier, tipped a little.
 	var bp := root - dir * 3.0 + Vector2(v.x, v.z) * 6.0
 	var beached := _boat(paints[rng.randi() % paints.size()], false)
-	beached.position = Vector3(bp.x, terrain.height_at(bp.x, bp.y) + 0.25, bp.y)
+	var top := terrain.height_at(bp.x, bp.y)
+	for k in 8:                      # (on the highest sand under it: none pokes into the hull)
+		var o := Vector2.from_angle(k * TAU / 8.0) * 1.8
+		top = maxf(top, terrain.height_at(bp.x + o.x, bp.y + o.y))
+	beached.position = Vector3(bp.x, top + 0.3, bp.y)
 	beached.rotation = Vector3(0, atan2(u.x, u.z) + 0.6, 0.12)
 	parent.add_child(beached)
 
@@ -223,6 +282,22 @@ static func _boat(paint: Color, sail: bool) -> Node3D:
 			var out := Vector3((c0.x + c1.x) * 0.5, minf(0.0, (c0.y + c1.y) * 0.5), 0).normalized()
 			_quad(st, prev[k], cur[k], cur[k + 1], prev[k + 1], col, out)
 		prev = cur
+	# Floorboards across the hull, above the waterline (open, the sea or the beach's sand
+	# showed inside it): at each ring the hull's width at that height.
+	var fy := -0.25 if sail else -0.15
+	var floor_w := func(i: int) -> float:
+		var x := -0.5 + float(i) / ns
+		var w := beam * 0.5 * pow(maxf(0.0, 1.0 - pow(x * 2.0, 2.0)), 0.55)
+		var g := depth * (0.4 + 0.6 * (1.0 - absf(x * 2.0)))
+		var sn := (0.25 * pow(x * 2.0, 2.0) + 0.2 - fy) / maxf(g, 0.001)
+		return w * sqrt(1.0 - sn * sn) * 0.97 if sn < 1.0 else 0.0
+	for i in ns:
+		var za := (-0.5 + float(i) / ns) * length
+		var zb := (-0.5 + float(i + 1) / ns) * length
+		var wa: float = floor_w.call(i)
+		var wb: float = floor_w.call(i + 1)
+		if wa + wb > 0.0:
+			_quad(st, Vector3(-wa, fy, za), Vector3(wa, fy, za), Vector3(wb, fy, zb), Vector3(-wb, fy, zb), WOOD.darkened(0.35), Vector3.UP)
 	# Thwarts.
 	for z: float in ([-0.8, 0.6] if not sail else [-1.6, 0.0, 1.8]):
 		_box(st, Vector3(0, 0.05, z), Vector3(beam * 0.4, 0, 0), Vector3(0, 0.04, 0), Vector3(0, 0, 0.16), WOOD)

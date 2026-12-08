@@ -58,26 +58,53 @@
 - **Harbour towns** (`ZoneTypes.harbor_town`): a land zone with exactly one ocean neighbour,
   always in the Mediterranean, otherwise 30%. A bay brings the shore to ~90 m from the plaza,
   a road leads down to a timber **pier** with rowing and sailing boats tied up (bobbing), and a
-  rowing boat lies on the beach (`Waterfront.harbor`).
-- **The water** (`shaders/sea.gdshader`): turquoise over sand in the shallows, deep blue
-  further out (from the depth buffer), waves, foam along the shore. Beaches and lake shores
+  rowing boat lies on the beach (`Waterfront.harbor`). The boats have floorboards above the
+  waterline (open hulls showed the sea or the sand inside), the beached one rests on the highest
+  sand under it. Pier, boats and timber bridges are old weathered boards (`assets/wood/planks.png`,
+  generated and made tileable, mapped on each mesh's own axes) tinted by vertex colour.
+- **The water** (`shaders/water.gdshader`, `Terrain.water_material`: "lake", "river", "sea"):
+  one shader for all open water. It is worked out from the scene behind it rather than laid over
+  it see-through: what's under the surface (the screen, bent by the waves) dimmed and tinted by
+  how much water lies over it (the depth buffer: clear in the shallows, the water's colour, deep
+  blue far down), the sky's reflection at a slant (fresnel, water's 2% straight down), foam in
+  a thin band at the shore (lapping in and out on the sea). Drawn whole, so where a river runs
+  into its lake the two come out the same. Rivers' waves flow downstream (UV2), stilling into a
+  lake. The sea: bluer, clearer, bigger waves. Towards the shore it fades in with the real
+  (vertical) depth, and the beach slopes on through the waterline with no step, so the shore
+  line is rounded (a 0.65 m step there put it on the 2 m height grid: straight runs, corners).
+  Cost: ~5% on an integrated GPU. Beaches and lake shores
   use sand in every land (`sand_tex`; a zone's path texture can be cobbles).
-- **No swimming:** an invisible wall stands where the sea gets ~1.3 m deep
-  (`Terrain._build_sea_wall`); should the hero ever stand deeper than 1.8 m for a second, he is
-  put back where he last stood safely ("Too deep to swim", `Player._deep_water`).
+- **Swimming** (`Player._swim_level`, `SwimClips`): where the water is deeper than 1.4 m the
+  hero floats, his head out of it, at ~2 m/s, no sprinting or jumping. Lakes too. Moving, he
+  swims breaststroke (lying nearly level, the head tilted up); still, he treads water. Both
+  clips are keyed in code (`scripts/character/swim_clips.gd`) the way skeleton.py keys its
+  clips, built for each body from its own rest pose (not in the exported bodies).
+- **The sea's wall** (`Terrain._build_sea_wall`, `_walled`): about 50 m out from the shore
+  (`SEA_WALL_OUT`), and at least 16 m clear of a harbour's pier (`PIER_SWIM`). Only a last stop:
+  the player shouldn't run into it. Should he ever be in the water past it, he is put back where
+  he last stood ("Too far out", `Player._deep_water`).
 - **Rivers** start on a land side and run into the sea (a zone with a coast) or into a lake
   (32–44 m) inside the zone (`_plan_river`, `_mouth_lake`). The river's water runs on to where
   the lake's begins; where the lake lies lower than the river can go (just over its bed), its
   last stretch runs down into it as **white water** over a dug-out bed (`rapids`; the water
   shader's `river` mode). The water level the game uses (wading, ripples) follows the river's
   final levels, and in the lake the lake's.
+  Its course meanders (`_meander`: the wander smoothed, then swung side to side up to ~30 m,
+  a swing every 100–150 m; not at its ends, not near the settlement or a road). Its width
+  varies along it (±30%, slow noise, `wids`) and its banks are ragged (bank noise, up to 28%
+  wider; `_rwl`). Where it crosses a road it bends to cross nearly square
+  (`_square_crossings`). Its water starts where its course levels out: the steep drop from the
+  border's mountains is a dry ravine (water there was a tilted sheet). Steep stretches get
+  white water and flow faster.
 - **Bridges** where a road crosses a river (`_plan_bridges`, `Waterfront.bridge`): an arched
-  stone bridge with parapets in the Mediterranean and the deserts, a timber one on posts with
-  rails elsewhere. It spans from where the road leaves dry ground to where it comes out again
-  (followed along the road), so both ends are on the road. Where the road meets the river at
-  less than 40° (running along it, not across) it stays a ford. Shrines halfway along a road
-  move along it to dry ground (one stood in a ford). Walkable; monsters wade the
-  ford under it.
+  stone bridge with parapets in the Mediterranean and the deserts, a timber one on piles with
+  rails elsewhere. Built from pieces along the road's own path, so any length works: a **ramp**
+  at each end up from the road, then as many **spans** between them as the length needs (stone
+  ~7 m between piers, timber ~5 m between piles). It spans from where the road leaves the
+  water to where it comes out again (followed along the road, up to 30 m each way), so both
+  ends are on the road. Where the road meets the river at under 16° it stays a ford. Shrines
+  halfway along a road move along it to dry ground (one stood in a ford). Walkable; monsters
+  wade the ford under it.
 - Tests: `--feature river` (every zone has a river), `--feature-log` (rivers, bridges). Seed 1
   (test runs): ocean at (-2,-2)/(-2,-3) and (-3,0)/(-3,1); harbour town (-2,0).
 

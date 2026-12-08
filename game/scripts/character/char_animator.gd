@@ -10,7 +10,7 @@ extends RefCounted
 const UPPER := ["Spine", "Chest", "UpperChest", "Neck", "Head",
 	"LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
-const LOOPING := ["idle", "walk", "run", "ready", "cast_loop", "hold2h"]
+const LOOPING := ["idle", "walk", "run", "ready", "cast_loop", "hold2h", "swim", "tread"]
 const ARMS := ["LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
 ## Ground speed (m/s) each locomotion clip covers at playback rate 1, so feet don't slide:
@@ -41,6 +41,7 @@ func _init(body: Node3D) -> void:
 	var ap: AnimationPlayer = body.find_children("*", "AnimationPlayer", true, false)[0]
 	var skel: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
 	var lib := ap.get_animation_library("")
+	SwimClips.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	for n in lib.get_animation_list():
 		_has[String(n)] = true
 	for n in lib.get_animation_list():
@@ -52,7 +53,7 @@ func _init(body: Node3D) -> void:
 	loco.xfade_time = 0.2
 	_loco = loco
 	var states := ["idle", "walk", "run", "death"]
-	for extra in ["jump", "sit", "ready", "death2"]:
+	for extra in ["jump", "sit", "ready", "death2", "swim", "tread"]:
 		if lib.has_animation(extra):
 			states.append(extra)
 	for i in states.size():

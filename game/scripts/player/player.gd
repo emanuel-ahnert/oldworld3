@@ -3047,6 +3047,12 @@ func _physics_process(dt: float) -> void:
 		stamina = minf(1.0, stamina + refill)
 	if fwd < 0.0:
 		speed *= BACK_FACTOR
+	_stroking = swimming and moving
+	var swim_level := _swim_level()
+	swimming = not is_nan(swim_level)
+	if swimming:
+		speed *= SWIM_FACTOR
+		sprinting = false
 	_cast_process(t, local.length() > 0.01 or not is_on_floor() or Input.is_action_just_pressed("jump"))
 	_queue_process()
 	if camp and (local.length() > 0.01 or Input.is_action_just_pressed("jump") or turn != 0.0):
@@ -3061,8 +3067,13 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity.x = wish.x
 		velocity.z = wish.z
-	var in_air := not is_on_floor()
-	if is_on_floor():
+	var in_air := not is_on_floor() and not swimming
+	if swimming:
+		# Afloat: drawn to where his head is just out of the water (a dive in from the pier
+		# slowed and brought up again), no falling.
+		var to := swim_level - global_position.y
+		velocity.y = clampf(to * 4.0, -3.0, 3.0)
+	elif is_on_floor():
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = JUMP_VELOCITY
 	else:
@@ -3168,6 +3179,11 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 			rate = CharAnimator.JUMP_RATE
 	else:
 		_air_time = 0.0
+	if swimming:
+		st = "swim" if moving else "tread"          # (SwimClips: breaststroke, treading water)
+		rate = clampf(speed * local.length() / SwimClips.SWIM_SPEED, 0.6, 1.4) if moving else 1.0
+		if local.z > 0.01:
+			rate = -rate
 	# Turning on the spot: small shuffling steps (the walk cycle, slowly), like WoW.
 	if not moving and is_on_floor() and st == "idle" and _yaw_rate > 0.6:
 		st = "walk"
@@ -3950,7 +3966,7 @@ func _unsink(before: Vector3, want: float, dt: float) -> void:
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length() / maxf(dt, 1e-4)
 	if is_on_floor() and under < 0.04 and moved > 0.5:
 		_good_pos = global_position
-	if want > 0.5 and moved < 0.15 * want and under < 1.0 and not flying() and not stats.stunned():
+	if want > 0.5 and moved < 0.15 * want and under < 1.0 and not flying() and not swimming and not stats.stunned():
 		_stalled += dt
 		_stall_total += dt
 	else:
@@ -4066,11 +4082,35 @@ func _boxed_in() -> bool:
 ## (no fall: he is in the water).
 
 
-## In deep water (off the end of a pier, beyond the sea's wall: there is no swimming): after a
-## moment back where he last stood on dry land or in the shallows, with a word why.
+## Swimming: where the water is deeper than SWIM_DEPTH he floats, his head out of it, slower
+## (SWIM_FACTOR of wading's half speed), and can't sprint or jump; breaststroke and treading
+## water (SwimClips). In the sea only as far as its wall (round a pier
+## a little further out, Terrain.PIER_SWIM).
+const SWIM_DEPTH := 1.4                ## m of water over his feet where he floats
+const SWIM_DEPTH_STROKE := 1.1         ## swimming along (lying level, the back at the surface): higher
+const SWIM_FACTOR := 0.6               ## (on top of wading's half: ~2 m/s)
+var swimming := false
+var _stroking := false
+
+
+## The height his feet float at here, or NAN when not swimming (shallower, flying, a dungeon).
+func _swim_level() -> float:
+	if World.zones == null or World.dungeon or flying() or stats.dead:
+		return NAN
+	var level: float = World.zones.water_level(global_position.x, global_position.z)
+	if is_nan(level):
+		return NAN
+	var d := SWIM_DEPTH_STROKE if _stroking else SWIM_DEPTH
+	var ground: float = World.zones.height_at(global_position.x, global_position.z)
+	if ground > level - (d if swimming else SWIM_DEPTH) or global_position.y > level - d + (0.3 if swimming else 0.05):
+		return NAN
+	return level - d
+
+
+## Should he ever end up in the water out past the sea's wall (it stood between him and the
+## beach): after a moment back where he last stood safely, with a word why.
 var _safe_at := Vector3.INF
 var _deep_for := 0.0
-const DEEP := 1.8                     ## m of water over his feet
 
 
 func _deep_water(dt: float) -> void:
@@ -4078,9 +4118,13 @@ func _deep_water(dt: float) -> void:
 		_deep_for = 0.0
 		return
 	var level: float = World.zones.water_level(global_position.x, global_position.z)
-	if is_nan(level) or global_position.y > level - DEEP:
+	# In the water out past the sea's wall (jumped off a pier): the wall stood between him and
+	# the beach, so he goes back as from deep water.
+	var past := not is_nan(level) and global_position.y < level - 0.2 \
+		and World.zones.past_sea_wall(global_position.x, global_position.z)
+	if is_nan(level) or not past:
 		_deep_for = 0.0
-		if is_on_floor():
+		if is_on_floor() or swimming:
 			_safe_at = global_position
 		return
 	_deep_for += dt
@@ -4088,7 +4132,7 @@ func _deep_water(dt: float) -> void:
 		global_position = _safe_at + Vector3(0, 0.3, 0)
 		velocity = Vector3.ZERO
 		_deep_for = 0.0
-		World.float_text(global_position + Vector3(0, 2.2, 0), "Too deep to swim", Color(0.6, 0.8, 1.0), 40, self)
+		World.float_text(global_position + Vector3(0, 2.2, 0), "Too far out", Color(0.6, 0.8, 1.0), 40, self)
 
 
 func _under_water() -> bool:

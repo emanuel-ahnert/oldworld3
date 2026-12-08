@@ -249,6 +249,13 @@ func water_level(x: float, z: float) -> float:
 	return zn.terrain.water_level(x - zn.position.x, z - zn.position.z)
 
 
+func past_sea_wall(x: float, z: float) -> bool:
+	if World.dungeon:
+		return false
+	var zn: Zone = zones.get(cell_of(Vector3(x, 0, z)))
+	return zn != null and zn.terrain.past_sea_wall(x - zn.position.x, z - zn.position.z)
+
+
 ## Called every second or so with the hero's position.
 func update(p: Vector3) -> void:
 	if World.dungeon:
