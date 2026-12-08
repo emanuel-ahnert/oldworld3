@@ -73,7 +73,9 @@
   (vertical) depth, and the beach slopes on through the waterline with no step, so the shore
   line is rounded (a 0.65 m step there put it on the 2 m height grid: straight runs, corners).
   Cost: ~5% on an integrated GPU. Beaches and lake shores
-  use sand in every land (`sand_tex`; a zone's path texture can be cobbles).
+  use sand (`sand_tex`; a zone's path texture can be cobbles), except in the Unholy lands: dark
+  wet earth there (the soil texture, its look set by the zone's `shore_tint`, `shore_base`,
+  `shore_detail`).
 - **Swimming** (`Player._swim_level`, `SwimClips`): where the water is deeper than 1.4 m the
   hero floats, his head out of it, at ~2 m/s, no sprinting or jumping. Lakes too. Moving, he
   swims breaststroke (lying nearly level, the head tilted up); still, he treads water. Both

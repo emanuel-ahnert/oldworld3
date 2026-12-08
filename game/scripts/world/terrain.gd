@@ -554,6 +554,11 @@ func _build_material() -> void:
 	material.set_shader_parameter("noise_tex", _noise())
 	material.set_shader_parameter("soil_tex", load("res://assets/terrain/dirt.png"))
 	material.set_shader_parameter("sand_tex", load(g.get("sand", "res://assets/terrain/sand.png")))
+	if g.has("shore_tint"):
+		var st: Color = g.shore_tint
+		material.set_shader_parameter("shore_tint", Vector3(st.r, st.g, st.b))
+		material.set_shader_parameter("shore_base", g.shore_base)
+		material.set_shader_parameter("shore_detail", g.shore_detail)
 	material.set_shader_parameter("bare", float(zone.info.get("bare", 0.5)) if zone else 0.5)
 	material.set_shader_parameter("snow_line", float(zone.info.get("snow_line", 1000.0)) if zone else 1000.0)
 	material.set_shader_parameter("rock_tint", zone.info.get("rock_tint", Color.WHITE) if zone else Color.WHITE)

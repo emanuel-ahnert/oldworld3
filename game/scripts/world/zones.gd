@@ -119,6 +119,8 @@ func _process(_dt: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(pend.task)
 		_pending.erase(cell)
 		var z: Zone = pend.zone
+		for i in range(z.steps_done, Zone.STEPS):
+			z.build_step(i)               # (should the builder have stopped early: never half a zone)
 		for section in z.get_children():
 			if section == z.terrain:
 				continue                  # the ground goes in at once: nobody may fall through it
@@ -161,6 +163,13 @@ func _free_some() -> void:
 
 ## At exit: nodes still waiting to be added, and zones still being built, are freed (otherwise
 ## they leaked: engine warnings on quitting).
+func _enter_tree() -> void:
+	# (static: a world left for the title screen set it, and the next world's zones, built on the
+	# worker, all stopped before their first piece: only the start zone came, the rest of the
+	# world never loaded)
+	Zone.hurry = false
+
+
 func _exit_tree() -> void:
 	for n in _retiring:
 		if is_instance_valid(n) and not (n as Node).is_inside_tree():
@@ -175,6 +184,7 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(_pending[cell].task)
 		(_pending[cell].zone as Node).free()
 	_pending.clear()
+	Zone.hurry = false
 
 
 ## The hero is somewhere no zone is attached yet. Returns true when it is there now (attached,

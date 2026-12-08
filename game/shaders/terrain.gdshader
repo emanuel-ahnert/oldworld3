@@ -22,6 +22,11 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float bare = 0.5;
 uniform float snow_line = 1000.0;   // snow caps on mountains above this height (per zone)
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // shores and sea beds, all zones (a zone's path may be cobbles)
+// The shore's look from sand_tex: brightness kept from the texture (detail), the rest a flat
+// base, then tinted. Pale warm sand by default; dark wet earth in the Unholy lands (zone_types).
+uniform float shore_base = 0.6;
+uniform float shore_detail = 0.45;
+uniform vec3 shore_tint = vec3(0.98, 0.9, 0.74);
 uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // plain soil, all zones          // 1 in snow zones: the "grass" texture is snow, keep it bright
 
 varying vec3 wpos;
@@ -154,10 +159,10 @@ void fragment() {
 		col = mix(col, d, dw);
 	}
 	if (shore_w > 0.01) {
-		// Lake shores and beds: pale wet sand.
+		// Lake shores and beds: pale sand (or mud, the shore_ uniforms).
 		vec3 sand = hex_sample(sand_tex, uv / 1.5, dpx.xz / 1.5, dpy.xz / 1.5);
 		float sl = dot(sand, vec3(0.33));
-		sand = mix(vec3(0.6), vec3(sl), 0.45) * vec3(0.98, 0.9, 0.74);   // (its ripples, softened)
+		sand = mix(vec3(shore_base), vec3(sl), shore_detail) * shore_tint;   // (its ripples, softened)
 		col = mix(col, sand, smoothstep(0.1, 0.6, shore_w));
 	}
 	float slope = 1.0 - wnorm.y;

@@ -92,7 +92,9 @@ const TYPES := {
 	"unholy": {
 		"clouds": 0.75, "cloud_tint": Color(0.55, 0.55, 0.6),
 		"name": "Unholy lands",
-		"ground": {"grass": "res://assets/terrain/unholy_grass.png", "dirt": "res://assets/terrain/unholy_path.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png"},
+		"ground": {"grass": "res://assets/terrain/unholy_grass.png", "dirt": "res://assets/terrain/unholy_path.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png",
+			# Shores of dark wet earth, not sand (the pale beaches stood out in the gloom).
+			"sand": "res://assets/terrain/dirt.png", "shore_tint": Color(0.4, 0.32, 0.27), "shore_base": 0.3, "shore_detail": 0.9},
 		# A dark, dense, misty forest with a sickly green hue; eyes flare up in the bushes
 		# (BushEyes). grass_tint: color the grass is pulled toward, alpha = how far.
 		"ground_tint": Color(1, 1, 1), "grass_tint": Color(0.4, 0.45, 0.33, 0.35), "snow": 0.5, "bare": 0.9, "tree_density": 1.5, "forest_min": 0.52, "view_range": 105.0,
