@@ -1395,7 +1395,7 @@ class ArcanePower extends Node3D:
 		_light.omni_range = 4.0
 		_light.position.y = 1.2
 		add_child(_light)
-		_sparks = SpellFx.particles(60, 0.9, 0.09, Color(0.85, 0.5, 1.0, 1), Color(0.5, 0.2, 1.0), false, 40.0, Vector2(0.6, 1.6), Vector3(0, 0.5, 0), 0.5)
+		_sparks = SpellFx.particles(70, 0.9, 0.045, Color(0.85, 0.5, 1.0, 1), Color(0.5, 0.2, 1.0), false, 40.0, Vector2(0.6, 1.6), Vector3(0, 0.5, 0), 0.5)
 		_sparks.position.y = 0.4
 		add_child(_sparks)
 		# The coming on: three bolts out of the sky onto the mage, a flash, a ring on the ground.
@@ -1404,7 +1404,7 @@ class ArcanePower extends Node3D:
 		for k in 3:
 			var ang := TAU * k / 3.0 + randf() * 0.6
 			var top := Vector3(cos(ang) * 2.5, 9.0, sin(ang) * 2.5)
-			EnchantFx.add_bolt(st, top, Vector3(cos(ang) * 0.3, 1.3, sin(ang) * 0.3), 0.35, 0.05, 12)
+			EnchantFx.add_bolt(st, top, Vector3(cos(ang) * 0.3, 1.3, sin(ang) * 0.3), 0.25, 0.022, 14)
 		var strike := MeshInstance3D.new()
 		strike.mesh = st.commit()
 		var smat := _mat.duplicate() as StandardMaterial3D
@@ -1414,7 +1414,7 @@ class ArcanePower extends Node3D:
 		add_child(strike)
 		var ring := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.9
+		tm.inner_radius = 0.95
 		tm.outer_radius = 1.0
 		ring.mesh = tm
 		ring.scale = Vector3(1, 0.05, 1)
@@ -1430,7 +1430,7 @@ class ArcanePower extends Node3D:
 		tw.tween_property(rmat, "albedo_color:a", 0.0, 0.5)
 		tw.chain().tween_callback(strike.queue_free)
 		tw.tween_callback(ring.queue_free)
-		SpellFx.impact(global_position + Vector3(0, 1.2, 0), "Arcane", 1.3)
+		SpellFx.impact(global_position + Vector3(0, 1.2, 0), "Arcane", 0.8)
 
 	func _process(dt: float) -> void:
 		if _fading:
@@ -1451,20 +1451,20 @@ class ArcanePower extends Node3D:
 			var a1 := a0 + randf_range(0.8, 2.2) * (1.0 if randf() < 0.5 else -1.0)
 			var h0 := randf_range(0.15, 1.9)
 			arcs.append([Vector3(cos(a0), 0, sin(a0)) * randf_range(0.35, 0.6) + Vector3(0, h0, 0),
-				Vector3(cos(a1), 0, sin(a1)) * randf_range(0.35, 0.6) + Vector3(0, clampf(h0 + randf_range(-0.8, 0.8), 0.1, 2.0), 0), 0.13, 7])
+				Vector3(cos(a1), 0, sin(a1)) * randf_range(0.35, 0.6) + Vector3(0, clampf(h0 + randf_range(-0.8, 0.8), 0.1, 2.0), 0), 0.09, 8])
 		if t >= _ground_next:
 			# Now and then one leaps from the body down to the ground beside him.
 			_ground_next = t + randf_range(0.3, 0.7)
 			var ag := randf() * TAU
 			var out := randf_range(1.1, 1.8)
-			arcs.append([Vector3(cos(ag) * 0.35, randf_range(0.9, 1.5), sin(ag) * 0.35), Vector3(cos(ag) * out, 0.05, sin(ag) * out), 0.22, 9])
+			arcs.append([Vector3(cos(ag) * 0.35, randf_range(0.9, 1.5), sin(ag) * 0.35), Vector3(cos(ag) * out, 0.05, sin(ag) * out), 0.15, 10])
 		var seed := randi()
 		for layer in 2:
 			seed(seed)
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for arc: Array in arcs:
-				EnchantFx.add_bolt(st, arc[0], arc[1], arc[2], 0.045 if layer == 0 else 0.012, arc[3])
+				EnchantFx.add_bolt(st, arc[0], arc[1], arc[2], 0.022 if layer == 0 else 0.006, arc[3])
 			(_mi if layer == 0 else _core).mesh = st.commit()
 		randomize()
 

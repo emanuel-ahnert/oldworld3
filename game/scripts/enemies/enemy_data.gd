@@ -197,7 +197,7 @@ const WEST_EAST := {
 		"model": "humanoid:hoplite", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["shield_wall", "cleave"],
 		"weapon": "club", "shield": true,
 	},
-	# The Mediterranean's champions (ZoneTypes "champion"): a one-eyed giant three times a man's
+	# One of the Mediterranean's champion kinds (ZoneTypes "champions"): a one-eyed giant three times a man's
 	# height (a generated model, rigged as a biped: tools/build_creatures.sh) who brings a club
 	# down on whoever stands before him and stamps the ground (Thunder Clap). Only ever a champion.
 	"cyclops": {

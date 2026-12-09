@@ -47,14 +47,37 @@ func _ready() -> void:
 	add_child(_mi)
 
 
-func _process(dt: float) -> void:
+## On the upper chest, turned with it: leaning forward in flight (FlyPose) the back tips over and
+## the wings with it. Placed when the skeleton has been posed (its modifiers too: read in
+## _process, the chest was where the animation alone put it, upright, and in flight the wings
+## stood off behind his back).
+var _skel: Skeleton3D
+
+
+func _place() -> void:
 	var p := owner_player
 	if p == null or not is_instance_valid(p) or p.model == null:
 		return
 	var chest := p.model.bone_global("UpperChest")
 	var at: Vector3 = chest if chest != Vector3.INF else p.global_position + Vector3(0, 1.35, 0)
-	global_basis = p.global_basis.orthonormalized()
-	global_position = at + p.global_basis * Vector3(0, 0.41, 0.12)     # (high over the shoulder blades: 25 cm lower they sat too low on the back)
+	var turn: Basis = p.model.bone_turn("UpperChest") if chest != Vector3.INF else Basis.IDENTITY
+	global_basis = turn * p.global_basis.orthonormalized()
+	global_position = at + turn * (p.global_basis * Vector3(0, 0.41, 0.12))     # (high over the shoulder blades: 25 cm lower they sat too low on the back)
+
+
+func _process(dt: float) -> void:
+	var p := owner_player
+	if p == null or not is_instance_valid(p) or p.model == null:
+		return
+	var sk: Skeleton3D = p.model._skel
+	if sk != _skel:
+		if _skel and is_instance_valid(_skel) and _skel.skeleton_updated.is_connected(_place):
+			_skel.skeleton_updated.disconnect(_place)
+		_skel = sk
+		if _skel:
+			_skel.skeleton_updated.connect(_place)
+	if _skel == null:
+		_place()
 	visible = p.visible and not p.stats.dead
 	if not visible:
 		return

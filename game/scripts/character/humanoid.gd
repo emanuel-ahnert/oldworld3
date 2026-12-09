@@ -246,6 +246,7 @@ func _build_mh(cfg: Dictionary) -> void:
 	var rl := _skel.get_node_or_null("RobeLegs") as RobeLegs
 	if rl:
 		rl.anim = anim                  # (the robe was put on before the animator was made)
+		rl.body = self
 	_arm_clear().anim = anim
 	anim.keep_arms_in_air = String(cfg.get("weapon", "")).get_file().begins_with("staff")
 	trail = WeaponTrail.new()
@@ -264,6 +265,7 @@ func _arm_clear() -> ArmClear:
 	if ac == null:
 		ac = ArmClear.new()
 		ac.name = "ArmClear"
+		ac.body = self
 		_skel.add_child(ac)
 		_skel.move_child(ac, 0)          # (first: the grip and the panic work on its arms)
 	return ac
@@ -329,8 +331,13 @@ func set_dress(dress: Dictionary) -> void:
 		rl = RobeLegs.new()
 		rl.name = "RobeLegs"
 		rl.anim = anim
+		rl.body = self
 		_skel.add_child(rl)
 	elif not robed and rl:
+		# Off the skeleton at once: swapping one robe for another dresses him without one and with
+		# the new one in the same frame, and a RobeLegs only queued for freeing was still found
+		# there, so none was added and the new robe went without it.
+		_skel.remove_child(rl)
 		rl.queue_free()
 	if _fade > 0.0:
 		set_fade(_fade)                    # (new parts see-through too)
@@ -545,6 +552,19 @@ func bone_global(bone: String) -> Vector3:
 	if i < 0:
 		return Vector3.INF
 	return _skel.global_transform * _skel.get_bone_global_pose(i).origin
+
+
+## How a bone is turned from its rest now, in world space (the lean of FlyPose, SneakPose and the
+## animation): what rides on it (DemonWings) turns with it. Identity without the bone.
+func bone_turn(bone: String) -> Basis:
+	if _skel == null:
+		return Basis.IDENTITY
+	var i := _skel.find_bone(bone)
+	if i < 0:
+		return Basis.IDENTITY
+	var sb := _skel.global_basis.orthonormalized()
+	var local := _skel.get_bone_global_pose(i).basis.orthonormalized() * _skel.get_bone_global_rest(i).basis.orthonormalized().inverse()
+	return (sb * local * sb.inverse()).orthonormalized()
 
 
 func attach_to_bone(bone: String, node: Node3D, offset := Vector3.ZERO) -> BoneAttachment3D:
@@ -1112,6 +1132,7 @@ func set_sneak(on: bool) -> void:
 		_sneak.name = "SneakPose"
 		_sneak.influence = 0.0
 		_sneak.anim = anim
+		_sneak.body = self
 		_skel.add_child(_sneak)
 		_skel.move_child(_sneak, 0)               # first: the arms' modifiers act on the crouched pose
 	if _sneak_tw:

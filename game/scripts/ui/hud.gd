@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## HUD (design/game-design.md, section 6): hero and target frames, action bar with cooldowns,
-## XP bar, money, stamina, messages, frame rate and the controls (F1 toggles them).
+## XP bar, money, stamina, messages, frame rate and the controls (H toggles them).
 
 var player: Player
 var _info: Label
@@ -12,7 +12,7 @@ var _stamina: ProgressBar
 var _hero: Dictionary
 var _target: Dictionary
 var _slots: Array = []
-var _bar_box: HBoxContainer
+var _bar_box: VBoxContainer
 var _xp: ProgressBar
 var _cast: ProgressBar
 var _cast_label: Label
@@ -94,8 +94,8 @@ class CombatIcon extends Control:
 
 const HELP := """W/S forward/back   A/D turn (strafe with right mouse)   Q/E strafe   Space jump   Shift sprint
 left drag look   right drag steer   middle button re-center + autorun   both buttons run   wheel or - / . zoom   Tab target
-T auto-attack   F2, middle or mouse 4 autorun   1–6 abilities (F, R: 5, 6)   G potion   C camp   B bags   M map   N abilities
-right-click enemy attack   F1 hide help   Esc clear target / menu"""
+T auto-attack   Num Lock, middle or mouse 4 autorun   1–6 abilities (F, R: 5, 6), F1–F6 the upper bar   G potion   C camp   B bags   M map   N abilities
+right-click enemy attack   H hide help   Esc clear target / menu"""
 
 
 func _ready() -> void:
@@ -128,15 +128,15 @@ func _ready() -> void:
 	_stamina.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_stamina.offset_left = -120
 	_stamina.offset_right = 120
-	_stamina.offset_top = -150
-	_stamina.offset_bottom = -142
+	_stamina.offset_top = -200
+	_stamina.offset_bottom = -192
 	add_child(_stamina)
 	_cast = _bar(Color(0.95, 0.75, 0.3))
 	_cast.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_cast.offset_left = -160
 	_cast.offset_right = 160
-	_cast.offset_top = -190
-	_cast.offset_bottom = -172
+	_cast.offset_top = -240
+	_cast.offset_bottom = -222
 	_cast.visible = false
 	add_child(_cast)
 	_cast_label = _label(Vector2.ZERO, 14, _cast)
@@ -207,6 +207,7 @@ const FRAME_GAP := 16
 const BAR_HALF := 3 * 74
 const BUTTONS_X := -(BAR_HALF + FRAME_GAP + FRAME_W) / 2.0 - 64.0     ## the camp and potion buttons: from a quarter of the width
 const BAR_BOTTOM := -46
+const BAR_TOP := BAR_BOTTOM - 2 * 64 - 6     ## the top of the upper action bar (the unit frames line up with it)
 
 
 ## The camp fire's button in the bottom left corner: its icon, the cooldown's clock sweep and
@@ -326,7 +327,7 @@ func _update_camp() -> void:
 
 
 func _dock_frames() -> void:
-	var top := BAR_BOTTOM - (_hero.root.get_child(0) as ColorRect).size.y
+	var top := BAR_TOP
 	for fx: Array in [[_hero, -BAR_HALF - FRAME_GAP - FRAME_W], [_target, BAR_HALF + FRAME_GAP]]:
 		var root: Control = fx[0].root
 		var h := (root.get_child(0) as ColorRect).size.y
@@ -507,19 +508,27 @@ func _show_auras(row: HFlowContainer, s: Combatant) -> void:
 		(chip.get_theme_stylebox("panel") as StyleBoxFlat).border_color = c
 
 
+## The two action bars: the main one (1–6) and the second (F1–F6) right above it.
 func _build_action_bar() -> void:
-	var bar := HBoxContainer.new()
-	bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bar.offset_left = -3 * 74
-	bar.offset_right = 3 * 74
-	bar.offset_top = -112
-	bar.offset_bottom = -46
-	bar.add_theme_constant_override("separation", 6)
-	add_child(bar)
-	_bar_box = bar
+	var bars := VBoxContainer.new()
+	bars.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bars.offset_left = -3 * 74
+	bars.offset_right = 3 * 74
+	bars.offset_top = BAR_TOP
+	bars.offset_bottom = BAR_BOTTOM
+	bars.add_theme_constant_override("separation", 6)
+	add_child(bars)
+	_bar_box = bars
+	var upper := HBoxContainer.new()
+	upper.add_theme_constant_override("separation", 6)
+	bars.add_child(upper)
+	var main := HBoxContainer.new()
+	main.add_theme_constant_override("separation", 6)
+	bars.add_child(main)
 	if not player.loadout_changed.is_connected(_rebuild_bar):
 		player.loadout_changed.connect(_rebuild_bar)
 	for i in Player.SLOTS:
+		var bar := main if i < Player.BAR else upper
 		var a := player.slot_ability(i)
 		var slot := Panel.new()
 		slot.custom_minimum_size = Vector2(68, 64)
@@ -530,12 +539,12 @@ func _build_action_bar() -> void:
 		slot.add_theme_stylebox_override("panel", sb)
 		bar.add_child(slot)
 		var key := _label(Vector2(5, 1), 14, slot)
-		key.text = str(i + 1) + ({4: " F", 5: " R"}.get(i, "") as String)        # F and R work for 5 and 6 too
+		key.text = Player.key_name(i) + ({4: " F", 5: " R"}.get(i, "") as String)        # F and R work for 5 and 6 too
 		if a.is_empty():
 			sb.bg_color = Color(0.08, 0.07, 0.06, 0.55)
 			_slots.append({"a": a})
 			continue
-		var desc := AbilityText.describe(player.cls, a, i + 1)
+		var desc := AbilityText.describe(player.cls, a, Player.key_name(i))
 		Tip.attach(slot, desc)
 		var nm := _label(Vector2(4, 18), 11, slot)
 		nm.text = String(a.name).replace(" ", "\n")
@@ -669,7 +678,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("help"):
 		_help.visible = not _help.visible
 		if player:
-			# Remembered with the hero: shown on a new game, gone for good once put away (F1).
+			# Remembered with the hero: shown on a new game, gone for good once put away (H).
 			player.help_hidden = not _help.visible
 			player.saved_point.emit()
 

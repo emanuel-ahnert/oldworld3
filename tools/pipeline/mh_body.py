@@ -1326,7 +1326,10 @@ if SEX == "male":            # armour for the male heroes only (no female heroes
     # (The opening: in front of the cheeks, from the brow down past the chin; the forehead and the
     # sides of the face stay covered.)
     shell(G + "cloth_head", lambda i: mantle(i, 0.13), [("face", EYE_Y + 0.03, EYE_Z + 0.03, CHIN_Z + 0.008, 0.058), plane((0, 0, NECK_Z - 0.13), DOWN)],
-          0.022, plus(volume(0.03, 0.025), brim(0.02)))
+          0.014, plus(volume(0.018, 0.015), brim(0.015), lambda p: 0.03 * np.clip((NECK_Z + 0.055 - p[2]) / 0.025, 0, 1)))
+    # (Close round the head: 2.2 cm off and more room at the crown, it stood round it like a
+    # balloon. Round the neck it stands 4.4 cm out, over a robe's standing collar: that reaches
+    # 2.5 cm over NECK_Z, above the chin, and 3 cm out at its top.)
     # Leather mask: a close leather hood over head, face and neck in one piece (a balaclava): the
     # hull of the head and neck without the ears (hidden under headgear), so it lies smooth over the
     # skull and jaw, the nose and lips not showing through, a slit for the eyes. (It was a shell of

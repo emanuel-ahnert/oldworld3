@@ -266,11 +266,15 @@ func _ready() -> void:
 	if args.has("gear"):
 		# Test: a full set of generated gear of the hero's level and this rarity.
 		var gr := RandomNumberGenerator.new()
+		if args.has("gear-seed"):
+			gr.seed = int(args["gear-seed"])      # test: the same set every run
 		for slot in ["head", "chest", "legs", "hands", "feet", "main", "off", "neck", "ring"]:
 			var it := Items.make(slot, player.stats.level, String(args.gear), player.cls, gr)
 			if Items.problem(it, player.cls, player.stats.level) == "":
 				player.add_item(it)
 				player.equip(player.bag.size() - 1)
+				if args.has("gear-log"):
+					print("GEAR %s %s %s %s" % [slot, it.name, it.get("kind", ""), Items.chest_style(it) if slot == "chest" else ""])     # test
 	if args.has("wear"):
 		# Test: wear an item of this armour type in a slot, e.g. --wear legs:leather,feet:plate.
 		var wr := RandomNumberGenerator.new()
@@ -340,7 +344,7 @@ func _ready() -> void:
 		hud.visible = false            # test: clean pictures (title background)
 	player.help_hidden = bool(Game.loaded.get("help_hidden", false))
 	if player.help_hidden:
-		hud._help.visible = false      # put away with F1 in an earlier session
+		hud._help.visible = false      # put away with H in an earlier session
 	if args.has("nohelp"):
 		hud._help.visible = false      # test: screenshots with the HUD but not the controls
 		hud._info.visible = false      # nor the frame rate and position
@@ -880,8 +884,8 @@ func _setup_input() -> void:
 		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 		"turn_left": [KEY_A, KEY_LEFT], "turn_right": [KEY_D, KEY_RIGHT],
 		"strafe_left": [KEY_Q], "strafe_right": [KEY_E],
-		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "menu": [KEY_ESCAPE], "help": [KEY_F1],
-		"target_next": [KEY_TAB], "auto_attack": [KEY_T], "bags": [KEY_B, KEY_I], "map": [KEY_M], "spellbook": [KEY_N], "camp": [KEY_C], "autorun": [KEY_F2],
+		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "menu": [KEY_ESCAPE], "help": [KEY_H],
+		"target_next": [KEY_TAB], "auto_attack": [KEY_T], "bags": [KEY_B, KEY_I], "map": [KEY_M], "spellbook": [KEY_N], "camp": [KEY_C], "autorun": [KEY_NUMLOCK],
 	}
 	for action in keys:
 		if InputMap.has_action(action):
@@ -1912,6 +1916,11 @@ func _process(_dt: float) -> void:
 		var away := player.global_position - player.target.global_position
 		player.rotation.y = atan2(-away.x, -away.z)       # test: the back to the target (units face -Z)
 		print("BACK TURNED, facing the target: %s" % player._facing_target(90.0))
+	if args.has("stop-at") and player and _frame == int(args["stop-at"]):
+		player.auto_forward = false                  # test: stop running (over the water: he drops in)
+		player.auto_sprint = false
+	if args.has("stop-at") and player and _frame > int(args["stop-at"]) and _frame % 20 == 0:
+		print("STOPPED f%d y %.2f flying %s swimming %s" % [_frame, player.global_position.y, player.flying(), player.swimming])     # test
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \

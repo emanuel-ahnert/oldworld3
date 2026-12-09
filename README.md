@@ -87,14 +87,16 @@ Extra arguments go to the game after `--` (see `game/scripts/main.gd`): `--class
 | Both mouse buttons | run forward |
 | Wheel, - / . | zoom out / in |
 | Tab / click / right-click | target the nearest in front / select / attack |
-| F | auto-attack |
-| 1–6 | abilities |
-| R | healing potion |
+| T | auto-attack |
+| 1–6 (F, R: 5, 6) | abilities on the main action bar |
+| F1–F6 | abilities on the upper action bar |
+| G | healing potion |
 | B or I / M | bags (and the merchant near an inn) / world map |
-| N | abilities menu: 6 active and 3 passive slots |
+| N | abilities menu: both action bars (6 slots each) and 3 passive slots |
 | C | camp: light a fire and rest |
-| Middle mouse | re-center the camera behind the hero |
-| F1 | hide the controls |
+| Middle mouse | re-center the camera behind the hero, autorun |
+| Num Lock, mouse 4 | autorun |
+| H | hide the controls |
 | Esc | clear the target, then the menu (graphics quality, save, quit) |
 
 ## Development

@@ -114,8 +114,9 @@ const PERKS := {
 }
 
 
-## Tooltip: name and key, level, cost and cooldown, what it does.
-static func describe(cls: String, a: Dictionary, key := -1) -> String:
+## Tooltip: name and key, level, cost and cooldown, what it does. key: the slot's key as shown
+## ("F1"), or a number (0: none; -1: the ability's default key).
+static func describe(cls: String, a: Dictionary, key: Variant = -1) -> String:
 	var cost := ""
 	for r in ["rage", "mana", "energy"]:
 		if int(a.get(r, 0)) > 0:
@@ -128,7 +129,7 @@ static func describe(cls: String, a: Dictionary, key := -1) -> String:
 		parts.append(cost)
 	if cd > 0.0:
 		parts.append(("%d s cooldown" % roundi(cd)) if cd < 60.0 else ("%d min cooldown" % roundi(cd / 60.0)))
-	var k := "" if key == 0 else " (%d)" % (key if key > 0 else int(a.key))
+	var k := (" (%s)" % key) if key is String else ("" if int(key) == 0 else " (%d)" % (int(key) if int(key) > 0 else int(a.key)))
 	return "%s%s\n%s\n%s" % [a.name, k, ", ".join(parts), fill(TEXT.get("%s:%s" % [cls, a.name], ""))]
 
 

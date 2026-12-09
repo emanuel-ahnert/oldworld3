@@ -15,6 +15,7 @@ const STEP := 0.17                  ## m each foot forward (left) or back (right
 const TWIST := 14.0                 ## degrees the torso turns, the right shoulder back
 
 var anim: CharAnimator              ## (Humanoid) whether he stands still
+var body: Node                      ## the Humanoid: its animator now (_anim)
 var _stance := 0.0
 
 var _b := {}
@@ -40,11 +41,18 @@ func _ready() -> void:
 		_fwd = -_fwd
 
 
+## The body's animator as it is now (a rebuilt model gets a new one: one handed over once went
+## stale, and its state stayed "idle" for good).
+func _anim() -> CharAnimator:
+	return body.anim if body and is_instance_valid(body) else anim
+
+
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or _b.is_empty() or int(_b.Hips) < 0:
 		return
-	var still := anim != null and anim.standing_still()
+	var an := _anim()
+	var still := an != null and an.standing_still()
 	_stance = move_toward(_stance, 1.0 if still else 0.0, get_process_delta_time() * (3.0 if still else 6.0))
 	var st := _stance * _stance * (3.0 - 2.0 * _stance)       # (smoothstep)
 	# The feet as animated (they stay there), with their turn; in the stance a step apart.

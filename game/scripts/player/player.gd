@@ -214,7 +214,7 @@ var cam_pitch := deg_to_rad(-18.0)
 var zoom := 6.0
 
 var cls := "warrior"
-var help_hidden := false          ## the help with the controls put away with F1 (saved)
+var help_hidden := false          ## the help with the controls put away with H (saved)
 var hero_name := ""              ## the name given on the title screen (saved)
 var stats: Combatant
 var casting := {}                  ## {a, end, start, target} while a spell is being cast
@@ -763,6 +763,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			k = k - KEY_KP_1 + KEY_1
 		if k >= KEY_1 and k <= KEY_6:
 			use_ability(k - KEY_1 + 1)
+		elif k >= KEY_F1 and k <= KEY_F6:
+			use_ability(k - KEY_F1 + BAR + 1)          # the second bar
 		elif k == KEY_F or k == KEY_R:
 			use_ability(5 if k == KEY_F else 6)       # F and R: slots 5 and 6 too (near WASD)
 		elif k == KEY_G:
@@ -770,7 +772,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## 1 = zoom out ("-"), -1 = zoom in ("."), 0 = not a zoom key.
-## F2: run forward until a key is pressed that isn't strafing or turning (or F2 again).
+## Num Lock: run forward until a key is pressed that isn't strafing or turning (or Num Lock again).
 var autorun := false
 ## Keys that leave autorun running: steering, jumping, and the windows (bags, the world map,
 ## the abilities, help), which should never stop the hero (opening the map looked like a pause).
@@ -800,9 +802,12 @@ func _autorun_input(event: InputEvent) -> void:
 	autorun = false
 
 
-## The action bar slot (1-6) a key presses (1-6, the keypad's, F and R), 0 for none.
+## The action bar slot (1-12) a key presses (1-6, the keypad's, F and R; F1-F6 the second
+## bar), 0 for none.
 func _ability_key(ev: InputEventKey) -> int:
 	var k := ev.physical_keycode
+	if k >= KEY_F1 and k <= KEY_F6:
+		return k - KEY_F1 + BAR + 1
 	if k >= KEY_KP_1 and k <= KEY_KP_6:
 		k = k - KEY_KP_1 + KEY_1
 	if k >= KEY_1 and k <= KEY_6:
@@ -978,10 +983,17 @@ static func abilities_of(class_id: String) -> Array:
 	return ABILITIES_WARRIOR
 
 
-## The action bar: SLOTS slots (keys 1–6), each an ability id or "" (abilities menu, saved).
-## Every ability's "key" is its default slot.
-const SLOTS := 6
+## The action bars: SLOTS slots, each an ability id or "" (abilities menu, saved). The first BAR
+## are the main bar (keys 1–6), the next BAR the second bar above it (F1–F6). Every ability's
+## "key" is its default slot (7 and up: the second bar).
+const BAR := 6
+const SLOTS := 12
 var loadout: Array = []
+
+
+## The key of slot i (0-based) as shown: "1".."6", "F1".."F6".
+static func key_name(i: int) -> String:
+	return str(i + 1) if i < BAR else "F%d" % (i - BAR + 1)
 
 
 func reset_loadout() -> void:
@@ -993,8 +1005,17 @@ func reset_loadout() -> void:
 			loadout[int(a.key) - 1] = a.id
 
 
-## Sets the loadout from a save (unknown ids are dropped).
+## Sets the loadout from a save (unknown ids are dropped). A save from before the second bar
+## (BAR ids) gets the second bar's defaults, those not on the first bar already.
 func set_loadout(ids: Array) -> void:
+	if ids.size() == BAR:
+		ids = ids.duplicate()
+		for i in range(BAR, SLOTS):
+			var d := ""
+			for a in abilities():
+				if int(a.key) == i + 1 and not a.id in ids:
+					d = a.id
+			ids.append(d)
 	if ids.size() != SLOTS:
 		return
 	var known := abilities().map(func(a): return a.id)
@@ -3091,7 +3112,11 @@ func _physics_process(dt: float) -> void:
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
 	# refilled a sliver each frame and the sprint went on in flickers).
 	var can_sprint := stamina > 0.0 if sprinting else stamina >= SPRINT_MIN
-	sprinting = ((Input.is_action_pressed("sprint") or auto_sprint) and moving and can_sprint and is_on_floor()) or (sprinting and not is_on_floor() and stamina > 0.0)
+	# In the air (a jump, on his wings over the water) the sprint goes on only while he keeps
+	# moving with the key held: over the water there is no floor, and stopped there he went on
+	# hovering on his wings till the stamina ran out instead of dropping into the water.
+	var sprint_key := Input.is_action_pressed("sprint") or auto_sprint
+	sprinting = (sprint_key and moving and can_sprint and is_on_floor()) or (sprinting and not is_on_floor() and stamina > 0.0 and moving and sprint_key)
 	if sprinting:
 		speed *= SPRINT_FACTOR
 		# Improved Sprint (rogue, level 2): stamina lasts five times as long (Oldworld2).

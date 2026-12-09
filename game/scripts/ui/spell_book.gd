@@ -1,10 +1,10 @@
 class_name SpellBook
 extends CanvasLayer
-## The abilities menu (N; Oldworld2 game-design 7.3): on the left the 6 action-bar slots and the
-## 3 passive slots, on the right the class's learned abilities and passives (the others appear
+## The abilities menu (N; Oldworld2 game-design 7.3): on the left the action bars' slots (the
+## main bar, keys 1–6, and beside it the second bar, F1–F6) and the 3 passive slots, on the right the class's learned abilities and passives (the others appear
 ## when their level is reached); the learned perks (always on, no slot) on the left under the
 ## passive slots; details of the selected entry at the bottom. A passive works only while it is in a passive slot.
-## Keyboard first: Up/Down (W/S) move, Left/Right (A/D) switch sides, Space/Enter: on a known
+## Keyboard first: Up/Down (W/S) move, Left/Right (A/D) switch between the two bars and sides, Space/Enter: on a known
 ## ability or passive puts it into the first free slot of its kind, or (none free, or already
 ## slotted) lets you pick the slot (one already slotted swaps places); on a slot takes it out.
 ## Esc cancels picking or closes; N closes. The mouse works too. Pauses the game.
@@ -44,7 +44,7 @@ func _ready() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(940, 0)
+	panel.custom_minimum_size = Vector2(1120, 0)
 	add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
@@ -56,7 +56,7 @@ func _ready() -> void:
 	cols.add_theme_constant_override("separation", 30)
 	box.add_child(cols)
 	_left = VBoxContainer.new()
-	_left.custom_minimum_size = Vector2(330, 0)
+	_left.custom_minimum_size = Vector2(500, 0)
 	cols.add_child(_left)
 	_right = VBoxContainer.new()
 	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -70,7 +70,7 @@ func _ready() -> void:
 	box.add_child(_details)
 	_status = _label("", 16, Color(1, 0.75, 0.5))
 	box.add_child(_status)
-	var hint := _label("Up/Down choose    Left/Right switch sides    Space put in / take out of a slot    Esc or N close", 14, FADED)
+	var hint := _label("Up/Down choose    Left/Right switch bars and sides    Space put in / take out of a slot    Esc or N close", 14, FADED)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
 	visible = false
@@ -115,14 +115,43 @@ func _count(side: int) -> int:
 	return Player.SLOTS + Player.PASSIVE_SLOTS + _perks().size() if side == 0 else _entries().size()
 
 
-## Left rows: 0..5 action slots, 6..8 passive slots, then the perks. While picking, only the matching group.
+## Left rows: 0..11 action slots (two columns: the main bar 0..5, the second bar 6..11), then
+## the passive slots, then the perks. Up/Down go along a bar's column; from its end on to the
+## passives. While picking, only the matching group.
 func _move(step: int) -> void:
-	if _side == 0 and _pending != "":
-		var lo := Player.SLOTS if _pending_passive else 0
-		var n := Player.PASSIVE_SLOTS if _pending_passive else Player.SLOTS
-		_row[0] = lo + (_row[0] - lo + step + n) % n
+	var bar := Player.BAR
+	if _side == 0 and _pending != "" and _pending_passive:
+		var n := Player.PASSIVE_SLOTS
+		_row[0] = Player.SLOTS + (_row[0] - Player.SLOTS + step + n) % n
+	elif _side == 0 and _pending != "":
+		_row[0] = (_row[0] / bar) * bar + (_row[0] % bar + step + bar) % bar
+	elif _side == 0 and _row[0] < Player.SLOTS:
+		var r: int = _row[0] % bar + step
+		if r >= bar:
+			_row[0] = Player.SLOTS                  # down from a bar's last slot: the passives
+		elif r < 0:
+			_row[0] = _count(0) - 1
+		else:
+			_row[0] = (_row[0] / bar) * bar + r
+	elif _side == 0 and _row[0] == Player.SLOTS and step < 0:
+		_row[0] = bar - 1                           # up from the passives: the main bar's last
+	elif _side == 0 and _row[0] == _count(0) - 1 and step > 0:
+		_row[0] = 0
 	else:
 		_row[_side] = (_row[_side] + step + _count(_side)) % _count(_side)
+
+
+## Left/Right: between the two bars' columns, else to the other side.
+func _sideways(right: bool) -> void:
+	if _side == 0 and _row[0] < Player.SLOTS:
+		if right and _row[0] < Player.BAR:
+			_row[0] += Player.BAR
+			return
+		if not right and _row[0] >= Player.BAR:
+			_row[0] -= Player.BAR
+			return
+	if _pending == "":
+		_side = 1 - _side
 
 
 func _label(text: String, size: int, color: Color) -> Label:
@@ -137,10 +166,21 @@ func _refresh() -> void:
 	_title.text = "%s — abilities" % Player.CLASSES[player.cls].name
 	for c in _left.get_children() + _right.get_children() + _details.get_children():
 		c.queue_free()
-	_left.add_child(_label("Action bar" + ("  — choose a slot" if _pending != "" and not _pending_passive else ""), 18, GILT))
+	_left.add_child(_label("Action bars" + ("  — choose a slot" if _pending != "" and not _pending_passive else ""), 18, GILT))
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 12)
+	_left.add_child(bars)
+	var cols: Array[VBoxContainer] = []
+	for c in 2:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(_label("Main bar (1–6)" if c == 0 else "Upper bar (F1–F6)", 14, FADED))
+		bars.add_child(col)
+		cols.append(col)
 	for i in Player.SLOTS:
 		var a := player.slot_ability(i)
-		_left.add_child(_entry_row(0, i, "%d   %s" % [i + 1, a.name if not a.is_empty() else "—"], "", INK if not a.is_empty() else FADED, String(a.get("name", ""))))
+		cols[0 if i < Player.BAR else 1].add_child(_entry_row(0, i, "%s   %s" % [Player.key_name(i), a.name if not a.is_empty() else "—"], "",
+			INK if not a.is_empty() else FADED, String(a.get("name", "")), 17))
 	_left.add_child(_label("Passive slots" + ("  — choose a slot" if _pending_passive else ""), 18, GILT))
 	for j in Player.PASSIVE_SLOTS:
 		var nm: String = player.passive_loadout[j]
@@ -160,7 +200,7 @@ func _refresh() -> void:
 			var a: Dictionary = e[1]
 			var learned := lvl >= int(a.level)
 			var s := player.slot_of(a.id)
-			var where := ("key %d" % (s + 1)) if s >= 0 else ""
+			var where := ("key %s" % Player.key_name(s)) if s >= 0 else ""
 			_right.add_child(_entry_row(1, k, a.name, where if learned else "level %d" % int(a.level), INK if learned else FADED))
 		else:
 			if not passive_header:
@@ -173,14 +213,14 @@ func _refresh() -> void:
 	_show_details()
 
 
-func _entry_row(side: int, i: int, text: String, value: String, color: Color, icon_name := "_") -> Control:
+func _entry_row(side: int, i: int, text: String, value: String, color: Color, icon_name := "_", font := 21) -> Control:
 	var h := HBoxContainer.new()
 	h.custom_minimum_size = Vector2(0, 32)
 	h.add_theme_constant_override("separation", 10)
 	h.mouse_filter = Control.MOUSE_FILTER_STOP
 	var on: bool = _side == side and _row[side] == i
 	var gem := _label("◆" if on else "", 18, GILT)
-	gem.custom_minimum_size = Vector2(22, 0)
+	gem.custom_minimum_size = Vector2(22 if font >= 21 else 16, 0)
 	h.add_child(gem)
 	# The ability's or passive's icon before its name (dimmed when not learned yet).
 	var tex := Icons.get_icon(text if icon_name == "_" else icon_name) if (icon_name != "") else null
@@ -193,8 +233,9 @@ func _entry_row(side: int, i: int, text: String, value: String, color: Color, ic
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon.modulate = Color.WHITE if color != FADED else Color(0.45, 0.45, 0.45)
 		h.add_child(icon)
-	var l := _label(text, 21, GILT if on else color)
+	var l := _label(text, font, GILT if on else color)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.clip_text = font < 21                         # (a long name in a bar's narrow column)
 	h.add_child(l)
 	if value != "":
 		h.add_child(_label(value, 16, FADED))
@@ -226,7 +267,7 @@ func _show_details() -> void:
 				text = "%s\nPassive, level %d\n%s" % [p[1], int(p[0]), AbilityText.fill(p[2])]
 	elif _side == 0:
 		var a := player.slot_ability(_row[0])
-		text = AbilityText.describe(player.cls, a, _row[0] + 1) if not a.is_empty() else "Empty slot (key %d)." % (_row[0] + 1)
+		text = AbilityText.describe(player.cls, a, Player.key_name(_row[0])) if not a.is_empty() else "Empty slot (key %s)." % Player.key_name(_row[0])
 	else:
 		var e: Array = _entries()[_row[1]]
 		if e[0] == "active":
@@ -238,7 +279,7 @@ func _show_details() -> void:
 	for k in lines.size():
 		var l := _label(lines[k], 20 if k == 0 else 16, GILT if k == 0 else INK)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(890, 0)
+		l.custom_minimum_size = Vector2(1070, 0)
 		_details.add_child(l)
 
 
@@ -332,8 +373,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_DOWN, KEY_S:
 			_move(1)
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
-			if _pending == "":
-				_side = 1 - _side
+			_sideways((event as InputEventKey).keycode in [KEY_RIGHT, KEY_D])
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
 			if not event.echo:
 				_select()

@@ -72,7 +72,7 @@ const TYPES := {
 		"trees": {"olive": 0.55, "cypress": 0.45},
 		"bushes": true, "bush_kind": "lavender",
 		"farms": 2, "enemies": {"crab": 10, "wind_spirit": 8, "corsair": 6, "hoplite": 6},
-		"champion": "cyclops",          # (Spawner: the champions' kind; else the land's first elite)
+		"champions": ["cyclops", "minotaur", "corsair", "hoplite"],     # (Spawner.champion_kind: the zone's three each of another kind; without: the land's first elite)
 		"dungeons": ["labyrinth"],      # design/dungeons.md: under a ruined palace
 		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb", "res://assets/buildings/farmtower.glb"], "farmhouses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/farmtower.glb"],
 		"grime": 1.0,         # the whitewashed houses came out spotless: weathered hard (Placement.weather)

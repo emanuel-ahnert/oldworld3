@@ -253,3 +253,31 @@ def export_glb(objs, path, animations=False):
                               export_animations=animations, export_yup=True,
                               export_animation_mode="ACTIONS", export_force_sampling=True,
                               export_vertex_color="ACTIVE", export_tangents=True)
+    _drop_blank_color(path)
+
+
+def _drop_blank_color(path):
+    """Blender 5.3's exporter writes a blank (all white, 8-bit) COLOR_0 before the active colour
+    attribute, which goes to COLOR_1, and Godot reads only COLOR_0: the cloth shader lost its
+    hems and trims. When a primitive has both, the blank one is dropped and COLOR_1 becomes
+    COLOR_0 (its accessor stays in the file, unused)."""
+    import json
+    import struct
+    b = bytearray(open(path, "rb").read())
+    jlen = struct.unpack("<I", b[12:16])[0]
+    j = json.loads(b[20:20 + jlen])
+    changed = False
+    for m in j.get("meshes", []):
+        for prim in m["primitives"]:
+            at = prim["attributes"]
+            if "COLOR_0" in at and "COLOR_1" in at and j["accessors"][at["COLOR_0"]]["componentType"] == 5121:
+                at["COLOR_0"] = at.pop("COLOR_1")
+                changed = True
+    if not changed:
+        return
+    js = json.dumps(j, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)                      # (chunks are 4-byte aligned, JSON padded with spaces)
+    rest = b[20 + jlen:]
+    out = b[:12] + struct.pack("<I", len(js)) + b"JSON" + js + rest
+    out[8:12] = struct.pack("<I", len(out))
+    open(path, "wb").write(out)

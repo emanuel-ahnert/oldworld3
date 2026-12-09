@@ -214,8 +214,8 @@ const CHAMPION_NAMES := {
 	"unholy": ["Mordrek", "Vessa", "Malva", "Corvax", "Sable", "Morwen", "Grisk", "Lenore", "Vorn", "Ashra", "Kragg", "Nyx", "Ulrik", "Hesper", "Draven", "Mirela"],
 	"undead": ["Morbus", "Ossia", "Vexil", "Carrow", "Thrane", "Maul", "Sepra", "Gaunt", "Mortha", "Ravek", "Ulna", "Cindra", "Skarn", "Pestra", "Draug", "Wither"],
 }
-## A land's own champion kind (ZoneTypes "champion") has its own names and titles instead: the
-## Mediterranean's cyclopes (the land's Greek names were for its hoplites, women's among them).
+## A champion kind with names and titles of its own (the Mediterranean's cyclopes; the land's
+## Greek names were for its hoplites, women's among them).
 const KIND_NAMES := {
 	"cyclops": ["Brontes", "Steropes", "Arges", "Polyphemus", "Gorgyros", "Ommatos", "Krataios", "Akmon",
 		"Thoskar", "Brymos", "Ogygos", "Megaron", "Pyrrhos", "Lithos", "Orymnos", "Skelmis"],
@@ -244,11 +244,28 @@ static func champion_name(type: String, seed: int, slot := 0, gen := 0) -> Strin
 	rng.seed = hash([seed, "champion name"]) if slot == 0 and gen == 0 else hash([seed, "champion name", slot, gen])
 	var names: Array = CHAMPION_NAMES.get(type, CHAMPION_NAMES.grassland)
 	var titles: Array = CHAMPION_TITLES + LAND_TITLES.get(type, [])
-	var kind := String(ZoneTypes.TYPES.get(type, {}).get("champion", ""))
+	var kind := champion_kind(type, seed, slot)
 	if KIND_NAMES.has(kind):
 		names = KIND_NAMES[kind]
 		titles = KIND_TITLES[kind]
 	return "%s %s" % [names[rng.randi() % names.size()], titles[rng.randi() % titles.size()]]
+
+
+## The kind of a zone's champion at place `slot`: a land with a pool of champion kinds
+## (ZoneTypes "champions") shuffles it by the zone's seed, so its champions are each of another
+## kind; "" for the others (the land's first elite).
+static func champion_kind(type: String, seed: int, slot: int) -> String:
+	var pool: Array = ZoneTypes.TYPES.get(type, {}).get("champions", []).duplicate()
+	if pool.is_empty():
+		return ""
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "champion kinds"])
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	return String(pool[slot % pool.size()])
 
 
 ## CHAMPIONS named champions per zone (design/world.md, 7): the zone's elite kind, far from the
@@ -261,11 +278,9 @@ const CHAMPION_GAP := 160.0          ## m at least between two champions
 
 func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array[Vector3]) -> void:
 	var kinds: Array = zone.info.enemies.keys().filter(func(k): return EnemyData.get_kind(k).tier == "elite")
-	if zone.info.has("champion"):
-		kinds = [zone.info.champion]        # a land's own champions (the Mediterranean's cyclopes)
-	if kinds.is_empty():
+	if kinds.is_empty() and not zone.info.has("champions"):
 		return
-	var kind: String = kinds[0]
+	var kind: String = kinds[0] if not kinds.is_empty() else ""
 	var reach := Terrain.HALF - 190.0           # (clear of the border's mountains)
 	var mine: Array[Vector3] = []
 	for tries in 4000:
@@ -285,6 +300,9 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 		if placed.any(func(p): return p.distance_to(pos) < MIN_GAP) or mine.any(func(p): return p.distance_to(pos) < CHAMPION_GAP):
 			continue
 		var slot := mine.size()
+		var own := champion_kind(zone.type, zone._seed, slot)
+		if own != "":
+			kind = own                       # (the land's pool: the Mediterranean's)
 		var name := champion_name(zone.type, zone._seed, slot)
 		var mods := ["Burning", "Swift", "Shielded", "Thorned", "Winged"]
 		var e := Enemy.new()

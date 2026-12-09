@@ -8,6 +8,7 @@ extends SkeletonModifier3D
 
 var deg := 8.0                     ## degrees each upper arm is turned out (about the body's forward axis)
 var anim: CharAnimator
+var body: Node                      ## the Humanoid: its animator now (_anim)
 
 var _bones := {}
 var _left := Vector3.RIGHT
@@ -28,11 +29,18 @@ func _ready() -> void:
 	_fwd = _left.cross(_up).normalized()
 
 
+## The body's animator as it is now (a rebuilt model gets a new one: one handed over once went
+## stale, and its state stayed "idle" for good).
+func _anim() -> CharAnimator:
+	return body.anim if body and is_instance_valid(body) else anim
+
+
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or _bones.is_empty() or int(_bones.LeftUpperArm) < 0 or deg <= 0.0:
 		return
-	var want := 0.0 if (anim and anim.swinging()) else 1.0
+	var an := _anim()
+	var want := 0.0 if (an and an.swinging()) else 1.0
 	_k = move_toward(_k, want, (get_process_delta_time() if is_inside_tree() else 0.016) * 5.0)
 	if _k <= 0.0:
 		return
