@@ -127,6 +127,15 @@ func sync_champion(z: Zone) -> Array:
 		if not is_instance_valid(e) or e.champion == "" or e.champion_slot < 0:
 			continue
 		var n := Spawner.champion_name(z.type, z._seed, e.champion_slot, int(g.get(str(e.champion_slot), 0)))
+		# The bounty out on its place names it (a place's champion only changes when its bounty
+		# is handed in; the Mediterranean's were renamed as cyclopes in 0.40, and a bounty on
+		# the old name could never be done).
+		for q in active:
+			if q.zone == key and q.has("champion") and _slot_of(z, q) == e.champion_slot and String(q.champion) != n:
+				q.title = CHAMPION_TITLES[absi(hash([key, n])) % CHAMPION_TITLES.size()] % n
+				q.champion = n
+				q.plural = n
+				q.kind = e.kind
 		if n != e.champion:
 			e.rename_champion(n)
 			out.append(e)

@@ -912,6 +912,55 @@ static func frost_nova(at: Vector3, radius: float) -> void:
 	tw2.chain().tween_callback(n.queue_free)
 
 
+## The ground shaken (the cyclops's Thunder Clap): a ring of dust thrown up and rolling out to
+## `radius` round `at`, a dark wave on the ground under it, and clods flung up.
+static func quake(at: Vector3, radius: float) -> void:
+	var n := Node3D.new()
+	World.root.add_child(n)
+	n.global_position = at
+	var dust := Color(0.62, 0.54, 0.42)
+	var count := 18
+	for i in count:
+		var a := TAU * i / count + randf_range(-0.1, 0.1)
+		var out := Vector3(cos(a), 0, sin(a))
+		var p := particles(10, 0.9, 1.6, Color(dust, 0.7), dust, false, 25.0, Vector2(0.6, 1.6), Vector3(0, -0.6, 0), 0.4)
+		p.one_shot = true
+		p.explosiveness = 0.8
+		n.add_child(p)
+		var start := out * 1.2
+		p.position = Vector3(start.x, World.height_at(at.x + start.x, at.z + start.z) - at.y + 0.2, start.z)
+		p.emitting = true
+		# Rolling outward: the emitter carried to the edge (its puffs left along the way).
+		var end := out * radius
+		p.create_tween().tween_property(p, "position", Vector3(end.x, World.height_at(at.x + end.x, at.z + end.z) - at.y + 0.2, end.z), 0.45).set_ease(Tween.EASE_OUT)
+	var clods := particles(26, 1.0, 0.25, Color(0.35, 0.28, 0.2), Color(0.35, 0.28, 0.2), false, 35.0, Vector2(3.0, 6.0), Vector3(0, -12.0, 0), radius * 0.3)
+	clods.one_shot = true
+	clods.explosiveness = 0.95
+	n.add_child(clods)
+	clods.position.y = 0.3
+	clods.emitting = true
+	var wave := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.85
+	tm.outer_radius = 1.0
+	tm.rings = 48
+	wave.mesh = tm
+	var wm := StandardMaterial3D.new()
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wm.albedo_color = Color(0.3, 0.24, 0.16, 0.45)
+	wave.material_override = wm
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	wave.position.y = 0.1
+	wave.scale = Vector3(1.0, 0.05, 1.0)
+	n.add_child(wave)
+	var tw := n.create_tween().set_parallel(true)
+	tw.tween_property(wave, "scale", Vector3(radius, 0.05, radius), 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_property(wm, "albedo_color:a", 0.0, 0.7).set_delay(0.2)
+	tw.chain().tween_interval(1.0)
+	tw.chain().tween_callback(n.queue_free)
+
+
 ## Held fast (Frost Ring's ice, Grasping Roots): on `body`'s feet for `duration` s, then gone.
 ## kind "ice": a block of ice crystals around the feet; "roots": gnarled roots grow up out of the
 ## ground and coil round the legs, and sink back at the end.

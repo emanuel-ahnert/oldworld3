@@ -197,6 +197,16 @@ const WEST_EAST := {
 		"model": "humanoid:hoplite", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["shield_wall", "cleave"],
 		"weapon": "club", "shield": true,
 	},
+	# The Mediterranean's champions (ZoneTypes "champion"): a one-eyed giant three times a man's
+	# height (a generated model, rigged as a biped: tools/build_creatures.sh) who brings a club
+	# down on whoever stands before him and stamps the ground (Thunder Clap). Only ever a champion.
+	"cyclops": {
+		"name": "Cyclops", "types": ["Physical"], "resistance": 10, "tier": "elite", "hp": 520, "attack": 17, "defense": 13,
+		"behavior": "normal", "speed": 5.0, "swing": 3.0, "reach": 3.2, "radius": 1.2, "dodge": 0.0,
+		"model": "creature:res://assets/creatures/cyclops.glb", "fallback": "res://assets/creatures/bear.glb",
+		"group": Vector2i(1, 1), "abilities": ["troll_smash", "thunder_clap"],
+		"hits": "club",         # (the club is part of his rigged model: tools/build_creatures.sh)
+	},
 	"dire_wolf": {
 		"name": "Dire Wolf", "types": ["Dark", "Physical"], "resistance": 8, "tier": "trash", "hp": 232, "attack": 10, "defense": 10,
 		"behavior": "aggressive", "speed": 7.5, "swing": 2.0, "reach": 1.5, "radius": 0.55,

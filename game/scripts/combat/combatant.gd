@@ -81,10 +81,15 @@ func setup(p_level: int, p_base: Dictionary) -> void:
 	rng.randomize()
 
 
+var test_hp := 0
+
+
 ## Derived stats from the base, the level and the equipped gear (Items.totals). Keeps the
 ## current health and mana (clamped), so equipping mid-fight doesn't heal.
 func recompute() -> void:
 	max_hp = roundi(Rules.grow(base.hp, level, true) + float(gear.get("hp", 0)))
+	if test_hp > 0:
+		max_hp = test_hp                 # test (main.gd --hp): a hero who lasts a long fight
 	attack = Rules.grow(base.attack, level) + float(gear.get("attack", 0))
 	defense = Rules.grow(base.defense, level) + float(gear.get("defense", 0))
 	magic = Rules.grow(float(base.get("magic", 4.0)), level) + float(gear.get("magic", 0))

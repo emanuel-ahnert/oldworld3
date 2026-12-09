@@ -29,6 +29,16 @@ static func quit(tree: SceneTree) -> void:
 		p.stream = null
 	await tree.process_frame
 	await tree.process_frame
+	# A neighbour zone still being built on the worker: quitting waited for it (7-15 s, and on
+	# the desktop the window hung for minutes: closed, it never went). Its build can't be
+	# stopped half-way, so after a second more the process just ends (the save is written, and
+	# nothing of a half-built zone is ever kept).
+	var t0 := Time.get_ticks_msec()
+	while World.zones and is_instance_valid(World.zones) and World.zones.building():
+		if Time.get_ticks_msec() - t0 > 1000:
+			OS.kill(OS.get_process_id())
+			return
+		await tree.process_frame
 	tree.quit()
 
 
@@ -58,7 +68,7 @@ static func read_save(cls: String) -> Dictionary:
 	if not has_save(cls):
 		return {}
 	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path(cls)))
-	return _rezone(d) if d is Dictionary else {}
+	return _rescale(_rezone(d)) if d is Dictionary else {}
 
 
 ## A save made with another zone size (before 0.34 zones were 1024 m, Terrain.SIZE now): its
@@ -78,6 +88,33 @@ static func _rezone(d: Dictionary) -> Dictionary:
 	return d
 
 
+## Saves of version 1 (up to 0.39): melee weapons had twice the Damage (Rules.MELEE_DAMAGE).
+const SAVE_VERSION := 2
+
+
+## An older save's items brought up to date: version 1's melee weapons (all but bows, off-hand
+## daggers too) with their Damage halved.
+static func _rescale(d: Dictionary) -> Dictionary:
+	if int(d.get("version", 1)) >= SAVE_VERSION:
+		return d
+	var walk := func(v: Variant, me: Callable) -> void:
+		if v is Dictionary:
+			var kind := String(v.get("kind", ""))
+			var st = v.get("stats", null)
+			if st is Dictionary and st.has("damage") and kind != "bow" and (Items.WEAPONS.has(kind) or kind in Items.OFF_WEAPONS):
+				st["damage"] = maxi(1, roundi(float(st.damage) * Rules.MELEE_DAMAGE))
+			else:
+				for k in v:
+					me.call(v[k], me)
+		elif v is Array:
+			for x in v:
+				me.call(x, me)
+	for k in ["bag", "equipped"]:
+		walk.call(d.get(k, null), walk)
+	d["version"] = SAVE_VERSION
+	return d
+
+
 ## Every class's save, the most recently played first: [{class, data}].
 static func saves() -> Array:
 	_migrate()
@@ -87,7 +124,7 @@ static func saves() -> Array:
 		if FileAccess.file_exists(path):
 			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if d is Dictionary:
-				out.append({"class": cls, "data": _rezone(d), "time": FileAccess.get_modified_time(path)})
+				out.append({"class": cls, "data": _rescale(_rezone(d)), "time": FileAccess.get_modified_time(path)})
 	out.sort_custom(func(x, y): return int(x.time) > int(y.time))
 	return out
 
@@ -101,7 +138,7 @@ static func write_save(p: Player) -> void:
 		return                     # (a test's hero in the player's own saves: never over theirs)
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var d := {
-		"version": 1, "zone_size": Terrain.SIZE, "seed": seed, "class": p.cls, "name": p.hero_name, "help_hidden": p.help_hidden, "home": [home.x, home.y],
+		"version": SAVE_VERSION, "zone_size": Terrain.SIZE, "seed": seed, "class": p.cls, "name": p.hero_name, "help_hidden": p.help_hidden, "home": [home.x, home.y],
 		"level": p.stats.level, "xp": p.xp, "money": p.money,
 		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,

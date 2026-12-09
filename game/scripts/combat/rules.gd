@@ -34,7 +34,10 @@ static func damage_range(level: int, power: float, atk: float, def: float, affin
 const WEAPON_BASE := 8.0
 const TWO_HANDED := 1.3
 const WEAPON_PAR := 1.2
-const FIST := 0.5
+## Melee weapons (all but the bow) have half the Damage they had up to 0.39 (they hit too hard);
+## saves from before have theirs halved on loading (Game._rescale). Fists halved with them.
+const MELEE_DAMAGE := 0.5
+const FIST := 0.25
 
 
 static func weapon_ref(item_level: int) -> float:

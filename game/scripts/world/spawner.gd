@@ -214,6 +214,17 @@ const CHAMPION_NAMES := {
 	"unholy": ["Mordrek", "Vessa", "Malva", "Corvax", "Sable", "Morwen", "Grisk", "Lenore", "Vorn", "Ashra", "Kragg", "Nyx", "Ulrik", "Hesper", "Draven", "Mirela"],
 	"undead": ["Morbus", "Ossia", "Vexil", "Carrow", "Thrane", "Maul", "Sepra", "Gaunt", "Mortha", "Ravek", "Ulna", "Cindra", "Skarn", "Pestra", "Draug", "Wither"],
 }
+## A land's own champion kind (ZoneTypes "champion") has its own names and titles instead: the
+## Mediterranean's cyclopes (the land's Greek names were for its hoplites, women's among them).
+const KIND_NAMES := {
+	"cyclops": ["Brontes", "Steropes", "Arges", "Polyphemus", "Gorgyros", "Ommatos", "Krataios", "Akmon",
+		"Thoskar", "Brymos", "Ogygos", "Megaron", "Pyrrhos", "Lithos", "Orymnos", "Skelmis"],
+}
+const KIND_TITLES := {
+	"cyclops": ["the Shepherd", "Rockhurler", "Shipbreaker", "the Earthshaker", "of the Caves", "Mountain-Born",
+		"the Man-Eater", "Hillstrider", "the Thunderer", "Stonefist", "the Unbroken", "Skullsplitter", "the Cruel",
+		"Bonecrusher", "the Hungry", "Wallbreaker"],
+}
 const CHAMPION_TITLES := ["the Cruel", "Ironhand", "the Red", "Bonecutter", "the Grim", "Blackheart", "the Butcher", "Two-Scars",
 	"the Unbroken", "Skullsplitter", "the Hound", "One-Eye", "the Wolf", "Gutripper", "the Merciless", "Stonefist",
 	"the Bloody", "Oathbreaker", "the Savage", "Halfhand", "the Vile", "Bloodaxe", "the Mad", "Widowmaker"]
@@ -233,6 +244,10 @@ static func champion_name(type: String, seed: int, slot := 0, gen := 0) -> Strin
 	rng.seed = hash([seed, "champion name"]) if slot == 0 and gen == 0 else hash([seed, "champion name", slot, gen])
 	var names: Array = CHAMPION_NAMES.get(type, CHAMPION_NAMES.grassland)
 	var titles: Array = CHAMPION_TITLES + LAND_TITLES.get(type, [])
+	var kind := String(ZoneTypes.TYPES.get(type, {}).get("champion", ""))
+	if KIND_NAMES.has(kind):
+		names = KIND_NAMES[kind]
+		titles = KIND_TITLES[kind]
 	return "%s %s" % [names[rng.randi() % names.size()], titles[rng.randi() % titles.size()]]
 
 
@@ -246,6 +261,8 @@ const CHAMPION_GAP := 160.0          ## m at least between two champions
 
 func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array[Vector3]) -> void:
 	var kinds: Array = zone.info.enemies.keys().filter(func(k): return EnemyData.get_kind(k).tier == "elite")
+	if zone.info.has("champion"):
+		kinds = [zone.info.champion]        # a land's own champions (the Mediterranean's cyclopes)
 	if kinds.is_empty():
 		return
 	var kind: String = kinds[0]

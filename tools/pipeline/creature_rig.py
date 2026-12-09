@@ -1187,7 +1187,9 @@ def biped():
     front = WCO[:, 1] < cy + 0.08 * LEN          # (a tail curls out behind: not a hand)
     arm = WCO[(WCO[:, 2] > 0.3 * H) & (WCO[:, 2] < 0.75 * H) & front]
     hand = {"L": arm[np.argmax(arm[:, 0])], "R": arm[np.argmin(arm[:, 0])]}
-    hip_z, chest_z, neck_z = 0.42 * H, 0.6 * H, 0.7 * H
+    # (hip, chest, neck: heights as shares of the whole; an imp's, big-headed, by default. A
+    # giant's head is small: his neck high, his shoulders (shoulder_z) just under it.)
+    hip_z, chest_z, neck_z = (float(OPT.get(k, d)) * H for k, d in (("hip", 0.42), ("chest", 0.6), ("neck", 0.7)))
     print(f"BIPED feet {[np.round(f, 2).tolist() for f in foot.values()]} hands {[np.round(h, 2).tolist() for h in hand.values()]}")
     bones = [("Hips", (0, cy, hip_z), (0, cy, chest_z), None),
              ("Spine", (0, cy, chest_z), (0, cy, neck_z), "Hips"),
@@ -1197,7 +1199,9 @@ def biped():
         hip = np.array([f[0] * 0.7, cy, hip_z])
         knee = np.array([f[0] * 0.9, f[1] - 0.04 * H, 0.22 * H])
         bones += [(f"Thigh{n}", hip, knee, "Hips"), (f"Shin{n}", knee, (f[0], f[1], 0.03 * H), f"Thigh{n}")]
-        sh = np.array([hd[0] * 0.38, cy, chest_z + 0.04 * H])
+        # (shoulder_x, shoulder_z: the shoulder joint, out as a share of the hand's reach and up
+        # as a share of the height; a broad giant's sat inside his chest at the imps' values.)
+        sh = np.array([hd[0] * float(OPT.get("shoulder_x", 0.38)), cy, float(OPT["shoulder_z"]) * H if "shoulder_z" in OPT else chest_z + 0.04 * H])
         el = (sh + hd) / 2 + np.array([0, 0, -0.03 * H])
         tip = hd + (hd - el) / max(np.linalg.norm(hd - el), 1e-6) * 0.05 * H
         bones += [(f"UpperArm{n}", sh, el, "Spine"), (f"Forearm{n}", el, hd, f"UpperArm{n}"),
@@ -1210,17 +1214,152 @@ def biped():
     tail = WCO[:, 1] > cy + 0.15 * LEN               # behind the body: moves with the hips only
     allowed = {}
     for n, sx in (("L", 1), ("R", -1)):
-        sh_x = abs(hand[n][0]) * 0.3
-        legs = (z < 0.47 * H) & (x * sx > -0.02 * WID) & ~tail
-        arms = (z > 0.25 * H) & (z < 0.8 * H) & (x * sx > sh_x) & front
+        # (arm_in, arm_lo: where the arms start, out from the middle as a share of the hand's
+        # reach and up from the ground as a share of the height; a broad giant's loincloth and
+        # thighs went with his arms at the imps' 0.3 and 0.25.)
+        sh_x = abs(hand[n][0]) * float(OPT.get("arm_in", 0.3))
+        legs = (z < hip_z + 0.05 * H) & (x * sx > -0.02 * WID) & ~tail
+        arms = (z > float(OPT.get("arm_lo", 0.25)) * H) & (z < neck_z + 0.1 * H) & (x * sx > sh_x) & front
         allowed[f"Thigh{n}"] = legs
-        allowed[f"Shin{n}"] = legs & (z < 0.3 * H)
+        allowed[f"Shin{n}"] = legs & (z < hip_z * 0.72)
         allowed[f"UpperArm{n}"] = arms
-        allowed[f"Forearm{n}"] = arms & (x * sx > sh_x * 1.6)
-        allowed[f"Hand{n}"] = arms & (x * sx > abs(hand[n][0]) * 0.8)
-    allowed["Head"] = z > 0.6 * H
-    allowed["Hips"] = z < 0.62 * H
-    skin(rig, bones, allowed, smooth=4)
+        # (fore_in, hand_in: where the forearm and hand start, out as a share of the hand's reach;
+        # a giant's thick fist reached in past the imps' 0.48 and 0.8 and was left flat behind.)
+        allowed[f"Forearm{n}"] = arms & (x * sx > abs(hand[n][0]) * float(OPT.get("fore_in", 0.48)))
+        allowed[f"Hand{n}"] = arms & (x * sx > abs(hand[n][0]) * float(OPT.get("hand_in", 0.8)))
+    allowed["Head"] = z > neck_z - 0.1 * H
+    allowed["Hips"] = z < chest_z + 0.02 * H
+    if OPT.get("arm_split"):
+        # A giant's fists hang against his thighs and the loincloth's side flaps. By distance
+        # (and the masks above) the inside of his forearm went with his chest, the fist part with
+        # his thigh, and strips of the flaps with the punch: a swung arm drew a web of skin from
+        # the chest to the fist. Below the armpit his arm hangs free of the body (the picture he
+        # was made from): there the arm is what is joined over the mesh's edges to the forearm's
+        # middle, and that goes with the arm's bones only; the rest there (the body's sides, the
+        # flaps) never with them.
+        armpit = float(OPT.get("armpit", 0.68)) * H
+        seg = {b[0]: (b[1], b[2]) for b in bones}
+        nbr = [[] for _ in range(NW)]
+        for a_, b_ in zip(E0.tolist(), E1.tolist()):
+            nbr[a_].append(b_)
+            nbr[b_].append(a_)
+        arm_bones = ("UpperArm", "Forearm", "Hand")
+        for n, sx in (("L", 1), ("R", -1)):
+            el_, hd_ = seg[f"Forearm{n}"]
+            sh_ = seg[f"UpperArm{n}"][0]
+            region = (x * sx > 0.15 * abs(hand[n][0])) & (z < armpit)
+            seed = np.nonzero(region & (seg_dist(WCO, el_, (el_ + hd_) / 2) < 0.04 * H))[0]
+            arm = np.zeros(NW, bool)
+            arm[seed] = True
+            todo = list(seed)
+            while todo:
+                v = todo.pop()
+                for u in nbr[v]:
+                    if region[u] and not arm[u]:
+                        arm[u] = True
+                        todo.append(u)
+            # Loose bits by the arm (the generator's small separate pieces of its surface, at the
+            # back of the elbow): its too, when nearer its bones than the body's middle (they
+            # stayed half with the hips and tore away when the elbow bent).
+            d_arm = np.minimum.reduce([seg_dist(WCO, *seg[f"{bn}{n}"]) for bn in ("UpperArm", "Forearm", "Hand")])
+            d_body = seg_dist(WCO, *seg["Hips"])
+            seen = arm.copy()
+            for v0 in np.nonzero(region & ~arm)[0]:
+                if seen[v0]:
+                    continue
+                comp, todo = [v0], [v0]
+                seen[v0] = True
+                while todo:
+                    v = todo.pop()
+                    for u in nbr[v]:
+                        if region[u] and not seen[u]:
+                            seen[u] = True
+                            comp.append(u)
+                            todo.append(u)
+                if len(comp) < 300 and d_arm[comp].mean() < d_body[comp].mean():
+                    arm[comp] = True
+            print("ARM", n, "below the armpit", int(region.sum()), "joined to the forearm", int(arm.sum()),
+                  "innermost x %.2f (hand %.2f)" % (float((x[arm] * sx).min()), abs(hand[n][0])))
+            for bn in allowed:
+                if bn[:-1] not in arm_bones or bn[-1] != n:
+                    allowed[bn] = allowed.get(bn, np.ones(NW, bool)) & ~arm
+            for bn in ("Thigh", "Shin", "UpperArm", "Forearm", "Hand"):
+                allowed.setdefault(f"{bn}{n}", np.ones(NW, bool))
+            for bn in arm_bones:
+                allowed[f"{bn}{n}"] = (allowed[f"{bn}{n}"] & ~region) | arm
+            for bn in ("Spine", "Head"):
+                allowed[bn] = allowed.get(bn, np.ones(NW, bool)) & ~arm
+            # Above the armpit, the back of the upper arm (the triceps): the arms' mask keeps to
+            # the front (an imp's tail curls up behind), and there it went half with the hips
+            # and spine and tore when the elbow bent. Out past the shoulder joint it is the arm's.
+            outer = (z >= armpit) & (z < sh_[2]) & (x * sx > abs(sh_[0]) * 0.95)
+            allowed[f"UpperArm{n}"] = allowed[f"UpperArm{n}"] | outer
+            allowed["Hips"] = allowed["Hips"] & ~outer
+    if OPT.get("leg_split"):
+        # The same with his legs: the loincloth's flaps hang between and beside them down to his
+        # boots, and by distance the boots went part with the flaps (the hips) and the other leg:
+        # a striding shin bent into a box. Below the crotch (leg_split: its height, a share of
+        # his) a leg is what is joined over the mesh's edges to its shin; only that goes with the
+        # thigh and shin, and nothing else there with them.
+        crotch = float(OPT["leg_split"]) * H
+        seg = {b[0]: (b[1], b[2]) for b in bones}
+        if "nbr" not in dir():
+            nbr = [[] for _ in range(NW)]
+            for a_, b_ in zip(E0.tolist(), E1.tolist()):
+                nbr[a_].append(b_)
+                nbr[b_].append(a_)
+        for n, sx in (("L", 1), ("R", -1)):
+            kn_, ft_ = seg[f"Shin{n}"]
+            region = (x * sx > -0.02 * WID) & (z < crotch)
+            ds = np.where(region, seg_dist(WCO, kn_, (kn_ + ft_) / 2), np.inf)
+            seed = np.nonzero(ds < ds.min() * 1.3 + 0.01 * H)[0]       # (the shin's own surface)
+            leg = np.zeros(NW, bool)
+            leg[seed] = True
+            todo = list(seed)
+            while todo:
+                v = todo.pop()
+                for u in nbr[v]:
+                    if region[u] and not leg[u]:
+                        leg[u] = True
+                        todo.append(u)
+            print("LEG", n, "below the crotch", int(region.sum()), "joined to the shin", int(leg.sum()),
+                  "innermost x %.2f, outermost %.2f" % (float((x[leg] * sx).min()), float((x[leg] * sx).max())))
+            for bn in list(allowed) + ["Hips", "Spine", "Head"]:
+                if bn not in (f"Thigh{n}", f"Shin{n}"):
+                    allowed[bn] = allowed.get(bn, np.ones(NW, bool)) & ~leg
+            for bn in (f"Thigh{n}", f"Shin{n}"):
+                allowed[bn] = (allowed[bn] & ~region) | leg
+            allowed[f"Shin{n}"] &= z < seg[f"Thigh{n}"][0][2] * 0.72
+    W = skin(rig, bones, allowed, smooth=int(OPT.get("smooth", 4)))      # (smooth: wider blends at the joints)
+    if OPT.get("club"):
+        # A weapon in his right fist (the cyclops's club): club=<glb>:<length m>:<pitch deg>:<out
+        # deg> (out: turned away from his body, the club clear of his legs when he walks). Its
+        # model (lying along glTF +Y, the grip at 0) through the middle of the fist (the
+        # vertices most the hand's), pointing forward and `pitch` degrees down, all of it on
+        # the hand bone: the clips swing it (the game's own weapons hung off the bone sat out on
+        # the back of the hand, and nothing showed it here).
+        cpath, clen, cpitch, cout = (OPT["club"].split(":") + ["0"])[:4]
+        hi = [b[0] for b in bones].index("HandR")
+        fist = WCO[W[:, hi] > 0.5].mean(axis=0)
+        club = common.import_glb(Path(cpath), "Club")
+        club.data.transform(club.matrix_world)
+        club.matrix_world = Matrix.Identity(4)
+        cv = np.array([v.co[:] for v in club.data.vertices])
+        k = float(clen) / (cv[:, 2].max() - cv[:, 2].min())
+        p_ = math.radians(float(cpitch))
+        o_ = math.radians(float(cout))
+        d = Vector((-math.sin(o_) * math.cos(p_), -math.cos(o_) * math.cos(p_), -math.sin(p_)))  # forward (-Y), down, out (-X: right)
+        q = Vector((0, 0, 1)).rotation_difference(d)
+        club.data.transform(Matrix.Scale(k, 4))
+        club.data.transform(q.to_matrix().to_4x4())
+        grip = 0.12 * float(clen)                                  # (the grip a little up the shaft)
+        club.data.transform(Matrix.Translation(Vector(fist.tolist()) - d * grip))
+        g = club.vertex_groups.new(name="HandR")
+        g.add(list(range(len(club.data.vertices))), 1.0, "REPLACE")
+        common.select_only([mesh_obj, club])
+        bpy.context.view_layer.objects.active = mesh_obj
+        bpy.ops.object.join()
+        print("CLUB in the fist at", np.round(fist, 2).tolist(), "length", clen, "pitch", cpitch)
 
     def limbs(leg, knee, arm, elbow=0.0):
         """leg swing (deg, + = the left leg forward), knee bend, arm swing (opposite)."""
@@ -1254,7 +1393,73 @@ def biped():
     clip(rig, "idle", keys)
     gait("walk", 20, 28, 40, 30, 0.03, 6)
     gait("run", 14, 38, 60, 40, 0.06, 14)
-    # The cast: both arms drawn back and up, then thrust forward at the target.
+    if OPT.get("style") == "smash":
+        # A giant's blows (the cyclops), picked at random (CreatureAnim.shot: every "attack*"
+        # clip): his club (in his right fist, put there by the game: EnemyData "held") brought
+        # down on whoever stands before him, a third his height. A fist swung at his own chest's
+        # height went over the hero's head; the club reaches down: drawn back and up beside the
+        # shoulder, the wrist cocked, then swung down and forward with the wrist snapping over,
+        # his body bending a little at the waist and knees behind it. The other: the club swept
+        # low across in front of him from out at his side. The head looks ahead at
+        # the hero all along, never leading (a slam with the head going down read as a
+        # head-butt, with his one eye); the arm never over the head (a generated mesh tears at
+        # the shoulders there). And the stomp, a knee raised high and the foot stamped down (his
+        # Thunder Clap, asked for by name). Impact at about 42% of a clip (CreatureAnim.impact).
+        for name, arm, sx in (("attack", "R", 1),):
+            other = "L" if arm == "R" else "R"
+            wind = {"Spine": [(Z, -14 * sx), (X, -6)], "Hips": [(Z, -6 * sx)], "Head": [(X, -4), (Z, 8 * sx)],
+                    f"UpperArm{arm}": [(Y, 40 * sx), (X, 8)], f"Forearm{arm}": [(X, -85)], f"Hand{arm}": [(X, -70)],
+                    f"UpperArm{other}": [(Y, -10 * sx), (X, -18)], f"Forearm{other}": [(X, -35)]}
+            # (Hips pitched forward carries the legs back with it: the thighs turned forward
+            # again by as much, and more for the bent knees. The head turned up against the
+            # bend, looking ahead at the hero.)
+            down = {"Hips": [(X, 14), (Z, 6 * sx)], "Spine": [(X, 12), (Z, 10 * sx)], "Head": [(X, -26), (Z, -6 * sx)],
+                    f"UpperArm{arm}": [(Y, 14 * sx), (X, -36)], f"Forearm{arm}": [(X, -34)], f"Hand{arm}": [(X, 40)],
+                    f"UpperArm{other}": [(Y, -14 * sx), (X, 10)], f"Forearm{other}": [(X, -30)],
+                    "ThighL": [(X, -14 - 12)], "ThighR": [(X, -14 - 12)], "ShinL": [(X, 24)], "ShinR": [(X, 24)]}
+            through = {**down, "Hips": [(X, 20), (Z, 6 * sx)], "Spine": [(X, 16), (Z, 12 * sx)], "Head": [(X, -34), (Z, -6 * sx)],
+                       f"UpperArm{arm}": [(Y, 10 * sx), (X, -32)], f"Forearm{arm}": [(X, -26)], f"Hand{arm}": [(X, 50)],
+                       "ThighL": [(X, -20 - 14)], "ThighR": [(X, -20 - 14)], "ShinL": [(X, 30)], "ShinR": [(X, 30)]}       # (replacing down's, not added)
+            clip(rig, name, [(0, {}, (0, 0, 0)), (7, wind, (0, 0, 0)), (10, wind, (0, 0, 0)),
+                             (13, down, (0, 0, -0.025 * H)), (16, through, (0, 0, -0.04 * H)), (19, through, (0, 0, -0.04 * H)),
+                             (26, merge({"Hips": [(X, 5)], "ThighL": [(X, -5)], "ThighR": [(X, -5)]}), (0, 0, -0.005 * H)), (32, {}, (0, 0, 0))])
+        # The sweep (right arm, the club's): out at his side and back, the body turned away;
+        # then round and across low in front, bending into it, the wrist turning the club's head
+        # down at the hero.
+        wind = {"Spine": [(Z, -24), (X, -4)], "Hips": [(Z, -10)], "Head": [(X, -4), (Z, 14)],
+                "UpperArmR": [(Y, 55), (X, 16)], "ForearmR": [(X, -40)], "HandR": [(X, -10)],
+                "UpperArmL": [(Y, -14), (X, -20)], "ForearmL": [(X, -40)]}
+        sweep = {"Hips": [(X, 12), (Z, 10)], "Spine": [(X, 10), (Z, 22)], "Head": [(X, -22), (Z, -16)],
+                 "UpperArmR": [(Y, 6), (X, -40)], "ForearmR": [(X, -32)], "HandR": [(X, 50)],
+                 "UpperArmL": [(Y, -20), (X, 15)], "ForearmL": [(X, -30)],
+                 "ThighL": [(X, -12 - 12)], "ThighR": [(X, -12 - 12)], "ShinL": [(X, 24)], "ShinR": [(X, 24)]}
+        past = {**sweep, "Spine": [(X, 10), (Z, 32)], "Hips": [(X, 12), (Z, 14)], "Head": [(X, -22), (Z, -22)],
+                "UpperArmR": [(Y, -12), (X, -36)], "HandR": [(X, 45)]}
+        clip(rig, "attack2", [(0, {}, (0, 0, 0)), (7, wind, (0, 0, 0)), (10, wind, (0, 0, 0)),
+                              (13, sweep, (0, 0, -0.025 * H)), (17, past, (0, 0, -0.03 * H)), (20, past, (0, 0, -0.03 * H)),
+                              (27, {"Spine": [(Z, 6)]}, (0, 0, -0.005 * H)), (32, {}, (0, 0, 0))])
+        lift = {"ThighR": [(X, -58)], "ShinR": [(X, 75)], "Spine": [(X, -8)], "Head": [(X, -8)], "Hips": [(X, -4)],
+                "ThighL": [(X, 4)], "ShinL": [(X, 6)],
+                "UpperArmL": [(Y, -28), (X, -10)], "UpperArmR": [(Y, 28), (X, 15)], "ForearmL": [(X, -30)], "ForearmR": [(X, -30)]}
+        stamp = {"ThighR": [(X, -14)], "ShinR": [(X, 12)], "Spine": [(X, 10)], "Head": [(X, -12)], "Hips": [(X, 4)],
+                 "ThighL": [(X, 6)], "ShinL": [(X, 16)],
+                 "UpperArmL": [(Y, -18), (X, -20)], "UpperArmR": [(Y, 18), (X, -20)], "ForearmL": [(X, -40)], "ForearmR": [(X, -40)]}
+        clip(rig, "stomp", [(0, {}, (0, 0, 0)), (9, lift, (0, 0, 0.02 * H)), (12, lift, (0, 0, 0.025 * H)), (15, stamp, (0, 0, -0.035 * H)),
+                              (21, stamp, (0, 0, -0.035 * H)), (29, {}, (0, 0, 0)), (34, {}, (0, 0, 0))])
+    else:
+        # The cast: both arms drawn back and up, then thrust forward at the target.
+        _biped_imp_attack(rig)
+    clip(rig, "hit", [(0, {}, (0, 0, 0)), (3, {"Spine": [(X, -15)], "Head": [(X, -12)]}, (0, 0, 0)), (10, {}, (0, 0, 0))])
+    for name, s in (("death", 1), ("death2", -1)):
+        fall = {"Hips": [(X, -80 * s)], "ThighL": [(X, -20 * s)], "ThighR": [(X, -10 * s)],
+                "UpperArmL": [(Y, -40)], "UpperArmR": [(Y, 40)]}
+        clip(rig, name, [(0, {}, (0, 0, 0)), (8, merge({"Hips": [(X, -40 * s)]}), (0, 0, 0)),
+                         (16, fall, (0, 0, 0)), (30, fall, (0, 0, 0))], ground="body")
+    step = 2 * 0.42 * H * math.sin(math.radians(28))
+    return rig, {"walk": round(2 * step / (20 / FPS), 3), "run": round(2 * 2 * 0.42 * H * math.sin(math.radians(38)) / (14 / FPS), 3)}
+
+
+def _biped_imp_attack(rig):
     draw = {"Spine": [(X, -12)], "UpperArmL": [(X, 60), (Y, 20)], "UpperArmR": [(X, 60), (Y, -20)],
             "ForearmL": [(X, -50)], "ForearmR": [(X, -50)], "Head": [(X, -8)]}
     throw = {"Spine": [(X, 18)], "UpperArmL": [(X, -85)], "UpperArmR": [(X, -85)],
@@ -1264,14 +1469,6 @@ def biped():
     settle = {"Spine": [(X, 2)], "ForearmL": [(X, -8)], "ForearmR": [(X, -8)]}
     clip(rig, "attack", [(0, {}, (0, 0, 0)), (6, draw, (0, 0, 0)), (10, throw, (0, 0, 0)),
                          (13, throw, (0, 0, 0)), (17, recoil, (0, 0, 0)), (21, settle, (0, 0, 0)), (25, {}, (0, 0, 0))])
-    clip(rig, "hit", [(0, {}, (0, 0, 0)), (3, {"Spine": [(X, -15)], "Head": [(X, -12)]}, (0, 0, 0)), (10, {}, (0, 0, 0))])
-    for name, s in (("death", 1), ("death2", -1)):
-        fall = {"Hips": [(X, -80 * s)], "ThighL": [(X, -20 * s)], "ThighR": [(X, -10 * s)],
-                "UpperArmL": [(Y, -40)], "UpperArmR": [(Y, 40)]}
-        clip(rig, name, [(0, {}, (0, 0, 0)), (8, merge({"Hips": [(X, -40 * s)]}), (0, 0, 0)),
-                         (16, fall, (0, 0, 0)), (30, fall, (0, 0, 0))], ground="body")
-    step = 2 * 0.42 * H * math.sin(math.radians(28))
-    return rig, {"walk": round(2 * step / (20 / FPS), 3), "run": round(2 * 2 * 0.42 * H * math.sin(math.radians(38)) / (14 / FPS), 3)}
 
 
 # ============================================================================================
@@ -1284,13 +1481,15 @@ if OPT.get("preview"):
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_WORKBENCH"
     sc.display.shading.color_type = "TEXTURE"
-    sc.render.resolution_x, sc.render.resolution_y = 360, 300
+    k = float(OPT.get("res", 1))                          # (res: bigger pictures, clip: that clip only)
+    sc.render.resolution_x, sc.render.resolution_y = int(360 * k), int(300 * k)
     sc.render.film_transparent = True
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(cam)
     sc.camera = cam
     cam.data.type, cam.data.ortho_scale = "ORTHO", max(LEN, H, WID) * 1.5
-    view = {"side": (1, -0.25, 0.35), "front": (0.25, -1, 0.3), "top": (0.3, -0.3, 1)}[OPT.get("view", "side")]
+    view = {"side": (1, -0.25, 0.35), "front": (0.25, -1, 0.3), "top": (0.3, -0.3, 1),
+            "quarter": (-0.8, -1, 0.35), "quarter_l": (0.8, -1, 0.35), "under": (-0.9, -0.5, -0.45), "back": (-0.3, 1, 0.3)}[OPT.get("view", "side")]
     target = Vector((float(np.median(CO[:, 0])), float(np.median(CO[:, 1])), H * 0.35))
     d = Vector(view).normalized()
     cam.location = target + d * 10
@@ -1307,6 +1506,8 @@ if OPT.get("preview"):
         mesh_obj.data.color_attributes.active_color = attr
         sc.display.shading.color_type = "VERTEX"
     for act in bpy.data.actions:
+        if OPT.get("clip") and act.name != OPT["clip"]:
+            continue
         rig.animation_data.action = act
         lo_f, hi_f = (int(x) for x in act.frame_range)
         for i, f in enumerate(np.linspace(lo_f, hi_f, 6).round().astype(int)):

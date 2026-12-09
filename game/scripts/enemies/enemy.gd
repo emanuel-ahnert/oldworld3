@@ -207,6 +207,8 @@ func prepare() -> void:
 		_model.scale = Vector3.ONE * float(data.get("scale", 1.0)) * (data.get("build", Vector3.ONE) as Vector3)
 	nameplate = Node3D.new()
 	nameplate.position.y = (2.1 * float(data.get("scale", 1.0))) if humanoid else 1.6
+	if not humanoid and _visual and float(data.get("float", 0.0)) <= 0.0 and _visual_top() > 2.0:
+		nameplate.position.y = _visual_top() + 0.3          # (a giant: over his head, not his knees)
 	if float(data.get("float", 0.0)) > 0.0 and not humanoid and _visual:
 		# Floating creatures (wisps, spirits, bats) hover at `float` m (bobbing 0.2): the plate
 		# over the top of their own model there (a tall wind spirit's went through its middle).
@@ -1382,6 +1384,27 @@ func _use_abilities(t: float, dist: float) -> void:
 					else:
 						delay = _strike()
 					_hit_later(delay, 60.0 if a == "troll_smash" else 55.0, a)
+			"thunder_clap":
+				# Cyclops: a stamp of his foot shakes the ground; within 8 m the hero is hurt (no
+				# dodging it) and slowed by 40% for 5 s.
+				if dist < 6.0:
+					_cooldowns[a] = t + 14.0
+					var delay := 0.4
+					if _canim and _canim.player.has_animation("stomp"):
+						_canim.shot("stomp")
+						delay = _canim.impact("stomp")
+					else:
+						delay = _strike()
+					get_tree().create_timer(delay, false).timeout.connect(func():
+						if stats.dead or stats.stunned():
+							return
+						SpellFx.quake(global_position, THUNDER_CLAP_RADIUS)
+						Audio.sfx("stone_crash", -2.0, 0.6)
+						var p := World.player
+						if p == null or p.stats.dead or p.global_position.distance_to(global_position) > THUNDER_CLAP_RADIUS:
+							return
+						_hit_player(45.0, "Thunder Clap", false)
+						p.stats.slow(5.0, 0.6, "Thunder Clap"))
 			"berserk":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff("berserk"):
 					stats.add_buff("berserk", 30.0, {"attack": 1.5, "defense": 0.75})
@@ -1955,6 +1978,9 @@ func _strike() -> float:
 
 ## A blow that lands `delay` s from now (at the swing's impact), if both are still standing
 ## and the hero is still in reach (else a whoosh).
+const THUNDER_CLAP_RADIUS := 8.0
+
+
 func _hit_later(delay: float, power: float, label: String) -> void:
 	get_tree().create_timer(delay, false).timeout.connect(func():
 		var p := World.player
@@ -2016,6 +2042,8 @@ func surface() -> String:
 
 
 func hit_sound() -> String:
+	if data.has("hits"):
+		return String(data.hits)         # (a creature with a weapon in its rig: the cyclops's club)
 	if humanoid:
 		return String(data.get("weapon", "club"))
 	return "claw" if kind in ["bear", "scorpion", "crab"] else "bite"
@@ -2058,7 +2086,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		# Thorns: 15% of melee damage goes back to the attacker.
 		source.take_damage(maxi(1, amount * 15 / 100), false, stats)
 	_flinch = 1.0
-	World.float_text(global_position + Vector3(0, 1.8 * float(data.get("scale", 1.0)) if humanoid else 1.3, 0), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
+	World.float_text(global_position + Vector3(0, 1.8 * float(data.get("scale", 1.0)) if humanoid else maxf(1.3, nameplate.position.y - 0.6), 0), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
 	if state == State.IDLE:
 		engage()
 	if humanoid and randf() < 0.35:

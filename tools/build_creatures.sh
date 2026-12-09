@@ -23,6 +23,7 @@ declare -A ARGS=(
   [imp_a]="biped"
   [imp_b]="biped"
   [imp_c]="biped"
+  [cyclops]="biped style=smash arm_in=0.5 arm_lo=0.42 fore_in=0.55 hand_in=0.6 arm_split=1 leg_split=0.42 club=game/assets/weapons/club.glb:3.2:40:18 smooth=6 shoulder_x=0.7 shoulder_z=0.82 hip=0.46 chest=0.72 neck=0.88"
 )
 names=("$@")
 [ ${#names[@]} -eq 0 ] && names=("${!ARGS[@]}")

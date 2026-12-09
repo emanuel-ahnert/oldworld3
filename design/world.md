@@ -205,7 +205,7 @@ dungeons, treasure.
 - **Zone names** from Oldworld2's lists (English for Grassland, Norse for the North).
 - **Desert, Mediterranean, Unholy lands:** their own ground, trees, houses, music, light and
   enemies (`zone_types.gd`, `EnemyData.DESERT`, `WEST_EAST`).
-- **Champions:** every zone has three named champions ("Vessa Two-Scars") of its elite kind, far
+- **Champions:** every zone has three named champions ("Vessa Two-Scars") of its elite kind (or the land's own champion kind: the Mediterranean's are cyclopes, one-eyed giants about 6 m tall, with names and titles of their own: "Brontes the Shepherd"; they bring a big club down or sweep it low at the hero, and stamp the ground in a Thunder Clap that hurts and slows the hero within 8 m), far
   from the settlement and at least 160 m from each other: level 5d + 1, 2.5× health, +15% stats, 1.2× size, an orange nameplate
   and an orange dot on the minimap. Always drops gear (uncommon or better), 40 × level bronze,
   3× XP. Respawns like everything else (5 min); its bounty handed in, a new champion (a new name) takes its place and rises as soon as the hero is away (quests.md).

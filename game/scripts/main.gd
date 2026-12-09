@@ -90,6 +90,10 @@ var _bench_frames := 0
 
 func _ready() -> void:
 	Game.use_cursor(true)
+	# Closing the window: Game.quit (_notification). Set here too: a start with arguments skips
+	# the title, and the engine then quit on its own at once, waiting at exit for a zone still
+	# being built (the window hung after closing).
+	get_tree().auto_accept_quit = false
 	_parse_args()
 	_setup_input()
 	Enemy.steering = not args.has("no-steer")
@@ -307,6 +311,13 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.player = player
+	if args.has("hp"):
+		player.stats.test_hp = int(args.hp)     # test: that much health (watching a long fight)
+		player.stats.recompute()
+		player.stats.hp = player.stats.max_hp
+	if args.has("stealth-on"):
+		player.stealthed = true          # test: unseen from the start (the look follows at frame 40; set
+		                                 # only then, a monster beside the hero noticed him first)
 	if args.has("fight"):
 		_setup_fight(String(args.fight))
 	if args.has("creatures"):

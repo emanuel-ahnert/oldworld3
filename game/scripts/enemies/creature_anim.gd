@@ -10,7 +10,8 @@ extends RefCounted
 const BLEND := 0.2
 const LOOPS := ["idle", "walk", "run"]
 const SHOTS := ["attack", "hit"]
-const EXTRA_ATTACKS := ["attack2", "attack3"]   ## other attacks a model may have (the bear's): one picked each time
+const EXTRA_ATTACKS := ["attack2", "attack3", "stomp"]   ## other attacks a model may have (the bear's): one
+                                                        ## "attack*" picked each time; "stomp" only asked for by name (the cyclops's Thunder Clap)
 var _shots: Array = []
 ## Bones that stay on the gait while a one-shot plays on the move: the roots (quadruped Hips,
 ## bug Body, snake Root) and the legs (quadruped FL_up..HR_lo, bug Leg0L_0..).

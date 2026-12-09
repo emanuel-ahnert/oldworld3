@@ -161,6 +161,14 @@ func _free_some() -> void:
 			(n as Node).free()
 
 
+## A zone still being built on the worker (Game.quit: its build can't be stopped half-way).
+func building() -> bool:
+	for cell in _pending.keys():
+		if not WorkerThreadPool.is_task_completed(_pending[cell].task):
+			return true
+	return false
+
+
 ## At exit: nodes still waiting to be added, and zones still being built, are freed (otherwise
 ## they leaked: engine warnings on quitting).
 func _enter_tree() -> void:
