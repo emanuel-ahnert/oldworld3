@@ -1063,6 +1063,20 @@ def sfx():
                                   (0.02, band(0.9, 300, 3000, 0.25, r) * 0.35),
                                   (0.05, rubble)), 1.4, 0.3, seed=19)
 
+    # Arcane Power: lightning gathering round the mage. A rising electric buzz, a thunder crack
+    # with its crackle, a low rumble rolling after it and a bright arcane shimmer over it all.
+    r = np.random.default_rng(1414)
+    n = int(1.6 * SR)
+    t = t_of(1.6)
+    buzz = osc("saw", 110 * (1 + 0.35 * np.clip(t / 0.5, 0, 1)), 1.6) * (0.5 + 0.5 * np.sin(2 * np.pi * 60 * t) ** 2)
+    buzz = fft_filter(buzz, low=2400, high=90) * env(n, 0.45, 0.2, 0.25, 0.8)
+    shimmer = sum(osc("sine", hz(m) * (1 + 0.006 * np.sin(2 * np.pi * 7 * t + m)), 1.6) for m in (79, 86, 91)) * env(n, 0.3, 0.3, 0.3, 0.8)
+    S["arcane_power"] = reverb(mix((0, buzz * 0.45),
+                                   (0.42, cracks(r, 16, 0.3, 1500, 9000, 0.006) * 0.9),
+                                   (0.42, thud(120, 40, 0.6, 0.2, 1.0) * 0.6),
+                                   (0.5, band(1.1, 40, 420, 0.45, r) * 0.6),
+                                   (0.05, shimmer * 0.1)), 1.6, 0.35, seed=23)
+
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]
     pairs += [(k, s) for k in ("bite", "claw") for s in ("flesh", "metal")]

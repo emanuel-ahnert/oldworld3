@@ -9,7 +9,7 @@ extends RefCounted
 const COLORS := {
 	"Fire": Color(1.0, 0.45, 0.1), "Ice": Color(0.55, 0.85, 1.0), "Water": Color(0.3, 0.6, 1.0),
 	"Nature": Color(0.45, 0.9, 0.3), "Air": Color(0.7, 0.85, 1.0), "Holy": Color(1.0, 0.9, 0.5),
-	"Dark": Color(0.65, 0.3, 1.0), "Physical": Color(0.9, 0.9, 0.9),
+	"Dark": Color(0.65, 0.3, 1.0), "Physical": Color(0.9, 0.9, 0.9), "Arcane": Color(0.85, 0.45, 1.0),
 }
 
 static var _glow: Texture2D
@@ -189,6 +189,13 @@ static func bolt(element: String) -> Node3D:
 			n.add_child(orb(Color(0.08, 0.02, 0.12), 0.3, 1.0))
 			n.add_child(particles(40, 0.7, 0.45, Color(0.18, 0.05, 0.25, 0.8), Color(0.05, 0.0, 0.08), false, 40.0, Vector2(0.1, 0.4), Vector3(0, 0.6, 0), 0.12))
 			n.add_child(particles(24, 0.4, 0.2, Color(0.75, 0.4, 1.0, 1), c, true, 60.0, Vector2(0.2, 0.6), Vector3.ZERO, 0.15))
+		"Arcane":
+			# Arcane Missiles: a bright violet spark with a pink-white core, a long thin trail
+			# and glittering motes.
+			n.add_child(Tail.make(Color(0.8, 0.4, 1.0), 0.18, 0.4))
+			n.add_child(orb(c, 0.42, 3.0))
+			n.add_child(orb(Color(1.0, 0.85, 1.0), 0.16, 3.5))
+			n.add_child(particles(40, 0.45, 0.1, Color(1.0, 0.8, 1.0, 1), c, true, 180.0, Vector2(0.2, 0.7), Vector3.ZERO, 0.12))
 		_:
 			n.add_child(orb(c, 0.4, 2.5))
 	return n
@@ -1341,3 +1348,132 @@ class DrainRay extends Node3D:
 		_mesh.surface_end()
 		(get_node("Glow") as OmniLight3D).global_position = b
 
+
+
+## Arcane Power: lightning round the mage for as long as the buff lasts. It comes on with three
+## violet bolts striking down onto him and a flash; then jagged arcs crackle round his body
+## (redrawn many times a second), now and then one leaps to the ground, sparks rise and a violet
+## light flickers. It follows the buff on `stats` (lengthened by kills) and fades when it ends.
+class ArcanePower extends Node3D:
+	const TINT := Color(0.8, 0.55, 1.0)
+	var stats: Combatant
+	var _mi := MeshInstance3D.new()          ## the arcs' violet glow (wide)
+	var _core := MeshInstance3D.new()        ## their bright core (thin)
+	var _mat: StandardMaterial3D
+	var _light := OmniLight3D.new()
+	var _sparks: GPUParticles3D
+	var _next := 0.0
+	var _ground_next := 0.0
+	var _fading := false
+
+	static func start(body: Node3D, p_stats: Combatant) -> ArcanePower:
+		var old := body.get_node_or_null("ArcanePowerFx")
+		if old:
+			return old              # (cast again while it lasts: the running one goes on)
+		var fx := ArcanePower.new()
+		fx.name = "ArcanePowerFx"
+		fx.stats = p_stats
+		body.add_child(fx)
+		return fx
+
+	func _ready() -> void:
+		# Mixed, not added: added light washed out to white in daylight and lost its violet.
+		_mat = StandardMaterial3D.new()
+		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat.albedo_color = Color(0.62, 0.28, 1.0, 0.55)
+		_mi.material_override = _mat
+		_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_mi)
+		var cm := _mat.duplicate() as StandardMaterial3D
+		cm.albedo_color = Color(1.0, 0.88, 1.0, 1.0)
+		_core.material_override = cm
+		_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_core)
+		_light.light_color = TINT
+		_light.omni_range = 4.0
+		_light.position.y = 1.2
+		add_child(_light)
+		_sparks = SpellFx.particles(60, 0.9, 0.09, Color(0.85, 0.5, 1.0, 1), Color(0.5, 0.2, 1.0), false, 40.0, Vector2(0.6, 1.6), Vector3(0, 0.5, 0), 0.5)
+		_sparks.position.y = 0.4
+		add_child(_sparks)
+		# The coming on: three bolts out of the sky onto the mage, a flash, a ring on the ground.
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 3:
+			var ang := TAU * k / 3.0 + randf() * 0.6
+			var top := Vector3(cos(ang) * 2.5, 9.0, sin(ang) * 2.5)
+			EnchantFx.add_bolt(st, top, Vector3(cos(ang) * 0.3, 1.3, sin(ang) * 0.3), 0.35, 0.05, 12)
+		var strike := MeshInstance3D.new()
+		strike.mesh = st.commit()
+		var smat := _mat.duplicate() as StandardMaterial3D
+		smat.albedo_color = Color(0.85, 0.6, 1.0, 0.95)
+		strike.material_override = smat
+		strike.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(strike)
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.9
+		tm.outer_radius = 1.0
+		ring.mesh = tm
+		ring.scale = Vector3(1, 0.05, 1)
+		ring.position.y = 0.08
+		var rmat := SpellFx._emissive(TINT, 4.0, 0.9)
+		ring.material_override = rmat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ring)
+		_light.light_energy = 6.0
+		var tw := create_tween().set_parallel()
+		tw.tween_property(smat, "albedo_color:a", 0.0, 0.35)
+		tw.tween_property(ring, "scale", Vector3(4.0, 0.05, 4.0), 0.5)
+		tw.tween_property(rmat, "albedo_color:a", 0.0, 0.5)
+		tw.chain().tween_callback(strike.queue_free)
+		tw.tween_callback(ring.queue_free)
+		SpellFx.impact(global_position + Vector3(0, 1.2, 0), "Arcane", 1.3)
+
+	func _process(dt: float) -> void:
+		if _fading:
+			return
+		if stats == null or not stats.has_buff("arcane_power") or stats.dead:
+			_fade()
+			return
+		_light.light_energy = lerpf(_light.light_energy, randf_range(1.2, 2.8), 1.0 - exp(-20.0 * dt))
+		var t := Time.get_ticks_msec() / 1000.0
+		if t < _next:
+			return
+		_next = t + randf_range(0.05, 0.09)
+		# The same arcs twice: a wide violet glow and a thin white core (same random path: seeded).
+		var arcs: Array = []
+		for k in 7:
+			# An arc from one point round the body to another a little way round it.
+			var a0 := randf() * TAU
+			var a1 := a0 + randf_range(0.8, 2.2) * (1.0 if randf() < 0.5 else -1.0)
+			var h0 := randf_range(0.15, 1.9)
+			arcs.append([Vector3(cos(a0), 0, sin(a0)) * randf_range(0.35, 0.6) + Vector3(0, h0, 0),
+				Vector3(cos(a1), 0, sin(a1)) * randf_range(0.35, 0.6) + Vector3(0, clampf(h0 + randf_range(-0.8, 0.8), 0.1, 2.0), 0), 0.13, 7])
+		if t >= _ground_next:
+			# Now and then one leaps from the body down to the ground beside him.
+			_ground_next = t + randf_range(0.3, 0.7)
+			var ag := randf() * TAU
+			var out := randf_range(1.1, 1.8)
+			arcs.append([Vector3(cos(ag) * 0.35, randf_range(0.9, 1.5), sin(ag) * 0.35), Vector3(cos(ag) * out, 0.05, sin(ag) * out), 0.22, 9])
+		var seed := randi()
+		for layer in 2:
+			seed(seed)
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for arc: Array in arcs:
+				EnchantFx.add_bolt(st, arc[0], arc[1], arc[2], 0.045 if layer == 0 else 0.012, arc[3])
+			(_mi if layer == 0 else _core).mesh = st.commit()
+		randomize()
+
+	func _fade() -> void:
+		_fading = true
+		_sparks.emitting = false
+		_mi.mesh = null
+		_core.mesh = null
+		var tw := create_tween()
+		tw.tween_property(_light, "light_energy", 0.0, 0.4)
+		tw.tween_interval(1.0)
+		tw.tween_callback(queue_free)

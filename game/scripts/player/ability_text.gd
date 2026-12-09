@@ -19,6 +19,8 @@ const TEXT := {
 	"hunter:Steady Shot": "Instant arrow, 30 m: Physical damage (power 50{phys:50})",
 	"hunter:Venom Arrow": "Instant arrow, 30 m: Nature damage (power 25{phys:25:Nature}) and poison, 4% of the target's max health every 3 s for 15 s (20% in all)",
 	"hunter:Volley": "Instant: an arrow at every enemy within 8 m of the target, Nature damage (power 45{phys:45:Nature}) each",
+	"mage:Arcane Missiles": "Channelled for 5 s, 30 m: five arcane missiles at the target, one a second, Arcane damage (power 30{spell:30:Arcane}) each. Costs 40% of your max mana. Moving or a stun breaks it",
+	"mage:Arcane Power": "Instant, no mana: lightning gathers round you and all the damage you deal is 30% higher for 20 s",
 	"mage:Blastwave": "Instant: a wave of fire bursts out from you, Fire damage (power 63{spell:63:Fire}) to every enemy within 7 m, and slows them by 70% for 3 s",
 	"mage:Blink": "Teleport 15 m forward (as far as the way is open); breaks out of stuns, roots and slows, and can be used while stunned",
 	"mage:Blizzard": "Channelled for 6 s: snow and ice rain on an 8 m circle at the target; every second Ice damage (power 22{spell:22:Ice}) to each enemy in it and a 50% slow for 2 s. Moving or a stun breaks it",
@@ -90,7 +92,7 @@ const PASSIVES := {
 	"warlock": [[6, "Plaguebringer", "When an enemy dies with your Wither or Siphon Life on it, each spreads to up to 2 enemies near it, at full duration."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s."], [12, "Imp Swarm", "In combat an imp comes to your side every 5 s (at most 3 at a time, each for up to 20 s). It follows you and throws Hex Bolts at the enemies fighting you."], [14, "Apocalypse", "When a fight starts, Hellfire Rain comes down on the nearest enemy in it, with no cast and no mana (if Hellfire Rain is ready); as long as the fight lasts, each rain ending brings the next one down on the enemy nearest then."], [16, "Soulreaper", "Every killing blow gives back 5% of your health and mana and +15% damage for 10 s. Your Shadow Bolt also puts Wither on its target."]],
 	"shaman": [[4, "Totems", "Entering combat places a Wrath Totem and a Healing Stream Totem for 30 s. Within 20 m of them your Magic is +25% and you heal 4% of your max health{hp:0.04} every 3 s."]],
 	"rogue": [[6, "Master of Subtlety", "In stealth you move at 120% speed instead of 70%, and Stealth has no cooldown. Each killing blow takes 10 s off Vanish's cooldown. Breaking stealth gives +30% damage for 5 s."], [6, "Combat Specialization", "When an enemy dodges your attack you gain 20 energy; a kill gives 40. Your auto-attacks are 15% faster."], [10, "Cheat Death", "Once every 2 minutes, a lethal hit leaves 10% health instead and removes all your debuffs (poisons, bleeds, curses, stuns, roots, slows); then you dodge every attack for 3 s."],
-		[8, "Prey on the Weak", "+10% critical hit chance for each level above the enemy, up to 100%."],
+		[8, "Prey on the Weak", "+5% critical hit chance for each level above the enemy, up to 100%."],
 		[12, "Killing Spree", "Killing an enemy fills your energy and gives you +50% speed and +30% damage for 5 s."],
 		[14, "Blade Flurry", "Your melee hits have a 50% chance to strike another enemy nearby as well."]],
 	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Auto Shot, Steady Shot, Venom Arrow, Volley) slows its target by 60% for 4 s."]],
@@ -104,7 +106,9 @@ const PERKS := {
 		[4, "Superior Specimen", "You move 20% faster, and sprinting uses up your stamina half as fast."],
 		[5, "Deep Wounds", "Your critical strikes make the target bleed for another 30% of their damage over 9 s (a tick every 3 s). Every crit adds a bleed of its own: the earlier ones run on unchanged."],
 		[8, "Second Wind", "30% chance when hit (always on a crit taken): heals 3% of max health{hp:0.03} every 3 s for 9 s; refreshes, doesn't stack. While stunned, rooted or slowed you gain 5 rage a second"]],
-	"mage": [[2, "Arcane Domination", "Your mana pool is 20% larger, and every killing blow gives back 10% of your mana and resets the cooldown of Blink."]],
+	"mage": [[2, "Student of the Arcane", "Your mana pool is 20% larger, and every killing blow gives back 10% of your mana and resets the cooldown of Blink."],
+		[4, "Clearcasting", "Every spell you cast has a 10% chance to make your next spell free (no mana)."],
+		[14, "Arcane Domination", "All the damage you deal is 10% higher, and every killing blow lengthens Arcane Power by 5 s."]],
 	"warlock": [[3, "Fel Stamina", "Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
 }
@@ -116,6 +120,8 @@ static func describe(cls: String, a: Dictionary, key := -1) -> String:
 	for r in ["rage", "mana", "energy"]:
 		if int(a.get(r, 0)) > 0:
 			cost = "%d %s" % [int(a[r]), r]
+	if a.has("mana_pct"):
+		cost = "%d%% of max mana" % roundi(float(a.mana_pct) * 100.0)
 	var cd := float(a.get("cd", 0.0))
 	var parts := ["Level %d" % int(a.level)]
 	if cost != "":
@@ -158,6 +164,7 @@ const EFFECTS := {
 	"berserk": ["Berserk", "Enraged: deals more damage."],
 	"howl": ["Howl", "The pack's howl: wolves nearby hit harder."],
 	"enrage": ["Enrage", "Your damage +25%."],
+	"clearcasting": ["Clearcasting", "Your next spell costs no mana."],
 	"second_wind": ["Second Wind", "Heals 3% of max health{hp:0.03} every 3 s."],
 	"soulreaper": ["Soulreaper", "Damage +15%."],
 	"evasion": ["Evasion", "Dodging 70% of melee attacks."],

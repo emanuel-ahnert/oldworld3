@@ -64,7 +64,16 @@ const ABILITIES_MAGE := [
 	{"id": "polymorph", "name": "Polymorph", "key": 9, "level": 5, "mana": 30, "cd": 0.0, "cast": 1.5, "range": 30.0},
 	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 60.0, "channel": 8.0, "tick": 1.0, "self": true, "glow": "Ice"},
 	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
+	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 12, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 30.0, "element": "Arcane", "range": 30.0},
+	{"id": "arcane_power", "name": "Arcane Power", "key": 13, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
 ]
+## Arcane Missiles: a channel of 5 missiles, one a second; mana_pct: its cost, a share of the max
+## mana. Arcane Power: ARCANE_POWER s of +30% damage (Arcane Domination: +5 s a killing blow).
+const ARCANE_POWER := 20.0
+## Clearcasting (mage perk): CLEARCAST_CHANCE on any spell to make the next one free, kept for
+## CLEARCAST_TIME s.
+const CLEARCAST_CHANCE := 0.1
+const CLEARCAST_TIME := 15.0
 ## Evocation: EVOCATION of the max mana back over its 8 ticks, tick k weighted k (slow at first,
 ## more with every second it is held). Blastwave: Fire to every enemy within BLASTWAVE_RADIUS.
 const EVOCATION := 0.8
@@ -167,7 +176,7 @@ const CLASSES := {
 	"mage": {"name": "Mage", "desc": "Fragile caster of ice, water and fire.", "base": {"hp": 340.0, "attack": 4.0, "defense": 7.0, "magic": 16.0, "resistance": 12.0, "mana": 300.0},
 		"outfit": "res://assets/characters/mage/mage", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/staff.glb", "weapon_rot": Vector3.ZERO, "swing": 2.8,
-		"affinities": ["Ice", "Water", "Fire"]},
+		"affinities": ["Ice", "Water", "Fire", "Arcane"]},
 	"rogue": {"name": "Rogue", "desc": "Fast striker with poisons and smoke.", "base": {"hp": 380.0, "attack": 14.0, "defense": 9.0, "magic": 5.0, "resistance": 8.0},
 		"outfit": "res://assets/characters/rogue/rogue", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/dagger.glb", "offhand": "res://assets/weapons/dagger.glb", "swing": 1.8,
@@ -671,7 +680,8 @@ func _level_passives() -> void:
 	stats.poison_resist = has_passive("Poison Resistance")
 	stats.deep_wounds = has_passive("Deep Wounds")
 	stats.master_of_arms = has_passive("Master of Arms")
-	var mm := 1.2 if has_passive("Arcane Domination") else 1.0      # mage perk: 20% more mana
+	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage perk (level 14)
+	var mm := 1.2 if has_passive("Student of the Arcane") else 1.0      # mage perk: 20% more mana
 	if mm != stats.mana_mult:
 		stats.mana_mult = mm
 		stats.recompute()
@@ -1114,7 +1124,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Already casting"
 	if stats.rage < float(a.get("rage", 0)):
 		return "Not enough rage"
-	if stats.mana < float(a.get("mana", 0)):
+	if stats.mana < mana_cost(a):
 		return "Not enough mana"
 	if stats.energy < float(a.get("energy", 0)):
 		return "Not enough energy"
@@ -1290,21 +1300,42 @@ func use_ability(key: int) -> void:
 ## Casters don't swing while they cast: a spell (cast, channel or instant) holds the auto-attack
 ## until a full swing after it ends, so the staff is only the fallback when the mana runs out.
 func _hold_swing(a: Dictionary, t: float) -> void:
-	if not (cls in CASTERS) or bear or float(a.get("mana", 0)) <= 0.0:
+	if not (cls in CASTERS) or bear or _base_mana(a) <= 0.0:
 		return
 	var ends := t + float(a.get("channel", a.get("cast", 0.0)))
 	_swing_at = maxf(_swing_at, ends + stats.swing_time)
 
 
+## An ability's mana cost as listed: "mana", or "mana_pct" of the max mana (Arcane Missiles).
+func _base_mana(a: Dictionary) -> float:
+	if a.has("mana_pct"):
+		return roundf(stats.max_mana * float(a.mana_pct))
+	return float(a.get("mana", 0))
+
+
+## What it costs now: nothing with Clearcasting up.
+func mana_cost(a: Dictionary) -> float:
+	return 0.0 if stats.has_buff("clearcasting") else _base_mana(a)
+
+
 func _spend_and_cooldown(a: Dictionary, t: float) -> void:
+	var paid := _base_mana(a)
 	stats.rage -= float(a.get("rage", 0))
-	stats.mana -= float(a.get("mana", 0))
+	if paid > 0.0 and stats.has_buff("clearcasting"):
+		stats.buffs.erase("clearcasting")          # this one is free
+		paid = 0.0
+	stats.mana = maxf(0.0, stats.mana - paid)
 	stats.energy -= float(a.get("energy", 0))
+	if cls == "mage" and has_passive("Clearcasting") and randf() < CLEARCAST_CHANCE:
+		# Mage perk (level 4): any spell may make the next one free.
+		stats.add_buff("clearcasting", CLEARCAST_TIME, {})
+		World.float_text(global_position + Vector3(0, 2.4, 0), "Clearcasting", Color(0.8, 0.6, 1.0), 30, self)
+		Audio.sfx("magic", -6.0, 1.5)
 	if a.id != "stealth" and a.id != "sap":                # Sap keeps the rogue hidden
 		# The opener: remembered for the hit this ability makes (stealth is gone by then).
 		_opener = stealthed
 		_break_stealth()
-	if stats.uses_mana and float(a.get("mana", 0)) > 0.0:
+	if stats.uses_mana and _base_mana(a) > 0.0:
 		stats.last_cast = t
 	if float(a.cd) > 0.0 and not (a.id == "charge" and has_passive("Juggernaut")) and not (a.id == "stealth" and has_passive("Master of Subtlety")) \
 			and not (a.id == "blink" and has_passive("Improved Blink") and not stats.in_combat()):
@@ -1587,6 +1618,15 @@ func _execute(a: Dictionary) -> void:
 			target.polymorph(POLYMORPH_TIME)
 			_sheeped = target
 			Audio.sfx("magic")
+		"arcane_power":
+			# +30% damage for ARCANE_POWER s (a running one, lengthened by kills, isn't cut short).
+			var left := ARCANE_POWER
+			if stats.buffs.has("arcane_power"):
+				left = maxf(left, float(stats.buffs.arcane_power.until) - Combatant.now())
+			stats.add_buff("arcane_power", left, {"damage": 1.3})
+			model.anim.play_shot("release")
+			Audio.sfx("arcane_power", -2.0)
+			SpellFx.ArcanePower.start(self, stats)
 		"mana_shield":
 			stats.add_buff("mana_shield", 20.0, {})
 			Audio.sfx("magic")
@@ -1772,12 +1812,12 @@ func _cast_process(t: float, moving: bool) -> void:
 			message.emit("Interrupted")
 		elif t >= float(casting.end):
 			_end_channel()
-		elif casting.a.id == "drain_life" and not _drain_holds(casting.target):
+		elif casting.a.id in ["drain_life", "arcane_missiles"] and not _drain_holds(casting.target):
 			_end_channel()                  # (the target dead, gone out of range or behind a wall)
 		elif t >= float(casting.next):
 			casting.next = float(casting.next) + float(casting.a.tick)
 			_channel_tick(casting.a, casting.center)
-		if not casting.is_empty() and casting.a.id == "drain_life" and is_instance_valid(casting.target):
+		if not casting.is_empty() and casting.a.id in ["drain_life", "arcane_missiles"] and is_instance_valid(casting.target):
 			_face(casting.target.global_position)    # turned to his victim, wherever it runs (feared)
 		return
 	var e: Enemy = casting.target
@@ -1839,6 +1879,18 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 				var amt := maxi(1, hp0 - maxi(e.stats.hp, 0))
 				stats.heal(amt)
 				World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % amt, Color(0.45, 1.0, 0.45), 32, self)
+		"arcane_missiles":
+			# One missile a second at the target, each a spell hit of its own.
+			var e: Enemy = casting.target
+			if _drain_holds(e):
+				model.anim.play_shot("release")
+				Audio.sfx("magic", -8.0, 1.7)
+				var from := global_position + Vector3(0, 1.5, 0) - global_transform.basis.z * 0.6
+				Projectile.spell(from, e, "Arcane", func():
+					if e.stats.dead:
+						return
+					_spell_hit(e, float(a.power), "Arcane")
+					e.engage())
 		"blizzard":
 			for e in World.enemies:
 				# (No line of sight per tick: it falls from the sky on the whole circle; a target
@@ -2714,10 +2766,14 @@ func on_kill(e: Enemy) -> void:
 		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
 		# is done with: a kill by it strikes on in turn).
 		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
-	if has_passive("Arcane Domination"):
+	if has_passive("Student of the Arcane"):
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
 		cooldowns.erase("blink")
+	if has_passive("Arcane Domination") and stats.buffs.has("arcane_power"):
+		# Mage perk (level 14): a killing blow lengthens Arcane Power by 5 s.
+		stats.buffs.arcane_power.until = float(stats.buffs.arcane_power.until) + 5.0
+		World.float_text(global_position + Vector3(0, 2.6, 0), "+5 s", Color(0.8, 0.6, 1.0), 32, self)
 	_soulreaper()
 	if has_passive("Master of Subtlety") and float(cooldowns.get("vanish", 0.0)) > Combatant.now():
 		cooldowns["vanish"] = float(cooldowns["vanish"]) - 10.0      # rogue (level 6): each kill takes 10 s off Vanish

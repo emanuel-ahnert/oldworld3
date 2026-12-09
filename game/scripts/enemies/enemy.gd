@@ -2279,6 +2279,8 @@ func _dead_process(t: float) -> void:
 		_model.position.y = 0.1 * sin(r * PI) + 0.15 * f * f + bounce * 0.15
 	if humanoid and since > 1.4 and since < 3.5:          # (the fall is over by about 1.2 s)
 		_settle_corpse()
+	elif _canim and since > 1.2 and since < 3.5:
+		_settle_rigged_corpse()
 	# Corpses lie until the hero looks away (never vanishing in sight), then go.
 	if visible and since > CORPSE and not _in_view(global_position):
 		visible = false
@@ -2302,6 +2304,40 @@ func _settle_corpse() -> void:
 		gap = minf(gap, p.y - World.height_at(p.x, p.z) - CORPSE_REST * float(data.get("scale", 1.0)))
 	if gap > 0.02 and gap < 2.0:
 		_model.position.y -= minf(gap, 1.2 * get_process_delta_time())
+
+
+## A rigged biped's corpse (the cyclops) the same way: its death clip lays the lowest point of
+## the mesh on the ground, which a club or the loincloth's strips held up a metre in the air.
+## The body's axis (Hips, Spine, Head) comes down to the torso's half thickness above the ground,
+## taken as a share of its hips-to-neck length.
+const RIGGED_CORPSE_REST := 0.2
+var _corpse_skel: Skeleton3D
+var _corpse_rest := -1.0
+
+
+func _settle_rigged_corpse() -> void:
+	if _corpse_rest < 0.0:
+		var found := _visual.find_children("*", "Skeleton3D", true, false)
+		_corpse_skel = found[0] if not found.is_empty() else null
+		_corpse_rest = 0.0
+		if _corpse_skel and _corpse_skel.find_bone("Hips") >= 0 and _corpse_skel.find_bone("Spine") >= 0:
+			var sk := _corpse_skel
+			var torso := (sk.global_transform.basis * (sk.get_bone_global_rest(sk.find_bone("Spine")).origin
+				- sk.get_bone_global_rest(sk.find_bone("Hips")).origin)).length()
+			_corpse_rest = torso * RIGGED_CORPSE_REST
+		else:
+			_corpse_skel = null              # (quadrupeds, bugs: not bipeds, they lie as they fall)
+	if _corpse_skel == null:
+		return
+	var gap := INF
+	for b in ["Hips", "Spine", "Head"]:
+		var i := _corpse_skel.find_bone(b)
+		if i < 0:
+			continue
+		var p := _corpse_skel.global_transform * _corpse_skel.get_bone_global_pose(i).origin
+		gap = minf(gap, p.y - World.height_at(p.x, p.z) - _corpse_rest)
+	if gap > 0.02 and gap < 4.0:
+		_model.position.y -= minf(gap, 2.5 * get_process_delta_time())
 
 
 ## Whether p could be on screen: in the camera's view and not too far off (behind hills counts

@@ -26,7 +26,8 @@ var types: Array = ["Physical"]      ## defensive types (element chart); heroes 
 var affinities: Array = ["Physical"] ## elements that get the 1.5x bonus
 var mana := 0.0
 var max_mana := 0.0
-var mana_mult := 1.0                 ## the max mana times this (Arcane Domination: 1.2)
+var mana_mult := 1.0                 ## the max mana times this (Student of the Arcane: 1.2)
+var damage_bonus := 1.0              ## all damage dealt times this, for good (Arcane Domination: 1.1)
 var uses_mana := false
 var energy := 100.0                   ## rogue resource, 0..100, refills 5 per second
 var uses_energy := false
@@ -153,7 +154,7 @@ func slow(duration: float, factor: float, name := "Slowed") -> void:
 
 
 func buff_mult(key: String) -> float:
-	var m := 1.0
+	var m := damage_bonus if key == "damage" else 1.0
 	for b in buffs.values():
 		m *= float(b.get(key, 1.0))
 	return m
@@ -279,7 +280,7 @@ func _crit_vs(target: Combatant) -> float:
 	if master_of_arms:
 		c += 0.15 + (0.02 * maxi(0, level - target.level) if target else 0.0)
 	if prey_on_weak and target:
-		c += 0.1 * maxi(0, level - target.level)
+		c += 0.05 * maxi(0, level - target.level)
 	return minf(1.0, c)
 
 

@@ -238,6 +238,11 @@ func set_move(state: String, rate := 1.0) -> void:
 	tree.set("parameters/speed/scale", rate)
 
 
+## Standing (idle or the combat stance) with no one-shot playing (SneakPose's ready stance).
+func standing_still() -> bool:
+	return _state in STANDING and not tree.get("parameters/oneshot/active")
+
+
 ## One-shot (SHOTS): on the whole body when standing, else on the upper body only.
 func play_shot(name: String) -> void:
 	if name == "hit" and _shot != "hit" and tree.get("parameters/oneshot/active"):

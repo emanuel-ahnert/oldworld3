@@ -1919,8 +1919,11 @@ func _process(_dt: float) -> void:
 			and float(player.cooldowns.get(String(args["press-id"]), 0.0)) <= Combatant.now():
 		if args.has("no-mana"):
 			player.stats.mana = 0.0                      # test: out of mana first (Evocation)
+		if player.target == null and not _lineup_e.is_empty():
+			player.set_target(_lineup_e[0])              # test: the line-up's first as the target
 		player.loadout[0] = String(args["press-id"])     # test: this ability on key 1, pressed (until it goes)
 		player.use_ability(1)
+		print("PRESS-ID problem: '%s', target %s" % [player.ability_problem(player.ability_by_id(String(args["press-id"]))), player.target])      # test
 		print("PRESS-ID %s -> stealthed %s, in combat %s, chasing %d, auras %s" % [args["press-id"], player.stealthed, player.stats.in_combat(),
 			World.enemies.filter(func(e): return e.state == Enemy.State.CHASE and not e.stats.dead).size(), player.stats.auras().map(func(x): return x.id)])     # test
 	if args.has("enemy-lineup") and player and _frame == 20:

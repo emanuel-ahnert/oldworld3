@@ -4,9 +4,18 @@ extends SkeletonModifier3D
 ## CROUCH m with the feet kept where the animation put them (each leg's knee bent by two-bone
 ## IK, the knee forward), the back hunched forward LEAN degrees over spine and chest, the neck
 ## and head turned back up to look ahead. Eased with `influence`.
+## Standing still in it, a stance ready to strike (eased in and out with `_stance`): the left
+## foot a step forward and the right one back, the right shoulder turned back a little, the left
+## arm reaching forward and only slightly bent, the right arm drawn back with the elbow bent hard,
+## the main-hand weapon held ready at the hip.
 
 const CROUCH := 0.13
 const LEAN := 22.0
+const STEP := 0.17                  ## m each foot forward (left) or back (right) in the stance
+const TWIST := 14.0                 ## degrees the torso turns, the right shoulder back
+
+var anim: CharAnimator              ## (Humanoid) whether he stands still
+var _stance := 0.0
 
 var _b := {}
 var _left := Vector3.RIGHT          ## body directions in skeleton space (rest pose)
@@ -19,7 +28,8 @@ func _ready() -> void:
 	if sk == null:
 		return
 	for n in ["Hips", "Spine", "Chest", "Neck", "Head", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
-			"RightUpperLeg", "RightLowerLeg", "RightFoot", "LeftUpperArm", "RightUpperArm"]:
+			"RightUpperLeg", "RightLowerLeg", "RightFoot", "LeftUpperArm", "RightUpperArm",
+		"LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand"]:
 		_b[n] = sk.find_bone(n)
 	var rest := func(n: String) -> Vector3: return sk.get_bone_global_rest(sk.find_bone(n)).origin
 	_left = (rest.call("LeftUpperArm") - rest.call("RightUpperArm")).normalized()
@@ -34,10 +44,14 @@ func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or _b.is_empty() or int(_b.Hips) < 0:
 		return
-	# The feet as animated (they stay there), with their turn.
+	var still := anim != null and anim.standing_still()
+	_stance = move_toward(_stance, 1.0 if still else 0.0, get_process_delta_time() * (3.0 if still else 6.0))
+	var st := _stance * _stance * (3.0 - 2.0 * _stance)       # (smoothstep)
+	# The feet as animated (they stay there), with their turn; in the stance a step apart.
 	var feet := {}
 	for side in ["Left", "Right"]:
 		feet[side] = sk.get_bone_global_pose(int(_b[side + "Foot"]))
+		feet[side].origin += _fwd * STEP * st * (1.0 if side == "Left" else -1.0)
 	# Hips down.
 	var hp := sk.get_bone_global_pose(int(_b.Hips))
 	hp.origin -= _up * CROUCH
@@ -50,6 +64,14 @@ func _process_modification() -> void:
 		var p := sk.get_bone_global_pose(i)
 		p.basis = Basis(_left, deg_to_rad(LEAN * 0.5)) * p.basis
 		sk.set_bone_global_pose(i, p)
+	if st > 0.0:
+		# The stance: the torso turned (right shoulder back), split over spine and chest.
+		for n in ["Spine", "Chest"]:
+			var i := int(_b[n])
+			if i >= 0:
+				var p := sk.get_bone_global_pose(i)
+				p.basis = Basis(_up, deg_to_rad(-TWIST * 0.5 * st)) * p.basis
+				sk.set_bone_global_pose(i, p)
 	# Neck and head back up, eyes ahead.
 	for n in ["Neck", "Head"]:
 		var i := int(_b[n])
@@ -57,10 +79,34 @@ func _process_modification() -> void:
 			continue
 		var p := sk.get_bone_global_pose(i)
 		p.basis = Basis(_left, deg_to_rad(-LEAN * 0.45)) * p.basis
+		if st > 0.0 and n == "Head":
+			p.basis = Basis(_up, deg_to_rad(TWIST * st)) * p.basis       # (still looking ahead)
 		sk.set_bone_global_pose(i, p)
 	# The legs: each knee bent so the foot is back where it was.
 	for side in ["Left", "Right"]:
 		_leg(sk, int(_b[side + "UpperLeg"]), int(_b[side + "LowerLeg"]), int(_b[side + "Foot"]), feet[side])
+	if st > 0.0:
+		# The arms: the left reaching forward and down, the forearm on a little further (slightly
+		# bent); the right drawn back and down, the forearm bent hard forward and up (the
+		# weapon ready by the hip).
+		_aim(sk, "LeftUpperArm", "LeftLowerArm", _fwd * 0.8 - _up * 0.5 + _left * 0.1, st)
+		_aim(sk, "LeftLowerArm", "LeftHand", _fwd * 0.95 - _up * 0.12 - _left * 0.08, st)
+		_aim(sk, "RightUpperArm", "RightLowerArm", -_fwd * 0.42 - _up * 0.88 - _left * 0.22, st)
+		_aim(sk, "RightLowerArm", "RightHand", _fwd * 0.85 + _up * 0.3 - _left * 0.12, st)
+
+
+## Turns bone `b` so it points from its joint towards `dir` (to child `c`), by the share `w`.
+func _aim(sk: Skeleton3D, b_name: String, c_name: String, dir: Vector3, w: float) -> void:
+	var b := int(_b.get(b_name, -1))
+	var c := int(_b.get(c_name, -1))
+	if b < 0 or c < 0:
+		return
+	var bp := sk.get_bone_global_pose(b)
+	var now := sk.get_bone_global_pose(c).origin - bp.origin
+	if now.length() < 1e-4:
+		return
+	var q := Quaternion.IDENTITY.slerp(Quaternion(now.normalized(), dir.normalized()), w)
+	sk.set_bone_global_pose(b, Transform3D(Basis(q) * bp.basis, bp.origin))
 
 
 ## Two-bone IK: thigh and shin turned so the ankle reaches `foot`'s origin, the knee forward;

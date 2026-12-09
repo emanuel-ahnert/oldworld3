@@ -1111,6 +1111,7 @@ func set_sneak(on: bool) -> void:
 		_sneak = SneakPose.new()
 		_sneak.name = "SneakPose"
 		_sneak.influence = 0.0
+		_sneak.anim = anim
 		_skel.add_child(_sneak)
 		_skel.move_child(_sneak, 0)               # first: the arms' modifiers act on the crouched pose
 	if _sneak_tw:

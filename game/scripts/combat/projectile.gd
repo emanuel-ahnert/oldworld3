@@ -35,7 +35,7 @@ static func launch(from: Vector3, p_target: Node3D, color: Color, p_on_hit: Call
 
 
 const ARROW_SPEED := 38.0
-const SPELL_SPEED := {"Fire": 22.0, "Ice": 28.0, "Air": 30.0, "Dark": 20.0, "Holy": 24.0, "Nature": 26.0, "Water": 24.0}
+const SPELL_SPEED := {"Fire": 22.0, "Ice": 28.0, "Air": 30.0, "Dark": 20.0, "Holy": 24.0, "Nature": 26.0, "Water": 24.0, "Arcane": 26.0}
 
 var _element := ""               ## a spell: its element (the look, the impact)
 var size := 1.0                  ## a spell: the bolt's and the impact's scale (Fireball 1.7)

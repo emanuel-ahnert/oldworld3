@@ -88,6 +88,8 @@ interrupts them. Magic damage uses Magic vs. Resistance and the element chart.
 | 8 | Blizzard (new) | Channelled 6 s: snow and ice on an 8 m circle at the target, Ice damage (power 22) every second to each enemy in it and a 50% slow for 2 s; moving or a stun breaks it. Not on the bar by default (abilities menu, N) | 45 | — |
 | 3 | Evocation | Channelled 8 s: 80% of the max mana back, tick k of 8 giving k/36 of it (little at first, most at the end); moving or a stun breaks it | 0 | 60 s |
 | 12 | Blastwave | Instant, all enemies within 7 m (in sight): power 63 Fire, and a 70% slow for 3 s | 35 | 12 s |
+| 4 | Arcane Missiles | Channelled 5 s, 30 m: 5 Arcane missiles, one a second, power 30 each; costs 40% of the max mana; moving, a stun or losing the target breaks it. Not on the bar by default | 40% | GCD |
+| 14 | Arcane Power | Instant, self: all damage dealt +30% for 20 s, with lightning crackling round the mage (`SpellFx.ArcanePower`) | 0 | 60 s |
 | 10 | Fireball (new) | Cast 2.0 s, power 60, a big Fire projectile; ignites the target (Ignite's burn, 24 s). Not on the bar by default (abilities menu, N) | 25 | GCD |
 
 Passives: **Frostbite** (6): an Ice spell's slow (Ice Bolt, Blizzard) roots the target for 3 s
@@ -95,8 +97,12 @@ too, 30% of the time. **Improved Blink** (10): a hit taken has a 20% chance to m
 again; out of combat Blink has no cooldown (only the global one). **Firestarter** (12): every
 enemy a fire spell hits burns (Ignite's burn).
 
-Perks (always on, `AbilityText.PERKS`): **Arcane Domination** (2): 20% more max mana; every killing
-blow gives back 10% of the mana and resets Blink's cooldown.
+Perks (always on, `AbilityText.PERKS`): **Student of the Arcane** (2; it was called Arcane
+Domination before 0.41): 20% more max mana; every killing blow gives back 10% of the mana and
+resets Blink's cooldown. **Clearcasting** (4): any spell has a 10% chance to make the next one
+free (a 15 s buff). **Arcane Domination** (14): all damage dealt +10% for good
+(`Combatant.damage_bonus`), and every killing blow lengthens Arcane Power by 5 s.
+Arcane is one of the mage's affinities (×1.5), and neutral on the element chart.
 
 Later (Oldworld2's pool): Arcane Explosion, Frostfire Bolt, Ice Block, Time Warp, Meteor.
 The look: a blue embroidered tunic (ControlNet outfit on the base body) and a staff with a

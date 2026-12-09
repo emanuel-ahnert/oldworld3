@@ -556,7 +556,9 @@ func _build_action_bar() -> void:
 		var cost := _label(Vector2(42, 1), 12, slot)
 		var c := int(a.get("rage", 0)) + int(a.get("mana", 0)) + int(a.get("energy", 0))
 		cost.text = "%d" % c if c > 0 else ""
-		cost.add_theme_color_override("font_color", Color(1, 0.4, 0.35) if a.has("rage") else (Color(0.5, 0.7, 1.0) if a.has("mana") else Color(1, 0.9, 0.3)))
+		if a.has("mana_pct"):
+			cost.text = "%d%%" % roundi(float(a.mana_pct) * 100.0)       # (Arcane Missiles: a share of the max mana)
+		cost.add_theme_color_override("font_color", Color(1, 0.4, 0.35) if a.has("rage") else (Color(0.5, 0.7, 1.0) if a.has("mana") or a.has("mana_pct") else Color(1, 0.9, 0.3)))
 		var shade := ColorRect.new()
 		shade.color = Color(0, 0, 0, 0.6)
 		shade.size = Vector2(68, 64)
