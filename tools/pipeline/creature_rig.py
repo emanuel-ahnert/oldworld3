@@ -5,7 +5,7 @@ idle, walk, run (loops), attack, hit, death, death2 (one-shots).
 
 blender -b --python tools/pipeline/creature_rig.py -- <in.glb> <out.glb> <family> [key=value ...]
 
-family: quad  (four legs: wolf, boar, bear)     style=bite|swipe|gore, lie=side (dies onto
+family: quad  (four legs: wolf, boar, bear)     style=bite|swipe|gore|peck|dragon, lie=side (dies onto
               its side instead of the belly)
         bug   (many legs radiating from a body: spider, crab, scorpion, scarab)
               limbs=N (legs + claws + tail: how many limbs to find), claws=N (the N biggest
@@ -396,17 +396,52 @@ def quad():
     for name, sx, front in (("FL", 1, True), ("FR", -1, True), ("HL", 1, False), ("HR", -1, False)):
         m = ((band[:, 0] - cx) * sx > 0) & ((band[:, 1] < ym) == front)
         legs[name] = band[m].mean(axis=0) if m.any() else np.array([cx + sx * 0.15 * WID, ym, 0.05 * H])
+    if OPT.get("feet") == "groups":
+        # feet=groups: the feet as separate patches on the ground (a long tail lying low threw
+        # the front/hind split far back: the dragon's). Patches of the ground band joined cell
+        # to cell; beyond four, the rearmost go (a tail's tip on the ground).
+        low = WCO[WCO[:, 2] < 0.06 * H]
+        cell = 0.03 * LEN
+        ij = np.floor(low[:, :2] / cell).astype(np.int64)
+        cells = {tuple(c) for c in ij}
+        group = {}
+        for c in cells:
+            if c in group:
+                continue
+            group[c] = c
+            todo = [c]
+            while todo:
+                a_ = todo.pop()
+                for di in (-1, 0, 1):
+                    for dj in (-1, 0, 1):
+                        n_ = (a_[0] + di, a_[1] + dj)
+                        if n_ in cells and n_ not in group:
+                            group[n_] = c
+                            todo.append(n_)
+        gid = np.array([hash(group[tuple(c)]) for c in ij])
+        parts = [low[gid == g] for g in np.unique(gid)]
+        parts = [q for q in parts if len(q) > 0.02 * len(low)]
+        parts.sort(key=lambda q: q[:, 1].mean())
+        parts = parts[:4]
+        fr, hi_ = parts[:2], parts[2:]
+        for (nl, nr), pair in ((("FL", "FR"), fr), (("HL", "HR"), hi_)):
+            pair = sorted(pair, key=lambda q: -q[:, 0].mean())          # +X: the left
+            legs[nl], legs[nr] = pair[0].mean(axis=0), pair[1].mean(axis=0)
+        print("FEET", {k: np.round(v[:2], 2).tolist() for k, v in legs.items()})
     yf = (legs["FL"][1] + legs["FR"][1]) / 2
     yh = (legs["HL"][1] + legs["HR"][1]) / 2
-    # Belly: the lowest well-populated height between the front and hind legs.
+    # Belly: the lowest well-populated height between the front and hind legs. core: the share of
+    # the width that is body (spread wings make the model far wider: the dragons 0.1); belly_min:
+    # the lowest the belly may be, a share of the height (raised wings make the model far taller).
+    core = float(OPT.get("core", 0.3)) * WID
     mid = WCO[(WCO[:, 1] > yf + 0.3 * (yh - yf)) & (WCO[:, 1] < yh - 0.3 * (yh - yf))
-              & (np.abs(WCO[:, 0] - cx) < 0.3 * WID)]
+              & (np.abs(WCO[:, 0] - cx) < core)]
     hist, edges = np.histogram(mid[:, 2], bins=50, range=(0, H))
-    zb = max(edges[np.argmax(hist > hist.max() * 0.15)], 0.3 * H)
+    zb = max(edges[np.argmax(hist > hist.max() * 0.15)], float(OPT.get("belly_min", 0.3)) * H)
     print(f"QUAD L={LEN:.2f} H={H:.2f} belly={zb:.2f} yf={yf:.2f} yh={yh:.2f}")
 
     def back_top(y):
-        s = WCO[(np.abs(WCO[:, 1] - y) < 0.05 * LEN) & (np.abs(WCO[:, 0] - cx) < 0.3 * WID)]
+        s = WCO[(np.abs(WCO[:, 1] - y) < 0.05 * LEN) & (np.abs(WCO[:, 0] - cx) < core)]
         return float(np.quantile(s[:, 2], 0.9))
 
     # Track each leg from the foot up to the belly.
@@ -443,9 +478,24 @@ def quad():
     hbase = hc + (hc - snout) * 0.6
     bones = [("Hips", sp_h, midp, None), ("Chest", midp, sp_f, "Hips"),
              ("Neck", sp_f, hbase, "Chest"), ("Head", hbase, snout, "Neck")]
+    if OPT.get("neck2") == "1":
+        # A long neck in two (neck2=1, the dragons'): bent in the middle it arcs down to bite in
+        # front of its forelegs; one straight bone could only fold the head back under itself.
+        # The joint on the neck's own middle (its curve), not on the straight line.
+        ym = 0.5 * (sp_f[1] + hbase[1])
+        band = WCO[(np.abs(WCO[:, 1] - ym) < 0.03 * LEN) & (np.abs(WCO[:, 0] - cx) < 0.15 * WID)
+                   & (WCO[:, 2] > 0.5 * (sp_f[2] + hbase[2]) - 0.25 * H)]
+        nmid = 0.5 * (sp_f + hbase)
+        if len(band) > 10:
+            nmid = np.array([cx, ym, 0.5 * (band[:, 2].min() + band[:, 2].max())])
+        bones[2:4] = [("Neck", sp_f, nmid, "Chest"), ("Neck2", nmid, hbase, "Neck"), ("Head", hbase, snout, "Neck2")]
+        print(f"NECK2 joint {np.round(nmid, 2).tolist()}")
     # The lower jaw (jaw=1: the biters), so the mouth can open: the snout below the mouth line,
     # hinged a little over halfway back to the head's base. The mouth line: a third of the way up
     # the snout's tip (generated heads come with the mouth closed).
+    # The tip of the snout, a bone of its own (no skin on it): where the game puts the mouth
+    # (a dragon's breath leaves from it).
+    bones.append(("Snout", snout, snout + (snout - hbase) * 0.05, "Head"))
     has_jaw = OPT.get("jaw") == "1"
     if has_jaw:
         sn = WCO[(WCO[:, 1] < ymin + 0.06 * LEN) & (np.abs(WCO[:, 0] - cx) < 0.2 * WID)]
@@ -505,9 +555,30 @@ def quad():
         allowed["MouthLow"] = np.zeros(NW, bool)
         allowed["Head"] = allowed["Head"] & ~(jaw_m & (WCO[:, 1] < hinge[1] - 0.02 * LEN))
     allowed["Neck"] = WCO[:, 1] < midp[1]
+    if "core" in OPT:
+        # Neck and head only on the body's own width: the spread wings' front half went with the
+        # neck (and bent whenever it lunged to bite).
+        body = np.abs(WCO[:, 0] - cx) < 1.2 * core
+        allowed["Neck"] &= body
+        allowed["Head"] &= body
+    if "Neck2" in [b[0] for b in bones]:
+        allowed["Neck2"] = allowed["Neck"]
+    allowed["Snout"] = np.zeros(NW, bool)
     if has_tail:
-        allowed["Tail1"] = WCO[:, 1] > sp_h[1]
-        allowed["Tail2"] = WCO[:, 1] > sp_h[1]
+        # Not on the hind feet: toes reaching back toward the tail were nearer its bone than the
+        # shin's and dragged along behind the foot like a plank (the dragon's).
+        near_foot = np.zeros(NW, bool)
+        for name in legs:
+            if name[0] == "H":
+                f = at(name, 0.04 * H)
+                near_foot |= (WCO[:, 2] < 0.12 * H) & (np.linalg.norm(WCO[:, :2] - f[:2], axis=1) < 0.09 * LEN)
+        allowed["Tail1"] = (WCO[:, 1] > sp_h[1]) & ~near_foot
+        allowed["Tail2"] = (WCO[:, 1] > sp_h[1]) & ~near_foot
+        if "core" in OPT:
+            # nor on spread wings' clawed tips (reaching back past the hips)
+            low = WCO[:, 2] < back_top(yh) + 0.08 * H
+            allowed["Tail1"] &= low
+            allowed["Tail2"] &= low
     W = skin(rig, bones, allowed)
     if has_jaw:
         build_mouth(rig, hinge, snout, mouth_z, z_hi - z_lo)
@@ -644,12 +715,204 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
                 (13, sw3[0], sw3[1]), (16, follow[0], follow[1]), (21, recover, (0, -0.04 * L, 0)),
                 (27, rest, (0, 0, 0))]
 
+    def peck():
+        """The gryphon's beak: the head drawn up and back on the neck, the forelegs braced, then
+        the whole front thrown straight forward and down, the beak driven in like a spear (half
+        open, snapping shut on the blow), and pulled back out."""
+        draw = merge({"Hips": [(X, -3)], "Chest": [(X, -6)], "Neck": [(X, -18)], "Head": [(X, -6)]},
+                     legs_pose({"HL": -10, "HR": -8, "FL": 10, "FR": 8}, {"HL": 30, "HR": 26, "FL": 6, "FR": 6}),
+                     jaw(10), tail(-8, -14))
+        thrust = merge({"Hips": [(X, 4)], "Chest": [(X, 4)], "Neck": [(X, 10)], "Head": [(X, -4)]},
+                       legs_pose({"HL": 30, "HR": 26, "FL": -18, "FR": -10}, {"FL": 15, "FR": 10}),
+                       jaw(28), tail(8, 18))
+        strike = merge(thrust, {"Neck": [(X, 14)], "Head": [(X, -2)]})     # (the head kept level: bent further it stabbed the ground under its chest)
+        strike["Jaw"] = [(X, 0)] if has_jaw else []
+        strike["_mouth"] = [(None, 1.0)]
+        pull = merge({"Chest": [(X, -2)], "Neck": [(X, -10)], "Head": [(X, -6)]},
+                     legs_pose({"HL": 6, "HR": 4, "FL": 0, "FR": 2}, {}), jaw(4), tail(3, 6))
+        return [(0, rest, (0, 0, 0)), (7, draw, (0, 0.06 * L, 0)), (10, thrust, (0, -0.26 * L, 0)),
+                (12, strike, (0, -0.32 * L, 0)), (16, strike, (0, -0.3 * L, 0)), (21, pull, (0, -0.06 * L, 0)),
+                (28, rest, (0, 0, 0))]
+
+    def breath():
+        """A dragon's breath (DragonBreath; CreatureAnim's impact at 0.7 s: the stream starts
+        there): rearing back with the chest swelling and the head thrown up (the drawn breath),
+        then the neck snaps forward and down, the jaws wide, and holds there for the stream's 2.4
+        s, the head sweeping slowly from side to side; the jaws close and it settles."""
+        inhale = merge({"Hips": [(X, -4)], "Chest": [(X, -10)], "Neck": [(X, -32)], "Head": [(X, -18)]},
+                       legs_pose({"HL": -8, "HR": -8, "FL": 12, "FR": 12}, {"HL": 28, "HR": 28}), jaw(12), tail(-10, -18))
+        keys = [(0, rest, (0, 0, 0)), (14, inhale, (0, 0.08 * L, 0))]
+        for i, f in enumerate(range(17, 17 + 58, 6)):
+            sweep = 10 * math.sin(i / 9 * 2 * math.pi)
+            blast = merge({"Hips": [(X, 4)], "Chest": [(X, 5), (Z, 0.4 * sweep)], "Neck": [(X, 20), (Z, sweep)],
+                           "Head": [(X, 6), (Z, 0.5 * sweep)]},
+                          legs_pose({"HL": 14, "HR": 14, "FL": -12, "FR": -12}, {"FL": 14, "FR": 14}), jaw(48), tail(6, 12))
+            keys.append((f, blast, (0, -0.06 * L, 0)))
+        close = merge({"Neck": [(X, 6)], "Head": [(X, 2)]}, legs_pose({"FL": -4, "FR": -4}, {}), jaw(4), tail(2, 4))
+        keys += [(82, close, (0, -0.03 * L, 0)), (92, rest, (0, 0, 0))]
+        return keys
+
+    def aim(base, knobs, measure, target, label, loc=(0, 0, 0), cost=None):
+        """The pose (base plus one angle per knob (bone, axis, lo, hi, step)) that brings measure()
+        nearest the target point: an attack that lands where the player stands (loc: the body
+        shifted so, as the clip will key it). Coordinate descent: each knob scanned over its range
+        in turn, the others held, until nothing improves (a grid over all of them took minutes)."""
+        def pose_of(vs):
+            p = merge(base, {})
+            for (bone, axis, *_r), v in zip(knobs, vs):
+                p.setdefault(bone, []).append((axis, float(v)))
+            return p
+
+        def err_of(vs):
+            set_pose(rig, pose_of(vs), loc)
+            return (measure() - target).length + (cost() if cost else 0.0)
+        def descend(vals):
+            best_err = err_of(vals)
+            for fine in (1.0, 0.25):
+                for _round in range(8):
+                    improved = False
+                    for i, (_b, _a, lo, hi, st) in enumerate(knobs):
+                        span = np.arange(lo, hi + 1e-6, st) if fine == 1.0 else \
+                            np.arange(max(lo, vals[i] - st), min(hi, vals[i] + st) + 1e-6, st * fine)
+                        for v in span:
+                            trial = vals[:i] + [float(v)] + vals[i + 1:]
+                            e = err_of(trial)
+                            if e < best_err - 1e-4:
+                                best_err, vals, improved = e, trial, True
+                    if not improved:
+                        break
+            return best_err, vals
+        # From the middle and from a few spread starts (one descent can stall in a fold).
+        rng_ = np.random.default_rng(7)
+        starts = [[0.0 if lo <= 0 <= hi else 0.5 * (lo + hi) for _b, _a, lo, hi, _s in knobs]]
+        starts += [[float(rng_.uniform(lo, hi)) for _b, _a, lo, hi, _s in knobs] for _i in range(8)]
+        best_err, vals = min((descend(v) for v in starts), key=lambda r: r[0])
+        set_pose(rig, pose_of(vals), loc)
+        got = measure()
+        print(f"AIM {label}: {[(k[0], k[1], round(v)) for k, v in zip(knobs, vals)]} off by {best_err:.2f} m",
+              tuple(round(c, 2) for c in got), "for", tuple(round(c, 2) for c in target))
+        return pose_of(vals)
+
+    # Where a player stands to fight it: in front of its forelegs (strike: that far ahead of its
+    # middle, a share of the length; the dragons' collision radius keeps players about there).
+    ahead = float(OPT.get("strike", 0.34)) * L
+    cx_ = rig.data.bones["Hips"].head_local.x
+
+    def snout():
+        return rig.matrix_world @ rig.pose.bones["Snout"].head
+
+    def dragon_bite():
+        """It stays where it stands: rears, the chest lifting and the long neck drawn up and back,
+        then strikes down with the neck, the snout landing on a player's chest in front of its
+        forelegs (aimed), a short worrying tug, and it settles."""
+        rear = merge({"Chest": [(X, -10)], "Neck": [(X, -14)], "Head": [(X, -12)]},
+                     legs_pose({"HL": 4, "HR": 4, "FL": -8, "FR": -8}, {"HL": 10, "HR": 10}), tail(-6, -12))
+        lean = merge({"Chest": [(X, 4)]}, legs_pose({"FL": 4, "FR": 4, "HL": -2, "HR": -2}, {"FL": 10, "FR": 10}),
+                     tail(6, 12))
+        target = Vector((cx_, -ahead, 0.085 * L))
+        knobs = [("Chest", X, -20, 8, 4), ("Neck", X, -20, 100, 4), ("Head", X, -30, 100, 5)]
+        if "Neck2" in rig.pose.bones:
+            knobs.insert(2, ("Neck2", X, -20, 100, 4))
+
+        def snout_dir():
+            # (The head pointing down and forward as it lands: not folded back under the neck.)
+            h = rig.matrix_world @ rig.pose.bones["Head"].head
+            d = (snout() - h).normalized()
+            return 0.6 * (1.0 - d.dot(Vector((0, -0.6, -0.8))))
+        strike = aim(lean, knobs, snout, target, "bite", cost=snout_dir)
+        tug = merge(strike, {"Head": [(Z, 8)], "Neck": [(Z, 5), (X, -4)]})
+        half = merge({"Chest": [(X, 1)]}, {k: [(a, d * 0.4) for a, d in strike[k]] for k in ("Neck", "Neck2", "Head") if k in strike})
+        return [(0, rest, (0, 0, 0)), (9, rear, (0, 0, 0)), (15, strike, (0, 0, 0)), (18, tug, (0, 0, 0)),
+                (26, half, (0, 0, 0)), (36, rest, (0, 0, 0))]
+
+    def dragon_breath_low():
+        """The breath on a fighter at its feet (DragonBreath at melee range, Enemy picks it): the
+        same drawn breath, then the head held high over the player and pointed down at them
+        (aimed: the snout above and before them, looking at their feet), the stream poured down
+        on them, the head sweeping a little."""
+        keys = [k for k in breath() if k[0] <= 14]
+        knobs = [("Chest", X, -20, 8, 4), ("Neck", X, -30, 80, 4), ("Head", X, -20, 110, 5)]
+        if "Neck2" in rig.pose.bones:
+            knobs.insert(2, ("Neck2", X, -30, 100, 4))
+        on = Vector((cx_, -ahead, 0.02 * L))
+
+        def look_down():
+            h = rig.matrix_world @ rig.pose.bones["Head"].head
+            d = (snout() - h).normalized()
+            return 3.0 * (1.0 - d.dot((on - snout()).normalized()))
+        base = merge(legs_pose({"HL": 10, "HR": 10, "FL": -6, "FR": -6}, {"FL": 10, "FR": 10}), jaw(48), tail(6, 12))
+        pour = aim(base, knobs, snout, Vector((cx_, -0.7 * ahead, 0.2 * L)), "breath low", cost=look_down)
+        for i, f in enumerate(range(17, 17 + 58, 6)):
+            sweep = 6 * math.sin(i / 9 * 2 * math.pi)
+            keys.append((f, merge(pour, {"Neck": [(Z, sweep)], "Head": [(Z, 0.5 * sweep)]}), (0, 0, 0)))
+        close = merge({"Neck": [(X, 6)], "Head": [(X, 2)]}, legs_pose({"FL": -4, "FR": -4}, {}), jaw(4), tail(2, 4))
+        keys += [(82, close, (0, 0, 0)), (92, rest, (0, 0, 0))]
+        return [(f, p_, (0, 0, 0)) for f, p_, _l in keys]
+
+    def dragon_claw(s_):
+        """A foreclaw (s_ = 1 the left, -1 the right) in three moves: the foreleg lifted forward and
+        up out to its own side, the hand turned sideways (the claws edge on), then swept across to
+        the other side through where a player stands (aimed), the chest turning with it; the left
+        claw sweeps to the right, the right to the left. Its forelegs are short for its long neck:
+        it lunges a little into the sweep, the hind feet and the other forefoot staying planted
+        (those legs swung back as far as the body goes forward)."""
+        side, other = ("FL", "FR") if s_ > 0 else ("FR", "FL")
+        b_ = rig.data.bones[side + "_lo"]
+        along = tuple((b_.tail_local - b_.head_local).normalized())   # the forearm's own axis (the twist)
+        body = lambda turn, lean: {"Chest": [(X, -6), (Z, turn * s_), (Y, -lean * s_)], "Neck": [(Z, 0.5 * turn * s_)],
+                                   "Head": [(X, -6)]}
+
+        def plant(d):
+            # The planted legs swung back by as much as the body moved forward (d).
+            sw = {n: math.degrees(math.asin(min(0.9, d / max(0.2, rig.data.bones[n + "_up"].head_local.z))))
+                  for n in (other, "HL", "HR")}
+            return legs_pose({n: a + (4 if n == other else 2) for n, a in sw.items()}, {other: 8, "HL": 10, "HR": 10})
+        lunge = 0.06 * L
+
+        def at(f):
+            return (0, -lunge * f, -0.02 * L * f)
+
+        def leg(swing, out, bend, twist):
+            p = legs_pose({side: swing}, {side: bend})
+            p[side + "_up"].append((Z, out * s_))
+            if twist:
+                p[side + "_lo"].append((along, twist * s_))
+            return p
+        lift = merge(body(-8, 8), plant(0.2 * lunge), leg(-70, 30, 45, 0), tail(-6 * s_))
+        turn = merge(body(-12, 10), plant(0.4 * lunge), leg(-78, 45, 30, 70), tail(-8 * s_))
+
+        def paw():
+            return rig.matrix_world @ rig.pose.bones[side + "_lo"].tail
+        knobs = [("Chest", X, -6, 24, 3), ("Chest", Z, -30, 30, 3), (side + "_up", X, -120, -20, 5),
+                 (side + "_up", Z, -80, 80, 5), (side + "_lo", X, -20, 50, 5)]
+        aim_y = -0.9 * ahead      # (the claws reach out past the wrist)
+        # The sweep: in front of the player (mid), then on past to the other side (across).
+        mid = aim(merge(body(0, 2), plant(lunge), tail(6 * s_)), knobs, paw,
+                  Vector((cx_, aim_y, 0.08 * L)), "claw %s" % side, at(1))
+        mid[side + "_lo"] = mid[side + "_lo"] + [(along, 70 * s_)]
+        across = aim(merge(body(0, -2), plant(lunge), tail(10 * s_)), knobs, paw,
+                     Vector((cx_ - s_ * 0.06 * L, aim_y + 0.05 * L, 0.06 * L)), "claw %s across" % side, at(1))
+        across[side + "_lo"] = across[side + "_lo"] + [(along, 60 * s_)]
+        down = merge(body(6, 0), plant(0.3 * lunge), leg(-20, -15, 20, 20), tail(4 * s_))
+        return [(0, rest, (0, 0, 0)), (8, lift, at(0.2)), (12, turn, at(0.4)), (17, mid, at(1)),
+                (20, across, at(1)), (30, down, at(0.3)), (40, rest, (0, 0, 0))]
+
     if style == "swipe":
         # The bear: a swipe with the left paw, one with the right, and a bite (CreatureAnim picks
         # one of attack, attack2, attack3 each time).
         clip(rig, "attack2", swipe(-1))
         clip(rig, "attack3", bite())
         keys = swipe(1)
+    elif style == "dragon":
+        # A dragon, standing its ground: it bites down with its long neck, or rakes with a
+        # foreclaw (left or right); and it breathes (a clip of its own, played by its ability).
+        clip(rig, "attack2", dragon_claw(1))
+        clip(rig, "attack3", dragon_claw(-1))
+        clip(rig, "breath", [(f, p, (0, 0, 0)) for f, p, _l in breath()])
+        clip(rig, "breath_low", dragon_breath_low())
+        keys = dragon_bite()
+    elif style == "peck":
+        keys = peck()
     elif style == "gore":
         # Head down, charge a step and toss the tusks up.
         down = merge({"Neck": [(X, 22)], "Head": [(X, 15)]},

@@ -13,6 +13,7 @@ const TYPES := {
 		"bushes": true,
 		"farms": 2, "enemies": {"wolf": 12, "boar": 10, "spider": 6, "bear": 5, "goblin": 6, "bandit": 6},
 		"dungeons": ["goblin_lair"],     # design/dungeons.md
+		"rare": {"gryphon": 0.45, "dragon": 0.12},     # Spawner._spawn_rare: the chance of one per zone
 		"inn": "res://assets/buildings/inn.glb", "houses": ["res://assets/buildings/house1.glb", "res://assets/buildings/house2.glb", "res://assets/buildings/townhouse.glb", "res://assets/buildings/cottage.glb", "res://assets/buildings/stonefarm.glb", "res://assets/buildings/smithy.glb"],
 		"music": "grassland", "village_music": "village", "names": "grassland",
 		"fog": Color(0.66, 0.77, 0.9), "sun": Color(1.0, 0.95, 0.85), "frozen_lakes": false,

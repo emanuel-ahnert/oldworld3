@@ -1077,6 +1077,33 @@ def sfx():
                                    (0.5, band(1.1, 40, 420, 0.45, r) * 0.6),
                                    (0.05, shimmer * 0.1)), 1.6, 0.35, seed=23)
 
+    # Dragon roar: a huge throat. Low rough saws (the pitch swelling up and sagging, a fast
+    # flutter in the amplitude for the gravel), a growling noise band through a sweeping vowel,
+    # a chest rumble under it, in a wide space.
+    r = np.random.default_rng(2626)
+    dur = 2.2
+    n = int(dur * SR)
+    t = t_of(dur)
+    contour = 1 + 0.35 * np.sin(np.pi * np.clip(t / 1.6, 0, 1)) - 0.15 * np.clip((t - 1.4) / 0.8, 0, 1)
+    f0 = 62 * contour * (1 + 0.03 * np.sin(2 * np.pi * 5.5 * t))
+    rough = 0.55 + 0.45 * np.abs(np.sin(2 * np.pi * 27 * t + 3 * np.sin(2 * np.pi * 3.1 * t)))
+    throat = (osc("saw", f0, dur) + 0.7 * osc("saw", f0 * 1.51, dur) + 0.5 * osc("saw", f0 * 2.02, dur)) * rough
+    throat = sweep_filter(throat, np.concatenate([np.linspace(500, 1500, n // 2048 + 1), np.linspace(1500, 600, n // 2048 + 1)]))
+    growl = fft_filter(noise(dur, r), low=1200, high=180) * rough
+    body = env(n, 0.25, 0.3, 0.8, 0.6)
+    S["dragon_roar"] = reverb(mix((0, throat * body * 0.5), (0, growl * body * 0.35),
+                                  (0.05, band(1.8, 30, 160, 1.5, r) * 0.5)), 2.2, 0.4, seed=31)
+
+    # Dragon breath: a long roaring blast of flame (any element sounds of it): noise opening up
+    # fast, held with a slow swell, a deep rumble and a crackle running through it.
+    dur = 2.6
+    n = int(dur * SR)
+    t = t_of(dur)
+    roar = sweep_filter(noise(dur, r), np.concatenate([np.linspace(300, 3200, n // 4096 + 1), np.linspace(3200, 1800, n // 4096 + 1)]))
+    roar *= env(n, 0.12, 0.2, 0.85, 0.5) * (0.85 + 0.15 * np.sin(2 * np.pi * 1.3 * t))
+    S["dragon_breath"] = reverb(mix((0, roar * 0.7), (0, band(dur, 35, 200, 5.0, r) * env(n, 0.1, 0.2, 0.8, 0.5) * 0.6),
+                                    (0.15, cracks(r, 30, dur - 0.5, 800, 6000, 0.01) * 0.35)), 1.6, 0.3, seed=37)
+
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]
     pairs += [(k, s) for k in ("bite", "claw") for s in ("flesh", "metal")]

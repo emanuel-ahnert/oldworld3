@@ -56,13 +56,16 @@ var _skel: Skeleton3D
 
 func _place() -> void:
 	var p := owner_player
-	if p == null or not is_instance_valid(p) or p.model == null:
+	if p == null or not is_instance_valid(p) or p.model == null or not p.model.is_inside_tree() or not is_inside_tree():
 		return
 	var chest := p.model.bone_global("UpperChest")
 	var at: Vector3 = chest if chest != Vector3.INF else p.global_position + Vector3(0, 1.35, 0)
 	var turn: Basis = p.model.bone_turn("UpperChest") if chest != Vector3.INF else Basis.IDENTITY
-	global_basis = turn * p.global_basis.orthonormalized()
-	global_position = at + turn * (p.global_basis * Vector3(0, 0.41, 0.12))     # (high over the shoulder blades: 25 cm lower they sat too low on the back)
+	# From the model's frame (strafing turns it toward the way he moves, TorsoTwist turns the chest
+	# back): the chest's twist on the hero's own facing turned the wings the other way, across him.
+	var frame := p.model.global_basis.orthonormalized()
+	global_basis = turn * frame
+	global_position = at + turn * (frame * Vector3(0, 0.41, 0.12))     # (high over the shoulder blades: 25 cm lower they sat too low on the back)
 
 
 func _process(dt: float) -> void:

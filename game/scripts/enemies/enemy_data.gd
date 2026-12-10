@@ -360,8 +360,61 @@ const HALLS := {
 }
 
 
+# The grassland's rare beasts (Spawner._spawn_rare): a gryphon now and then, at champion
+# strength, striking with its beak; and very rarely a dragon, a boss far above the land's level
+# (level_add) and twice a boss's health (hp_k), best gone round. Each dragon breathes its own
+# element (breath: a cone in front, DragonBreath) and has spells of its colour; it bites or rakes
+# with a foreclaw from the outside in (the rig's attack clips, CreatureAnim picks one). Its radius
+# keeps a fighter where the clips are aimed (tools/pipeline/creature_rig.py: strike, a third of its
+# length ahead of its middle, ~6 m at a boss's size): out in front of its forelegs, under its jaws.
+const BEASTS := {
+	"gryphon": {
+		"name": "Gryphon", "types": ["Physical", "Air"], "resistance": 10, "tier": "elite", "hp": 480, "attack": 17, "defense": 12,
+		"behavior": "normal", "speed": 8.0, "swing": 2.4, "reach": 2.6, "radius": 1.1,
+		"model": "creature:res://assets/creatures/gryphon.glb", "fallback": "res://assets/creatures/bear.glb",
+		"group": Vector2i(1, 1), "abilities": ["beak_strike"],
+	},
+	"dragon_red": {
+		"name": "Red Dragon", "types": ["Fire", "Physical"], "resistance": 16, "tier": "elite", "hp": 1000, "attack": 24, "magic": 24,
+		"defense": 18, "behavior": "normal", "speed": 7.5, "swing": 3.2, "reach": 5.5, "radius": 3.4, "dodge": 0.0,
+		"model": "creature:res://assets/creatures/dragon_red.glb", "fallback": "res://assets/creatures/bear.glb",
+		"group": Vector2i(1, 1), "dragon": true, "breath": "Fire", "level_add": 8, "hp_k": 2.0,
+		"abilities": ["dragon_breath", "meteor_rain"],
+	},
+	"dragon_green": {
+		"name": "Green Dragon", "types": ["Nature", "Physical"], "resistance": 16, "tier": "elite", "hp": 1000, "attack": 24, "magic": 24,
+		"defense": 18, "behavior": "normal", "speed": 7.5, "swing": 3.2, "reach": 5.5, "radius": 3.4, "dodge": 0.0,
+		"model": "creature:res://assets/creatures/dragon_green.glb", "fallback": "res://assets/creatures/bear.glb",
+		"group": Vector2i(1, 1), "dragon": true, "breath": "Nature", "level_add": 8, "hp_k": 2.0,
+		"abilities": ["dragon_breath", "toxic_cloud"],
+	},
+	"dragon_gold": {
+		"name": "Golden Dragon", "types": ["Holy", "Physical"], "resistance": 16, "tier": "elite", "hp": 1000, "attack": 24, "magic": 24,
+		"defense": 18, "behavior": "normal", "speed": 7.5, "swing": 3.2, "reach": 5.5, "radius": 3.4, "dodge": 0.0,
+		"model": "creature:res://assets/creatures/dragon_gold.glb", "fallback": "res://assets/creatures/bear.glb",
+		"group": Vector2i(1, 1), "dragon": true, "breath": "Holy", "level_add": 8, "hp_k": 2.0,
+		"abilities": ["dragon_breath", "searing_light", "golden_renewal"],
+	},
+	"dragon_black": {
+		"name": "Black Dragon", "types": ["Dark", "Physical"], "resistance": 16, "tier": "elite", "hp": 1000, "attack": 24, "magic": 24,
+		"defense": 18, "behavior": "normal", "speed": 7.5, "swing": 3.2, "reach": 5.5, "radius": 3.4, "dodge": 0.0,
+		"model": "creature:res://assets/creatures/dragon_black.glb", "fallback": "res://assets/creatures/bear.glb",
+		"group": Vector2i(1, 1), "dragon": true, "breath": "Dark", "level_add": 8, "hp_k": 2.0,
+		"abilities": ["dragon_breath", "terrify", "life_drain"],
+	},
+	"dragon_blue": {
+		"name": "Blue Dragon", "types": ["Ice", "Physical"], "resistance": 16, "tier": "elite", "hp": 1000, "attack": 24, "magic": 24,
+		"defense": 18, "behavior": "normal", "speed": 7.5, "swing": 3.2, "reach": 5.5, "radius": 3.4, "dodge": 0.0,
+		"model": "creature:res://assets/creatures/dragon_blue.glb", "fallback": "res://assets/creatures/bear.glb",
+		"group": Vector2i(1, 1), "dragon": true, "breath": "Ice", "level_add": 8, "hp_k": 2.0,
+		"abilities": ["dragon_breath", "frost_nova"],
+	},
+}
+const DRAGONS := ["dragon_red", "dragon_green", "dragon_gold", "dragon_black", "dragon_blue"]
+
+
 static func get_kind(kind: String) -> Dictionary:
-	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS]:
+	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS, BEASTS]:
 		if d.has(kind):
 			return d[kind]
 	return KINDS.wolf

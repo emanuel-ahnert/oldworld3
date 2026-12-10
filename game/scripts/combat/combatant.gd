@@ -374,9 +374,15 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 				World.float_text(body.global_position + Vector3(0, 2.0, 0), "Absorbed", Color(0.9, 0.9, 1.0), 32, body)
 			return
 	if has_buff("mana_shield") and uses_mana:
-		# Mana Shield: half of the damage is taken from mana instead (1 mana per point).
-		var soak := mini(amount / 2, int(mana))
-		mana -= soak
+		# Mana Shield: half of the damage is soaked; its share of max health, halved, is the share
+		# of max mana it costs (100 damage: 50 to health; 50 soaked = 5% of 1000 health costs
+		# 2.5% of the mana). (1 mana per point emptied the smaller pool at once.)
+		var soak := amount / 2
+		var cost := 0.5 * float(soak) / float(max_hp) * max_mana
+		if cost > mana:
+			soak = int(soak * mana / cost) if cost > 0.0 else 0
+			cost = mana
+		mana -= cost
 		amount -= soak
 		if mana < 1.0:
 			buffs.erase("mana_shield")

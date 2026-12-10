@@ -6,7 +6,14 @@ extends Node3D
 
 var target: Node3D
 var speed := 24.0
-var on_hit: Callable
+## Whose it is: the id of the object the callback belongs to (a lambda's `self`), taken while it
+## lives. A caster freed while its shot flies (its zone unloaded, its corpse gone): asking the
+## callback itself (is_valid) read the freed caster, and in a release build the call crashed.
+var on_hit: Callable:
+	set(c):
+		on_hit = c
+		_hit_owner = c.get_object_id() if not c.is_null() else 0
+var _hit_owner := 0
 var _height := 1.1
 
 
@@ -217,13 +224,19 @@ func _process(dt: float) -> void:
 		if _element != "":
 			SpellFx.impact(goal, _element, size)
 			_leave_trails()
-		if on_hit.is_valid():
-			on_hit.call()
+		_hit()
 		queue_free()
 		return
 	global_position += d.normalized() * speed * dt
 	if _pointed:
 		global_basis = Basis.looking_at(d.normalized())
+
+
+## The callback, if the one it belongs to still lives (checked by its id, not through it).
+func _hit() -> void:
+	if on_hit.is_null() or (_hit_owner != 0 and not is_instance_id_valid(_hit_owner)):
+		return
+	on_hit.call()
 
 
 ## Homes in like a bolt (on `_flat`) with a shallow arc on top, nose along its path. On arrival
@@ -232,8 +245,7 @@ func _fly_arrow(goal: Vector3, dt: float) -> void:
 	var d := goal - _flat
 	var dir := d.normalized()
 	if d.length() < speed * dt + 0.3:
-		if on_hit.is_valid():
-			on_hit.call()
+		_hit()
 		var at := goal - dir * 0.25 + Vector3(randf_range(-0.12, 0.12), randf_range(-0.15, 0.15), 0)
 		var xf := Transform3D(Basis.looking_at(dir), at)
 		reparent(target)

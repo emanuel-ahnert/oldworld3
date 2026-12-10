@@ -20,6 +20,7 @@ extends Node3D
 ##   --gamble-test     test: five gambles on weapon bases (printed)
 ##   --press-id ID     test: ability ID on key 1, pressed from --press-at N (default 450) until it goes
 ##   --fight KIND      test: start next to the nearest group of KIND and fight automatically
+##   --breath-at F     test: at frame F the nearest dragon breathes (DragonBreath)
 ##   --strip           test: no armor worn (the plain clothes under it)
 ##   --nohelp          the HUD without the controls list (screenshots)
 ##   --slot6 ID        test: put ability ID on key 6 (with --press 6)
@@ -753,7 +754,9 @@ func _fight_bot() -> void:
 		var d := player.target.global_position - player.global_position
 		player.rotation.y = atan2(-d.x, -d.z)
 		var casters: Array = Player.CASTERS + ["hunter"]
-		var reach := 24.0 if (player.cls in casters and not player.bear) else 2.2
+		# (melee: just inside its reach, which grows with the target's size: under a dragon's chest
+		# was 2.2 m from its middle)
+		var reach := 24.0 if (player.cls in casters and not player.bear) else maxf(2.2, Player.MELEE_RANGE + float(player.target.data.radius) - 0.6)
 		player.auto_forward = Vector2(d.x, d.z).length() > reach and player.casting.is_empty()
 		var orders := {"warrior": [5, 2, 6, 3, 4, 1], "mage": [3, 4, 5, 2, 1], "rogue": [5, 4, 6, 1],
 			"priest": [4, 5, 6, 1], "paladin": [6, 4, 2, 3, 1], "warlock": [3, 2, 5, 6, 4, 1],
@@ -1935,6 +1938,17 @@ func _process(_dt: float) -> void:
 		print("PRESS-ID problem: '%s', target %s" % [player.ability_problem(player.ability_by_id(String(args["press-id"]))), player.target])      # test
 		print("PRESS-ID %s -> stealthed %s, in combat %s, chasing %d, auras %s" % [args["press-id"], player.stealthed, player.stats.in_combat(),
 			World.enemies.filter(func(e): return e.state == Enemy.State.CHASE and not e.stats.dead).size(), player.stats.auras().map(func(x): return x.id)])     # test
+	if args.has("breath-at") and player and _frame == int(args["breath-at"]):
+		# Test: the nearest dragon breathes now (its element), wherever it faces.
+		var near: Enemy = null
+		for e in World.enemies + _lineup_e:
+			if e.data.get("dragon", false) and (near == null or e.global_position.distance_to(player.global_position) < near.global_position.distance_to(player.global_position)):
+				near = e
+		if near:
+			near.stats.stun_until = 0.0              # (one held in a lineup: free to breathe)
+			near._breath_until = Combatant.now() + DragonBreath.TIME
+			DragonBreath.start(near, String(args.get("breath-element", near.data.breath)))      # (--breath-element E: another)
+			print("BREATH %s at %.1f m" % [near.stats.display_name, near.global_position.distance_to(player.global_position)])
 	if args.has("enemy-lineup") and player and _frame == 20:
 		# Test: these enemy kinds in a row in front of the hero, facing him, held still.
 		var kinds := String(args["enemy-lineup"]).split(",")
@@ -1944,7 +1958,14 @@ func _process(_dt: float) -> void:
 			var e := Enemy.new()
 			var at := player.global_position + fwd * 4.5 + right * (i - (kinds.size() - 1) / 2.0) * 1.6
 			at.y = World.height_at(at.x, at.z)
-			e.setup(kinds[i], 5, at)
+			var kd: Dictionary = EnemyData.get_kind(kinds[i])
+			if kd.get("dragon", false):
+				# A dragon as it stands out in the world: a boss with a name (and a boss's size).
+				e.setup(kinds[i], 13, at, "%s %s" % [Spawner.DRAGON_NAMES[i], Spawner.DRAGON_TITLES[kinds[i]][0]], "", "boss")
+			elif kinds[i] == "gryphon":
+				e.setup(kinds[i], 6, at, "", "", "champion")
+			else:
+				e.setup(kinds[i], 5, at)
 			e.prepare()
 			add_child(e)
 			e.global_position = at
@@ -1959,6 +1980,8 @@ func _process(_dt: float) -> void:
 			# Test: the hero out of the picture, the camera close in front of them (heads).
 			player.visible = false
 			player.global_position += -player.global_transform.basis.z * float(args["lineup-near"])
+			if args.has("lineup-side"):
+				player.global_position += player.global_transform.basis.x * float(args["lineup-side"])     # test: off to the side (a breath seen side-on)
 	if args.has("stealth-on") and player and _frame == 40:
 		player._set_stealth(true)                     # test: see-through (the ears, the mouth)
 	if args.has("stealth-test") and player:

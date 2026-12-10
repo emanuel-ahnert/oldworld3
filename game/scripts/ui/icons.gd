@@ -6,7 +6,7 @@ class_name Icons
 
 const DIR := "res://assets/ui/icons/%s.png"
 const ALIASES := {"shadow_vulnerability": "shadow_bolt", "dazed": "slowed", "chilled": "slowed", "frozen": "slowed", "slow": "slowed",
-	"stun": "stunned", "root": "rooted"}
+	"stun": "stunned", "root": "rooted", "terrified": "fear", "dazzled": "stunned"}
 
 static var _cache := {}
 

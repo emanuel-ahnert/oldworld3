@@ -670,11 +670,7 @@ class Blizzard extends Node3D:
 
 	func _ready() -> void:
 		var ice := Color(0.6, 0.85, 1.0)
-		_rune = SpellFx.rune(ice, radius, 0.2, 0.12)
-		_rune.position.y = 0.08
-		_rune.material_override.set_shader_parameter("strength", 0.0)
-		add_child(_rune)
-		create_tween().tween_property(_rune.material_override, "shader_parameter/strength", 1.0, 0.5)
+		# (No rune on the area: the channelling rune is under the mage, Player._cast_fx_process.)
 		# Snow driving down at a slant over the whole circle.
 		var snow := SpellFx.particles(1100, 1.3, 0.22, Color(0.95, 0.98, 1.0, 0.9), Color(0.8, 0.9, 1.0), true, 8.0, Vector2(9.0, 13.0), Vector3(2.5, -6.0, 1.0))
 		var sm := snow.process_material as ParticleProcessMaterial
@@ -768,7 +764,8 @@ class Blizzard extends Node3D:
 		if _slivers:
 			_slivers.emitting = false
 		var tw := create_tween().set_parallel()
-		tw.tween_property(_rune.material_override, "shader_parameter/strength", 0.0, 0.8)
+		if _rune:
+			tw.tween_property(_rune.material_override, "shader_parameter/strength", 0.0, 0.8)
 		tw.tween_property(_light, "light_energy", 0.0, 0.8)
 		tw.chain().tween_interval(2.0)
 		tw.chain().tween_callback(queue_free)
@@ -860,6 +857,51 @@ class Crackle extends MeshInstance3D:
 				_im.surface_add_vertex(q)
 				p = q
 		_im.surface_end()
+
+
+## The warning before a Frost Nova goes off at `at`: frost creeps out over the ground to `radius`
+## for `warn` s (a pale disc laid on the ground, brightest at its edge, cold mist rising along the
+## edge): out of it by the time it is full, and the nova misses.
+static func frost_warning(at: Vector3, radius: float, warn: float) -> void:
+	var n := Node3D.new()
+	World.root.add_child(n)
+	n.global_position = at
+	var d := Decal.new()
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.7, 0.93, 1.0])
+	g.colors = PackedColorArray([Color(0.75, 0.9, 1.0, 0.25), Color(0.75, 0.9, 1.0, 0.45), Color(0.9, 0.97, 1.0, 1.0), Color(0.9, 0.97, 1.0, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 256
+	gt.height = 256
+	d.texture_albedo = gt          # (no emission texture: it lit the whole square, alpha or not)
+	d.size = Vector3(radius * 2.0, 3.0, radius * 2.0)
+	d.upper_fade = 0.3
+	d.lower_fade = 0.3
+	d.modulate = Color(1, 1, 1, 0.0)
+	d.scale = Vector3(0.15, 1, 0.15)
+	n.add_child(d)
+	var tw := d.create_tween().set_parallel()
+	tw.tween_property(d, "scale", Vector3.ONE, warn * 0.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(d, "modulate:a", 0.7, warn * 0.5)
+	var mist := particles(50, 1.0, 0.35, Color(0.85, 0.95, 1.0, 0.7), Color(0.6, 0.8, 1.0), true, 10.0, Vector2(0.3, 1.2), Vector3(0, 0.4, 0), radius * 0.8)
+	var pm := mist.process_material as ParticleProcessMaterial
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	pm.emission_ring_radius = radius * 0.98
+	pm.emission_ring_inner_radius = radius * 0.85
+	pm.emission_ring_height = 0.1
+	pm.emission_ring_axis = Vector3.UP
+	mist.position.y = 0.2
+	mist.emitting = false
+	n.add_child(mist)
+	var t2 := n.create_tween()
+	t2.tween_interval(warn * 0.6)
+	t2.tween_callback(func() -> void: mist.emitting = true)
+	t2.tween_interval(warn * 0.4)
+	t2.tween_callback(n.queue_free)
 
 
 ## Frost Ring (frost nova): ice spikes burst from the ground in a wave running out to `radius`,

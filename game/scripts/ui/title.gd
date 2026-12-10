@@ -15,6 +15,9 @@ enum Page { MAIN, SETUP, CONFIRM, LOAD }
 const ROWS := ["Name", "Class", "Zone", "Seed", "Start", "Back"]
 const NAME_MAX := 16
 const CLASS_IDS := ["warrior", "mage", "rogue", "priest", "paladin", "warlock", "hunter", "shaman", "druid"]
+## The classes a new game can start with; the others are shown but not designed yet (Start does
+## nothing for them). Test runs (--class) and old saves are not limited by this.
+const PLAYABLE := ["warrior", "rogue", "mage", "warlock", "priest"]
 const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
 const FADED := Color(0.72, 0.68, 0.6)
@@ -259,6 +262,9 @@ func _refresh() -> void:
 			match label:
 				"Class":
 					value = "<  %s  >" % Player.CLASSES[CLASS_IDS[_class]].name
+				"Start":
+					if not CLASS_IDS[_class] in PLAYABLE:
+						value = "(not playable yet)"
 				"Zone":
 					value = "<  %s  >" % ZoneTypes.TYPES[ZoneTypes.START_TYPES[_zone]].name
 				"Seed":
@@ -282,6 +288,8 @@ func _refresh() -> void:
 		var cid: String = CLASS_IDS[_class]
 		var c: Dictionary = Player.CLASSES[cid]
 		_sep()
+		if not cid in PLAYABLE:
+			_line("Not playable yet: the %s is still being designed." % c.name, Color(1, 0.6, 0.5), 18)
 		_line(c.desc, INK, 19)
 		_line("Affinity: " + ", ".join(c.affinities), FADED, 16)
 		var first := Player.abilities_of(cid).filter(func(a): return int(a.level) == 1).map(func(a): return a.name)
@@ -554,6 +562,8 @@ func _select() -> void:
 				"Zone":
 					_change(1)
 				"Start":
+					if not CLASS_IDS[_class] in PLAYABLE:
+						return
 					if Game.has_save(CLASS_IDS[_class]):
 						_page = Page.CONFIRM
 						_cursor = 0
@@ -591,6 +601,8 @@ func _continue(cls: String) -> void:
 
 
 func _new_game() -> void:
+	if not CLASS_IDS[_class] in PLAYABLE:
+		return
 	Game.cls = CLASS_IDS[_class]
 	Game.start_type = ZoneTypes.START_TYPES[_zone]
 	Game.seed = int(_seed) if _seed.is_valid_int() else randi() % 1000000

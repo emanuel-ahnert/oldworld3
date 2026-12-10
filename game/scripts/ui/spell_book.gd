@@ -25,6 +25,9 @@ var _pending := ""              ## ability id or passive name waiting for a slot
 var _pending_passive := false
 
 
+const DETAILS_H := 210
+
+
 func _ready() -> void:
 	layer = 9
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -60,14 +63,21 @@ func _ready() -> void:
 	cols.add_child(_left)
 	_right = VBoxContainer.new()
 	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_right.add_theme_constant_override("separation", 0)     # (the longest list: rows close, the window fits the screen)
 	cols.add_child(_right)
 	var sep := ColorRect.new()
 	sep.color = Color(0.7, 0.55, 0.3, 0.6)
 	sep.custom_minimum_size = Vector2(0, 1)
 	box.add_child(sep)
+	# The details in a fixed height (room for the longest text): growing with each text, the
+	# centred window jumped up and down as the cursor went over the list.
+	var dscroll := ScrollContainer.new()
+	dscroll.custom_minimum_size = Vector2(0, DETAILS_H)
+	dscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(dscroll)
 	_details = VBoxContainer.new()
-	_details.custom_minimum_size = Vector2(0, 92)
-	box.add_child(_details)
+	_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dscroll.add_child(_details)
 	_status = _label("", 16, Color(1, 0.75, 0.5))
 	box.add_child(_status)
 	var hint := _label("Up/Down choose    Left/Right switch bars and sides    Space put in / take out of a slot    Esc or N close", 14, FADED)
@@ -215,7 +225,7 @@ func _refresh() -> void:
 
 func _entry_row(side: int, i: int, text: String, value: String, color: Color, icon_name := "_", font := 21) -> Control:
 	var h := HBoxContainer.new()
-	h.custom_minimum_size = Vector2(0, 32)
+	h.custom_minimum_size = Vector2(0, 32 if side == 0 else 30)
 	h.add_theme_constant_override("separation", 10)
 	h.mouse_filter = Control.MOUSE_FILTER_STOP
 	var on: bool = _side == side and _row[side] == i

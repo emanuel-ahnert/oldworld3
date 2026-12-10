@@ -101,6 +101,7 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 			_spawn_group(kind, pos, d, rng, terrain)
 			made += 1
 	_spawn_champion(rng, terrain, placed)
+	_spawn_rare(terrain, placed)
 	# The farms' pigs: one group per pen, keeping to it.
 	for f in zone.farms:
 		var pc := Farm.pen_center(f)
@@ -319,6 +320,69 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 		placed.append(pos)
 		if OS.get_cmdline_user_args().has("--champion-log"):
 			print("CHAMPION %s %d %s at %s, %.0f m out" % [Quests.key_of(zone.cell), slot, name, pos.snapped(Vector3.ONE), Vector2(x, z).length()])    # test
+
+
+## A land's rare beasts (ZoneTypes "rare": kind -> the chance of one in a zone; the grassland's
+## gryphons and dragons), by the zone's seed (a rng of their own: the other spawns stay where they
+## were). A gryphon: champion strength, unnamed, a level over the zone's strongest. A dragon: a
+## boss of one colour with a name of its own, far above the zone (EnemyData level_add), lying out
+## in the open far from the village, and marked on the map so it can be gone round.
+const DRAGON_NAMES := ["Vyrathax", "Szornyx", "Kalvoreth", "Ormungald", "Thraxinor", "Velkaris", "Drogmund", "Ysmeralth",
+	"Charvoss", "Nidhrak", "Auremyr", "Zalgarax", "Morvenir", "Skaldrith", "Ithrandax", "Boruvax"]
+const DRAGON_TITLES := {
+	"dragon_red": ["the Crimson", "Flamewing", "the Burning Doom", "Ashmaker"],
+	"dragon_green": ["the Venomous", "Blightscale", "the Rotting Breath", "Mirefang"],
+	"dragon_gold": ["the Gilded", "Sunscale", "the Radiant", "Goldhoard"],
+	"dragon_black": ["the Black", "Nightwing", "the Shadow of the Hills", "Doomscale"],
+	"dragon_blue": ["the Frozen", "Frostwing", "the White Death", "Rimescale"],
+}
+
+
+func _spawn_rare(terrain: Terrain, placed: Array[Vector3]) -> void:
+	var rare: Dictionary = zone.info.get("rare", {})
+	if rare.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([zone._seed, "rare beasts"])
+	var force := OS.get_cmdline_user_args().has("--rare-all")      # test: every rare beast in every such zone
+	var reach := Terrain.HALF - 190.0
+	for k: String in rare:
+		if rng.randf() >= float(rare[k]) and not force:
+			continue
+		var kind := k
+		if k == "dragon":
+			kind = EnemyData.DRAGONS[rng.randi() % EnemyData.DRAGONS.size()]
+		var data: Dictionary = EnemyData.get_kind(kind)
+		for tries in 2000:
+			var x := rng.randf_range(-reach, reach)
+			var z := rng.randf_range(-reach, reach)
+			if Vector2(x, z).length() < ELITE_SAFE + (120.0 if k == "dragon" else 40.0) or terrain.normal_at(x, z).y < 0.9 \
+					or terrain.lake_distance(x, z) < 12.0 or terrain.road_distance(x, z) < 25.0:
+				continue
+			if not terrain.open_ground(x, z, CAMP_R * (2.0 if k == "dragon" else 1.0)):
+				continue
+			if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 60.0) or _near_dungeon(x, z):
+				continue
+			var pos := Vector3(x, terrain.height_at(x, z), z)
+			if placed.any(func(p): return p.distance_to(pos) < MIN_GAP * (2.0 if k == "dragon" else 1.0)):
+				continue
+			var e := Enemy.new()
+			pos.y += 0.3
+			if k == "dragon":
+				var name := "%s %s" % [DRAGON_NAMES[rng.randi() % DRAGON_NAMES.size()], DRAGON_TITLES[kind][rng.randi() % 4]]
+				e.setup(kind, 5 * zone.difficulty + int(data.get("level_add", 0)), pos + zone.position, name, "", "boss")
+			else:
+				e.setup(kind, 5 * zone.difficulty + 1, pos + zone.position, "", "", "champion")
+			add_child(e)
+			e.position = pos
+			var g: Array[Enemy] = [e]
+			e.group = g
+			zone.enemies.append(e)
+			groups.append({"kind": kind, "pos": pos, "members": [e], "rare": true})
+			placed.append(pos)
+			if OS.get_cmdline_user_args().has("--champion-log"):
+				print("RARE %s %s level %d at %s, %.0f m out" % [Quests.key_of(zone.cell), e.stats.display_name, e.stats.level, pos.snapped(Vector3.ONE), Vector2(x, z).length()])    # test
+			break
 
 
 func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberGenerator, terrain: Terrain) -> void:

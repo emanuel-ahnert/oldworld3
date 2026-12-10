@@ -23,6 +23,16 @@ declare -A ARGS=(
   [imp_a]="biped"
   [imp_b]="biped"
   [imp_c]="biped"
+  [gryphon]="quad style=peck jaw=1"
+  # (dragons: no jaw; their model has its own teeth in a half-open mouth, and a generated mouth
+  # stuck out of the narrow, spiky head while the jaw dragged the snout open like a curtain;
+  # core, belly_min: the spread wings made the model far wider and taller than the body; feet:
+  # its long tail lies low, the tip on the ground)
+  [dragon_red]="quad style=dragon lie=side core=0.1 belly_min=0.08 feet=groups neck2=1"
+  [dragon_green]="quad style=dragon lie=side core=0.1 belly_min=0.08 feet=groups neck2=1"
+  [dragon_gold]="quad style=dragon lie=side core=0.1 belly_min=0.08 feet=groups neck2=1"
+  [dragon_black]="quad style=dragon lie=side core=0.1 belly_min=0.08 feet=groups neck2=1"
+  [dragon_blue]="quad style=dragon lie=side core=0.1 belly_min=0.08 feet=groups neck2=1"
   [cyclops]="biped style=smash arm_in=0.5 arm_lo=0.42 fore_in=0.55 hand_in=0.6 arm_split=1 leg_split=0.42 club=game/assets/weapons/club.glb:3.2:40:18 smooth=6 shoulder_x=0.7 shoulder_z=0.82 hip=0.46 chest=0.72 neck=0.88"
 )
 names=("$@")

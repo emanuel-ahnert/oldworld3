@@ -91,7 +91,7 @@ const BLIZZARD_RADIUS := 8.0
 const ABILITIES_ROGUE := [
 	{"id": "quick_stab", "name": "Quick Stab", "key": 1, "level": 1, "energy": 40, "cd": 0.0, "power": 45.0},
 	{"id": "stealth", "name": "Stealth", "key": 5, "level": 1, "energy": 0, "cd": 6.0},
-	{"id": "eviscerate", "name": "Eviscerate", "key": 4, "level": 2, "energy": 20, "cd": 0.0, "power_per_cp": 27.0},
+	{"id": "eviscerate", "name": "Eviscerate", "key": 4, "level": 2, "energy": 15, "cd": 0.0, "power_per_cp": 27.0},
 	{"id": "knife_throw", "name": "Knife Throw", "key": 7, "level": 4, "energy": 30, "cd": 4.0, "power": 45.0, "range": 25.0, "min_range": 5.0, "element": "Physical"},
 	{"id": "poisoned_blade", "name": "Poisoned Blade", "key": 2, "level": 3, "energy": 30, "cd": 0.0, "power": 20.0},
 	{"id": "cheap_shot", "name": "Cheap Shot", "key": 3, "level": 10, "energy": 25, "cd": 20.0, "power": 10.0},
@@ -100,7 +100,7 @@ const ABILITIES_ROGUE := [
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
 	{"id": "vanish", "name": "Vanish", "key": 12, "level": 5, "energy": 20, "cd": 60.0, "self": true},
-	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 25, "cd": 0.0, "power_per_cp": 27.0},
+	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 15, "cd": 0.0, "power_per_cp": 27.0},
 	{"id": "evasion", "name": "Evasion", "key": 13, "level": 6, "energy": 0, "cd": 30.0, "self": true},
 	{"id": "smoke_screen", "name": "Smoke Screen", "key": 14, "level": 7, "energy": 20, "cd": 20.0, "self": true},
 ]
@@ -2057,7 +2057,7 @@ func _cast_fx_process() -> void:
 		var el := String(a.get("glow", a.get("element", HEAL_ELEMENT.get(cls, "Holy"))))
 		_cast_glow = model.attach_to_bone("LeftHand", SpellFx.hand_glow(el), Vector3(0, -0.08, 0.04))
 		# The rune at the feet only for the big ones: channels and casts of 2.5 s or more.
-		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5 or a.id == "hellfire_rain") and not a.id in ["evocation", "blizzard"]:     # (Evocation: its own; Blizzard: only its circle on the area)
+		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5 or a.id == "hellfire_rain") and a.id != "evocation":     # (Evocation: its own; Blizzard's is here too, not on its area)
 			_cast_rune = SpellFx.rune(SpellFx.color(el), 1.1, 0.25, 0.5)
 			add_child(_cast_rune)
 			_cast_rune.position.y = 0.06
@@ -2334,7 +2334,7 @@ func _from_stealth() -> bool:
 	return stealthed or _opener
 
 
-## The time between auto-attack swings: Combat Specialization (rogue, level 6) swings 15% faster
+## The time between auto-attack swings: Combat Specialization (rogue, level 2) swings 15% faster
 ## (each blow as strong: more damage a second).
 func _swing() -> float:
 	return stats.swing_time / (1.15 if has_passive("Combat Specialization") else 1.0)
@@ -2480,7 +2480,7 @@ func _extra_attack() -> void:
 	_next_attack = {"attack1": "attack2", "attack2": "attack3"}.get(_next_attack, "attack1")
 
 
-## Combat Specialization (rogue, level 6): energy back when an attack is dodged (20) and for a
+## Combat Specialization (rogue, level 2): energy back when an attack is dodged (20) and for a
 ## kill (40).
 func _combat_spec(gain: float) -> void:
 	if has_passive("Combat Specialization") and stats.uses_energy:

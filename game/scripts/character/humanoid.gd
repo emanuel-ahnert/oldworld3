@@ -931,6 +931,8 @@ func _head_update() -> void:
 	mat.set_shader_parameter("hide_hair", not _face_shown.is_empty())
 	if _face_shown.is_empty() and head_egg <= 0.0 and not _beard:
 		return
+	if not _mesh.is_inside_tree():
+		return                         # (a body built before it is in the world, or leaving it)
 	var to_mesh := _mesh.global_transform.affine_inverse() * _skel.global_transform
 	var pose := _skel.get_bone_global_pose(_head)
 	var turn := to_mesh.basis * pose.basis * _skel.get_bone_global_rest(_head).basis.inverse()

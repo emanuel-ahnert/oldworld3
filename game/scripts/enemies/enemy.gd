@@ -39,6 +39,7 @@ var _wander_to := Vector3.ZERO
 var _wander_at := 0.0
 var _died_at := -1.0
 var _charge_until := 0.0
+var _breath_until := 0.0     ## a dragon breathing (DragonBreath): it stands, turning slowly after the hero
 var _charge_dir := Vector3.ZERO
 var _charge_hit := false
 var _howled := false
@@ -90,6 +91,7 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	var strong := champion != "" or rank != ""
 	var m := (1.25 if rank == "boss" else 1.15) if strong else 1.0
 	var hp_k := (5.0 if rank == "boss" else 2.5) if strong else 1.0
+	hp_k *= float(data.get("hp_k", 1.0))       # (a dragon: twice a boss's)
 	stats.setup(level, {"hp": float(data.hp) * hp_k, "attack": float(data.attack) * m, "defense": float(data.defense) * m, "resistance": float(data.get("resistance", 8)) * m, "magic": float(data.get("magic", 4)) * m})
 	if modifier == "Swift":
 		stats.swing_time *= 0.75
@@ -818,6 +820,9 @@ func _physics_process(dt: float) -> void:
 							_rush_hit_player()
 						elif t > _rush_t:
 							_rush_end()
+				elif t < _breath_until:
+					speed = 0.0
+					_face(to_player, dt, 0.9)          # (slow: a step aside gets out of the stream)
 				elif t < _charge_until:
 					want = _charge_dir
 					speed = 15.0
@@ -1306,9 +1311,11 @@ func _smoke_cut() -> bool:
 
 
 func _use_abilities(t: float, dist: float) -> void:
-	if t < silenced_until:
-		return
+	if t < silenced_until or t < _breath_until:
+		return                               # (silenced; or breathing: nothing else meanwhile)
 	for a in data.abilities:
+		if t < _breath_until:
+			break                            # (a breath began: nothing else with it)
 		if t < float(_cooldowns.get(a, 0.0)):
 			continue
 		if a in RANGED_ABILITIES and _smoke_cut():
@@ -1360,11 +1367,11 @@ func _use_abilities(t: float, dist: float) -> void:
 				if dist < 10.0 and stats.hp < stats.max_hp * 0.8:
 					_cooldowns[a] = t + 25.0
 					World.player.stats.stun(2.0, "Mesmerized")
-			"venom_bite", "fire_brand", "savage_bite", "infected_bite":
+			"venom_bite", "fire_brand", "savage_bite", "infected_bite", "beak_strike":
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + (16.0 if a == "infected_bite" else 10.0)
 					var p := World.player
-					var dot: String = {"venom_bite": "poison", "fire_brand": "burn", "savage_bite": "bleed", "infected_bite": "disease"}[a]
+					var dot: String = {"venom_bite": "poison", "fire_brand": "burn", "savage_bite": "bleed", "infected_bite": "disease", "beak_strike": "bleed"}[a]
 					if a == "infected_bite":
 						_dot_on(p, dot, Combatant.DISEASE_TIME, DOT_POWER * 0.7)     # weaker; halves healing
 					else:
@@ -1405,6 +1412,85 @@ func _use_abilities(t: float, dist: float) -> void:
 							return
 						_hit_player(45.0, "Thunder Clap", false)
 						p.stats.slow(5.0, 0.6, "Thunder Clap"))
+			"dragon_breath":
+				# A dragon breathes its element over the ground before it (DragonBreath), standing:
+				# at a hero up to DragonBreath.RANGE away (kiting it is no escape).
+				if dist < DragonBreath.RANGE:
+					_cooldowns[a] = t + 15.0
+					var el := String(data.get("breath", "Fire"))
+					callout({"Fire": "Fire Breath", "Nature": "Poison Breath", "Holy": "Searing Breath", "Dark": "Shadow Breath", "Ice": "Frost Breath"}.get(el, "Breath"), SpellFx.color(el))
+					var delay := 0.6
+					# A fighter at its feet (under the jaws): it breathes down on them, head bent.
+					var clip := "breath_low" if DragonBreath.close(self) else "breath"
+					if _canim and _canim.player.has_animation(clip):
+						_canim.shot(clip)
+						delay = _canim.impact(clip)
+					_breath_until = t + delay + DragonBreath.TIME
+					Audio.sfx("dragon_roar", -2.0, randf_range(0.9, 1.0))
+					get_tree().create_timer(delay, false).timeout.connect(func():
+						if stats.dead or stats.stunned():
+							_breath_until = 0.0
+							return
+						Audio.sfx("dragon_breath", 0.0)
+						DragonBreath.start(self, el))
+			"meteor_rain":
+				# The red dragon: meteors on the hero's spot; a ring of embers warns a second before.
+				if dist < 30.0:
+					_cooldowns[a] = t + 20.0
+					callout("Meteor Rain", SpellFx.color("Fire"))
+					var at := World.player.global_position
+					var ring := SpellFx.area_marker(METEOR_RADIUS)
+					World.root.add_child(ring)
+					ring.global_position = at
+					var rt := ring.create_tween()
+					rt.tween_interval(1.1)
+					rt.tween_callback(ring.queue_free)          # (its own: gone even if the dragon is)
+					get_tree().create_timer(1.1, false).timeout.connect(_meteor_rain.bind(at))
+			"toxic_cloud":
+				# The green dragon: a poison fog where the hero stands (DragonBreath.ToxicCloud).
+				if dist < 30.0:
+					_cooldowns[a] = t + 18.0
+					callout("Toxic Cloud", SpellFx.color("Nature"))
+					var at := World.player.global_position
+					at.y = World.height_at(at.x, at.z)
+					DragonBreath.ToxicCloud.spawn(at, self)
+			"searing_light":
+				# The golden dragon: a column of light on the hero, dazzling him for a moment.
+				if dist < 30.0:
+					_cooldowns[a] = t + 14.0
+					callout("Searing Light", SpellFx.color("Holy"))
+					var pl := World.player
+					SpellFx.beam(pl.global_position, "Holy")
+					var r := stats.roll_spell(pl.stats, 70.0, "Holy")
+					pl.stats.take_damage(r.amount, r.crit, stats)
+					pl.stats.stun(1.5, "Dazzled")
+			"golden_renewal":
+				# The golden dragon, sorely hurt, mends itself (once in a while).
+				if stats.hp < stats.max_hp * 0.5:
+					_cooldowns[a] = t + 45.0
+					callout("Golden Renewal", SpellFx.color("Holy"))
+					SpellFx.beam(global_position, "Holy")
+					stats.heal(roundi(stats.max_hp * 0.12))
+					Audio.sfx("heal", -2.0, 0.7)
+			"terrify":
+				# The black dragon: a roar that leaves the hero frozen in terror.
+				if dist < 25.0:
+					_cooldowns[a] = t + 24.0
+					callout("Terrifying Roar", SpellFx.color("Dark"))
+					Audio.sfx("dragon_roar", 2.0, 0.75)
+					SpellFx.puff(global_position + Vector3(0, 2.0, 0), SpellFx.color("Dark"))
+					World.player.stats.stun(3.0, "Terrified")
+			"frost_nova":
+				# The blue dragon: frost bursts out round it, freezing the hero to the ground.
+				# Frost creeps out over the ground first (FROST_NOVA_WARN s): out of it in time and
+				# the nova misses.
+				if dist < FROST_NOVA_RADIUS - 1.0:
+					_cooldowns[a] = t + 16.0
+					callout("Frost Nova", SpellFx.color("Ice"))
+					var at := global_position
+					at.y = World.height_at(at.x, at.z)
+					SpellFx.frost_warning(at, FROST_NOVA_RADIUS, FROST_NOVA_WARN)
+					get_tree().create_timer(FROST_NOVA_WARN, false).timeout.connect(_frost_nova.bind(at))
 			"berserk":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff("berserk"):
 					stats.add_buff("berserk", 30.0, {"attack": 1.5, "defense": 0.75})
@@ -1570,6 +1656,8 @@ func rise_from_ground() -> void:
 var _callout: Label3D
 
 func callout(text: String, color: Color) -> void:
+	if OS.get_cmdline_user_args().has("--callout-log"):
+		print("CALLOUT %s: %s, hero %d/%d" % [stats.display_name, text, World.player.stats.hp, World.player.stats.max_hp])     # test
 	if _callout and is_instance_valid(_callout):
 		_callout.queue_free()
 	var l := Label3D.new()
@@ -1965,6 +2053,92 @@ func _auto_attack() -> void:
 		humanoid.anim.play_shot(clip)
 		delay = CharAnimator.impact(clip)
 	_hit_later(delay, Rules.swing_power(stats.swing_time), "")
+
+
+const METEOR_RADIUS := 6.0
+
+
+## The red dragon's Meteor Rain coming down on `at` (warned by its ring): two waves that hurt the
+## hero if he is still inside, and set him burning.
+func _frost_nova(at: Vector3) -> void:
+	if stats.dead:
+		return
+	SpellFx.frost_nova(at, FROST_NOVA_RADIUS)
+	var pl := World.player
+	if pl == null or pl.stats.dead or Vector2(pl.global_position.x - at.x, pl.global_position.z - at.z).length() > FROST_NOVA_RADIUS:
+		return
+	var r := stats.roll_spell(pl.stats, 45.0, "Ice")
+	pl.stats.take_damage(r.amount, r.crit, stats)
+	pl.stats.root(FROST_NOVA_HOLD, "Frozen Solid")
+	# Frozen solid to be seen: ice crystals up round the hero's legs while it holds.
+	SpellFx.bind_feet(pl, FROST_NOVA_HOLD, "ice", 1.5)
+
+
+func _meteor_rain(at: Vector3) -> void:
+	if stats.dead:
+		return
+	SpellFx.hellfire(at, METEOR_RADIUS, Callable(), 14, 1.4)
+	for k in 2:
+		get_tree().create_timer(0.5 + 0.7 * k, false).timeout.connect(_meteor_hit.bind(at))
+
+
+func _meteor_hit(at: Vector3) -> void:
+	var pl := World.player
+	if stats.dead or pl == null or pl.stats.dead or Vector2(pl.global_position.x - at.x, pl.global_position.z - at.z).length() > METEOR_RADIUS:
+		return
+	var r := stats.roll_spell(pl.stats, 55.0, "Fire")
+	pl.stats.take_damage(r.amount, r.crit, stats)
+	_dot_on(pl, "burn", 6.0, DOT_POWER, "Fire")
+const FROST_NOVA_RADIUS := 10.0
+const FROST_NOVA_WARN := 1.6       ## s of frost creeping over the ground first (7 m/s: out from melee in time)
+const FROST_NOVA_HOLD := 3.0
+
+
+## Damage over time on the hero for others (DragonBreath: the breath's sting, the poison fog).
+func dot_on(p: Player, dot: String, duration: float, power: float, element := "") -> void:
+	_dot_on(p, dot, duration, power, element)
+
+
+var _skel: Skeleton3D
+var _head_bone := -2
+var _head_len := 0.0
+var _snout_bone := -1
+
+
+## Where its mouth is now (a dragon's breath leaves from it): the rig's snout tip (bone "Snout"),
+## else past the end of its head bone (its tip a share of the body's length out along it), else in
+## front of the body, up high.
+func mouth() -> Vector3:
+	if _head_bone == -2:
+		_head_bone = -1
+		if _visual:
+			var sks := _visual.find_children("*", "Skeleton3D", true, false)
+			if not sks.is_empty():
+				_skel = sks[0]
+				_snout_bone = _skel.find_bone("Snout")
+				_head_bone = _skel.find_bone("Head")
+		_head_len = 0.0
+	if _skel and is_instance_valid(_skel) and _snout_bone >= 0:
+		return (_skel.global_transform * _skel.get_bone_global_pose(_snout_bone)).origin
+	if _skel and is_instance_valid(_skel) and _head_bone >= 0:
+		var gp := _skel.global_transform * _skel.get_bone_global_pose(_head_bone)
+		if _head_len == 0.0:
+			_head_len = 0.08 * _model_length()
+		return gp.origin + gp.basis.y.normalized() * _head_len
+	return global_position + Vector3(0, maxf(1.0, nameplate.position.y * 0.7), 0) - global_basis.z * float(data.radius)
+
+
+## The model's length front to back (m, as shown).
+func _model_length() -> float:
+	var aabb := AABB()
+	var first := true
+	for mi: MeshInstance3D in _visual.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var b := mi.global_transform * mi.mesh.get_aabb()
+		aabb = b if first else aabb.merge(b)
+		first = false
+	return maxf(aabb.size.x, aabb.size.z)
 
 
 ## A creature's blow: its attack clip, or the procedural lunge. Returns when it lands (s).

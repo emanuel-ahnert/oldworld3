@@ -10,8 +10,9 @@ extends RefCounted
 const BLEND := 0.2
 const LOOPS := ["idle", "walk", "run"]
 const SHOTS := ["attack", "hit"]
-const EXTRA_ATTACKS := ["attack2", "attack3", "stomp"]   ## other attacks a model may have (the bear's): one
+const EXTRA_ATTACKS := ["attack2", "attack3", "stomp", "breath", "breath_low"]   ## other attacks a model may have (the bear's): one
                                                         ## "attack*" picked each time; "stomp" only asked for by name (the cyclops's Thunder Clap)
+                                                        ## (breath_low: a dragon's breath on a fighter at its feet)
 var _shots: Array = []
 ## Bones that stay on the gait while a one-shot plays on the move: the roots (quadruped Hips,
 ## bug Body, snake Root) and the legs (quadruped FL_up..HR_lo, bug Leg0L_0..).
@@ -28,6 +29,13 @@ var _shot := ""
 var _dead_until := 0.0
 var _skip := 0
 var _acc := 0.0
+var _scene: Node3D
+## The model's bounding sphere (m, measured once it is in the world): a dragon's feet are far
+## out of the picture while its head fills the screen, and a creature counted as unseen there
+## stood frozen in its rest pose (a biter's mouth sticking out of its head).
+var _radius := -1.0
+var _lift := 0.5
+var _posed := false
 
 
 static func _is_leg(bone: String) -> bool:
@@ -42,6 +50,7 @@ static func attach(scene: Node, glb_path: String, with_tree := true) -> Creature
 		return null
 	var ca := CreatureAnim.new()
 	ca.player = players[0]
+	ca._scene = scene as Node3D
 	var json := glb_path.get_basename() + ".json"
 	if FileAccess.file_exists(json):
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(json))
@@ -102,6 +111,10 @@ func _build_tree(scene: Node) -> void:
 	# Advanced by tick() (level of detail by distance and visibility), not every frame.
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	tree.active = true
+	# Idle from the start: the transition has no state until one is asked for, and _state
+	# already says "idle", so a creature that never moved stood in its bare rest pose (no
+	# breathing, a biter's mouth full size and sticking out of its head).
+	tree.set("parameters/loco/transition_request", "idle")
 
 
 func _shot_node(bt: AnimationNodeBlendTree, pick_name: String) -> AnimationNodeOneShot:
@@ -132,11 +145,13 @@ func tick(dt: float, pos: Vector3) -> void:
 	if tree == null:
 		return
 	_acc += dt
+	if _radius < 0.0 and _scene and _scene.is_inside_tree():
+		_measure(pos)
 	var cam := tree.get_viewport().get_camera_3d()
 	var step := 1
-	if cam:
+	if cam and _posed:
 		var d := cam.global_position.distance_to(pos)
-		var seen := cam.is_position_in_frustum(pos + Vector3(0, 0.5, 0)) or d < 4.0
+		var seen := d < 4.0 or _in_view(cam, pos + Vector3(0, _lift, 0), maxf(_radius, 0.5))
 		if (not seen or d > 90.0) and not (dead and _now() < _dead_until):
 			return
 		step = 1 if d < 25.0 else (2 if d < 50.0 else 4)
@@ -145,6 +160,32 @@ func tick(dt: float, pos: Vector3) -> void:
 		return
 	tree.advance(minf(_acc, 1.0))
 	_acc = 0.0
+	_posed = true                    # (the first frame always: never the bare rest pose)
+
+
+
+func _measure(pos: Vector3) -> void:
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in _scene.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var b := mi.global_transform * mi.mesh.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	if first:
+		_radius = 0.5
+		return
+	_radius = box.size.length() * 0.5
+	_lift = box.get_center().y - pos.y
+
+
+## Any part of the sphere in the camera's view (the frustum's planes face outward).
+static func _in_view(cam: Camera3D, c: Vector3, r: float) -> bool:
+	for pl: Plane in cam.get_frustum():
+		if pl.distance_to(c) > r:
+			return false
+	return true
 
 
 static func _now() -> float:

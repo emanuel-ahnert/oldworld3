@@ -154,6 +154,21 @@ Level-1 values; health is Oldworld2's × 4. Abilities in real time (cooldowns in
 | Goblin | Club (auto-attack, 2.0 s); **Sling Stone** from 10–25 m before closing in: power 30, slow 30% for 4 s; 8 s cooldown |
 | Bandit | Quick Stab (auto-attack 1.8 s, 20% crit); **Poisoned Blade** (Poison 15 s, 12 s cooldown); **Smoke Screen** once per fight at 70% health: a 5 m cloud for 9 s; the hero's attacks from inside it miss 50% (Overwhelm answers that) |
 
+**Rare beasts** (`Spawner._spawn_rare`, ZoneTypes `"rare"`; by the zone's seed, out in the
+open far from the village and the roads):
+
+| Beast | Chance per zone | Strength | Attacks and abilities |
+|-------|----------------:|----------|----------------------|
+| Gryphon (Physical, Air; ~4 m long) | 45% | Champion (unnamed), level 5d+1 | Beak thrust (auto-attack, 2.4 s); **Beak Strike**: power 35 and bleeding 15 s, 10 s cooldown |
+| Dragon (~17 m long; red, green, golden, black or blue) | 12% | Boss with a name of its own ("Vyrathax the Crimson"), level 5d+8, twice a boss's health; a dark-red mark on the map | Bite or a foreclaw raked from the outside in (auto-attack, 3.2 s); **Breath** of its element (a cone for 2.4 s at a hero up to 25 m away, standing and aimed at him, down at him at its feet; 15 s cooldown): red fire (burning), green poison, golden light, black shadow (heals it), blue frost (slows) |
+
+Each dragon colour has spells of its own: red **Meteor Rain** (a warning ring, then two waves of
+meteors on the hero's spot, burning), green **Toxic Cloud** (a poison fog 6 m round for 9 s),
+golden **Searing Light** (a column of light, stunned 1.5 s) and **Golden Renewal** (below half
+health heals 12%), black **Terrifying Roar** (stunned 3 s within 25 m) and **Life Drain**, blue
+**Frost Nova** (frost creeps over the ground for 1.6 s, then everything within 10 m is frozen to the ground for 3 s: run out of the frost). They are meant to be gone round, not
+fought, until the hero is far above the zone's level. No bounty is posted on them.
+
 - Auto-attack power for enemies follows the same rule as the hero's (speed × 12) before tier
   damage scaling.
 - Levels in v1: difficulty 1 → levels 1–5; trash at the low end near the settlement, elites at

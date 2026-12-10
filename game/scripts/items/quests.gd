@@ -240,9 +240,9 @@ func _post_champion(z: Zone, round: int) -> bool:
 	var best: Enemy = null
 	var best_n := 1 << 30
 	for e: Enemy in z.enemies:
-		if not is_instance_valid(e) or e.champion == "":
-			continue
-		var slot := maxi(0, e.champion_slot)
+		if not is_instance_valid(e) or e.champion == "" or e.champion_slot < 0:
+			continue                 # (a dragon has a name but no place: no bounty on it)
+		var slot := e.champion_slot
 		var n := int(g.get(str(slot), 0)) * 16 + slot
 		if n < best_n:
 			best_n = n

@@ -144,6 +144,11 @@ func _draw_map() -> void:
 			if _wanted(e, need):
 				if ew.distance_to(_center) < QUEST_SEEN or e.champion != "":
 					_quest_dot(v, _w(ew), e)
+			elif e.data.get("dragon", false):
+				# A dragon: a big dark-red mark with a black heart, to be gone round.
+				v.draw_circle(_w(ew), 7.0, Color(0, 0, 0))
+				v.draw_circle(_w(ew), 5.5, Color(0.75, 0.05, 0.12))
+				v.draw_circle(_w(ew), 2.0, Color(0, 0, 0))
 			elif e.champion != "":
 				v.draw_circle(_w(ew), 5.0, Color(0, 0, 0))
 				v.draw_circle(_w(ew), 3.5, Color(1, 0.55, 0.1))
@@ -311,6 +316,8 @@ func _needed() -> Dictionary:
 
 
 func _wanted(e: Enemy, need: Dictionary) -> bool:
+	if e.data.get("dragon", false):
+		return false                     # (no quest on a dragon: its own mark)
 	if e.rank == "boss":
 		return need.lair
 	if e.champion != "":
