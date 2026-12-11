@@ -1410,6 +1410,17 @@ class DrainRay extends Node3D:
 		l.omni_range = 4.0
 		add_child(l)
 
+	## Where the ray leaves the caster: his left hand (the casting hand) as the animation moves it,
+	## or, without a figure to find it on, a point before his chest.
+	func _hand() -> Vector3:
+		var m = caster.get("model")
+		if m is Humanoid:
+			var h: Vector3 = m.bone_global("LeftHand")
+			if h.is_finite():
+				return h
+		return caster.global_position + Vector3(0, 1.35, 0) - caster.global_basis.z * 0.45
+
+
 	func stop() -> void:
 		_stopping = true
 
@@ -1422,7 +1433,7 @@ class DrainRay extends Node3D:
 		if not is_instance_valid(caster) or not is_instance_valid(target):
 			queue_free()
 			return
-		var a := caster.global_position + Vector3(0, 1.35, 0) - caster.global_basis.z * 0.45
+		var a := _hand()
 		var b: Vector3 = target.aim_point() if target.has_method("aim_point") else target.global_position + Vector3(0, 0.8, 0)
 		var cam := get_viewport().get_camera_3d()
 		var t := Time.get_ticks_msec() / 1000.0
@@ -1514,10 +1525,12 @@ class ShadowForm extends Node3D:
 		pm.radial_accel_max = -0.2
 		(_flames.draw_pass_1 as QuadMesh).size = Vector2(0.16, 0.45)
 		_flames.position.y = 0.1
+		_flames.local_coords = true           # (they go with him as he moves, not left trailing behind)
 		add_child(_flames)
 		_wisps = SpellFx.particles(70, 1.6, 0.6, Color(0.04, 0.0, 0.08, 0.6), Color(0.0, 0.0, 0.0), false, 60.0,
 			Vector2(0.2, 0.6), Vector3(0, 0.5, 0), 0.4)
 		_wisps.position.y = 1.0
+		_wisps.local_coords = true
 		add_child(_wisps)
 		SpellFx.light_rays(global_position + Vector3(0, 1.2, 0), 1.0, SpellFx.SHADOW)
 
@@ -1563,6 +1576,94 @@ class ShadowForm extends Node3D:
 				g.material_override = g.get_meta("shadow_own", null)
 				g.remove_meta("shadow_own")
 		_covered.clear()
+
+
+## Ward of Light: a bubble of golden light round the priest while the ward holds. It swells up
+## round him (overshooting a little), shimmers, glows less as the shield wears down, lights up
+## for a moment with every hit it soaks, and bursts in a flash of sparks when it is used up (or
+## fades when it ends otherwise). It follows `stats.absorb`.
+class WardBubble extends Node3D:
+	const GOLD := Color(1.0, 0.82, 0.4)
+	const RADIUS := 1.05
+	var stats: Combatant
+	var _mat := ShaderMaterial.new()
+	var _mesh := MeshInstance3D.new()
+	var _full := 1.0
+	var _last := 0
+	var _flash := 0.0
+	var _ending := false
+	var _grown := false
+
+	static func start(body: Node3D, p_stats: Combatant) -> WardBubble:
+		var old := body.get_node_or_null("WardBubbleFx")
+		if old:
+			old.queue_free()                  # (a new ward: the old bubble gives way, no burst)
+		var fx := WardBubble.new()
+		fx.name = "WardBubbleFx"
+		fx.stats = p_stats
+		body.add_child(fx)
+		return fx
+
+	func _ready() -> void:
+		_full = maxf(1.0, float(stats.absorb))
+		_last = stats.absorb
+		var sm := SphereMesh.new()
+		sm.radius = RADIUS
+		sm.height = RADIUS * 2.0
+		sm.radial_segments = 48
+		sm.rings = 24
+		_mesh.mesh = sm
+		_mat.shader = preload("res://shaders/ward_bubble.gdshader")
+		_mat.set_shader_parameter("tint", GOLD)
+		_mesh.material_override = _mat
+		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mesh.position.y = 0.95
+		_mesh.scale = Vector3(0.2, 0.2, 0.2)
+		add_child(_mesh)
+		var tw := create_tween()
+		tw.tween_property(_mesh, "scale", Vector3(1.0, 1.12, 1.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func(): _grown = true)
+		_flash = 1.0
+		var sp := SpellFx.particles(24, 0.9, 0.06, Color(1.0, 0.95, 0.75, 1.0), GOLD, true, 180.0, Vector2(0.4, 1.2), Vector3.ZERO, RADIUS * 0.9)
+		sp.position.y = 0.95
+		sp.one_shot = true
+		sp.explosiveness = 0.8
+		add_child(sp)
+
+	func _process(dt: float) -> void:
+		if _ending:
+			return
+		if stats == null or stats.dead or stats.absorb <= 0:
+			_end(stats != null and not stats.dead and _last > 0 and stats.absorb <= 0)
+			return
+		if stats.absorb < _last:
+			_flash = 1.0                         # a hit soaked
+		elif stats.absorb > _last:
+			_full = maxf(_full, float(stats.absorb))
+		_last = stats.absorb
+		_flash = maxf(0.0, _flash - dt * 5.0)
+		_mat.set_shader_parameter("flash", _flash)
+		_mat.set_shader_parameter("strength", clampf(float(stats.absorb) / _full, 0.0, 1.0))
+		# A slow breathing of the bubble.
+		var b := 1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015
+		if _grown:                             # (not while still swelling up)
+			_mesh.scale = Vector3(b, 1.12 * b, b)
+
+	## Used up: it bursts (swells, flashes, sparks fly off); otherwise it just fades.
+	func _end(burst: bool) -> void:
+		_ending = true
+		var tw := create_tween().set_parallel()
+		if burst:
+			_mat.set_shader_parameter("flash", 1.0)
+			tw.tween_property(_mesh, "scale", _mesh.scale * 1.3, 0.25)
+			var sp := SpellFx.particles(40, 0.7, 0.07, Color(1.0, 0.95, 0.75, 1.0), GOLD, true, 180.0, Vector2(2.0, 3.5), Vector3.ZERO, RADIUS)
+			sp.position.y = 0.95
+			sp.one_shot = true
+			sp.explosiveness = 0.95
+			add_child(sp)
+		tw.tween_method(func(f: float): _mat.set_shader_parameter("fade", f), 1.0, 0.0, 0.25 if burst else 0.6)
+		tw.chain().tween_interval(1.0)
+		tw.chain().tween_callback(queue_free)
 
 
 ## Inner Fire (priest passive): holy flames, white-gold, licking up round the priest's body from

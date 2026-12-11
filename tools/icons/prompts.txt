@@ -156,7 +156,9 @@ master_of_arms | a gauntleted fist gripping a gleaming longsword with a second b
 reflective_shield | a radiant golden shield of light with bright rays of light bouncing back off its surface, pale gold background
 mind_blast | an exploding burst of dark purple shadow energy shattering outward like broken glass from a glowing violet core, black background
 mind_flay | a ghostly pale face melting and dripping downward into streams of shadow, deep blue background, blue tones
+mind_control | a pale puppet figure hanging from glowing violet strings held by a shadowy hand above, deep purple and black background
 inner_fire | white-gold holy flames rising in a circle around a bright radiant core of light, warm amber background
+holy_fire | a dark horned silhouette engulfed in searing white-gold holy flames, glowing embers drifting up, deep crimson background
 levitate | a pair of bare feet floating above the ground with soft rings of golden light beneath them, pale sky blue background
 shadowform | a dark shadowy face merging and dissolving into swirling black darkness, black deep blue and purple colors, black background
 spirit_tap | a single greenish glowing ghostly translucent spectral hand with faint green wisps, isolated on a plain pitch black background, black void

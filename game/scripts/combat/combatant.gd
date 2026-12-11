@@ -264,19 +264,21 @@ func add_stack_dot(name: String, duration: float, per_stack: int, source: Combat
 ## renews none (nothing of the earlier ones is lost). One aura, "Deep Wounds (n)".
 const DEEP_SHARE := 0.3
 const DEEP_TICKS := 3
-func add_wound(dealt: int, source: Combatant) -> void:
-	var total := roundi(dealt * DEEP_SHARE)
+## The priest's Holy Fire is the same with its own name and share: add_wound(total, source,
+## "holy_fire", 2), `dealt` then the whole amount to burn.
+func add_wound(dealt: int, source: Combatant, name := "deep_wounds", ticks := DEEP_TICKS) -> void:
+	var total := roundi(dealt * DEEP_SHARE) if name == "deep_wounds" else dealt
 	if total <= 0:
 		return
 	var t := now()
-	var d: Dictionary = dots.get("deep_wounds", {})
+	var d: Dictionary = dots.get(name, {})
 	if d.is_empty():
 		d = {"until": t, "next": INF, "amount": 0, "source": source, "heal": false, "drain": false, "parts": []}
-		dots["deep_wounds"] = d
-	# The whole 30% over the ticks: the remainder on the last ones.
-	(d.parts as Array).append({"next": t + TICK, "left": DEEP_TICKS, "total": total, "dealt": 0})
+		dots[name] = d
+	# The whole amount over the ticks: the remainder on the last one.
+	(d.parts as Array).append({"next": t + TICK, "left": ticks, "ticks": ticks, "total": total, "dealt": 0})
 	d.source = source
-	d.until = maxf(float(d.until), t + DEEP_TICKS * TICK)
+	d.until = maxf(float(d.until), t + ticks * TICK)
 	d["stacks"] = (d.parts as Array).size()
 
 
@@ -363,6 +365,8 @@ var hp_before_hit := 0
 func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	if dead:
 		return
+	if source and body and body.get("controller") != null and source == body.controller.stats:
+		return                         # under the priest's Mind Control: his blows and spells pass it by
 	hp_before_hit = hp
 	# More damage taken from everything while a vulnerability lasts (Shadow Bolt: "dmg_taken").
 	var vul := buff_mult("dmg_taken")
@@ -492,7 +496,7 @@ func _process(dt: float) -> void:
 			for pt: Dictionary in parts:
 				if t >= float(pt.next):
 					pt.next = float(pt.next) + TICK
-					var n := int(pt.total) / DEEP_TICKS
+					var n := int(pt.total) / int(pt.get("ticks", DEEP_TICKS))
 					if int(pt.left) == 1:
 						n = int(pt.total) - int(pt.dealt)            # the last tick: what is left
 					pt.dealt = int(pt.dealt) + n

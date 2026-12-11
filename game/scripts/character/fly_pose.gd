@@ -14,7 +14,7 @@ const KNEE := 42.0                  ## degrees the knees bend (the shins angled 
 const ELBOW := 32.0                 ## degrees the forearms come forward
 
 ## Levitating (the priest's Levitate): upright and calm, the legs hanging nearly straight, toes
-## down, the arms a little out from the body, palms down.
+## down, the arms hanging at his sides (neutral: not bent forward, the weapon not held up).
 var calm := false
 
 var _b := {}
@@ -58,9 +58,7 @@ func _process_modification() -> void:
 			_turn(sk, side[0] + "UpperLeg", _left, 4.0)
 			_turn(sk, side[0] + "LowerLeg", _left, 14.0)
 			_turn(sk, side[0] + "Foot", _left, 35.0)                     # toes pointing down
-			_turn(sk, side[0] + "UpperArm", _fwd, -22.0 * float(side[1]))  # out from the body
-		_turn(sk, "LeftLowerArm", _left, -20.0)
-		_turn(sk, "RightLowerArm", _left, -20.0)
+			_turn(sk, side[0] + "UpperArm", _fwd, -8.0 * float(side[1]))   # a little out from the body
 		return
 	# The whole body tips forward at the hips (the legs swing back with it), the back leans on
 	# top (as SneakPose hunches it), the head comes back up to look ahead.

@@ -115,7 +115,8 @@ const ABILITIES_PRIEST := [
 	{"id": "renewal", "name": "Renewal", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
 	{"id": "mind_blast", "name": "Mind Blast", "key": 7, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 75.0, "element": "Dark", "range": 30.0},
 	{"id": "mind_flay", "name": "Mind Flay", "key": 8, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 26.0, "element": "Dark", "glow": "Dark", "range": 30.0},
-	{"id": "shadowform", "name": "Shadow Form", "key": 9, "level": 6, "mana": 30, "cd": 1.5, "cast": 0.0, "self": true},
+	{"id": "shadowform", "name": "Shadow Form", "key": 9, "level": 6, "mana_pct": 0.5, "cd": 1.5, "cast": 0.0, "self": true},
+	{"id": "mind_control", "name": "Mind Control", "key": 10, "level": 7, "mana": 40, "cd": 30.0, "cast": 1.5, "element": "Dark", "range": 30.0},
 	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 24.0, "element": "Dark", "range": 30.0},
 ]
 
@@ -871,7 +872,7 @@ func enemy_at(screen_pos: Vector2) -> Enemy:
 	var best: Enemy = null
 	var best_score := INF
 	for e in World.enemies:
-		if e.stats.dead or not e.visible:
+		if e.stats.dead or not e.visible or e.controller != null:
 			continue
 		var mid := e.global_position + Vector3(0, 0.9 * float(e.data.get("scale", 1.0)), 0)
 		var dist := camera.global_position.distance_to(mid)
@@ -895,7 +896,7 @@ func _tab_target() -> void:
 	var fwd := -global_transform.basis.z
 	var cands: Array = []
 	for e in World.enemies:
-		if e.stats.dead or not e.visible:
+		if e.stats.dead or not e.visible or e.controller != null:
 			continue
 		var d := e.global_position - global_position
 		d.y = 0
@@ -924,7 +925,7 @@ func _nearest_hostile(max_dist: float) -> Enemy:
 	var best: Enemy = null
 	var best_score := INF
 	for e in World.enemies:
-		if e.stats.dead or not e.visible or e.state == Enemy.State.RETURN:
+		if e.stats.dead or not e.visible or e.state == Enemy.State.RETURN or e.controller != null:
 			continue
 		var d := e.global_position - global_position
 		d.y = 0
@@ -1122,8 +1123,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Can't do that now"
 	if t < float(cooldowns.get(a.id, 0.0)):
 		return "Not ready yet"
-	if stats.has_buff("shadowform") and a.id in SHADOW_NO_HEAL:
-		return "Not in Shadow Form"
+	if stats.has_buff("shadowform") and a.id != "shadowform" and a.get("element", "") != "Dark":
+		return "Not in Shadow Form"              # (only the shadow spells: no Holy spell, heal or ward)
 	if a.id != "battle_horn" and t < gcd_until and not ignore_gcd:
 		return "Not ready yet"
 	if bear and a.id != "bear_form":
@@ -1161,6 +1162,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return ""
 	if target == null or target.stats.dead:
 		return "No target"
+	if a.id == "mind_control" and not target.can_mind_control():
+		return "Already yours" if target.controller == self else "Too strong to control"     # (champions and bosses)
 	var d := _target_distance()
 	if a.has("range") and float(a.range) > 0.0:
 		if d > float(a.range):
@@ -1222,7 +1225,7 @@ func _queue_process() -> void:
 
 
 ## Abilities without the "self" flag that are no attack (they don't start auto-attack).
-const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth"]
+const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth", "mind_control"]
 ## Attacks that don't start (and Gouge stops) the auto-attack: they take the target out.
 const NO_AUTO := ["gouge", "sap"]
 
@@ -1490,6 +1493,7 @@ func _execute(a: Dictionary) -> void:
 		"ward_of_light":
 			stats.absorb = stats.scaled(float(a.heal_power))
 			stats.absorb_reflect = 0.25 if has_passive("Reflective Shield") else 0.0
+			SpellFx.WardBubble.start(self, stats)
 			Audio.sfx("magic")
 		"renewal":
 			stats.add_dot_amount("renewal", 8, stats.scaled(float(a.heal_power)), stats, false, true)
@@ -1650,6 +1654,16 @@ func _execute(a: Dictionary) -> void:
 					e.stats.root_until = Combatant.now() + 8.0
 					SpellFx.bind_feet(e, 8.0, "ice", e.foot_size())
 					e.engage()
+		"mind_control":
+			# Mind Control (priest, level 7): the target fights for him until the fight ends
+			# (Enemy.mind_control; let go in _mc_process). Several at once, one a cast.
+			model.anim.play_shot("release")
+			auto_attacking = false
+			target.mind_control(self)
+			controlled.append(target)
+			set_target(null)
+			stats.mark_combat()
+			Audio.sfx("magic")
 		"polymorph":
 			model.anim.play_shot("release")
 			# One sheep at a time: a new Polymorph turns the last one back.
@@ -1805,6 +1819,10 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true) -> void:
 	stats.mark_combat()
 	if element == "Dark":
 		_shadow_heal(hp0 - maxi(e.stats.hp, 0))
+	if element == "Holy" and has_passive("Holy Fire") and not e.stats.dead:
+		# Holy Fire (priest, level 5): half the hit again, burning over the next 6 s. Every hit a
+		# burn of its own (as Deep Wounds): nothing of an earlier one is lost to a new cast.
+		e.stats.add_wound(roundi(r.amount * HOLY_FIRE_SHARE), stats, "holy_fire", HOLY_FIRE_TICKS)
 	Audio.sfx("crit" if r.crit else "hit", -6.0)
 	if element == "Fire" and has_passive("Firestarter") and not e.stats.dead and not e.stats.dots.has("ignite"):
 		# Firestarter (mage, level 12): whatever a fire spell hits burns (Ignite's burn).
@@ -2280,8 +2298,9 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 ## Shadow Form (priest, level 6): a stance, on until pressed again (a very long buff).
 const SHADOWFORM_TIME := 1.0e7
 const SHADOWFORM_HEAL := 0.2
+const HOLY_FIRE_SHARE := 0.5          ## Holy Fire: of a Holy spell hit, burning on after it
+const HOLY_FIRE_TICKS := 2           ## ... over 2 ticks of 3 s (6 s)
 const SHADOWFORM_CRIT := 0.25          ## + crit chance of his Dark spells in Shadow Form (Combatant.roll_spell)
-const SHADOW_NO_HEAL := ["mend", "renewal"]     ## the heals, refused in Shadow Form
 const MIND_FLAY_BLUE := Color(0.35, 0.6, 1.0)
 const MIND_FLAY_SLOW := 0.3            ## Mind Flay: the target moves at 30% of its speed
 
@@ -2449,12 +2468,26 @@ func _combat_end_check(t: float) -> void:
 	if t - stats.last_combat < 1.0:
 		return
 	for e in World.enemies:
-		if e.state == Enemy.State.CHASE and not e.stats.dead:
+		if e.state == Enemy.State.CHASE and not e.stats.dead and e.controller == null:     # (one of his under Mind Control: not against him)
 			if e.guard_foe == null:
 				stats.mark_combat()           # still after the hero: still fighting
 			return
 	stats.last_combat = -100.0
 
+
+## Mind Control (priest, level 7): the enemies fighting for him. When his fight is over they are
+## let go (and walk home); a dead one or one let go drops off the list.
+var controlled: Array = []
+func _mc_process() -> void:
+	if controlled.is_empty():
+		return
+	if not stats.in_combat() or stats.dead:
+		for e in controlled:
+			if is_instance_valid(e):
+				e.release_control()
+		controlled.clear()
+		return
+	controlled = controlled.filter(func(e): return is_instance_valid(e) and e.controller == self)
 
 ## Tips for a new hero: after the first fight, how to rest.
 func _tips_process() -> void:
@@ -2467,6 +2500,7 @@ func _tips_process() -> void:
 
 func _combat_process(t: float) -> void:
 	_combat_end_check(t)
+	_mc_process()
 	_tips_process()
 	# Demon Armor (warlock, level 4): regenerates 1% max HP every 3 s, always (in combat or not).
 	if has_passive("Demon Armor") and not stats.dots.has("demon_armor"):
@@ -2666,7 +2700,7 @@ func _fight_on() -> bool:
 	if stats.in_combat():
 		return true                   # (a spell only being cast doesn't start it: its hit does)
 	for e in World.enemies:
-		if e.state == Enemy.State.CHASE and not e.stats.dead and e.guard_foe == null:
+		if e.state == Enemy.State.CHASE and not e.stats.dead and e.guard_foe == null and e.controller == null:
 			return true
 	return false
 
@@ -2733,7 +2767,7 @@ func psychosis_spread(dead: Enemy) -> void:
 	if not has_passive("Mass Psychosis"):
 		return
 	for e: Enemy in World.enemies:
-		if not is_instance_valid(e) or e == dead or e.stats.dead or not e.visible or e.is_sheep():
+		if not is_instance_valid(e) or e == dead or e.stats.dead or not e.visible or e.is_sheep() or e.controller != null:
 			continue
 		if e.global_position.distance_to(dead.global_position) < PSYCHOSIS_REACH:
 			mind_pain(e)
@@ -2876,6 +2910,8 @@ func _strike_near(at: Vector3, skip: Enemy, power: float, extra: float) -> void:
 
 
 func on_kill(e: Enemy) -> void:
+	if has_passive("Mass Psychosis") and float(cooldowns.get("mind_control", 0.0)) > Combatant.now():
+		cooldowns.erase("mind_control")              # Mass Psychosis: a kill makes Mind Control ready again
 	if float(cooldowns.get("whirlwind", 0.0)) > Combatant.now():
 		# Every kill takes WHIRL_KILL_CD s off Whirlwind's cooldown.
 		cooldowns["whirlwind"] = float(cooldowns["whirlwind"]) - WHIRL_KILL_CD
@@ -3396,8 +3432,8 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 	if not moving and is_on_floor() and st == "idle" and _yaw_rate > 0.6:
 		st = "walk"
 		rate = clampf(_yaw_rate / TURN_SPEED, 0.4, 1.0) * 0.9
-	if flying() and st in ["walk", "run"]:
-		st = "idle"             # (borne by the wings: no steps)
+	if flying() and st in ["walk", "run", "jump"]:
+		st = "idle"             # (borne up: no steps, and over water, with no floor under him, no jump either)
 		rate = 1.0
 	if camp:
 		st = "sit"

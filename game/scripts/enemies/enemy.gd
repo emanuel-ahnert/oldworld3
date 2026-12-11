@@ -767,6 +767,11 @@ func _physics_process(dt: float) -> void:
 				if not stats.stunned():
 					want = _fear_move(t)
 					speed = data.speed * stats.move_factor() * 0.85
+			elif controller != null:
+				# Mind Control (priest): it fights for him (_mc_move).
+				var mv := _mc_move(dt, t)
+				want = mv[0]
+				speed = mv[1]
 			elif _fighting_guard():
 				# A town guard struck it: it turns on him instead of the hero (Villager._strike),
 				# for as long as he keeps after it. (Guards have no health to lose: the blows only show.)
@@ -791,6 +796,14 @@ func _physics_process(dt: float) -> void:
 								if is_instance_valid(imp) and not imp.stats.dead and not stats.dead:
 									var r := stats.roll_damage(imp.stats, Rules.swing_power(stats.swing_time), true)
 									imp.stats.take_damage(r.amount, r.crit, stats))
+						elif guard_foe is Enemy:
+							# One under the priest's Mind Control: the blow lands on it.
+							var en := guard_foe as Enemy
+							get_tree().create_timer(lands, false).timeout.connect(func():
+								if is_instance_valid(en) and not en.stats.dead and not stats.dead:
+									var r := stats.roll_damage(en.stats, Rules.swing_power(stats.swing_time), true)
+									en.stats.take_damage(r.amount, r.crit, stats)
+									Audio.hit(hit_sound(), r.crit, -6.0, en.surface()))
 						if humanoid:
 							humanoid.anim.play_shot(["attack1", "attack2", "attack3"][randi() % 3])
 			elif p == null or p.stats.dead or (global_position.distance_to(home) > LEASH and t - _last_hurt > LEASH_GRACE \
@@ -2158,7 +2171,7 @@ const THUNDER_CLAP_RADIUS := 8.0
 func _hit_later(delay: float, power: float, label: String) -> void:
 	get_tree().create_timer(delay, false).timeout.connect(func():
 		var p := World.player
-		if stats.dead or state != State.CHASE or p == null or p.stats.dead or stats.stunned():
+		if stats.dead or state != State.CHASE or p == null or p.stats.dead or stats.stunned() or controller != null:
 			return
 		if p.global_position.distance_to(global_position) > float(data.reach) + 2.5:
 			Audio.sfx("miss", -8.0)
@@ -2303,6 +2316,8 @@ func _fighting_guard() -> bool:
 func plate_color() -> Color:
 	if guard_hit:
 		return Color(0.5, 0.5, 0.5)
+	if controller != null:
+		return Color(0.25, 0.75, 0.3)         # under Mind Control: on his side
 	if rank == "boss":
 		return Color(0.62, 0.12, 0.42)
 	return Color(0.85, 0.7, 0.1) if data.behavior == "defensive" else (Color(0.9, 0.42, 0.06) if champion != "" or rank != "" else Color(0.8, 0.1, 0.07))
@@ -2324,6 +2339,10 @@ func _clear_guard_hit() -> void:
 
 
 func _on_died(killer: Combatant) -> void:
+	# Killed by one under the priest's Mind Control: his kill (experience, loot, quests).
+	if killer and killer.body is Enemy and (killer.body as Enemy).controller != null:
+		killer = (killer.body as Enemy).controller.stats
+	_drop_control()
 	state = State.DEAD
 	_rush_end()
 	if humanoid:
@@ -2355,6 +2374,168 @@ func _on_died(killer: Combatant) -> void:
 		(killer.body as Player).on_kill(self)
 	elif guard_hit:
 		World.float_text(global_position + Vector3(0, 2.0, 0), "Guards' kill", Color(0.7, 0.7, 0.7), 32, self)
+
+
+## Mind Control (priest, level 7): `controller` the priest it fights for, or null. It goes for
+## his target (an enemy), else the nearest enemy in the fight, and keeps near him when there is
+## none; an enemy it strikes may turn on it (guard_foe: it has to point back, `_foe`). His blows
+## and spells can't hurt it (Combatant.take_damage). When the fight ends (Player._mc_process) it
+## is let go and walks back home. Its kills are his.
+var controller: Player
+var _foe: Enemy
+var _mc_fx: Node3D
+var _mc_pick := 0.0
+const MC_FOLLOW := 3.5              ## m from the priest it keeps, with nothing to fight
+const MC_REACH := 30.0              ## m from the priest it looks for enemies
+const MC_DRAW := 0.35               ## chance an enemy it strikes turns on it
+
+
+func can_mind_control() -> bool:
+	return not stats.dead and controller == null and stats.tier in ["trash", "elite"] and champion == "" and rank == ""
+
+
+func mind_control(p: Player) -> void:
+	controller = p
+	_foe = null
+	guard_foe = null
+	_rush_end()
+	_charge_until = 0.0
+	_breath_until = 0.0
+	if is_sheep():
+		end_polymorph()
+	state = State.CHASE
+	_swing_at = Combatant.now() + 0.5
+	stats.add_buff("mind_control", 3600.0, {})
+	if _plate_bar:
+		_plate_bar.set_instance_shader_parameter("color", plate_color())
+	# A swirl of shadow over its head, as long as it lasts.
+	_mc_fx = SpellFx.particles(26, 1.1, 0.12, Color(0.75, 0.45, 1.0, 0.9), Color(0.25, 0.05, 0.5, 0.0), true, 180.0,
+		Vector2(0.1, 0.35), Vector3(0, 0.25, 0), 0.25)
+	_mc_fx.local_coords = true
+	add_child(_mc_fx)
+	_mc_fx.global_position = aim_point() + Vector3(0, 0.55 * float(data.get("scale", 1.0)), 0)
+	SpellFx.impact(aim_point(), "Dark", 0.9)
+	World.float_text(global_position + Vector3(0, 2.2, 0), "Mind Control", SpellFx.SHADOW, 32, self)
+
+
+## The fight over: it is itself again and goes back where it came from (no "Evade").
+func release_control() -> void:
+	if controller == null:
+		return
+	_drop_control()
+	if not stats.dead:
+		World.float_text(global_position + Vector3(0, 2.2, 0), "Freed", Color(0.8, 0.8, 0.8), 28, self)
+		state = State.RETURN
+
+
+func _drop_control() -> void:
+	if controller == null:
+		return
+	if controller.target == self:
+		controller.set_target(null)
+	controller = null
+	_foe = null
+	stats.buffs.erase("mind_control")
+	if is_instance_valid(_mc_fx):
+		_mc_fx.emitting = false
+		get_tree().create_timer(1.2, false).timeout.connect(_mc_fx.queue_free)
+	_mc_fx = null
+	if _plate_bar:
+		_plate_bar.set_instance_shader_parameter("color", plate_color())
+
+
+func _mc_valid(e: Enemy) -> bool:
+	return e != null and is_instance_valid(e) and e != self and e.controller == null and not e.stats.dead \
+		and e.state != State.DEAD and e.visible and not e.is_sheep()
+
+
+## Its foe: the priest's target, else the one it fights, else the nearest enemy in the fight.
+func _mc_pick_foe() -> Enemy:
+	var tg = controller.target
+	if tg is Enemy and _mc_valid(tg):
+		return tg
+	if _mc_valid(_foe) and _foe.state == State.CHASE:
+		return _foe
+	var best: Enemy = null
+	var best_d := INF
+	for o in World.enemies:
+		if not _mc_valid(o) or o.state != State.CHASE or o.global_position.distance_to(controller.global_position) > MC_REACH:
+			continue
+		var d := o.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = o
+	return best
+
+
+## The way it goes and how fast, under Mind Control: [direction, speed].
+func _mc_move(dt: float, t: float) -> Array:
+	if not is_instance_valid(controller) or controller.stats.dead:
+		release_control()
+		return [Vector3.ZERO, 0.0]
+	stats.mark_combat()
+	if stats.stunned():
+		return [Vector3.ZERO, 0.0]
+	if t >= _mc_pick or not _mc_valid(_foe):
+		_mc_pick = t + 0.5
+		_foe = _mc_pick_foe()
+	var run: float = data.speed * stats.move_factor()
+	if _foe == null:
+		var to := controller.global_position - global_position
+		to.y = 0.0
+		if to.length() > MC_FOLLOW:
+			_steer_goal = controller.global_position
+			return [to.normalized(), run * (1.3 if to.length() > 10.0 else 1.0)]
+		return [Vector3.ZERO, 0.0]
+	controller.stats.mark_combat()                # (his fight goes on while it fights)
+	var tf := _foe.global_position - global_position
+	tf.y = 0.0
+	var reach := float(data.reach) + 0.45 + float(_foe.data.get("radius", 0.5))
+	if data.has("ranged"):
+		reach = float(data.ranged)
+	if tf.length() > reach:
+		_steer_goal = _foe.global_position
+		_way_used = t
+		return [tf.normalized(), run]
+	_face(tf, dt, 10.0)
+	if t >= _swing_at:
+		_swing_at = t + stats.swing_time / stats.buff_mult("attack_speed")
+		_mc_attack(_foe)
+	return [Vector3.ZERO, 0.0]
+
+
+func _mc_attack(foe: Enemy) -> void:
+	if data.has("ranged"):
+		var el := String(data.get("element", "Ice"))
+		Projectile.spell(global_position + Vector3(0, float(data.get("float", 1.0)), 0), foe, el, func():
+			if stats.dead or not is_instance_valid(foe) or foe.stats.dead:
+				return
+			var r := stats.roll_spell(foe.stats, Rules.swing_power(stats.swing_time), el)
+			foe.stats.take_damage(r.amount, r.crit, stats)
+			_mc_draw(foe))
+		return
+	var delay := _strike()
+	if humanoid:
+		var clip: String = ["attack1", "attack2", "attack3"][randi() % 3]
+		humanoid.anim.play_shot(clip)
+		delay = CharAnimator.impact(clip)
+	var reach := float(data.reach) + 2.5 + float(foe.data.get("radius", 0.5))
+	get_tree().create_timer(delay, false).timeout.connect(func():
+		if stats.dead or controller == null or stats.stunned() or not is_instance_valid(foe) or foe.stats.dead:
+			return
+		if foe.global_position.distance_to(global_position) > reach:
+			Audio.sfx("miss", -8.0)
+			return
+		var r := stats.roll_damage(foe.stats, Rules.swing_power(stats.swing_time), true)
+		foe.stats.take_damage(r.amount, r.crit, stats)
+		Audio.hit(hit_sound(), r.crit, -4.0, foe.surface())
+		_mc_draw(foe))
+
+
+## An enemy it strikes may turn on it (else it keeps after the priest).
+func _mc_draw(foe: Enemy) -> void:
+	if is_instance_valid(foe) and not foe.stats.dead and foe.guard_foe == null and randf() < MC_DRAW:
+		foe.turn_on_guard(self)
 
 
 const PARK_DIST := 155.0          ## m: beyond this an idle or dead enemy's model is parked
