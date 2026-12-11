@@ -1102,7 +1102,9 @@ var _fly_on := false
 
 
 ## Flying (the warlock's wings): the flying pose (FlyPose) eased in or out.
-func set_fly(on: bool) -> void:
+func set_fly(on: bool, calm := false) -> void:
+	if _fly:
+		_fly.calm = calm
 	if on == _fly_on:
 		return
 	_fly_on = on
@@ -1112,6 +1114,7 @@ func set_fly(on: bool) -> void:
 		_fly = FlyPose.new()
 		_fly.name = "FlyPose"
 		_fly.influence = 0.0
+		_fly.calm = calm
 		_skel.add_child(_fly)
 	if _fly_tw:
 		_fly_tw.kill()

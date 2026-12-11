@@ -79,7 +79,7 @@ const CLEARCAST_TIME := 15.0
 const EVOCATION := 0.8
 const BLASTWAVE_RADIUS := 7.0
 ## Polymorph: the target a sheep for POLYMORPH_TIME s (any damage breaks it; Enemy.polymorph).
-const POLYMORPH_TIME := 20.0
+const POLYMORPH_TIME := 50.0
 const FEAR_TIME := 8.0
 const GOUGE_TIME := 6.0
 const SAP_TIME := 25.0
@@ -109,11 +109,13 @@ const ABILITIES_ROGUE := [
 ## self: no target needed.
 const ABILITIES_PRIEST := [
 	{"id": "smite", "name": "Smite", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.8, "power": 45.0, "element": "Holy", "range": 30.0},
-	{"id": "mend", "name": "Mend", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 1.5, "heal": 0.25, "self": true},
+	{"id": "mend", "name": "Mend", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 1.5, "heal_power": 95.0, "self": true},
 	{"id": "holy_burst", "name": "Holy Burst", "key": 3, "level": 2, "mana": 30, "cd": 10.0, "cast": 0.0, "power": 45.0, "element": "Holy", "self": true},
-	{"id": "ward_of_light", "name": "Ward of Light", "key": 4, "level": 3, "mana": 30, "cd": 15.0, "cast": 0.0, "self": true},
-	{"id": "renewal", "name": "Renewal", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "self": true},
-	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 6, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0},
+	{"id": "ward_of_light", "name": "Ward of Light", "key": 4, "level": 3, "mana": 30, "cd": 15.0, "cast": 0.0, "heal_power": 95.0, "self": true},
+	{"id": "renewal", "name": "Renewal", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
+	{"id": "mind_blast", "name": "Mind Blast", "key": 7, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 75.0, "element": "Dark", "range": 30.0},
+	{"id": "mind_flay", "name": "Mind Flay", "key": 8, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 26.0, "element": "Dark", "glow": "Dark", "range": 30.0},
+	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 12.0, "element": "Dark", "range": 30.0},
 ]
 
 ## Paladin: holy melee with mana, a stun, defense and heals.
@@ -170,25 +172,25 @@ const ABILITIES_DRUID := [
 
 ## Per class: base stats at level 1 (health × 4, design/mechanics.md), look and weapon.
 const CLASSES := {
-	"warrior": {"name": "Warrior", "desc": "Tough melee fighter who recovers fast.", "base": {"hp": 480.0, "attack": 14.0, "defense": 13.0, "magic": 4.0, "resistance": 8.0},
+	"warrior": {"name": "Warrior", "desc": "Tough melee fighter with high mobility.", "base": {"hp": 480.0, "attack": 14.0, "defense": 13.0, "magic": 4.0, "resistance": 8.0},
 		"outfit": "res://assets/characters/warrior/plate", "pick": [0, 1, 1, 1, 1], "helmet": true,
 		"weapon": "res://assets/characters/warrior/sword.glb", "swing": 2.6, "affinities": ["Physical"]},
-	"mage": {"name": "Mage", "desc": "Fragile caster of ice, water and fire.", "base": {"hp": 340.0, "attack": 4.0, "defense": 7.0, "magic": 16.0, "resistance": 12.0, "mana": 300.0},
+	"mage": {"name": "Mage", "desc": "Master of frost, fire and the arcane.", "base": {"hp": 340.0, "attack": 4.0, "defense": 7.0, "magic": 16.0, "resistance": 12.0, "mana": 300.0},
 		"outfit": "res://assets/characters/mage/mage", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/staff.glb", "weapon_rot": Vector3.ZERO, "swing": 2.8,
 		"affinities": ["Ice", "Water", "Fire", "Arcane"]},
-	"rogue": {"name": "Rogue", "desc": "Fast striker with poisons and smoke.", "base": {"hp": 380.0, "attack": 14.0, "defense": 9.0, "magic": 5.0, "resistance": 8.0},
+	"rogue": {"name": "Rogue", "desc": "Deadly melee fighter with poisons and dirty tricks.", "base": {"hp": 380.0, "attack": 14.0, "defense": 9.0, "magic": 5.0, "resistance": 8.0},
 		"outfit": "res://assets/characters/rogue/rogue", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/dagger.glb", "offhand": "res://assets/weapons/dagger.glb", "swing": 1.8,
 		"affinities": ["Physical", "Dark"], "crit": 0.12},
-	"priest": {"name": "Priest", "desc": "Holy caster who heals and shields.", "base": {"hp": 380.0, "attack": 4.0, "defense": 8.0, "magic": 13.0, "resistance": 13.0, "mana": 300.0},
+	"priest": {"name": "Priest", "desc": "Spiritual leader of the people, uses methods of darkness and light to achieve his goals.", "base": {"hp": 380.0, "attack": 4.0, "defense": 8.0, "magic": 13.0, "resistance": 13.0, "mana": 300.0},
 		"outfit": "res://assets/characters/priest/priest", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/mace.glb", "swing": 2.4, "affinities": ["Holy"]},
-	"paladin": {"name": "Paladin", "desc": "Holy knight: the toughest defense.", "base": {"hp": 460.0, "attack": 11.0, "defense": 15.0, "magic": 8.0, "resistance": 11.0, "mana": 300.0},
+	"paladin": {"name": "Paladin", "desc": "Holy knight with healing abilities.", "base": {"hp": 460.0, "attack": 11.0, "defense": 15.0, "magic": 8.0, "resistance": 11.0, "mana": 300.0},
 		"outfit": "res://assets/characters/paladin/paladin", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/mace.glb", "shield": "res://assets/weapons/shield.glb", "swing": 2.4,
 		"affinities": ["Physical", "Holy"]},
-	"warlock": {"name": "Warlock", "desc": "Dark caster: curses, drains and decay.", "base": {"hp": 380.0, "attack": 4.0, "defense": 8.0, "magic": 14.0, "resistance": 11.0, "mana": 300.0},
+	"warlock": {"name": "Warlock", "desc": "Dark caster who drains the life of his enemies and destroys them with fire magic.", "base": {"hp": 380.0, "attack": 4.0, "defense": 8.0, "magic": 14.0, "resistance": 11.0, "mana": 300.0},
 		"outfit": "res://assets/characters/warlock/warlock", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/staff_warlock.glb", "weapon_rot": Vector3.ZERO, "swing": 2.8, "affinities": ["Dark"]},
 	"hunter": {"name": "Hunter", "desc": "Archer who wears enemies down from afar.", "base": {"hp": 400.0, "attack": 13.0, "defense": 10.0, "magic": 6.0, "resistance": 9.0, "mana": 300.0},
@@ -198,7 +200,7 @@ const CLASSES := {
 		"outfit": "res://assets/characters/shaman/shaman", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/mace.glb", "shield": "res://assets/weapons/shield.glb", "swing": 2.4,
 		"affinities": ["Air", "Fire", "Water"]},
-	"druid": {"name": "Druid", "desc": "Nature caster: thorns, regrowth, bear form.", "base": {"hp": 400.0, "attack": 9.0, "defense": 10.0, "magic": 13.0, "resistance": 11.0, "mana": 300.0},
+	"druid": {"name": "Druid", "desc": "Synergizes with nature and shapeshifts into animal forms.", "base": {"hp": 400.0, "attack": 9.0, "defense": 10.0, "magic": 13.0, "resistance": 11.0, "mana": 300.0},
 		"outfit": "res://assets/characters/druid/druid", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/staff.glb", "weapon_rot": Vector3.ZERO, "swing": 2.8, "affinities": ["Nature"]},
 }
@@ -746,11 +748,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			cam_yaw -= mm.relative.x * MOUSE_SENS
 		cam_pitch = clampf(cam_pitch - mm.relative.y * MOUSE_SENS, deg_to_rad(-80), deg_to_rad(60))
-	elif event.is_action_pressed("target_next"):
+	elif event is InputEventKey and event.pressed and not event.echo and KeyBinds.slot_for(event as InputEventKey) >= 0:
+		use_ability(KeyBinds.slot_for(event as InputEventKey) + 1)     # the action bars' keys (KeyBinds)
+	elif KeyBinds.action(event, "target_next"):
 		_tab_target()
-	elif event.is_action_pressed("camp"):
+	elif KeyBinds.action(event, "camp"):
 		toggle_camp()
-	elif event.is_action_pressed("auto_attack"):
+	elif KeyBinds.action(event, "auto_attack"):
 		if target and not target.stats.dead:
 			auto_attacking = not auto_attacking
 	elif event is InputEventKey and event.pressed and _zoom_key(event as InputEventKey) != 0:
@@ -758,16 +762,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# of "."); holding repeats. Keypad - and + work too.
 		zoom = clampf(zoom * (1.1 if _zoom_key(event as InputEventKey) > 0 else 0.9), ZOOM_MIN, ZOOM_MAX)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		var k := (event as InputEventKey).physical_keycode
-		if k >= KEY_KP_1 and k <= KEY_KP_6:
-			k = k - KEY_KP_1 + KEY_1
-		if k >= KEY_1 and k <= KEY_6:
-			use_ability(k - KEY_1 + 1)
-		elif k >= KEY_F1 and k <= KEY_F6:
-			use_ability(k - KEY_F1 + BAR + 1)          # the second bar
-		elif k == KEY_F or k == KEY_R:
-			use_ability(5 if k == KEY_F else 6)       # F and R: slots 5 and 6 too (near WASD)
-		elif k == KEY_G:
+		var ke := event as InputEventKey
+		if ke.physical_keycode == KEY_G and KeyBinds.mods_of(ke) == 0:
 			use_potion()
 
 
@@ -789,7 +785,7 @@ func _autorun_input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
-	if event.is_action("autorun"):
+	if event.is_action("autorun") and KeyBinds.slot_for(event as InputEventKey) < 0:
 		autorun = not autorun
 		return
 	if not autorun:
@@ -802,19 +798,9 @@ func _autorun_input(event: InputEvent) -> void:
 	autorun = false
 
 
-## The action bar slot (1-12) a key presses (1-6, the keypad's, F and R; F1-F6 the second
-## bar), 0 for none.
+## The action bar slot (1-12) a key presses (KeyBinds), 0 for none.
 func _ability_key(ev: InputEventKey) -> int:
-	var k := ev.physical_keycode
-	if k >= KEY_F1 and k <= KEY_F6:
-		return k - KEY_F1 + BAR + 1
-	if k >= KEY_KP_1 and k <= KEY_KP_6:
-		k = k - KEY_KP_1 + KEY_1
-	if k >= KEY_1 and k <= KEY_6:
-		return k - KEY_1 + 1
-	if k == KEY_F or k == KEY_R:
-		return 5 if k == KEY_F else 6
-	return 0
+	return KeyBinds.slot_for(ev) + 1
 
 
 func _zoom_key(e: InputEventKey) -> int:
@@ -991,9 +977,9 @@ const SLOTS := 12
 var loadout: Array = []
 
 
-## The key of slot i (0-based) as shown: "1".."6", "F1".."F6".
+## The keys of slot i (0-based) as shown: "1", "5 or F", "Shift+2", "—" (KeyBinds).
 static func key_name(i: int) -> String:
-	return str(i + 1) if i < BAR else "F%d" % (i - BAR + 1)
+	return KeyBinds.slot_text(i)
 
 
 func reset_loadout() -> void:
@@ -1300,6 +1286,8 @@ func use_ability(key: int) -> void:
 			_channel_fx = SpellFx.Blizzard.start(Vector3(c.x, World.height_at(c.x, c.z), c.z), BLIZZARD_RADIUS)
 		elif a.id == "drain_life":
 			_channel_fx = SpellFx.DrainRay.start(self, target)
+		elif a.id == "mind_flay":
+			_channel_fx = SpellFx.DrainRay.start(self, target, SpellFx.SHADOW, 2)
 		elif a.id == "evocation":
 			casting.next = t + float(a.tick)
 			casting.n = 0
@@ -1473,8 +1461,10 @@ func _execute(a: Dictionary) -> void:
 			_set_bear(not bear)
 		"mend", "healing_light":
 			model.anim.play_shot("release")
-			stats.heal(roundi(stats.max_hp * float(a.heal)))
-			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % roundi(stats.max_hp * float(a.heal)), Color(0.4, 1, 0.4), 44, self)
+			# Mend heals a set amount (its heal_power, grown with Magic); Healing Light a share of max health.
+			var healed := stats.scaled(float(a.heal_power)) if a.has("heal_power") else roundi(stats.max_hp * float(a.heal))
+			stats.heal(healed)
+			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % healed, Color(0.4, 1, 0.4), 44, self)
 			Audio.sfx("heal")
 		"holy_burst":
 			model.anim.play_shot("release")
@@ -1485,14 +1475,24 @@ func _execute(a: Dictionary) -> void:
 					_spell_hit(e, float(a.power), "Holy")
 					e.engage()
 		"ward_of_light":
-			stats.absorb = roundi(stats.max_hp * 0.25)
+			stats.absorb = stats.scaled(float(a.heal_power))
+			stats.absorb_reflect = 0.25 if has_passive("Reflective Shield") else 0.0
 			Audio.sfx("magic")
 		"renewal":
-			stats.add_dot("renewal", 24.0, 0.04, stats, true)
+			stats.add_dot_amount("renewal", 8, stats.scaled(float(a.heal_power)), stats, false, true)
 			Audio.sfx("heal", -4.0)
+		"mind_blast":
+			# Mind Blast: no missile, a blast of dark power in the target's head (dark rays).
+			model.anim.play_shot("release")
+			SpellFx.light_rays(target.aim_point(), target.foot_size(), SpellFx.SHADOW)
+			SpellFx.impact(target.aim_point(), "Dark", 0.7)
+			_spell_hit(target, float(a.power), "Dark")
+			Audio.sfx("magic", -2.0, 0.7)
+			target.engage()
 		"mind_pain":
 			model.anim.play_shot("release")
-			target.stats.add_dot(a.id, 24.0, 0.04, stats)
+			# A set amount a tick: rolled once from its power (Magic, the target's Resistance).
+			target.stats.add_dot_amount(a.id, 8, stats.roll_spell(target.stats, float(a.power), "Dark").amount, stats)
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"wither", "siphon_life":
@@ -1731,6 +1731,12 @@ func _bolt(a: Dictionary) -> void:
 	model.anim.play_shot("release")
 	var ice: bool = a.element == "Ice"
 	Audio.sfx("water" if ice else ("magic" if a.element in ["Holy", "Dark"] else "fireball"), -4.0)
+	if a.id == "smite":
+		# Smite: no missile, it strikes at once: golden rays burst out of the target.
+		SpellFx.light_rays(e.aim_point(), e.foot_size())
+		_spell_hit(e, float(a.power), a.element)
+		e.engage()
+		return
 	if a.id == "moonbeam":
 		# A column of moonlight comes down on the target.
 		SpellFx.beam(e.global_position)
@@ -1833,12 +1839,12 @@ func _cast_process(t: float, moving: bool) -> void:
 			message.emit("Interrupted")
 		elif t >= float(casting.end):
 			_end_channel()
-		elif casting.a.id in ["drain_life", "arcane_missiles"] and not _drain_holds(casting.target):
+		elif casting.a.id in ["drain_life", "arcane_missiles", "mind_flay"] and not _drain_holds(casting.target):
 			_end_channel()                  # (the target dead, gone out of range or behind a wall)
 		elif t >= float(casting.next):
 			casting.next = float(casting.next) + float(casting.a.tick)
 			_channel_tick(casting.a, casting.center)
-		if not casting.is_empty() and casting.a.id in ["drain_life", "arcane_missiles"] and is_instance_valid(casting.target):
+		if not casting.is_empty() and casting.a.id in ["drain_life", "arcane_missiles", "mind_flay"] and is_instance_valid(casting.target):
 			_face(casting.target.global_position)    # turned to his victim, wherever it runs (feared)
 		return
 	var e: Enemy = casting.target
@@ -1900,6 +1906,12 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 				var amt := maxi(1, hp0 - maxi(e.stats.hp, 0))
 				stats.heal(amt)
 				World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % amt, Color(0.45, 1.0, 0.45), 32, self)
+		"mind_flay":
+			# Mind Flay: Drain Life's ray without the healing, so harder: Dark damage every second.
+			var e: Enemy = casting.target
+			if _drain_holds(e):
+				_spell_hit(e, float(a.power), "Dark", false)
+				e.engage()
 		"arcane_missiles":
 			# One missile a second at the target, each a spell hit of its own.
 			var e: Enemy = casting.target
@@ -2242,6 +2254,23 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		e.engage(), en)
 
 
+## Inner Fire (priest passive, level 6): entering combat blesses him: Holy damage +10%, damage
+## taken -10%, for INNER_FIRE_CHARGES hits taken (Combatant.take_damage spends them); holy flames
+## burn round him while it lasts (SpellFx.InnerFire). A new fight renews it.
+const INNER_FIRE_CHARGES := 20
+var _inner_was_combat := false
+
+
+func _inner_fire_process() -> void:
+	var fight := stats.in_combat() and not stats.dead
+	if fight and not _inner_was_combat and has_passive("Inner Fire"):
+		stats.add_buff("inner_fire", 600.0, {"holy": 1.1, "dmg_taken": 0.9, "charges": INNER_FIRE_CHARGES})
+		SpellFx.InnerFire.start(self, stats)
+		Audio.sfx("magic", -6.0, 1.3)
+		World.float_text(global_position + Vector3(0, 2.4, 0), "Inner Fire", Color(1.0, 0.85, 0.45), 32, self)
+	_inner_was_combat = fight
+
+
 ## Shaman (level 4): entering combat puts down a Wrath Totem (Magic +25% nearby) and a Healing
 ## Stream Totem (heals 4% of max HP every 3 s), for 30 s (Oldworld2's totems).
 func _totem_process(t: float) -> void:
@@ -2410,6 +2439,7 @@ func _combat_process(t: float) -> void:
 	else:
 		_ring.visible = false
 	_totem_process(t)
+	_inner_fire_process()
 	if stats.in_combat():
 		_combo_t = t
 	elif combo > 0 and t - _combo_t > COMBO_KEEP:
@@ -3106,7 +3136,8 @@ func _physics_process(dt: float) -> void:
 		stats.wading = false               # (over the water on his wings: not slowed, no ripples)
 	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed") \
 		* (1.2 if has_passive("Superior Specimen") else 1.0) \
-		* (1.2 if has_passive("Demonic Mastery") else 1.0)         # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16)
+		* (1.2 if has_passive("Demonic Mastery") else 1.0) \
+		* (1.3 if has_passive("Levitate") else 1.0)               # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16); 30%: the priest's Levitate (perk, level 4)
 	# Sprint forward or sideways (strafing), not backward.
 	var moving := local.length() > 0.01 and fwd >= 0.0
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
@@ -3123,6 +3154,8 @@ func _physics_process(dt: float) -> void:
 		var drain := 0.2 if has_passive("Improved Sprint") else 1.0
 		if has_passive("Superior Specimen"):
 			drain *= 0.5                # warrior perk (level 4): sprinting tires half as fast
+		if has_passive("Levitate"):
+			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
 		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)
 		_fel_stamina()
 	else:
@@ -4029,6 +4062,12 @@ func flying() -> bool:
 	return _fly_h > 0.12
 
 
+## Borne up while sprinting: the warlock's wings (Demonic Mastery) or the priest's Levitate
+## (perk, level 4: the same hover, no wings, upright).
+func _hovers() -> bool:
+	return has_passive("Demonic Mastery") or has_passive("Levitate")
+
+
 ## Wedged in: in a crease where a steep slope meets another surface (the foot of a
 ## mountain against a boulder or a second slope, a dungeon's corner where the floor curves up
 ## into the wall) the capsule could sink into the collision, the feet under the ground, and
@@ -4239,7 +4278,7 @@ const FLOOR_SLOPE := 45.0             ## degrees of slope he can walk up
 const FLY_SLOPE := 60.0               ## ... and fly up (Demonic Mastery)
 
 func _fly_process(dt: float) -> void:
-	var up := has_passive("Demonic Mastery") and sprinting and camp == null and not stats.dead and not bear
+	var up := _hovers() and sprinting and camp == null and not stats.dead and not bear
 	# A sprint flickering on and off (stamina at its end, Fel Stamina topping it up) mustn't bounce
 	# him: up only after sprinting a moment, down only after not sprinting a moment.
 	if up:
@@ -4256,7 +4295,7 @@ func _fly_process(dt: float) -> void:
 	# On his wings he climbs steeper slopes (FLY_SLOPE degrees, on foot FLOOR_SLOPE).
 	floor_max_angle = deg_to_rad(FLY_SLOPE if _fly_want else FLOOR_SLOPE)
 	if model:
-		model.set_fly(_fly_want)         # the flying pose: leaning forward, legs hanging, arms bent
+		model.set_fly(_fly_want, has_passive("Levitate"))     # the flying pose (levitating: upright, calm)
 	# A spring, a little under-damped (lift-off overshoots a bit, landing bumps once), stepped in
 	# small fixed slices: in one step per frame, a slow frame swung it ever wider (he leapt up and
 	# down and went on doing so).
@@ -4293,7 +4332,9 @@ func _fly_bob() -> float:
 	var up := clampf(_fly_h / HOVER, 0.0, 1.0)
 	if up <= 0.0:
 		return 0.0
-	var ph := _wings.beat_phase() if _wings != null else Time.get_ticks_msec() / 1000.0 * 1.5 * TAU
+	if _wings == null:
+		return sin(Time.get_ticks_msec() / 1000.0 * 0.7 * TAU) * FLY_BOB * 0.5 * up     # levitating: a slow float
+	var ph := _wings.beat_phase()
 	return -sin(ph - 0.5) * FLY_BOB * up
 
 

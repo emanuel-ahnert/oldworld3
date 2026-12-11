@@ -84,7 +84,7 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 ## 6. UI
 
 - Hero frame (health, rage), target frame (name, level, health, elite marker), two action bars
-  (main 1–6, upper F1–F6, both filled in the abilities menu, N) with cooldown sweeps, cast bar, XP bar, money, floating combat text, zone name on entering.
+  (main 1–6, upper F1–F6 by default, both filled in the abilities menu, N, where "Set keys" binds any key with Shift, Ctrl or Alt to a slot: KeyBinds) with cooldown sweeps, cast bar, XP bar, money, floating combat text, zone name on entering.
 - Main menu: Continue, New game (seed), Settings, Quit.
 - Minimap (top right: roads, lakes, the sea, settlement, shrines, crossings, enemies, champion;
   off the map, an arrow at its rim points to the zone's town) and a world map (M) of the zones

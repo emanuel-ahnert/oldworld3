@@ -1234,13 +1234,19 @@ func _process(_dt: float) -> void:
 		player.velocity.y = Player.JUMP_VELOCITY      # test: a jump (screenshot it mid-air)
 	BushEyes.test = args.has("eyes")
 	if args.has("keys") and _frame >= 40 and (_frame - 40) % 4 == 0:
-		# Test: press keys one after another (--keys down,down,space).
+		# Test: press keys one after another (--keys down,down,space; --keys k,alt+3).
 		var list: PackedStringArray = String(args["keys"]).split(",")
 		var i := (_frame - 40) / 4
 		if i < list.size():
+			# (Modifiers before the key: "shift+1", "alt+f2"; a letter or digit by itself.)
 			var ev := InputEventKey.new()
+			var parts := list[i].split("+")
+			var key := parts[parts.size() - 1]
+			ev.shift_pressed = "shift" in parts
+			ev.ctrl_pressed = "ctrl" in parts
+			ev.alt_pressed = "alt" in parts
 			ev.keycode = {"up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "space": KEY_SPACE,
-				"esc": KEY_ESCAPE, "p": KEY_P}.get(list[i], KEY_NONE)
+				"esc": KEY_ESCAPE}.get(key, OS.find_keycode_from_string(key.to_upper()) if key.length() <= 3 else KEY_NONE)
 			ev.physical_keycode = ev.keycode
 			ev.pressed = true
 			Input.parse_input_event(ev)
@@ -2257,6 +2263,8 @@ func _process(_dt: float) -> void:
 				if bi >= 0:
 					print("SIT bone %s %.3f" % [bn, (sk.global_transform * sk.get_bone_global_pose(bi)).origin.y - g])
 			print("SIT %s: lowest %s %.3f m above ground, hips %.3f, hero %.3f" % [sk.name, lows, low, (sk.global_transform * sk.get_bone_global_pose(hips)).origin.y - g if hips >= 0 else -1.0, player.global_position.y - g])
+	if args.has("clearcast") and _frame == 30:
+		player.stats.add_buff("clearcasting", Player.CLEARCAST_TIME, {})     # test: Clearcasting's icon
 	if args.has("camp") and _frame == (40 if args.has("slope") else 30):
 		player.stats.hp = player.stats.max_hp / 4                 # test: rest at a fire
 		player.toggle_camp()

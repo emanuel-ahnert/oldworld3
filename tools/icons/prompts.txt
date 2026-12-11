@@ -42,7 +42,7 @@ mend | two glowing hands of light closing a wound with golden sparkles, warm cre
 holy_burst | a radiant burst of white and gold holy light, bright gold background
 ward_of_light | a glowing golden shield made of light, pale gold background
 renewal | a golden leaf sprouting with a soft glow of renewing light, light green-gold background
-mind_pain | a glowing purple brain-shaped swirl of psychic pain lightning, dark violet background
+mind_pain | a grinning blood-red skull glowing with pain, bright yellow background
 # --- Paladin
 righteous_strike | a golden war hammer glowing with holy white light, sparks flying, royal blue background
 holy_seal | a glowing golden holy rune seal stamped in light, deep blue background
@@ -153,3 +153,8 @@ superior_specimen | a muscular warrior's flexed arm with a bronze armband, wind 
 deep_wounds | a deep jagged sword wound torn open in red flesh with dark blood welling and running from it in streams, dark crimson background
 rampage | two crossed bloody battle axes over a roaring red flame of fury, dark red background
 master_of_arms | a gauntleted fist gripping a gleaming longsword with a second blurred blade swinging behind it, golden sparks of a critical hit, dark steel blue background
+reflective_shield | a radiant golden shield of light with bright rays of light bouncing back off its surface, pale gold background
+mind_blast | an exploding burst of dark purple shadow energy shattering outward like broken glass from a glowing violet core, black background
+mind_flay | a ghostly pale face melting and dripping downward into streams of shadow, deep blue background, blue tones
+inner_fire | white-gold holy flames rising in a circle around a bright radiant core of light, warm amber background
+levitate | a pair of bare feet floating above the ground with soft rings of golden light beneath them, pale sky blue background

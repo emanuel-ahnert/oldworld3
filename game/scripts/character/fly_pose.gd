@@ -13,6 +13,10 @@ const THIGH := 4.0                  ## degrees the thighs trail back further
 const KNEE := 42.0                  ## degrees the knees bend (the shins angled back)
 const ELBOW := 32.0                 ## degrees the forearms come forward
 
+## Levitating (the priest's Levitate): upright and calm, the legs hanging nearly straight, toes
+## down, the arms a little out from the body, palms down.
+var calm := false
+
 var _b := {}
 var _left := Vector3.RIGHT          ## body directions in skeleton space (rest pose)
 var _up := Vector3.UP
@@ -24,7 +28,7 @@ func _ready() -> void:
 	if sk == null:
 		return
 	for n in ["Hips", "Spine", "Chest", "Neck", "Head", "LeftUpperLeg", "LeftLowerLeg", "RightUpperLeg", "RightLowerLeg",
-			"LeftLowerArm", "RightLowerArm"]:
+			"LeftLowerArm", "RightLowerArm", "LeftUpperArm", "RightUpperArm", "LeftFoot", "RightFoot"]:
 		_b[n] = sk.find_bone(n)
 	var rest := func(n: String) -> Vector3: return sk.get_bone_global_rest(sk.find_bone(n)).origin
 	_left = (rest.call("LeftUpperArm") - rest.call("RightUpperArm")).normalized()
@@ -47,6 +51,16 @@ func _turn(sk: Skeleton3D, n: String, axis: Vector3, deg: float) -> void:
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or _b.is_empty():
+		return
+	if calm:
+		_turn(sk, "Hips", _left, 3.0)
+		for side in [["Left", 1.0], ["Right", -1.0]]:
+			_turn(sk, side[0] + "UpperLeg", _left, 4.0)
+			_turn(sk, side[0] + "LowerLeg", _left, 14.0)
+			_turn(sk, side[0] + "Foot", _left, 35.0)                     # toes pointing down
+			_turn(sk, side[0] + "UpperArm", _fwd, -22.0 * float(side[1]))  # out from the body
+		_turn(sk, "LeftLowerArm", _left, -20.0)
+		_turn(sk, "RightLowerArm", _left, -20.0)
 		return
 	# The whole body tips forward at the hips (the legs swing back with it), the back leans on
 	# top (as SneakPose hunches it), the head comes back up to look ahead.

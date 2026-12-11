@@ -31,7 +31,7 @@ const TEXT := {
 	"mage:Ice Bolt": "Cast 2.0 s, 30 m: an Ice projectile (power 55{spell:55:Ice}); slows the target by 40% for 6 s",
 	"mage:Ignite": "Instant, 30 m: sets the target on fire, 5% of its max health every 3 s for 24 s (40% in all)",
 	"mage:Mana Shield": "For 20 s half of the damage you take is soaked by your mana: what is soaked, as a share of your max health, costs half that share of your max mana (it ends early when the mana runs out)",
-	"mage:Polymorph": "Cast 1.5 s: turns the target into a sheep for 20 s. It wanders about, can't attack and heals 20% of its health a second; any damage turns it back (and it comes for you). One sheep at a time: a new Polymorph frees the last one",
+	"mage:Polymorph": "Cast 1.5 s: turns the target into a sheep for 50 s. It wanders about, can't attack and heals 20% of its health a second; any damage turns it back (and it comes for you). One sheep at a time: a new Polymorph frees the last one",
 	"paladin:Devotion": "Your Defense +25% for 60 s",
 	"paladin:Divine Shield": "You take no damage at all for 6 s",
 	"paladin:Healing Light": "Cast 2.0 s: heals 30% of your max health{hp:0.3}",
@@ -39,11 +39,13 @@ const TEXT := {
 	"paladin:Judgment Hammer": "A hammer blow, Holy damage (power 30{phys:30:Holy}), that stuns the target for 2.5 s",
 	"paladin:Righteous Strike": "A melee strike, Holy damage (power 50{phys:50:Holy})",
 	"priest:Holy Burst": "Instant: holy light bursts out to 8 m around you, Holy damage (power 45{spell:45:Holy}) to every enemy in it",
-	"priest:Mend": "Cast 1.5 s: heals 25% of your max health{hp:0.25}",
-	"priest:Mind Pain": "Instant, 30 m: Dark damage over time, 4% of the target's max health every 3 s for 24 s (32% in all)",
-	"priest:Renewal": "Instant: heals 4% of your max health{hp:0.04} every 3 s for 24 s (32% in all{hp:0.32})",
-	"priest:Smite": "Cast 1.8 s, 30 m, no mana: a Holy bolt (power 45{spell:45:Holy})",
-	"priest:Ward of Light": "Instant: a ward that soaks up the next 25% of your max health{hp:0.25} in damage",
+	"priest:Mind Blast": "Cast 1.5 s, 30 m: destroys the target's mind with a blast of dark power, Dark damage (power 75{spell:75:Dark})",
+	"priest:Mind Flay": "Channelled 6 s, 30 m: shadow tears at the target's mind, Dark damage every second (power 26{spell:26:Dark} a tick, 6 ticks). Moving ends it",
+	"priest:Mend": "Cast 1.5 s: heals {heal:95} health",
+	"priest:Mind Pain": "Instant, 30 m: Dark damage every 3 s for 24 s (power 12{spell:12:Dark} a tick)",
+	"priest:Renewal": "Instant: heals {heal:15} health every 3 s for 24 s ({heal:120} in all)",
+	"priest:Smite": "Cast 1.8 s, 30 m, no mana: strikes the target with holy light at once, golden rays bursting out of it (power 45{spell:45:Holy})",
+	"priest:Ward of Light": "Instant: a ward that soaks up the next {heal:95} damage",
 	"rogue:Cheap Shot": "A low blow (power 10{phys:10}) that stuns the target for 3 s. Gives a combo point",
 	"rogue:Gut Slash": "A deep slash, Physical damage (power 75{phys:75}). Gives a combo point",
 	"rogue:Knife Throw": "A thrown knife, 5–25 m: Physical damage (power 45{phys:45}). Gives a combo point",
@@ -96,6 +98,8 @@ const PASSIVES := {
 		[12, "Killing Spree", "Killing an enemy fills your energy and gives you +50% speed and +30% damage for 5 s."],
 		[14, "Blade Flurry", "Your melee hits have a 50% chance to strike another enemy nearby as well."]],
 	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Auto Shot, Steady Shot, Venom Arrow, Volley) slows its target by 60% for 4 s."]],
+	"priest": [[4, "Reflective Shield", "Ward of Light reflects 25% of the damage it absorbs back to the attacker."],
+		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% Holy damage dealt and 10% less damage taken, for the next 20 hits you take."]],
 	"druid": [[4, "Thorns", "Enemies hitting you in melee take 7% of your max health{hp:0.07} in damage."]],
 }
 
@@ -111,6 +115,7 @@ const PERKS := {
 		[14, "Arcane Domination", "All the damage you deal is 10% higher, and every killing blow lengthens Arcane Power by 5 s."]],
 	"warlock": [[3, "Fel Stamina", "Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
+	"priest": [[4, "Levitate", "You move 30% faster; sprinting, you levitate a little above the ground and use up no stamina."]],
 }
 
 
@@ -129,7 +134,7 @@ static func describe(cls: String, a: Dictionary, key: Variant = -1) -> String:
 		parts.append(cost)
 	if cd > 0.0:
 		parts.append(("%d s cooldown" % roundi(cd)) if cd < 60.0 else ("%d min cooldown" % roundi(cd / 60.0)))
-	var k := (" (%s)" % key) if key is String else ("" if int(key) == 0 else " (%d)" % (int(key) if int(key) > 0 else int(a.key)))
+	var k := ((" (%s)" % key) if key != "—" else "") if key is String else ("" if int(key) == 0 else " (%d)" % (int(key) if int(key) > 0 else int(a.key)))
 	return "%s%s\n%s\n%s" % [a.name, k, ", ".join(parts), fill(TEXT.get("%s:%s" % [cls, a.name], ""))]
 
 
@@ -193,17 +198,19 @@ static func describe_aura(id: String, name: String, left: float) -> String:
 
 ## The placeholders ({hp:…}, {phys:…}, {spell:…}) filled in from the hero (World.player).
 static func fill(text: String) -> String:
-	var re := RegEx.create_from_string("\\{(hp|phys|spell):([0-9.]+)(?::(\\w+))?\\}")
+	var re := RegEx.create_from_string("\\{(hp|phys|spell|heal):([0-9.]+)(?::(\\w+))?\\}")
 	var hero: Player = World.player if is_instance_valid(World.player) else null
 	var out := text
 	for m in re.search_all(text):
-		var rep := ""
+		var rep := m.get_string(2) if m.get_string(1) == "heal" else ""     # (a heal's number as such without a hero)
 		if hero:
 			var st: Combatant = hero.stats
 			var v := float(m.get_string(2))
 			match m.get_string(1):
 				"hp":
 					rep = " (%d)" % maxi(1, roundi(st.max_hp * v))
+				"heal":
+					rep = "%d" % st.scaled(v)          # a set amount grown with Magic (Combatant.scaled)
 				"phys", "spell":
 					var d := estimate(st, m.get_string(1) == "spell", v, m.get_string(3) if m.get_string(3) != "" else "Physical")
 					rep = ": %d–%d damage" % [d.x, d.y]

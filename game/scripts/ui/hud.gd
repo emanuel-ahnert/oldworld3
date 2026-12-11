@@ -94,7 +94,7 @@ class CombatIcon extends Control:
 
 const HELP := """W/S forward/back   A/D turn (strafe with right mouse)   Q/E strafe   Space jump   Shift sprint
 left drag look   right drag steer   middle button re-center + autorun   both buttons run   wheel or - / . zoom   Tab target
-T auto-attack   Num Lock, middle or mouse 4 autorun   1–6 abilities (F, R: 5, 6), F1–F6 the upper bar   G potion   C camp   B bags   M map   N abilities
+T auto-attack   Num Lock, middle or mouse 4 autorun   1–6 abilities (F, R: 5, 6), F1–F6 the upper bar (keys set in N)   G potion   C camp   B bags   M map   N abilities
 right-click enemy attack   H hide help   Esc clear target / menu"""
 
 
@@ -180,8 +180,7 @@ func _label(pos: Vector2, size: int, parent: Node = null) -> Label:
 	l.position = pos
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", Color(1, 1, 1))
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-	l.add_theme_constant_override("outline_size", 5)
+	Game.text_outline(l, size)
 	(parent if parent else self).add_child(l)
 	return l
 
@@ -347,13 +346,41 @@ var _stealth: Control
 
 
 func _build_stealth() -> void:
-	var tex := Icons.get_icon("stealth")
-	if tex == null:
+	_stealth = _top_icon("stealth", Color(0.62, 0.45, 0.9), 12)     # where the crossed swords show in a fight (never both)
+
+
+## Clearcasting (mage): its icon under the crossed swords while the free spell waits, the
+## seconds left on it; it pops in when it procs.
+var _clearcast: Control
+var _clearcast_time: Label
+
+
+func _build_clearcast() -> void:
+	_clearcast = _top_icon("clearcasting", Color(0.55, 0.75, 1.0), 74)
+	if _clearcast == null:
 		return
+	_clearcast.pivot_offset = Vector2(42, 42)
+	_clearcast_time = Label.new()
+	_clearcast_time.add_theme_font_size_override("font_size", 18)
+	_clearcast_time.add_theme_color_override("font_color", Color(1, 1, 1))
+	Game.text_outline(_clearcast_time, 18)
+	_clearcast_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_clearcast_time.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_clearcast_time.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clearcast.get_child(0).add_child(_clearcast_time)
+	_clearcast_time.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_clearcast_time.offset_right = -3
+
+
+## A big framed icon in the top middle of the screen (hidden at first), `top` px from the top.
+func _top_icon(icon_name: String, border: Color, top: int) -> Control:
+	var tex := Icons.get_icon(icon_name)
+	if tex == null:
+		return null
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.04, 0.08, 0.7)
-	sb.border_color = Color(0.62, 0.45, 0.9)
+	sb.border_color = border
 	sb.set_border_width_all(3)
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(3)
@@ -361,8 +388,8 @@ func _build_stealth() -> void:
 	p.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	p.offset_left = -42
 	p.offset_right = 42
-	p.offset_top = 12                 # where the crossed swords show in a fight (never both)
-	p.offset_bottom = 96
+	p.offset_top = top
+	p.offset_bottom = top + 84
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon := TextureRect.new()
 	icon.texture = tex
@@ -373,7 +400,7 @@ func _build_stealth() -> void:
 	p.add_child(icon)
 	p.visible = false
 	add_child(p)
-	_stealth = p
+	return p
 
 
 ## The rogue's combo points: five round pips under the energy bar (lit: gathered), the frame
@@ -471,8 +498,7 @@ func _show_auras(row: HFlowContainer, s: Combatant) -> void:
 		box.add_child(icon)
 		var l := Label.new()
 		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-		l.add_theme_constant_override("outline_size", 4)
+		Game.text_outline(l, 13)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		l.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -539,7 +565,7 @@ func _build_action_bar() -> void:
 		slot.add_theme_stylebox_override("panel", sb)
 		bar.add_child(slot)
 		var key := _label(Vector2(5, 1), 14, slot)
-		key.text = Player.key_name(i) + ({4: " F", 5: " R"}.get(i, "") as String)        # F and R work for 5 and 6 too
+		key.text = KeyBinds.slot_text(i, true)        # "5 F", "s1" (Shift+1), "" (no key: set in N)
 		if a.is_empty():
 			sb.bg_color = Color(0.08, 0.07, 0.06, 0.55)
 			_slots.append({"a": a})
@@ -675,7 +701,7 @@ func show_hint(text: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("help"):
+	if KeyBinds.action(event, "help"):
 		_help.visible = not _help.visible
 		if player:
 			# Remembered with the hero: shown on a new game, gone for good once put away (H).
@@ -724,8 +750,7 @@ func _process(_dt: float) -> void:
 		_quests.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_quests.add_theme_font_size_override("normal_font_size", 15)
 		_quests.add_theme_color_override("default_color", Color(1, 1, 1))
-		_quests.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-		_quests.add_theme_constant_override("outline_size", 5)
+		Game.text_outline(_quests, 15)
 		add_child(_quests)
 		_quests.anchor_left = 1.0
 		_quests.anchor_right = 1.0
@@ -747,6 +772,8 @@ func _process(_dt: float) -> void:
 		_combat.offset_bottom = 66
 		add_child(_combat)
 		_build_stealth()
+		if player.cls == "mage":
+			_build_clearcast()
 		_update_quests()
 		if player.cls == "rogue":
 			_build_combo()
@@ -777,6 +804,16 @@ func _process(_dt: float) -> void:
 		_stealth.visible = player.stealthed
 		if _stealth.visible:
 			_stealth.modulate.a = 0.8 + 0.2 * sin(t * 2.5)     # a slow breath
+	if _clearcast:
+		var up := s.has_buff("clearcasting") and float(s.buffs.clearcasting.until) > t
+		if up and not _clearcast.visible:
+			_clearcast.scale = Vector2(1.5, 1.5)          # it procs: pops in
+			create_tween().tween_property(_clearcast, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_clearcast.visible = up
+		if up:
+			var left := float(s.buffs.clearcasting.until) - t
+			_clearcast_time.text = "%d" % ceili(left)
+			_clearcast.modulate.a = (0.55 + 0.45 * absf(sin(t * 6.0))) if left < 3.0 else 1.0     # running out: flickers
 	for i in _combo.size():
 		(_combo[i].get_theme_stylebox("panel") as StyleBoxFlat).bg_color = Color(1.0, 0.78, 0.2) if i < player.combo else Color(0.12, 0.1, 0.08, 0.9)
 	_cast.visible = not player.casting.is_empty()

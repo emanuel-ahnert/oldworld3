@@ -12,7 +12,8 @@ mkdir -p "$out" "$dst"
 # The subject comes first ("game icon of ...") and the style after, kept short: with the long
 # style first SDXL drew the style and lost the subject (Battle Horn without a horn).
 STYLE="hand-painted fantasy game icon, comic-book style with thick dark outlines, vivid saturated colors, soft radial glow behind the subject, high contrast"
-NEG="person, people, character, man, woman, figure, face, body, hands, armor, ornament, ornate frame, medallion, emblem, circular frame, border, frame, text, letters, words, watermark, signature, multiple icons, grid, collage, photo, photorealistic, blurry, plain grey background, white background, low quality"
+# ICON_NEG=… replaces the negative prompt (an icon that must show a face or a body).
+NEG="${ICON_NEG:-person, people, character, man, woman, figure, face, body, hands, armor, ornament, ornate frame, medallion, emblem, circular frame, border, frame, text, letters, words, watermark, signature, multiple icons, grid, collage, photo, photorealistic, blurry, plain grey background, white background, low quality}"
 want=("$@")
 jobs_running=0
 grep -v '^#' tools/icons/prompts.txt | grep '|' | while IFS='|' read -r id motif; do

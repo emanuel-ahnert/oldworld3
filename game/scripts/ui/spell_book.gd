@@ -8,6 +8,9 @@ extends CanvasLayer
 ## ability or passive puts it into the first free slot of its kind, or (none free, or already
 ## slotted) lets you pick the slot (one already slotted swaps places); on a slot takes it out.
 ## Esc cancels picking or closes; N closes. The mouse works too. Pauses the game.
+## "Set keys" (the button, or K): point at a bar's slot (mouse or cursor) and press a key, with
+## Shift, Ctrl or Alt if wanted, to make it that slot's key (KeyBinds); Esc clears the slot's
+## key; Esc elsewhere, the button again or N end it.
 
 const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
@@ -23,6 +26,10 @@ var _side := 1                  ## 0 = slots, 1 = abilities and passives
 var _row := [0, 0]
 var _pending := ""              ## ability id or passive name waiting for a slot (picking mode)
 var _pending_passive := false
+var _keys := false              ## setting keys (KeyBinds)
+var _hint: Label
+var _keys_button: Button
+var _reset_button: Button
 
 
 const DETAILS_H := 210
@@ -80,9 +87,31 @@ func _ready() -> void:
 	dscroll.add_child(_details)
 	_status = _label("", 16, Color(1, 0.75, 0.5))
 	box.add_child(_status)
-	var hint := _label("Up/Down choose    Left/Right switch bars and sides    Space put in / take out of a slot    Esc or N close", 14, FADED)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(hint)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	box.add_child(foot)
+	_keys_button = Button.new()
+	_keys_button.text = "Set keys"
+	_keys_button.toggle_mode = true
+	_keys_button.focus_mode = Control.FOCUS_NONE       # (every key is the page's)
+	_keys_button.add_theme_font_size_override("font_size", 16)
+	_keys_button.toggled.connect(func(on: bool): _set_keys(on))
+	foot.add_child(_keys_button)
+	_reset_button = Button.new()
+	_reset_button.text = "Default keys"
+	_reset_button.focus_mode = Control.FOCUS_NONE
+	_reset_button.add_theme_font_size_override("font_size", 16)
+	_reset_button.pressed.connect(func():
+		KeyBinds.reset()
+		player.loadout_changed.emit()
+		_status.text = "The default keys are back."
+		_refresh())
+	foot.add_child(_reset_button)
+	_hint = _label("", 14, FADED)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(_hint)
 	visible = false
 
 
@@ -99,6 +128,7 @@ func open() -> void:
 func close() -> void:
 	visible = false
 	_pending = ""
+	_set_keys(false)
 	get_tree().paused = false
 
 
@@ -174,9 +204,12 @@ func _label(text: String, size: int, color: Color) -> Label:
 
 func _refresh() -> void:
 	_title.text = "%s — abilities" % Player.CLASSES[player.cls].name
+	_reset_button.visible = _keys
+	_hint.text = ("Point at a slot and press its key (Shift, Ctrl, Alt too)    Esc clears the slot's key    Esc elsewhere or N: done" if _keys
+		else "Up/Down choose    Left/Right switch bars and sides    Space put in / take out of a slot    K set keys    Esc or N close")
 	for c in _left.get_children() + _right.get_children() + _details.get_children():
 		c.queue_free()
-	_left.add_child(_label("Action bars" + ("  — choose a slot" if _pending != "" and not _pending_passive else ""), 18, GILT))
+	_left.add_child(_label("Action bars" + ("  — choose a slot" if _pending != "" and not _pending_passive else "  — setting keys" if _keys else ""), 18, GILT))
 	var bars := HBoxContainer.new()
 	bars.add_theme_constant_override("separation", 12)
 	_left.add_child(bars)
@@ -184,7 +217,7 @@ func _refresh() -> void:
 	for c in 2:
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(_label("Main bar (1–6)" if c == 0 else "Upper bar (F1–F6)", 14, FADED))
+		col.add_child(_label("Main bar" if c == 0 else "Upper bar", 14, FADED))
 		bars.add_child(col)
 		cols.append(col)
 	for i in Player.SLOTS:
@@ -259,7 +292,8 @@ func _entry_row(side: int, i: int, text: String, value: String, color: Color, ic
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_side = side
 			_row[side] = i
-			_select()
+			if not _keys:
+				_select()
 			_refresh())
 	return h
 
@@ -368,9 +402,16 @@ func _select() -> void:
 	_status.text = "Choose a slot for %s (Esc cancels)." % a.name
 
 
+## Setting keys: every key is the menu's, before the windows (the map's M, the bags' B) see it.
+func _input(event: InputEvent) -> void:
+	if visible and _keys and event is InputEventKey and event.pressed:
+		_key_input(event as InputEventKey)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
-		if event.is_action_pressed("spellbook") and not get_tree().paused:
+		if KeyBinds.action(event, "spellbook") and not get_tree().paused:
 			open()
 			get_viewport().set_input_as_handled()
 		return
@@ -397,9 +438,59 @@ func _unhandled_input(event: InputEvent) -> void:
 				close()
 		KEY_N:
 			close()
+		KEY_K:
+			_set_keys(true)
 		_:
 			handled = false
 	if handled:
 		get_viewport().set_input_as_handled()
 		if visible:
 			_refresh()
+
+
+func _set_keys(on: bool) -> void:
+	if on == _keys:
+		return
+	_keys = on
+	_pending = ""
+	_pending_passive = false
+	_status.text = ""
+	if on and not (_side == 0 and _row[0] < Player.SLOTS):
+		_side = 0
+		_row[0] = 0
+	if _keys_button and _keys_button.button_pressed != on:
+		_keys_button.set_pressed_no_signal(on)
+	if visible:
+		_refresh()
+
+
+## Setting keys: the key pressed becomes the slot's under the cursor.
+func _key_input(ke: InputEventKey) -> void:
+	if ke.echo or ke.physical_keycode in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
+		return                                       # (a modifier alone: waiting for the key)
+	var mods := KeyBinds.mods_of(ke)
+	var slot: int = _row[0] if _side == 0 and _row[0] < Player.SLOTS else -1
+	if ke.physical_keycode == KEY_ESCAPE:
+		if slot >= 0:
+			KeyBinds.clear(slot)
+			player.loadout_changed.emit()
+			_status.text = "Slot %d of the %s bar has no key now." % [slot % Player.BAR + 1, "main" if slot < Player.BAR else "upper"]
+		else:
+			_set_keys(false)
+		_refresh()
+		return
+	if ke.physical_keycode == KEY_N and mods == 0:
+		close()
+		return
+	if slot < 0:
+		_status.text = "Point at a slot of an action bar first."
+	else:
+		var why := KeyBinds.refusal(ke)
+		if why != "":
+			_status.text = why
+		else:
+			KeyBinds.assign(slot, ke.physical_keycode, mods)
+			player.loadout_changed.emit()
+			var a := player.slot_ability(slot)
+			_status.text = "%s: %s." % [KeyBinds.key_text(ke.physical_keycode, mods), a.name if not a.is_empty() else "an empty slot"]
+	_refresh()

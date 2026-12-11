@@ -170,12 +170,28 @@ const NAME_END := ["dric", "noc", "ric", "an", "win", "mund", "vald", "bert", "a
 	"stan", "gar", "ulf", "ric", "red", "ion", "rin", "olf", "mer", "dan", "ten"]
 
 
-static func random_name() -> String:
-	var a: String = NAME_START[randi() % NAME_START.size()]
-	var b: String = NAME_END[randi() % NAME_END.size()]
-	if a.right(1) == b.left(1):
-		b = b.substr(1)
-	return a + b
+static func random_name(not_this := "") -> String:
+	while true:
+		var a: String = NAME_START[randi() % NAME_START.size()]
+		var b: String = NAME_END[randi() % NAME_END.size()]
+		if a.right(1) == b.left(1):
+			b = b.substr(1)
+		if a + b != not_this:          # (another one: the same again looked like a dead button)
+			return a + b
+	return ""
+
+
+## Small text over the game (the HUD's lines, hints): a thin black outline and a drop shadow.
+## A thick outline (5-6 px at 13-17 px text) filled the gap under the dot of an "i" and it read
+## as an "l"; the shadow keeps the contrast a thick outline gave.
+static func text_outline(c: Control, size: int) -> void:
+	var w := clampi(size / 7, 2, 4)
+	c.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	c.add_theme_constant_override("outline_size", w)
+	c.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	c.add_theme_constant_override("shadow_offset_x", 1)
+	c.add_theme_constant_override("shadow_offset_y", 2)
+	c.add_theme_constant_override("shadow_outline_size", w)
 
 
 ## The mouse cursor: a leather gauntlet, its fingertip on the hotspot (tools/icons/make_cursor.py).

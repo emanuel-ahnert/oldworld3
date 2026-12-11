@@ -35,6 +35,10 @@ var _saves: Array = []            ## Game.saves(): the most recently played firs
 var _has_save := false
 var _shot := ""
 var _frames := 0
+## The typed value on the cursor's row (Name, Seed) and its text: its "_" blinks in place (a
+## blink rebuilding the rows threw away the New name button between press and release).
+var _blink: Label
+var _blink_text := ""
 var _panel: PanelContainer
 var _rows: VBoxContainer
 var _info: VBoxContainer
@@ -176,8 +180,7 @@ func _build() -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override("font_size", 17)
 	_hint.add_theme_color_override("font_color", INK)
-	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-	_hint.add_theme_constant_override("outline_size", 6)
+	Game.text_outline(_hint, 17)
 	add_child(_hint)
 	# The build's version (project.godot config/version, what tools/release.sh names the build by).
 	var ver := Label.new()
@@ -249,6 +252,7 @@ func _items() -> Array:
 
 ## Rebuilds the rows and info text for the current page and cursor.
 func _refresh() -> void:
+	_blink = null
 	for c in _rows.get_children():
 		c.queue_free()
 	for c in _info.get_children():
@@ -269,12 +273,8 @@ func _refresh() -> void:
 					value = "<  %s  >" % ZoneTypes.TYPES[ZoneTypes.START_TYPES[_zone]].name
 				"Seed":
 					value = _seed if _seed != "" else "random"
-					if i == _cursor and _frames % 60 < 30:
-						value += "_"
 				"Name":
 					value = _name
-					if i == _cursor and _frames % 60 < 30:
-						value += "_"
 		if _page == Page.MAIN and label == "Continue":
 			value = _save_text(_saves[0].data, true)
 		if _page == Page.LOAD and i < _saves.size():
@@ -348,9 +348,14 @@ func _row(i: int, label: String, value: String) -> Control:
 	l.add_theme_font_size_override("font_size", 25)
 	l.add_theme_color_override("font_color", GILT if i == _cursor else INK)
 	h.add_child(l)
-	if value != "":
+	var typed := _page == Page.SETUP and label in ["Name", "Seed"]
+	if value != "" or typed:
 		var v := Label.new()
 		v.text = value
+		if typed and i == _cursor:
+			_blink = v
+			_blink_text = value
+			v.text = value + ("_" if _frames % 60 < 30 else "")
 		v.add_theme_font_size_override("font_size", 25 if _page == Page.SETUP else 18)
 		v.add_theme_color_override("font_color", INK if _page == Page.SETUP else FADED)
 		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -380,7 +385,7 @@ func _row(i: int, label: String, value: String) -> Control:
 		b.add_theme_color_override("font_color", INK)
 		b.add_theme_color_override("font_hover_color", GILT)
 		b.pressed.connect(func():
-			_name = Game.random_name()
+			_name = Game.random_name(_name)
 			_name_typed = false
 			_refresh())
 		h.add_child(b)
@@ -493,7 +498,7 @@ func _name_key(ev: InputEventKey) -> bool:
 			_name = _name.substr(0, _name.length() - 1)
 			return true
 		KEY_LEFT, KEY_RIGHT:
-			_name = Game.random_name()
+			_name = Game.random_name(_name)
 			_name_typed = false
 			return true
 	var ch := ev.unicode
@@ -513,7 +518,7 @@ func _change(d: int) -> void:
 		return
 	match ROWS[_cursor]:
 		"Name":
-			_name = Game.random_name()
+			_name = Game.random_name(_name)
 			_name_typed = false
 		"Class":
 			_class = (_class + d + CLASS_IDS.size()) % CLASS_IDS.size()
@@ -617,8 +622,8 @@ func _process(dt: float) -> void:
 	_frames += 1
 	if _hero:
 		_hero.rotation.y = sin(_frames / 120.0) * 0.35     # facing the camera, turning a little
-	if _page == Page.SETUP and ROWS[_cursor] in ["Seed", "Name"] and _frames % 30 == 0:
-		_refresh()                    # blinking text cursor
+	if _frames % 30 == 0 and is_instance_valid(_blink):
+		_blink.text = _blink_text + ("_" if _frames % 60 < 30 else "")     # blinking text cursor
 	if _shot != "":
 		# Test: TITLE_KEYS="enter,down,right,enter" presses keys before the screenshot.
 		var keys := OS.get_environment("TITLE_KEYS")

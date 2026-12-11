@@ -32,6 +32,7 @@ var uses_mana := false
 var energy := 100.0                   ## rogue resource, 0..100, refills 5 per second
 var uses_energy := false
 var absorb := 0                       ## damage absorbed before health (Ward of Light)
+var absorb_reflect := 0.0             ## the share of what the ward absorbs dealt back to the attacker (Reflective Shield)
 var immune_until := 0.0               ## takes no damage until then (Divine Shield)
 const CHEAT_DEATH_DODGE := 3.0
 var cheat_death_cd := 0.0             ## > 0: once per this many seconds a lethal hit leaves 10% HP
@@ -175,13 +176,14 @@ func auras() -> Array:
 	for k: String in buffs:
 		var b: Dictionary = buffs[k]
 		var debuff := false
-		for v in b.values():
-			if v is float and v < 1.0 and v != b.until:
+		for key: String in b:
+			if b[key] is float and b[key] < 1.0 and key != "until" and key != "dmg_taken":
 				debuff = true
 		if float(b.get("dmg_taken", 1.0)) > 1.0:
 			debuff = true                   # (more damage taken: a debuff though the number is up)
 		var left := float(b.until) - t
-		out.append({"name": k.capitalize(), "id": k, "left": left if left < 600.0 else -1.0, "debuff": debuff})
+		var nm := k.capitalize() + (" (%d)" % int(b.charges) if b.has("charges") else "")     # (Inner Fire's charges left)
+		out.append({"name": nm, "id": k, "left": left if left < 590.0 else -1.0, "debuff": debuff})
 	for k: String in dots:
 		var d: Dictionary = dots[k]
 		var st := int(d.get("stacks", 0))
@@ -232,8 +234,15 @@ func add_dot(name: String, duration: float, fraction: float, source: Combatant, 
 
 ## A damage over time of a set amount per tick (Rupture: rolled from the rogue's own hit),
 ## `ticks` ticks of TICK s.
-func add_dot_amount(name: String, ticks: int, amount: int, source: Combatant, drain := false) -> void:
-	dots[name] = {"until": now() + ticks * TICK, "next": now() + TICK, "amount": maxi(1, amount), "source": source, "heal": false, "drain": drain}
+func add_dot_amount(name: String, ticks: int, amount: int, source: Combatant, drain := false, heal := false) -> void:
+	dots[name] = {"until": now() + ticks * TICK, "next": now() + TICK, "amount": maxi(1, amount), "source": source, "heal": heal, "drain": drain}
+
+
+## A set amount grown with Magic (the priest's heals and ward): `base` at SCALE_MAGIC Magic (a
+## level 1 priest's), in proportion above it, so it grows with level and gear, not with health.
+const SCALE_MAGIC := 13.0
+func scaled(base: float) -> int:
+	return maxi(1, roundi(base * magic * buff_mult("magic") / SCALE_MAGIC))
 
 
 ## A stacking damage over time (the Poison Orb's venom): each application adds a stack (up to
@@ -287,7 +296,7 @@ func _crit_vs(target: Combatant) -> float:
 func roll_damage_elem(target: Combatant, power: float, element: String) -> Dictionary:
 	var crit := rng.randf() < _crit_vs(target)
 	var aff := 1.5 if element in affinities else 1.0
-	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types) * float(Rules.TIER_DAMAGE.get(tier, 1.0)) * weapon_mult
+	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types) * (buff_mult("holy") if element == "Holy" else 1.0) * float(Rules.TIER_DAMAGE.get(tier, 1.0)) * weapon_mult
 	var amount := Rules.damage(_hit_level(), power, attack * buff_mult("attack"), target.defense * target.buff_mult("defense"), aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit}
 
@@ -329,7 +338,7 @@ func roll_damage(target: Combatant, power: float, auto := false, extra := 1.0) -
 func roll_spell(target: Combatant, power: float, element: String) -> Dictionary:
 	var crit := rng.randf() < _crit_vs(target)
 	var aff := 1.5 if element in affinities else 1.0
-	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types)
+	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types) * (buff_mult("holy") if element == "Holy" else 1.0)
 	var amount := Rules.damage(level, power, magic * buff_mult("magic"), target.resistance, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit, "mult": Rules.element_mult(element, target.types)}
 
@@ -353,6 +362,11 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	var vul := buff_mult("dmg_taken")
 	if vul != 1.0 and amount > 0:
 		amount = maxi(1, roundi(amount * vul))
+	if buffs.has("inner_fire") and amount > 0 and not ticking and source:
+		# Inner Fire (priest): every hit taken spends a charge; the last one ends it.
+		buffs.inner_fire.charges = int(buffs.inner_fire.charges) - 1
+		if int(buffs.inner_fire.charges) <= 0:
+			buffs.erase("inner_fire")
 	last_hit_auto = source != null and source.auto_hit
 	if source:
 		attacked.emit(source)
@@ -369,6 +383,13 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		var soaked := mini(absorb, amount)
 		absorb -= soaked
 		amount -= soaked
+		if absorb_reflect > 0.0 and source and source != self and not source.dead and not ticking:
+			# Reflective Shield (priest): a share of the blow goes back to who struck it.
+			var back := roundi(soaked * absorb_reflect)
+			if back > 0:
+				source.take_damage(back, false, self)
+				if source.body:
+					SpellFx.light_rays(source.body.aim_point() if source.body.has_method("aim_point") else source.body.global_position + Vector3(0, 1.2, 0), 0.6)
 		if amount <= 0:
 			if body:
 				World.float_text(body.global_position + Vector3(0, 2.0, 0), "Absorbed", Color(0.9, 0.9, 1.0), 32, body)

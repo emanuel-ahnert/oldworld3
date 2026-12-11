@@ -406,6 +406,69 @@ class GroundRune extends MeshInstance3D:
 		custom_aabb = AABB(Vector3(-size, -50, -size), Vector3(size * 2, 100, size * 2))
 
 
+## Smite: small golden rays of light bursting out of `pos` (the target's chest) in every
+## direction, shooting out and fading in under half a second, with a bright core and a flash.
+## `size`: the target's (1 for a man).
+const SHADOW := Color(0.62, 0.38, 1.0)        ## the priest's shadow magic (Mind Blast, Mind Flay)
+static func light_rays(pos: Vector3, size := 1.0, tint := Color(1.0, 0.82, 0.35)) -> void:
+	var gold := tint
+	var n := Node3D.new()
+	World.root.add_child(n)
+	n.global_position = pos
+	var mat := _emissive(gold, 4.0, 1.0)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var spike := CylinderMesh.new()               # a thin needle, sharp at its far end
+	spike.top_radius = 0.0
+	spike.bottom_radius = 0.035 * size
+	spike.height = 1.0
+	spike.radial_segments = 5
+	spike.rings = 1
+	var tw := n.create_tween().set_parallel()
+	for k in 14:
+		# Spread round evenly (a spiral over the sphere), each a little off, more of them sideways.
+		var y := 1.0 - (k + 0.5) / 14.0 * 2.0
+		var r := sqrt(1.0 - y * y)
+		var ang := k * 2.39996 + randf_range(-0.3, 0.3)
+		var dir := Vector3(cos(ang) * r, y * 0.7, sin(ang) * r).normalized()
+		var ray := Node3D.new()
+		n.add_child(ray)
+		ray.basis = Basis(Quaternion(Vector3.UP, dir))
+		var mi := MeshInstance3D.new()
+		mi.mesh = spike
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = 0.5
+		ray.add_child(mi)
+		var length := randf_range(0.45, 0.95) * size
+		ray.scale = Vector3(1, 0.05, 1)
+		ray.position = dir * 0.1 * size
+		tw.tween_property(ray, "scale", Vector3(1, length, 1), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(ray, "position", dir * 0.35 * size, 0.4)
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.12 * size
+	sm.height = 0.24 * size
+	core.mesh = sm
+	var cmat := _emissive(gold.lerp(Color.WHITE, 0.6), 6.0, 1.0)
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	core.material_override = cmat
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(core)
+	var light := OmniLight3D.new()
+	light.light_color = gold
+	light.light_energy = 3.0
+	light.omni_range = 4.0 * size
+	n.add_child(light)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.3).set_delay(0.15)
+	tw.tween_property(cmat, "albedo_color:a", 0.0, 0.2)
+	tw.tween_property(core, "scale", Vector3.ONE * 1.8, 0.2)
+	tw.tween_property(light, "light_energy", 0.0, 0.4)
+	tw.chain().tween_callback(n.queue_free)
+
+
 ## Moonbeam: a column of pale light falling onto `pos`, a flash where it lands.
 static func beam(pos: Vector3, element := "Holy") -> void:
 	var c := Color(0.75, 0.85, 1.0) if element == "Holy" else color(element)
@@ -1314,10 +1377,16 @@ class DrainRay extends Node3D:
 	var _fade := 1.0
 	var _stopping := false
 
-	static func start(p_caster: Node3D, p_target: Node3D) -> DrainRay:
+	var color := Color(0.5, 1.0, 0.55)
+	var strands := 1
+
+	## `c`: its colour (Drain Life's green; Mind Flay's shadow violet), `n` strands twisting.
+	static func start(p_caster: Node3D, p_target: Node3D, c := Color(0.5, 1.0, 0.55), n := 1) -> DrainRay:
 		var r := DrainRay.new()
 		r.caster = p_caster
 		r.target = p_target
+		r.color = c
+		r.strands = n
 		World.root.add_child(r)
 		return r
 
@@ -1336,7 +1405,7 @@ class DrainRay extends Node3D:
 		add_child(mi)
 		var l := OmniLight3D.new()
 		l.name = "Glow"
-		l.light_color = Color(0.4, 1.0, 0.45)
+		l.light_color = color
 		l.light_energy = 1.5
 		l.omni_range = 4.0
 		add_child(l)
@@ -1360,11 +1429,11 @@ class DrainRay extends Node3D:
 		_mesh.clear_surfaces()
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 		# One strand, thin and glowing, wobbling along its length.
-		for k in 1:
+		for k in strands:
 			var width := 0.035
 			var amp := 0.12
-			var ph := 0.0
-			var col := Color(0.5, 1.0, 0.55, 0.9)
+			var ph := k * PI
+			var col := Color(color.r, color.g, color.b, 0.9)
 			var prev_l := Vector3.ZERO
 			var prev_r := Vector3.ZERO
 			for i in SEGS + 1:
@@ -1392,10 +1461,80 @@ class DrainRay extends Node3D:
 
 
 
+## Inner Fire (priest passive): holy flames, white-gold, licking up round the priest's body from
+## a ring at his feet, with bright sparks rising out of them and a warm flickering light, for as
+## long as the buff lasts; fewer flames as its charges run down. It comes on with a burst of
+## golden rays and fades when the last charge is spent (or a new fight renews it).
+class InnerFire extends Node3D:
+	const GOLD := Color(1.0, 0.8, 0.35)
+	var stats: Combatant
+	var _flames: GPUParticles3D
+	var _sparks: GPUParticles3D
+	var _light := OmniLight3D.new()
+	var _fading := false
+
+	static func start(body: Node3D, p_stats: Combatant) -> InnerFire:
+		var old := body.get_node_or_null("InnerFireFx")
+		if old:
+			old.name = "InnerFireOld"
+			old._fade()
+		var fx := InnerFire.new()
+		fx.name = "InnerFireFx"
+		fx.stats = p_stats
+		body.add_child(fx)
+		return fx
+
+	func _ready() -> void:
+		_flames = SpellFx.particles(110, 0.65, 0.2, Color(1.0, 0.88, 0.45, 0.8), Color(1.0, 0.45, 0.05), true, 8.0,
+			Vector2(1.6, 2.6), Vector3(0, 0.6, 0))
+		var pm := _flames.process_material as ParticleProcessMaterial
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		pm.emission_ring_axis = Vector3.UP
+		pm.emission_ring_radius = 0.5
+		pm.emission_ring_inner_radius = 0.3
+		pm.emission_ring_height = 0.2
+		pm.radial_accel_min = -0.6            # (the flames lean in toward him as they rise)
+		pm.radial_accel_max = -0.3
+		# Tongues of flame, not puffs: each a tall narrow wisp, stretched along its way up.
+		var q := _flames.draw_pass_1 as QuadMesh
+		q.size = Vector2(0.13, 0.42)
+
+		_flames.position.y = 0.15
+		add_child(_flames)
+		_sparks = SpellFx.particles(30, 1.2, 0.07, Color(1.0, 1.0, 0.9, 1.0), GOLD, true, 25.0, Vector2(1.2, 2.4), Vector3(0, 0.3, 0), 0.45)
+		_sparks.position.y = 0.6
+		add_child(_sparks)
+		_light.light_color = GOLD
+		_light.omni_range = 3.5
+		_light.position.y = 1.0
+		add_child(_light)
+		SpellFx.light_rays(global_position + Vector3(0, 1.2, 0), 1.0)
+
+	func _process(dt: float) -> void:
+		if _fading:
+			return
+		if stats == null or stats.dead or not stats.buffs.has("inner_fire"):
+			_fade()
+			return
+		var left := float(stats.buffs.inner_fire.get("charges", 20)) / 20.0
+		_flames.amount_ratio = clampf(0.35 + 0.65 * left, 0.0, 1.0)
+		_light.light_energy = lerpf(_light.light_energy, randf_range(0.8, 1.6), 1.0 - exp(-15.0 * dt))
+
+	func _fade() -> void:
+		_fading = true
+		_flames.emitting = false
+		_sparks.emitting = false
+		var tw := create_tween()
+		tw.tween_property(_light, "light_energy", 0.0, 0.5)
+		tw.tween_interval(1.2)
+		tw.tween_callback(queue_free)
+
+
 ## Arcane Power: lightning round the mage for as long as the buff lasts. It comes on with three
 ## violet bolts striking down onto him and a flash; then jagged arcs crackle round his body
 ## (redrawn many times a second), now and then one leaps to the ground, sparks rise and a violet
 ## light flickers. It follows the buff on `stats` (lengthened by kills) and fades when it ends.
+## Sitting at a camp fire the arcs keep to his lower body (SIT_HEIGHT of the standing heights).
 class ArcanePower extends Node3D:
 	const TINT := Color(0.8, 0.55, 1.0)
 	var stats: Combatant
@@ -1407,6 +1546,8 @@ class ArcanePower extends Node3D:
 	var _next := 0.0
 	var _ground_next := 0.0
 	var _fading := false
+	var _h := 1.0                            ## the body's height, 1 standing (eased to SIT_HEIGHT sitting)
+	const SIT_HEIGHT := 0.55
 
 	static func start(body: Node3D, p_stats: Combatant) -> ArcanePower:
 		var old := body.get_node_or_null("ArcanePowerFx")
@@ -1481,6 +1622,8 @@ class ArcanePower extends Node3D:
 			_fade()
 			return
 		_light.light_energy = lerpf(_light.light_energy, randf_range(1.2, 2.8), 1.0 - exp(-20.0 * dt))
+		_h = lerpf(_h, SIT_HEIGHT if stats.sitting else 1.0, 1.0 - exp(-3.0 * dt))     # (he sits down in about a second)
+		_light.position.y = 1.2 * _h
 		var t := Time.get_ticks_msec() / 1000.0
 		if t < _next:
 			return
@@ -1491,15 +1634,15 @@ class ArcanePower extends Node3D:
 			# An arc from one point round the body to another a little way round it.
 			var a0 := randf() * TAU
 			var a1 := a0 + randf_range(0.8, 2.2) * (1.0 if randf() < 0.5 else -1.0)
-			var h0 := randf_range(0.15, 1.9)
+			var h0 := randf_range(0.15, 1.9) * _h
 			arcs.append([Vector3(cos(a0), 0, sin(a0)) * randf_range(0.35, 0.6) + Vector3(0, h0, 0),
-				Vector3(cos(a1), 0, sin(a1)) * randf_range(0.35, 0.6) + Vector3(0, clampf(h0 + randf_range(-0.8, 0.8), 0.1, 2.0), 0), 0.09, 8])
+				Vector3(cos(a1), 0, sin(a1)) * randf_range(0.35, 0.6) + Vector3(0, clampf(h0 + randf_range(-0.8, 0.8) * _h, 0.1, 2.0 * _h), 0), 0.09, 8])
 		if t >= _ground_next:
 			# Now and then one leaps from the body down to the ground beside him.
 			_ground_next = t + randf_range(0.3, 0.7)
 			var ag := randf() * TAU
 			var out := randf_range(1.1, 1.8)
-			arcs.append([Vector3(cos(ag) * 0.35, randf_range(0.9, 1.5), sin(ag) * 0.35), Vector3(cos(ag) * out, 0.05, sin(ag) * out), 0.15, 10])
+			arcs.append([Vector3(cos(ag) * 0.35, randf_range(0.9, 1.5) * _h, sin(ag) * 0.35), Vector3(cos(ag) * out, 0.05, sin(ag) * out), 0.15, 10])
 		var seed := randi()
 		for layer in 2:
 			seed(seed)

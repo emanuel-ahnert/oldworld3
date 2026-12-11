@@ -38,7 +38,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("map"):
+	if KeyBinds.action(event, "map"):
 		_show(not visible)
 		get_viewport().set_input_as_handled()
 	elif visible and event.is_action_pressed("menu"):
