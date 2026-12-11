@@ -16,6 +16,8 @@ const SEGMENTS := [
 ]
 const HEAD_H := 0.3
 const TINT := Color(0.62, 0.64, 0.68, 0.75)
+## Its colour (set before build): grey for stealth, near black violet for Shadow Form.
+var tint := TINT
 
 var _mats: Array[ShaderMaterial] = []
 var _rings: Array[MeshInstance3D] = []
@@ -55,7 +57,7 @@ func build(skel: Skeleton3D) -> void:
 			cyl.rings = 3
 			var m := ShaderMaterial.new()
 			m.shader = shader
-			m.set_shader_parameter("tint", Color(TINT.r, TINT.g, TINT.b, TINT.a * (1.0 if layer == 0 else 0.55)))
+			m.set_shader_parameter("tint", Color(tint.r, tint.g, tint.b, tint.a * (1.0 if layer == 0 else 0.55)))
 			m.set_shader_parameter("bands", 2.0 if layer == 0 else 3.0)
 			m.set_shader_parameter("tilt", randf_range(0.5, 1.1))
 			m.set_shader_parameter("seed", randf() * 100.0)

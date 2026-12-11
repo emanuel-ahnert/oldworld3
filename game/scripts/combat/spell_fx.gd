@@ -1461,6 +1461,110 @@ class DrainRay extends Node3D:
 
 
 
+## Shadow Form (priest): for as long as the stance lasts the priest is black from head to toe
+## (every part he wears or holds drawn with shaders/shadow_form in place of its own material,
+## put back after: a violet glow only along his outline), dark smoke winds round his limbs (StealthSmoke, near black violet), and dark
+## flames lick up round him from the ground. It fades in, and out when the stance ends; gear put
+## on meanwhile is darkened too.
+class ShadowForm extends Node3D:
+	var stats: Combatant
+	var player: Node3D
+	var _mat := ShaderMaterial.new()
+	var _smoke: StealthSmoke
+	var _flames: GPUParticles3D
+	var _wisps: GPUParticles3D
+	var _amount := 0.0
+	var _on := true
+	var _scan := 0.0
+	var _covered: Array[GeometryInstance3D] = []
+
+	static func start(p: Node3D, p_stats: Combatant) -> ShadowForm:
+		var old := p.get_node_or_null("ShadowFormFx") as ShadowForm
+		if old and old._on:
+			return old
+		if old:
+			old.name = "ShadowFormOld"
+		var fx := ShadowForm.new()
+		fx.name = "ShadowFormFx"
+		fx.stats = p_stats
+		fx.player = p
+		p.add_child(fx)
+		return fx
+
+	func _ready() -> void:
+		_mat.shader = load("res://shaders/shadow_form.gdshader")
+		var model = player.get("model")
+		var skel: Skeleton3D = model.get("_skel") if model else null
+		if skel:
+			_smoke = StealthSmoke.new()
+			_smoke.tint = Color(0.07, 0.02, 0.14, 0.9)
+			add_child(_smoke)
+			_smoke.build(skel)
+			_smoke.set_on(true)
+		# Dark flames from a ring at his feet (mixed, not added: dark), and wisps off the body.
+		_flames = SpellFx.particles(90, 0.8, 0.2, Color(0.1, 0.02, 0.2, 0.85), Color(0.0, 0.0, 0.0), false, 8.0,
+			Vector2(1.2, 2.2), Vector3(0, 0.5, 0))
+		var pm := _flames.process_material as ParticleProcessMaterial
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		pm.emission_ring_axis = Vector3.UP
+		pm.emission_ring_radius = 0.45
+		pm.emission_ring_inner_radius = 0.25
+		pm.emission_ring_height = 0.2
+		pm.radial_accel_min = -0.5
+		pm.radial_accel_max = -0.2
+		(_flames.draw_pass_1 as QuadMesh).size = Vector2(0.16, 0.45)
+		_flames.position.y = 0.1
+		add_child(_flames)
+		_wisps = SpellFx.particles(70, 1.6, 0.6, Color(0.04, 0.0, 0.08, 0.6), Color(0.0, 0.0, 0.0), false, 60.0,
+			Vector2(0.2, 0.6), Vector3(0, 0.5, 0), 0.4)
+		_wisps.position.y = 1.0
+		add_child(_wisps)
+		SpellFx.light_rays(global_position + Vector3(0, 1.2, 0), 1.0, SpellFx.SHADOW)
+
+	func _process(dt: float) -> void:
+		if _on and (stats == null or stats.dead or not stats.has_buff("shadowform")):
+			_on = false
+			_flames.emitting = false
+			_wisps.emitting = false
+			if _smoke:
+				_smoke.set_on(false)
+		_amount = move_toward(_amount, 1.0 if _on else 0.0, dt * 2.0)
+		_scan -= dt
+		if _on and _scan <= 0.0:
+			_scan = 0.5
+			_cover()
+		if not _on and _covered.size() > 0:
+			_uncover()                     # (black off at once: the smoke and flames fade on)
+		if not _on and _amount <= 0.0:
+			_uncover()
+			if _smoke:
+				for mi in _smoke._rings:              # (the smoke's rings hang on the skeleton's bones)
+					if is_instance_valid(mi):
+						mi.get_parent().queue_free()
+			queue_free()
+
+	## Every part of the figure (body, clothes, armour, weapon), not the smoke's own rings.
+	func _cover() -> void:
+		var model = player.get("model")
+		if model == null:
+			return
+		var skip: Array = _smoke._rings if _smoke else []
+		for gi in (model as Node).find_children("*", "GeometryInstance3D", true, false):
+			var g := gi as GeometryInstance3D
+			if g in skip or g is GPUParticles3D or g.material_override == _mat:
+				continue
+			g.set_meta("shadow_own", g.material_override)
+			g.material_override = _mat
+			_covered.append(g)
+
+	func _uncover() -> void:
+		for g in _covered:
+			if is_instance_valid(g) and g.material_override == _mat:
+				g.material_override = g.get_meta("shadow_own", null)
+				g.remove_meta("shadow_own")
+		_covered.clear()
+
+
 ## Inner Fire (priest passive): holy flames, white-gold, licking up round the priest's body from
 ## a ring at his feet, with bright sparks rising out of them and a warm flickering light, for as
 ## long as the buff lasts; fewer flames as its charges run down. It comes on with a burst of
@@ -1469,6 +1573,7 @@ class InnerFire extends Node3D:
 	const GOLD := Color(1.0, 0.8, 0.35)
 	var stats: Combatant
 	var _flames: GPUParticles3D
+	var _black: GPUParticles3D          ## the same flames black (in Shadow Form)
 	var _sparks: GPUParticles3D
 	var _light := OmniLight3D.new()
 	var _fading := false
@@ -1497,10 +1602,25 @@ class InnerFire extends Node3D:
 		pm.radial_accel_max = -0.3
 		# Tongues of flame, not puffs: each a tall narrow wisp, stretched along its way up.
 		var q := _flames.draw_pass_1 as QuadMesh
-		q.size = Vector2(0.13, 0.42)
+		q.size = Vector2(0.065, 0.45)          # (thin: at 0.13 m wide they read as blobs, not tongues)
 
 		_flames.position.y = 0.15
 		add_child(_flames)
+		# In Shadow Form the holy fire burns black: the same tongues, mixed (dark), black to violet.
+		_black = _flames.duplicate() as GPUParticles3D
+		var bq := (_black.draw_pass_1 as QuadMesh).duplicate() as QuadMesh
+		bq.material = SpellFx._sprite_mat(false)
+		_black.draw_pass_1 = bq
+		var bpm := (_black.process_material as ParticleProcessMaterial).duplicate() as ParticleProcessMaterial
+		var ramp := Gradient.new()
+		ramp.set_color(0, Color(0.02, 0.0, 0.04, 0.95))
+		ramp.set_color(1, Color(0.3, 0.08, 0.5, 0.0))
+		var rt := GradientTexture1D.new()
+		rt.gradient = ramp
+		bpm.color_ramp = rt
+		_black.process_material = bpm
+		_black.emitting = false
+		add_child(_black)
 		_sparks = SpellFx.particles(30, 1.2, 0.07, Color(1.0, 1.0, 0.9, 1.0), GOLD, true, 25.0, Vector2(1.2, 2.4), Vector3(0, 0.3, 0), 0.45)
 		_sparks.position.y = 0.6
 		add_child(_sparks)
@@ -1517,13 +1637,21 @@ class InnerFire extends Node3D:
 			_fade()
 			return
 		var left := float(stats.buffs.inner_fire.get("charges", 20)) / 20.0
+		var dark := stats.has_buff("shadowform")
+		_flames.emitting = not dark
+		_sparks.emitting = not dark
+		_black.emitting = dark
 		_flames.amount_ratio = clampf(0.35 + 0.65 * left, 0.0, 1.0)
-		_light.light_energy = lerpf(_light.light_energy, randf_range(0.8, 1.6), 1.0 - exp(-15.0 * dt))
+		_black.amount_ratio = _flames.amount_ratio
+		_light.light_color = Color(0.45, 0.2, 0.8) if dark else GOLD
+		_light.light_energy = lerpf(_light.light_energy, randf_range(0.8, 1.6) * (0.5 if dark else 1.0), 1.0 - exp(-15.0 * dt))
 
 	func _fade() -> void:
 		_fading = true
 		_flames.emitting = false
 		_sparks.emitting = false
+		if _black:
+			_black.emitting = false
 		var tw := create_tween()
 		tw.tween_property(_light, "light_energy", 0.0, 0.5)
 		tw.tween_interval(1.2)

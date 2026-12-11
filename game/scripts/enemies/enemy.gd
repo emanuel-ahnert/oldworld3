@@ -2347,6 +2347,10 @@ func _on_died(killer: Combatant) -> void:
 			plague[dd.source.body] = plague.get(dd.source.body, []) + [id]
 	for p: Player in plague:
 		p.plague_spread(self, plague[p])
+	# Mass Psychosis: the hero's Mind Pain on it passes to every enemy near it.
+	var mp: Dictionary = stats.dots.get("mind_pain", {})
+	if not mp.is_empty() and is_instance_valid(mp.source) and mp.source.body is Player:
+		(mp.source.body as Player).psychosis_spread.call_deferred(self)
 	if killer and killer.body is Player and not guard_hit:
 		(killer.body as Player).on_kill(self)
 	elif guard_hit:

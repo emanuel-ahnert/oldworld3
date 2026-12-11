@@ -183,7 +183,10 @@ func auras() -> Array:
 			debuff = true                   # (more damage taken: a debuff though the number is up)
 		var left := float(b.until) - t
 		var nm := k.capitalize() + (" (%d)" % int(b.charges) if b.has("charges") else "")     # (Inner Fire's charges left)
-		out.append({"name": nm, "id": k, "left": left if left < 590.0 else -1.0, "debuff": debuff})
+		var entry := {"name": nm, "id": k, "left": left if left < 590.0 else -1.0, "debuff": debuff}
+		if b.has("charges"):
+			entry["count"] = int(b.charges)        # shown on its icon instead of a time
+		out.append(entry)
 	for k: String in dots:
 		var d: Dictionary = dots[k]
 		var st := int(d.get("stacks", 0))
@@ -296,7 +299,7 @@ func _crit_vs(target: Combatant) -> float:
 func roll_damage_elem(target: Combatant, power: float, element: String) -> Dictionary:
 	var crit := rng.randf() < _crit_vs(target)
 	var aff := 1.5 if element in affinities else 1.0
-	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types) * (buff_mult("holy") if element == "Holy" else 1.0) * float(Rules.TIER_DAMAGE.get(tier, 1.0)) * weapon_mult
+	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types) * (buff_mult("dark") if element == "Dark" else 1.0) * float(Rules.TIER_DAMAGE.get(tier, 1.0)) * weapon_mult
 	var amount := Rules.damage(_hit_level(), power, attack * buff_mult("attack"), target.defense * target.buff_mult("defense"), aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit}
 
@@ -336,11 +339,14 @@ func roll_damage(target: Combatant, power: float, auto := false, extra := 1.0) -
 
 ## A spell hit: Magic vs. Resistance, element chart against the target's types.
 func roll_spell(target: Combatant, power: float, element: String) -> Dictionary:
-	var crit := rng.randf() < _crit_vs(target)
+	var crit := rng.randf() < _crit_vs(target) + (0.25 if element == "Dark" and has_buff("shadowform") else 0.0)     # Shadow Form (Player.SHADOWFORM_CRIT)
 	var aff := 1.5 if element in affinities else 1.0
-	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types) * (buff_mult("holy") if element == "Holy" else 1.0)
+	var em := Rules.element_mult(element, target.types)
+	if element == "Dark" and has_buff("shadowform"):
+		em = maxf(em, 1.0)           # Shadow Form: no resisting its shadow (undead, demons...)
+	var other: float = buff_mult("damage") * em * (buff_mult("dark") if element == "Dark" else 1.0)
 	var amount := Rules.damage(level, power, magic * buff_mult("magic"), target.resistance, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
-	return {"amount": amount, "crit": crit, "mult": Rules.element_mult(element, target.types)}
+	return {"amount": amount, "crit": crit, "mult": em}
 
 
 ## True while this combatant lands an auto-attack (a swing, an Auto Shot): its damage numbers
@@ -520,6 +526,8 @@ func _process(dt: float) -> void:
 				ticking = false
 				if d.get("drain", false) and d.source and not d.source.dead:
 					d.source.heal(d.amount)
+				if d.get("dark", false) and d.source and not d.source.dead and d.source.has_buff("shadowform"):
+					d.source.heal(maxi(1, roundi(amt * 0.2)))      # Shadow Form: a Dark tick heals its priest (Player.SHADOWFORM_HEAL)
 				if dead:
 					return
 		if t > float(d.until):

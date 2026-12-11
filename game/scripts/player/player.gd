@@ -115,7 +115,8 @@ const ABILITIES_PRIEST := [
 	{"id": "renewal", "name": "Renewal", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
 	{"id": "mind_blast", "name": "Mind Blast", "key": 7, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 75.0, "element": "Dark", "range": 30.0},
 	{"id": "mind_flay", "name": "Mind Flay", "key": 8, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 26.0, "element": "Dark", "glow": "Dark", "range": 30.0},
-	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 12.0, "element": "Dark", "range": 30.0},
+	{"id": "shadowform", "name": "Shadow Form", "key": 9, "level": 6, "mana": 30, "cd": 1.5, "cast": 0.0, "self": true},
+	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 24.0, "element": "Dark", "range": 30.0},
 ]
 
 ## Paladin: holy melee with mana, a stun, defense and heals.
@@ -1121,6 +1122,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Can't do that now"
 	if t < float(cooldowns.get(a.id, 0.0)):
 		return "Not ready yet"
+	if stats.has_buff("shadowform") and a.id in SHADOW_NO_HEAL:
+		return "Not in Shadow Form"
 	if a.id != "battle_horn" and t < gcd_until and not ignore_gcd:
 		return "Not ready yet"
 	if bear and a.id != "bear_form":
@@ -1243,6 +1246,9 @@ func use_ability(key: int) -> void:
 	# ability actually goes off (below).
 	if starts_auto and not stealthed:
 		auto_attacking = true
+	if a.id == "shadowform" and stats.has_buff("shadowform"):
+		stats.buffs.erase("shadowform")          # pressed again: back out of it (free; SpellFx.ShadowForm fades)
+		return
 	if a.id == "whirlwind" and whirling:
 		# Pressed again: stop spinning, but not in the first WHIRL_LOCK s (no tap-cancel).
 		if Combatant.now() - _whirl_started >= WHIRL_LOCK:
@@ -1287,7 +1293,8 @@ func use_ability(key: int) -> void:
 		elif a.id == "drain_life":
 			_channel_fx = SpellFx.DrainRay.start(self, target)
 		elif a.id == "mind_flay":
-			_channel_fx = SpellFx.DrainRay.start(self, target, SpellFx.SHADOW, 2)
+			_channel_fx = SpellFx.DrainRay.start(self, target, MIND_FLAY_BLUE)
+			target.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")
 		elif a.id == "evocation":
 			casting.next = t + float(a.tick)
 			casting.n = 0
@@ -1324,7 +1331,11 @@ func _base_mana(a: Dictionary) -> float:
 
 ## What it costs now: nothing with Clearcasting up.
 func mana_cost(a: Dictionary) -> float:
-	return 0.0 if stats.has_buff("clearcasting") else _base_mana(a)
+	if stats.has_buff("clearcasting"):
+		return 0.0
+	if stats.has_buff("shadowform") and a.get("element", "") == "Dark":
+		return roundf(_base_mana(a) * 0.5)          # Shadow Form: shadow spells at half the mana
+	return _base_mana(a)
 
 
 func _spend_and_cooldown(a: Dictionary, t: float) -> void:
@@ -1333,6 +1344,8 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 	if paid > 0.0 and stats.has_buff("clearcasting"):
 		stats.buffs.erase("clearcasting")          # this one is free
 		paid = 0.0
+	elif paid > 0.0:
+		paid = mana_cost(a)                        # (Shadow Form: shadow spells at half)
 	stats.mana = maxf(0.0, stats.mana - paid)
 	stats.energy -= float(a.get("energy", 0))
 	if cls == "mage" and has_passive("Clearcasting") and randf() < CLEARCAST_CHANCE:
@@ -1481,6 +1494,12 @@ func _execute(a: Dictionary) -> void:
 		"renewal":
 			stats.add_dot_amount("renewal", 8, stats.scaled(float(a.heal_power)), stats, false, true)
 			Audio.sfx("heal", -4.0)
+		"shadowform":
+			# Shadow Form (priest, level 6): until pressed again (or death), Dark damage +10%,
+			# damage taken -10%, and 20% of the Dark damage dealt heals him (_shadow_heal).
+			stats.add_buff("shadowform", SHADOWFORM_TIME, {"dark": 1.1, "dmg_taken": 0.9})
+			SpellFx.ShadowForm.start(self, stats)
+			Audio.sfx("magic", -4.0, 0.6)
 		"mind_blast":
 			# Mind Blast: no missile, a blast of dark power in the target's head (dark rays).
 			model.anim.play_shot("release")
@@ -1492,7 +1511,7 @@ func _execute(a: Dictionary) -> void:
 		"mind_pain":
 			model.anim.play_shot("release")
 			# A set amount a tick: rolled once from its power (Magic, the target's Resistance).
-			target.stats.add_dot_amount(a.id, 8, stats.roll_spell(target.stats, float(a.power), "Dark").amount, stats)
+			mind_pain(target)
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"wither", "siphon_life":
@@ -1781,8 +1800,11 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true) -> void:
 	if aimed and _smoke_miss(e):
 		return
 	var r := stats.roll_spell(e.stats, power, element)
+	var hp0 := e.stats.hp
 	e.stats.take_damage(r.amount, r.crit, stats)
 	stats.mark_combat()
+	if element == "Dark":
+		_shadow_heal(hp0 - maxi(e.stats.hp, 0))
 	Audio.sfx("crit" if r.crit else "hit", -6.0)
 	if element == "Fire" and has_passive("Firestarter") and not e.stats.dead and not e.stats.dots.has("ignite"):
 		# Firestarter (mage, level 12): whatever a fire spell hits burns (Ignite's burn).
@@ -1911,6 +1933,7 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			var e: Enemy = casting.target
 			if _drain_holds(e):
 				_spell_hit(e, float(a.power), "Dark", false)
+				e.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")     # 70% slower while it lasts (renewed each tick)
 				e.engage()
 		"arcane_missiles":
 			# One missile a second at the target, each a spell hit of its own.
@@ -2254,7 +2277,27 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		e.engage(), en)
 
 
-## Inner Fire (priest passive, level 6): entering combat blesses him: Holy damage +10%, damage
+## Shadow Form (priest, level 6): a stance, on until pressed again (a very long buff).
+const SHADOWFORM_TIME := 1.0e7
+const SHADOWFORM_HEAL := 0.2
+const SHADOWFORM_CRIT := 0.25          ## + crit chance of his Dark spells in Shadow Form (Combatant.roll_spell)
+const SHADOW_NO_HEAL := ["mend", "renewal"]     ## the heals, refused in Shadow Form
+const MIND_FLAY_BLUE := Color(0.35, 0.6, 1.0)
+const MIND_FLAY_SLOW := 0.3            ## Mind Flay: the target moves at 30% of its speed
+
+
+## In Shadow Form, Dark damage dealt heals him by SHADOWFORM_HEAL of it (`dealt`: what the hit
+## took off; Mind Pain's ticks: Combatant).
+func _shadow_heal(dealt: int) -> void:
+	if dealt <= 0 or not stats.has_buff("shadowform") or stats.dead:
+		return
+	var amt := roundi(dealt * SHADOWFORM_HEAL)
+	if amt > 0 and stats.hp < stats.max_hp:
+		stats.heal(amt)
+		World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % amt, Color(0.7, 0.5, 1.0), 26, self)
+
+
+## Inner Fire (priest passive, level 6): entering combat blesses him: all damage dealt +10%, damage
 ## taken -10%, for INNER_FIRE_CHARGES hits taken (Combatant.take_damage spends them); holy flames
 ## burn round him while it lasts (SpellFx.InnerFire). A new fight renews it.
 const INNER_FIRE_CHARGES := 20
@@ -2264,10 +2307,12 @@ var _inner_was_combat := false
 func _inner_fire_process() -> void:
 	var fight := stats.in_combat() and not stats.dead
 	if fight and not _inner_was_combat and has_passive("Inner Fire"):
-		stats.add_buff("inner_fire", 600.0, {"holy": 1.1, "dmg_taken": 0.9, "charges": INNER_FIRE_CHARGES})
+		stats.add_buff("inner_fire", 600.0, {"damage": 1.1, "dmg_taken": 0.9, "charges": INNER_FIRE_CHARGES})
 		SpellFx.InnerFire.start(self, stats)
 		Audio.sfx("magic", -6.0, 1.3)
 		World.float_text(global_position + Vector3(0, 2.4, 0), "Inner Fire", Color(1.0, 0.85, 0.45), 32, self)
+	elif not fight and _inner_was_combat:
+		stats.buffs.erase("inner_fire")      # the fight over: the blessing goes with it
 	_inner_was_combat = fight
 
 
@@ -2440,6 +2485,7 @@ func _combat_process(t: float) -> void:
 		_ring.visible = false
 	_totem_process(t)
 	_inner_fire_process()
+	_spirit_process(get_physics_process_delta_time())
 	if stats.in_combat():
 		_combo_t = t
 	elif combo > 0 and t - _combo_t > COMBO_KEEP:
@@ -2671,6 +2717,30 @@ func warlock_dot(e: Enemy, id: String) -> void:
 	e.engage()
 
 
+## Mind Pain on `e` (cast, or spread by Mass Psychosis): a set amount a tick, rolled once from
+## its power (Magic, the target's Resistance; in Shadow Form its crit chance).
+func mind_pain(e: Enemy) -> void:
+	var a := ability_by_id("mind_pain")
+	e.stats.add_dot_amount("mind_pain", 8, stats.roll_spell(e.stats, float(a.get("power", 24.0)), "Dark").amount, stats)
+	e.stats.dots["mind_pain"].dark = true        # (its ticks heal him in Shadow Form: Combatant)
+	e.engage()
+
+
+## Mass Psychosis (priest passive, level 10): an enemy dying with his Mind Pain on it gives Mind
+## Pain to every enemy within PSYCHOSIS_REACH of it (and those spread it on when they die).
+const PSYCHOSIS_REACH := 20.0
+func psychosis_spread(dead: Enemy) -> void:
+	if not has_passive("Mass Psychosis"):
+		return
+	for e: Enemy in World.enemies:
+		if not is_instance_valid(e) or e == dead or e.stats.dead or not e.visible or e.is_sheep():
+			continue
+		if e.global_position.distance_to(dead.global_position) < PSYCHOSIS_REACH:
+			mind_pain(e)
+			SpellFx.impact(e.aim_point(), "Dark", 0.6)
+			World.float_text(e.global_position + Vector3(0, 2.2, 0), "Mass Psychosis", SpellFx.SHADOW, 24, e)
+
+
 ## Plaguebringer (warlock, level 6): an enemy dying with the hero's Wither or Siphon Life on it
 ## passes each on to up to PLAGUE_TARGETS enemies near it (those in sight of it, the nearest
 ## first, the ones already fighting before the others), at full duration.
@@ -2848,6 +2918,28 @@ func on_kill(e: Enemy) -> void:
 	if gained <= 0:
 		return
 	_gain_xp(gained)
+	if has_passive("Spirit Tap") and stats.uses_mana:
+		# Priest perk (level 8): a kill worth XP gives 3% of the mana at once, 10% more over 10 s.
+		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.03)
+		stats.add_buff("spirit_tap", SPIRIT_TAP_TIME, {})
+		_spirit_left = stats.max_mana * 0.1
+		World.float_text(global_position + Vector3(0, 2.4, 0), "Spirit Tap", Color(0.55, 1.0, 0.75), 28, self)
+
+
+## Spirit Tap: the mana still to come back, a tenth of it a second (_spirit_process).
+const SPIRIT_TAP_TIME := 10.0
+var _spirit_left := 0.0
+
+
+func _spirit_process(dt: float) -> void:
+	if _spirit_left <= 0.0:
+		return
+	if not stats.has_buff("spirit_tap") or stats.dead:
+		_spirit_left = 0.0
+		return
+	var add := minf(_spirit_left, stats.max_mana * 0.1 / SPIRIT_TAP_TIME * dt)
+	_spirit_left -= add
+	stats.mana = minf(stats.max_mana, stats.mana + add)
 
 
 var _board_closed_told := {}         ## zones whose closed board was mentioned (once a session)
@@ -3137,7 +3229,7 @@ func _physics_process(dt: float) -> void:
 	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed") \
 		* (1.2 if has_passive("Superior Specimen") else 1.0) \
 		* (1.2 if has_passive("Demonic Mastery") else 1.0) \
-		* (1.3 if has_passive("Levitate") else 1.0)               # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16); 30%: the priest's Levitate (perk, level 4)
+		* (1.3 if levitate() else 1.0)                            # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16); 30%: the priest's Levitate (perk, level 4)
 	# Sprint forward or sideways (strafing), not backward.
 	var moving := local.length() > 0.01 and fwd >= 0.0
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
@@ -3154,7 +3246,7 @@ func _physics_process(dt: float) -> void:
 		var drain := 0.2 if has_passive("Improved Sprint") else 1.0
 		if has_passive("Superior Specimen"):
 			drain *= 0.5                # warrior perk (level 4): sprinting tires half as fast
-		if has_passive("Levitate"):
+		if levitate():
 			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
 		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)
 		_fel_stamina()
@@ -3310,8 +3402,8 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 	if camp:
 		st = "sit"
 		rate = 1.0
-	elif st == "idle" and (auto_attacking or stats.in_combat()) and not stealthed:
-		st = "ready"            # combat stance: sword up, knees bent
+	elif st == "idle" and (auto_attacking or stats.in_combat()) and not stealthed and not flying():
+		st = "ready"            # combat stance: sword up, knees bent (not borne up: levitating, he floats calmly)
 	model.anim.set_move(st, rate)
 	if bear and _bear_model:
 		_bear_phase += dt * speed * local.length() * 2.0
@@ -4065,7 +4157,13 @@ func flying() -> bool:
 ## Borne up while sprinting: the warlock's wings (Demonic Mastery) or the priest's Levitate
 ## (perk, level 4: the same hover, no wings, upright).
 func _hovers() -> bool:
-	return has_passive("Demonic Mastery") or has_passive("Levitate")
+	return has_passive("Demonic Mastery") or levitate()
+
+
+## Levitate (priest perk, level 4) works only out of combat: a hit (anything that puts him in
+## combat) drops him to the ground, and in a fight he runs and sprints as anyone.
+func levitate() -> bool:
+	return has_passive("Levitate") and not stats.in_combat()
 
 
 ## Wedged in: in a crease where a steep slope meets another surface (the foot of a
@@ -4291,6 +4389,9 @@ func _fly_process(dt: float) -> void:
 		_fly_want = true
 	elif _fly_off > 0.25:
 		_fly_want = false
+	if _fly_want and not up and has_passive("Levitate") and not has_passive("Demonic Mastery") and stats.in_combat():
+		_fly_want = false                # Levitate broken by a hit: he drops at once
+		_fly_v = minf(_fly_v, -3.0)
 	var goal := HOVER if _fly_want else 0.0
 	# On his wings he climbs steeper slopes (FLY_SLOPE degrees, on foot FLOOR_SLOPE).
 	floor_max_angle = deg_to_rad(FLY_SLOPE if _fly_want else FLOOR_SLOPE)

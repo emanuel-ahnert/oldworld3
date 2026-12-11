@@ -40,9 +40,10 @@ const TEXT := {
 	"paladin:Righteous Strike": "A melee strike, Holy damage (power 50{phys:50:Holy})",
 	"priest:Holy Burst": "Instant: holy light bursts out to 8 m around you, Holy damage (power 45{spell:45:Holy}) to every enemy in it",
 	"priest:Mind Blast": "Cast 1.5 s, 30 m: destroys the target's mind with a blast of dark power, Dark damage (power 75{spell:75:Dark})",
-	"priest:Mind Flay": "Channelled 6 s, 30 m: shadow tears at the target's mind, Dark damage every second (power 26{spell:26:Dark} a tick, 6 ticks). Moving ends it",
+	"priest:Mind Flay": "Channelled 6 s, 30 m: shadow tears at the target's mind, Dark damage every second (power 26{spell:26:Dark} a tick, 6 ticks), and it moves 70% slower while it lasts. Moving ends it",
+	"priest:Shadow Form": "Instant, 1.5 s cooldown: you take on a form of darkness until you press it again: +10% Dark damage dealt, 10% less damage taken, 20% of the Dark damage you deal heals you, shadow spells cost half the mana and crit 25% more often, and nothing resists your shadow. Mend and Renewal can't be cast in it",
 	"priest:Mend": "Cast 1.5 s: heals {heal:95} health",
-	"priest:Mind Pain": "Instant, 30 m: Dark damage every 3 s for 24 s (power 12{spell:12:Dark} a tick)",
+	"priest:Mind Pain": "Instant, 30 m: Dark damage every 3 s for 24 s (power 24{spell:24:Dark} a tick)",
 	"priest:Renewal": "Instant: heals {heal:15} health every 3 s for 24 s ({heal:120} in all)",
 	"priest:Smite": "Cast 1.8 s, 30 m, no mana: strikes the target with holy light at once, golden rays bursting out of it (power 45{spell:45:Holy})",
 	"priest:Ward of Light": "Instant: a ward that soaks up the next {heal:95} damage",
@@ -99,7 +100,8 @@ const PASSIVES := {
 		[14, "Blade Flurry", "Your melee hits have a 50% chance to strike another enemy nearby as well."]],
 	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Auto Shot, Steady Shot, Venom Arrow, Volley) slows its target by 60% for 4 s."]],
 	"priest": [[4, "Reflective Shield", "Ward of Light reflects 25% of the damage it absorbs back to the attacker."],
-		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% Holy damage dealt and 10% less damage taken, for the next 20 hits you take."]],
+		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% damage dealt and 10% less damage taken, for the next 20 hits you take or until the fight ends."],
+		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too."]],
 	"druid": [[4, "Thorns", "Enemies hitting you in melee take 7% of your max health{hp:0.07} in damage."]],
 }
 
@@ -115,7 +117,7 @@ const PERKS := {
 		[14, "Arcane Domination", "All the damage you deal is 10% higher, and every killing blow lengthens Arcane Power by 5 s."]],
 	"warlock": [[3, "Fel Stamina", "Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
-	"priest": [[4, "Levitate", "You move 30% faster; sprinting, you levitate a little above the ground and use up no stamina."]],
+	"priest": [[4, "Levitate", "Out of combat you move 30% faster; sprinting, you levitate a little above the ground and use up no stamina. A hit drops you to the ground."], [8, "Spirit Tap", "Killing an enemy that gives experience gives you 3% of your max mana at once and another 10% over the next 10 s."]],
 }
 
 

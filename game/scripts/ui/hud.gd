@@ -517,6 +517,8 @@ func _show_auras(row: HFlowContainer, s: Combatant) -> void:
 		var tex := Icons.get_icon(String(a.get("id", a.name)))
 		var left := float(a.left)
 		var secs := ("%d" % ceili(left)) if left >= 0.0 else ""
+		if a.has("count"):
+			secs = "%d" % int(a.count)               # charges left (Inner Fire), not a time
 		icon.texture = tex
 		icon.visible = tex != null
 		var total := float(a.get("total", -1.0))
