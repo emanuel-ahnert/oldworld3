@@ -61,7 +61,8 @@ var dead := false
 var last_combat := -100.0
 var stun_until := 0.0
 var slow_until := 0.0
-var wading := false                  # knee-deep in water: half speed
+var wading := false                  # knee-deep in water (ripples, no footprints)
+var wade_factor := 1.0               # its pace in water: 0.9 in the shallows to 0.5 a metre deep
 var _wade_check := 0.0
 var slow_factor := 1.0
 var slow_name := "Slowed"             ## shown on the HUD ("Dazed")
@@ -124,16 +125,20 @@ func stunned() -> bool:
 func move_factor() -> float:
 	if now() < root_until:
 		return 0.0
-	return (slow_factor if now() < slow_until else 1.0) * (0.5 if wading else 1.0)
+	return (slow_factor if now() < slow_until else 1.0) * wade_factor
 
 
-## Wading (feet 0.25 m or more below a water surface) halves movement; checked 4× a second.
+## Wading slows by how deep it is: a tenth in the shallows (ankle-deep), more the deeper, half
+## by a metre (it halved at 0.25 m at once: a step into the river's edge was a wall). `wading`
+## (ripples, no footprints) from 0.25 m. Checked 4× a second.
 func check_wading(feet: Vector3) -> void:
 	if now() < _wade_check:
 		return
 	_wade_check = now() + 0.25
 	var level: float = World.zones.water_level(feet.x, feet.z) if World.zones else NAN
-	wading = not is_nan(level) and feet.y < level - 0.25
+	var depth := (level - feet.y) if not is_nan(level) else 0.0
+	wading = depth > 0.25
+	wade_factor = 1.0 if depth < 0.03 else lerpf(0.9, 0.5, clampf((depth - 0.03) / 0.97, 0.0, 1.0))
 
 
 ## Slowed to `factor` of the speed for `duration` s (a later slow replaces it).

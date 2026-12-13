@@ -38,6 +38,10 @@ extends Node3D
 ##   --lineup-move S   test (--lineup): every class plays gait S (run, walk) on the spot, side-on
 ##   --to-north        test: run through the start zone's north crossing
 ##   --zone X,Z        start in that zone of the grid (e.g. 0,-1: north of the start)
+##   --beach           test: on the beach of the nearest sea zone beside land, facing the sea
+##                     (with --start ocean: the waves, the wash and the wet sand)
+##   --river           test: on the start zone's river bank, looking downstream (--feature river)
+##   --river-mouth     test: the same near its end, where it runs into its lake or the sea
 ##   --bench SECONDS   run forward with vsync off and print the average FPS, then quit
 ##   --at-lair         test: start 14 m in front of the start zone's dungeon entrance, facing it
 ##   --dungeon         test: go into the start zone's first dungeon (--dungeon-at X,Z: then to
@@ -170,6 +174,23 @@ func _ready() -> void:
 	var sp: Array = Game.loaded.get("pos", [])
 	if sp.size() == 3:
 		start = Vector3(sp[0], 0, sp[2])
+	if args.has("beach"):
+		# Test: the nearest sea zone beside land (its shore runs 60-280 m in from that side).
+		var found := false
+		for r in 13:
+			for c: Vector2i in ZoneTypes._ring(r):
+				var cell: Vector2i = Game.home + c
+				if ZoneTypes.type_at(cell, seed) != "ocean":
+					continue
+				for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if ZoneTypes.type_at(cell + d, seed) != "ocean":
+						start = Vector3(cell.x * Terrain.SIZE + d.x * (Terrain.HALF + 150.0), 0, cell.y * Terrain.SIZE + d.y * (Terrain.HALF + 150.0))
+						found = true
+						break
+				if found:
+					break
+			if found:
+				break
 	# Our own loading screen first (world generation blocks for a second or two): the picture of
 	# the zone that is loading, and "Loading...".
 	var loading := _loading_screen(ZoneTypes.type_at(Vector2i(roundi(start.x / Terrain.SIZE), roundi(start.z / Terrain.SIZE)), seed),
@@ -179,15 +200,46 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()
 	var first := zones.ensure(zones.cell_of(start))
-	print("world generated in %d ms: %s, %d lakes" % [Time.get_ticks_msec() - t0, first.scatter.counts, first.terrain.lakes.size()])
+	print("world generated in %d ms: %s, %d lakes" % [Time.get_ticks_msec() - t0, first.scatter.counts if first.scatter else {}, first.terrain.lakes.size()])
 	if args.has("lake") and not first.terrain.lakes.is_empty():
 		var l: Dictionary = first.terrain.lakes[0]
 		var q: Vector2 = l.center + Vector2(float(l.radius) + 8.0, 0)
 		start = Vector3(q.x + first.position.x, 0, q.y + first.position.z)
 
 	var face := PI
+	if (args.has("river") or args.has("river-mouth")) and not first.terrain.rivers.is_empty():
+		# Test: on a river's bank halfway along it, looking across and downstream (--river-mouth:
+		# a little before its end, where it runs into its lake or the sea).
+		var pts: PackedVector2Array = first.terrain.rivers[0].pts
+		var m := pts.size() / 2 if args.has("river") else maxi(pts.size() - 12, 1)
+		var along := (pts[m + 1] - pts[m - 1]).normalized()
+		var q: Vector2 = pts[m] + along.orthogonal() * (float(first.terrain.rivers[0].width) * 1.6 + 4.0)
+		start = Vector3(q.x + first.position.x, 0, q.y + first.position.z)
+		var look := (pts[m] + along * (12.0 if args.has("river") else 40.0) - q).normalized()
+		face = atan2(-look.x, -look.y)
 	if args.has("lake"):
 		face = PI / 2                 # facing -X, toward the lake
+	if args.has("beach"):
+		# Test: on the nearest beach of the start zone (sand a few metres up from the sea),
+		# facing out to sea.
+		var tr: Terrain = first.terrain
+		var lp := Vector2(start.x - first.position.x, start.z - first.position.z)
+		var best := -1
+		var bd := INF
+		for k in tr._coast.size():
+			var c := tr._coast[k]
+			if c > 4.0 and c < 8.0 and tr.heights[k] < Terrain.SEA_LEVEL + 2.0:
+				var p := Vector2(-Terrain.HALF + (k % Terrain.N) * Terrain.STEP, -Terrain.HALF + (k / Terrain.N) * Terrain.STEP)
+				if p.distance_to(lp) < bd:
+					bd = p.distance_to(lp)
+					best = k
+		if best >= 0:
+			var i := best % Terrain.N
+			var j := best / Terrain.N
+			var gx := tr._coast[j * Terrain.N + mini(i + 2, Terrain.N - 1)] - tr._coast[j * Terrain.N + maxi(i - 2, 0)]
+			var gz := tr._coast[mini(j + 2, Terrain.N - 1) * Terrain.N + i] - tr._coast[maxi(j - 2, 0) * Terrain.N + i]
+			start = Vector3(-Terrain.HALF + i * Terrain.STEP + first.position.x, 0, -Terrain.HALF + j * Terrain.STEP + first.position.z)
+			face = atan2(gx, gz)         # (its back to the land: the shore distance rises inland)
 	if args.has("landmark") and not first.landmarks.is_empty():
 		# Test: 75 m in front of the zone's first pyramid group, looking at it.
 		var c: Vector3 = first.landmarks[0]
@@ -1833,6 +1885,10 @@ func _process(_dt: float) -> void:
 		var oc := oz.position
 		if args.has("overview-volcano") and not oz.terrain.volcano.is_empty():
 			oc += Vector3(oz.terrain.volcano.center.x, 0, oz.terrain.volcano.center.y)     # test: centered on the volcano
+		if args.has("overview-river") and not oz.terrain.rivers.is_empty():
+			var rp: PackedVector2Array = oz.terrain.rivers[0].pts
+			var at := rp[maxi(rp.size() - int(args.get("overview-back", 8)), 0)]
+			oc += Vector3(at.x, 0, at.y)     # test: centered near the river's mouth (--overview-back points up it)
 		cam.global_position = oc + Vector3(0, 900, 900.0 / tan(deg_to_rad(70.0)))
 		cam.current = true
 		World.set_view(4000.0, 4000.0)

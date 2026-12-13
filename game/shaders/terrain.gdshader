@@ -2,6 +2,8 @@
 // Textures tile in world space; grass is sampled at two scales to hide the repetition.
 shader_type spatial;
 
+#include "res://shaders/waves.gdshaderinc"
+
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_tex_plain : source_color, filter_linear_mipmap, repeat_enable;   // the same texture, cheaper filtering (the second, blended read)
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -38,6 +40,9 @@ varying float ash_w;        // a volcano's slopes (Terrain: COLOR.b): dark ash a
 // x: the meadow's brightness (grass texture, 97 m, blurred), y: its warmth (for the roads),
 // z: patches (noise, 46 m), w: the rock's tint (noise, 90 m). Texture reads were the main cost.
 varying vec4 large;
+// Wet ground (UV2, Terrain._build_meshes): x m from the sea's shore (1e4: no coast), y the level
+// of the lake or river beside it (-1e4: none).
+varying vec2 wet_at;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -45,6 +50,7 @@ void vertex() {
 	dirt_w = COLOR.r;
 	shore_w = COLOR.g;
 	ash_w = COLOR.b;
+	wet_at = UV2 == vec2(0.0) ? vec2(1e4, -1e4) : UV2;      // (meshes without it: the crypts' mounds)
 	vec3 big = textureLod(grass_tex_plain, wpos.xz / 97.0, 5.0).rgb;
 	large = vec4(big.g, big.r,
 		textureLod(noise_tex, wpos.xz / 46.0, 1.0).r,
@@ -202,7 +208,41 @@ void fragment() {
 		float sw = smoothstep(snow_line, snow_line + 10.0, wpos.y + (n_mid - 0.5) * 16.0) * smoothstep(0.45, 0.72, wnorm.y);
 		col = mix(col, vec3(0.9, 0.92, 0.96), sw);
 	}
+	// Wet ground: darker where the water reaches, shining where it has just left. On the sea's
+	// beach the wash runs up and drains (shaders/waves, as the water does: the sheen follows
+	// it down and dries off in a few seconds); a lake's or river's banks just over the water.
+	float wet = 0.0;
+	float gloss = 0.0;
+	float ragged = (n_mid - 0.5) * 0.1;
+	float sea_h = wpos.y - SEA_LEVEL_W;
+	if (wet_at.x < 80.0 && sea_h < 1.0) {
+		float a = wash_reach(wpos.xz);
+		float damp = 1.0 - smoothstep(a + 0.02, a + 0.12, sea_h + ragged * 0.4);
+		// (a few cm of noise: on a flat beach a line at one height follows the ground's 2 m
+		// triangles, straight runs and corners)
+		float wob = (wv_noise(wpos.xz * 0.8) - 0.5) * 0.05 + (wv_noise(wpos.xz * 2.3 + 7.0) - 0.5) * 0.02;
+		float since = since_wet(wpos.xz, sea_h + wob, TIME);
+		float film = exp(-since / 2.5);
+		wet = max(damp * 0.8, film);
+		// (the sheen only once the water has left: under the clear edge of the water it shone
+		// through as a bright line tracing the waterline)
+		gloss = film * smoothstep(0.0, 0.4, since);
+		// (patchy, and soft: a low sun's highlight off it blew out white along the contours)
+		gloss *= 0.35 + 0.65 * smoothstep(0.3, 0.7, wv_noise(wpos.xz * 1.6 + 3.0));
+	}
+	float in_h = wpos.y - wet_at.y;
+	if (in_h < 2.5) {
+		// About 3 m up from the water, however steep the bank (a river's rises a metre in two:
+		// a band by height alone was a line there, and on a flat lake shore tens of metres).
+		float lap = 0.035 * sin(TIME * 1.1 + dot(wpos.xz, vec2(0.21, 0.17)));
+		float steep = sqrt(max(1.0 - wnorm.y * wnorm.y, 0.0)) / max(wnorm.y, 0.2);
+		float across = (in_h + lap) / max(steep, 0.03);
+		wet = max(wet, (1.0 - smoothstep(1.2, 4.2, across + ragged * 14.0)) * 0.85 * smoothstep(-0.5, -0.25, in_h));   // (not ground lower than the water beside it: a dark staircase out to the edge of the river's samples)
+		gloss = max(gloss, (1.0 - smoothstep(0.0, 1.2, across)) * 0.5);
+	}
+	col = mix(col, pow(col, vec3(1.25)) * 0.62, wet);
 	ALBEDO = col;
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.2;
+	// (a strong sheen mirrored the bright sky: wet sand came out paler than dry from above)
+	ROUGHNESS = mix(mix(0.95, 0.7, wet), 0.45, gloss);
+	SPECULAR = mix(0.2, 0.3, gloss);
 }

@@ -3262,6 +3262,7 @@ func _physics_process(dt: float) -> void:
 	stats.check_wading(global_position)
 	if flying():
 		stats.wading = false               # (over the water on his wings: not slowed, no ripples)
+		stats.wade_factor = 1.0
 	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed") \
 		* (1.2 if has_passive("Superior Specimen") else 1.0) \
 		* (1.2 if has_passive("Demonic Mastery") else 1.0) \

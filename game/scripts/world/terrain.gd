@@ -159,6 +159,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 		var vc: Vector2 = volcano.center
 		print("VOLCANO h center %.1f  r/2 %.1f  rim %.1f  outside %.1f floor %s" % [height_at(vc.x, vc.y), height_at(vc.x + volcano.radius * 0.5, vc.y), height_at(vc.x + volcano.crater * 1.3, vc.y), height_at(vc.x + volcano.radius * 1.1, vc.y), volcano.get("floor")])
 	_carve_lakes(rng)
+	_river_levees()
 	_plan_bridges()
 
 
@@ -252,6 +253,7 @@ func _mouth_lake() -> void:
 		lo_h = minf(lo_h, height_at(q.x, q.y))
 	var level := minf(levels[levels.size() - 1], lo_h - 0.4)
 	_carve_lake(c, r, level, Vector3(lr.randf() * TAU, lr.randf() * TAU, lr.randf() * TAU))
+	rv["lake_i"] = lakes.size() - 1
 	# Its water runs on to where the lake's begins: the first point along it where the ground lies
 	# under the lake's level (the lake's nominal shore left a strip of sand between them), and no
 	# further (two clear surfaces over each other showed as a darker band). Its last 60 m down
@@ -281,12 +283,31 @@ func _mouth_lake() -> void:
 	var from := levels[iw - n]
 	for i in n:
 		var k := iw - n + i
-		levels[k] = minf(levels[k], lerpf(from, target, float(i + 1) / n))
+		# (never under its bed: where the lake lay metres lower, the straight line down to it ran
+		# under the ground for 30 m, a dry channel between river and lake; now it keeps over the
+		# bed and falls where that falls, white water there by its steepness)
+		var over_bed := minf(levels[k], height_at(pts[k].x, pts[k].y) + 1.1)
+		levels[k] = maxf(minf(levels[k], lerpf(from, target, float(i + 1) / n)), over_bed)
+		if k > 0:
+			levels[k] = minf(levels[k], levels[k - 1])
 	levels[iw] = level
 	rv["pts"] = pts
 	rv["levels"] = levels
 	if target > level + 0.1:
 		rv["rapids"] = iw - 1
+	# Its channel on into the lake's bed for a few metres: the lake's water is only a hand deep at
+	# its shore, and where the river came in that rim showed as a strip of sand between them.
+	var ca := pts[iw - 1]
+	var cb := pts[iw] + (pts[iw] - ca).normalized() * 14.0
+	var cw := wids[iw] * 1.3
+	for j in range(clampi(int((minf(ca.y, cb.y) - cw + HALF) / STEP), 0, N - 1), clampi(int((maxf(ca.y, cb.y) + cw + HALF) / STEP) + 1, 0, N - 1) + 1):
+		for i in range(clampi(int((minf(ca.x, cb.x) - cw + HALF) / STEP), 0, N - 1), clampi(int((maxf(ca.x, cb.x) + cw + HALF) / STEP) + 1, 0, N - 1) + 1):
+			var cq := Vector2(-HALF + i * STEP, -HALF + j * STEP)
+			var cd := _seg_dist(cq, ca, cb) / cw
+			var ck := j * N + i
+			if cd < 1.0 and heights[ck] < level + 0.6:
+				var bed := level - 0.15 - 1.0 * (1.0 - cd * cd)
+				heights[ck] = minf(heights[ck], lerpf(bed, heights[ck], smoothstep(level - 0.1, level + 0.6, heights[ck])))
 	# Its water level grid (made with the river, before these levels) from the levels now; past
 	# its end in the lake, the lake's. (Its old levels there: ripples and wading in the air over
 	# its water.) Its bed stays: the levels keep over it (digging it out under the last stretch
@@ -319,7 +340,9 @@ func _carve_lake(c: Vector2, r: float, level: float, ph: Vector3) -> void:
 			if d < 1.0:
 				heights[k] = minf(heights[k], (level - 0.05) if frozen else (level - 1.2 * (1.0 - d * d) - 0.15))
 			elif d < 1.5:
-				var bank := level + 0.25 + (d - 1.0) * 1.2
+				# (on from the bed's edge, through the water's level: a step of 0.4 m at the edge put the
+				# shoreline on the 2 m grid, a staircase)
+				var bank := level - 0.15 + (d - 1.0) * 2.4
 				heights[k] = lerpf(minf(heights[k], bank), heights[k], smoothstep(1.0, 1.5, d))
 			shore[k] = maxf(shore[k], 1.0 - smoothstep(0.85, 1.25, d))
 
@@ -388,7 +411,24 @@ func _build_water() -> void:
 			add_child(mi)
 		return
 	var mat := water_material("lake")
-	for l in lakes:
+	# The lake a river runs into takes its flow on: from its mouth a stream fanning out and
+	# slowing over some 20 m, its waves and flecks carried on from the river's (the same
+	# coordinates: m along it, m across it), churned white where it comes in (shaders/water).
+	var inflow := {}
+	for rv in rivers:
+		if rv.get("lake", false) and rv.has("lake_i") and int(rv.lake_i) < lakes.size():
+			var rf := _river_flow(rv)
+			var rp: PackedVector2Array = rv.pts
+			var n := rp.size() - 1
+			var fl: Vector2 = rf.flows[n]
+			var wids: PackedFloat32Array = rv.wids
+			var lk: Dictionary = lakes[int(rv.lake_i)]
+			var mouth := rp[n] - Vector2(lk.center)
+			inflow[int(rv.lake_i)] = [Vector4(mouth.x, mouth.y, fl.normalized().x, fl.normalized().y),
+				Vector4(float(rf.alongs[n]), fl.length(), wids[n] * 1.35 * 1.28,
+					1.0 + maxf(0.3 if rv.has("rapids") else 0.0, float(rf.steep[n])))]
+	for li in lakes.size():
+		var l: Dictionary = lakes[li]
 		var mi := MeshInstance3D.new()
 		var disc := CylinderMesh.new()
 		disc.top_radius = float(l.radius) * 1.45
@@ -401,6 +441,9 @@ func _build_water() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(l.center.x, float(l.level), l.center.y)
 		mi.name = "Lake"
+		if inflow.has(li):
+			mi.set_instance_shader_parameter("inflow", inflow[li][0])
+			mi.set_instance_shader_parameter("inflow2", inflow[li][1])
 		add_child(mi)
 
 
@@ -621,8 +664,37 @@ func _build_material() -> void:
 		material.set_shader_parameter("grass_tile", 7.0)   # snow drifts are large
 
 
+## Per sample, the level of the lake or river beside it (or -1e4): its banks come out wet just
+## over the water (shaders/terrain); the sea's wash wets its beach from the shore distance.
+func _inland_levels() -> PackedFloat32Array:
+	var lv := PackedFloat32Array()
+	lv.resize(N * N)
+	lv.fill(-1e4)
+	if frozen:
+		return lv
+	# (fading out short of where the river's and the lakes' samples end: flat ground about the
+	# water's level beside them came out wet to that edge, a staircase along the grid)
+	for k: int in _river_touched:
+		var wl := _rwl[k]
+		var q := (_rdist[k] + wl) / maxf(wl, 0.1)
+		if _rdist[k] < 900.0 and q < 1.9:
+			lv[k] = _rlevel[k] - maxf(q - 1.4, 0.0) * 3.0
+	for l in lakes:
+		var c: Vector2 = l.center
+		var r := float(l.radius) * 1.6
+		# (a loop of its own: a lambda would write to its own copy of the array)
+		for j in range(clampi(int((c.y - r + HALF) / STEP), 0, N - 1), clampi(int((c.y + r + HALF) / STEP) + 1, 0, N - 1) + 1):
+			for i in range(clampi(int((c.x - r + HALF) / STEP), 0, N - 1), clampi(int((c.x + r + HALF) / STEP) + 1, 0, N - 1) + 1):
+				var dl := Vector2(-HALF + i * STEP, -HALF + j * STEP).distance_to(c) / float(l.radius)
+				if dl < 1.6:
+					lv[j * N + i] = maxf(lv[j * N + i], float(l.level) - maxf(dl - 1.3, 0.0) * 5.0)
+	return lv
+
+
 func _build_meshes() -> void:
 	var chunks := (N - 1) / CHUNK
+	var inland := _inland_levels()
+	var has_coast := not _coast.is_empty()
 	for cj in chunks:
 		for ci in chunks:
 			if (cj * chunks + ci) % 24 == 23:
@@ -634,6 +706,7 @@ func _build_meshes() -> void:
 					var x := -SIZE / 2 + i * STEP
 					var z := -SIZE / 2 + j * STEP
 					st.set_color(Color(dirt[j * N + i], shore[j * N + i], _ash(x, z)))
+					st.set_uv2(Vector2(_coast[j * N + i] if has_coast else 1e4, inland[j * N + i]))
 					st.set_normal(normal_at(x, z))
 					st.add_vertex(Vector3(x, heights[j * N + i], z))
 			var w := CHUNK + 1
@@ -1223,9 +1296,29 @@ func _apply_features() -> void:
 			if q < 1.0:
 				heights[k] = minf(heights[k], level - depth * (1.0 - q * q) - 0.15)
 			else:
-				var bank := level + 0.25 + (q - 1.0) * 1.6
+				var bank := level - 0.15 + (q - 1.0) * 2.4        # (no step at the edge: see _carve_lake)
 				heights[k] = lerpf(minf(heights[k], bank), heights[k], smoothstep(1.0, 2.2, q))
 			shore[k] = maxf(shore[k], 1.0 - smoothstep(0.8, 1.35, q))
+
+
+## The river's banks raised where they lie under its water: its water's strip reaches past its
+## bed (to 1.73 of its half width, the banks hiding its edge), and where the ground beside it
+## lies lower (the river along a slope, or the ground by its lake dug out after it) the strip
+## hung over it and ended in a hard cut. A low bank up to 0.5 m over the water there, past the
+## strip's edge, back down to the ground beyond. After the lakes (they dig round the mouth).
+func _river_levees() -> void:
+	if rivers.is_empty() or frozen:
+		return
+	for k: int in _river_touched:
+		var wl := _rwl[k]
+		if wl <= 0.0 or _rdist[k] > 900.0:
+			continue
+		var q := (_rdist[k] + wl) / wl
+		if q < 1.0 or q >= 2.2:
+			continue
+		var level := _rlevel[k]
+		var bank := minf(level - 0.15 + (q - 1.0) * 2.4, level + 0.5)
+		heights[k] = maxf(heights[k], lerpf(bank, heights[k], smoothstep(1.8, 2.2, q)))
 
 
 ## The river's distance field (before the heights: the border's spurs keep out of its valley):
@@ -1328,6 +1421,43 @@ func _sample(x: float, z: float) -> int:
 	return j * N + i
 
 
+## A river's run per point: how steeply it runs down there (0..1: white water and faster),
+## its flow (m/s along it) and m along it from its spring. Per point, not per segment (its
+## direction jumped where two met, and the waves and flecks dragged along it jumped with it, a
+## line across the water at every joint), its steepness evened out over a few points (from one
+## point to the next its pace jumped and each triangle stretched the pattern its own way). Into
+## a lake it keeps its pace to the end (slowing to nothing there looked like it stalled): the
+## lake takes it on (its inflow, _build_water).
+func _river_flow(rv: Dictionary) -> Dictionary:
+	var pts: PackedVector2Array = rv.pts
+	var levels: PackedFloat32Array = rv.levels
+	var raw := PackedFloat32Array()
+	for i in pts.size():
+		var i0 := maxi(i - 1, 0)
+		var i1 := mini(i + 1, pts.size() - 1)
+		var sl := (levels[i0] - levels[i1]) / maxf(pts[i0].distance_to(pts[i1]), 0.1)
+		raw.append(smoothstep(0.08, 0.3, sl))
+	var steep := PackedFloat32Array()
+	var flows := PackedVector2Array()
+	var alongs := PackedFloat32Array()
+	var acc := 0.0
+	for i in pts.size():
+		var sum := 0.0
+		var wsum := 0.0
+		for o in range(-2, 3):
+			var k := clampi(i + o, 0, pts.size() - 1)
+			var w := 3.0 - absf(o)
+			sum += raw[k] * w
+			wsum += w
+		steep.append(sum / wsum)
+		var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		flows.append(t * (1.2 + 1.6 * steep[i]))
+		if i > 0:
+			acc += pts[i].distance_to(pts[i - 1])
+		alongs.append(acc)
+	return {"steep": steep, "flows": flows, "alongs": alongs}
+
+
 ## The rivers' water: a strip along each, at its level, a little wider than the bed (the banks
 ## hide its edge); ice in frozen lands.
 func _build_rivers() -> void:
@@ -1349,9 +1479,6 @@ func _build_rivers() -> void:
 			var w := wids[i] * 1.35 * 1.28              # (over its banks, ragged up to 28% out)
 			var wl := w
 			var wr := w
-			if rv.get("lake", false) and i >= pts.size() - 4:
-				wl = wids[i] * 0.95                     # (into its lake: no wider than its bed, the
-				wr = wl                                  # lake's beach under its edges showed)
 			if i > 0 and i < pts.size() - 1:
 				var turn := (p - prev).angle_to(next - p)
 				if absf(turn) > 0.01:
@@ -1366,29 +1493,51 @@ func _build_rivers() -> void:
 			rights.append(p - nrm * wr)
 		# Where it runs steeply down (from its spring in the mountains: a drop of a metre in a
 		# metre), white water, and faster (a smooth sheet on a slope looked like glass).
-		var steep := PackedFloat32Array()
-		for i in pts.size():
-			var i0 := maxi(i - 1, 0)
-			var i1 := mini(i + 1, pts.size() - 1)
-			var sl := (levels[i0] - levels[i1]) / maxf(pts[i0].distance_to(pts[i1]), 0.1)
-			steep.append(smoothstep(0.08, 0.3, sl))
+		var rf := _river_flow(rv)
+		var steep: PackedFloat32Array = rf.steep
+		var flows: PackedVector2Array = rf.flows
+		var alongs: PackedFloat32Array = rf.alongs
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		# White water (the shader: UV.x), most where it starts down, less into the lake.
+		var white := PackedFloat32Array()
+		for i in pts.size():
+			white.append(maxf((1.0 if i < pts.size() - 1 else 0.3) if i >= rapids else 0.0, steep[i]))
+		# Each edge point's level, white water, flow and place along and across the river: those
+		# of where it lies (its nearest point on the river's line), not of the point it was made
+		# for. (On the inside of a tight bend the edges of several points come down on one spot,
+		# each with its own; the triangles fanning out from there ran from one to the next, and
+		# the water was cut by straight lines: a step in its level, its white water, its waves.)
+		var verts := []
+		for i in pts.size():
+			for e: Vector2 in [lefts[i], rights[i]]:
+				var best := INF
+				var bj := i
+				var bt := 0.0
+				for j in range(maxi(i - 10, 0), mini(i + 10, pts.size() - 1)):
+					var d := pts[j + 1] - pts[j]
+					var t := clampf((e - pts[j]).dot(d) / maxf(d.length_squared(), 0.0001), 0.0, 1.0)
+					var dist := e.distance_to(pts[j] + d * t)
+					if dist < best:
+						best = dist
+						bj = j
+						bt = t
+				var on := pts[bj].lerp(pts[bj + 1], bt)
+				var fl: Vector2 = flows[bj].lerp(flows[bj + 1], bt)
+				var ft := fl.normalized()
+				var across := (e - on).dot(Vector2(-ft.y, ft.x))
+				var wfull := lerpf(wids[bj], wids[bj + 1], bt) * 1.35 * 1.28
+				verts.append({
+					"pos": Vector3(e.x, lerpf(levels[bj], levels[bj + 1], bt), e.y),
+					"uv": Vector2(lerpf(white[bj], white[bj + 1], bt), clampf(0.5 + 0.5 * across / wfull, 0.0, 1.0)),
+					"flow": fl,
+					"rc": Color(lerpf(alongs[bj], alongs[bj + 1], bt), across, 1.0, 0.0)})
 		for i in pts.size() - 1:
-			var la := levels[i]
-			var lb := levels[i + 1]
-			var v0 := Vector3(lefts[i].x, la, lefts[i].y)
-			var v1 := Vector3(rights[i].x, la, rights[i].y)
-			var v2 := Vector3(lefts[i + 1].x, lb, lefts[i + 1].y)
-			var v3 := Vector3(rights[i + 1].x, lb, rights[i + 1].y)
-			# White water (the shader: UV.x), most where it starts down, less into the lake.
-			var fa := maxf((1.0 if i < pts.size() - 1 else 0.3) if i >= rapids else 0.0, steep[i])
-			var fb := maxf((1.0 if i + 1 < pts.size() - 1 else 0.3) if i + 1 >= rapids else 0.0, steep[i + 1])
-			# Its flow (UV2), slowing to nothing over its last few points into a lake (whose
-			# water is still): so the two meet unseen.
-			var fl := (pts[i + 1] - pts[i]).normalized() * (1.2 + 1.6 * steep[i])
-			var ga := fl * (clampf(float(pts.size() - 1 - i) / 3.0, 0.0, 1.0) if rv.get("lake", false) else 1.0)
-			var gb := fl * (clampf(float(pts.size() - 2 - i) / 3.0, 0.0, 1.0) if rv.get("lake", false) else 1.0)
+			var v0: Dictionary = verts[i * 2]
+			var v1: Dictionary = verts[i * 2 + 1]
+			var v2: Dictionary = verts[i * 2 + 2]
+			var v3: Dictionary = verts[i * 2 + 3]
 			# Split along the diagonal that keeps both triangles the same way round (at a sharp bend
 			# the quad is concave: the other one overlapped, drawn twice, a dark line across).
 			var a0 := lefts[i]
@@ -1397,15 +1546,15 @@ func _build_rivers() -> void:
 			var a3 := rights[i + 1]
 			var s1 := (a1 - a0).cross(a2 - a0)
 			var s2 := (a3 - a1).cross(a2 - a1)
-			var tris := [[v0, fa, ga], [v1, fa, ga], [v2, fb, gb], [v1, fa, ga], [v3, fb, gb], [v2, fb, gb]]
+			var tris := [v0, v1, v2, v1, v3, v2]
 			if s1 * s2 <= 0.0:
-				tris = [[v0, fa, ga], [v1, fa, ga], [v3, fb, gb], [v0, fa, ga], [v3, fb, gb], [v2, fb, gb]]
-			for q in tris:
-				# (UV.y: across it, 0 on the left bank, 1 on the right)
-				st.set_uv(Vector2(q[1], 0.0 if q[0] == v0 or q[0] == v2 else 1.0))
-				st.set_uv2(q[2])
+				tris = [v0, v1, v3, v0, v3, v2]
+			for q: Dictionary in tris:
+				st.set_uv(q.uv)              # (x: white water; y: across it, 0 on the left bank, 1 on the right)
+				st.set_uv2(q.flow)
+				st.set_custom(0, q.rc)
 				st.set_normal(Vector3.UP)
-				st.add_vertex(q[0])
+				st.add_vertex(q.pos)
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1828,15 +1977,20 @@ func _plan_harbor() -> void:
 	harbor = {"dir": dir, "root": dir * (t - 4.0), "tip": dir * (t + 50.0)}
 
 
-## The sea's water: a plane at SEA_LEVEL over every 64 m square that has sea in it (all of a sea
-## zone), water_material("sea").
+## The sea's water: over every 64 m square that has sea in it (all of a sea zone), the same grid
+## (SEA_GRID, a vertex every 4 m: shaders/water raises its swell, breakers and wash), at
+## SEA_LEVEL; water_material("sea") with this zone's sea floor and shore distance to read
+## (where it shallows, which way the shore lies), each chunk told where it lies and how cold.
+const SEA_CELLS := 16
+static var _sea_grid: ArrayMesh
+
+
 func _build_sea() -> void:
 	if _coast.is_empty():
 		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var chunks := (N - 1) / CHUNK
-	var any := false
+	var mat: ShaderMaterial = null
+	var w := CHUNK * STEP
 	for cj in chunks:
 		for ci in chunks:
 			var wet := ocean
@@ -1844,29 +1998,63 @@ func _build_sea() -> void:
 				for j in range(cj * CHUNK, cj * CHUNK + CHUNK + 1, 2):
 					for i in range(ci * CHUNK, ci * CHUNK + CHUNK + 1, 2):
 						var k := j * N + i
-						if _coast[k] < 20.0 and heights[k] < SEA_LEVEL + 0.2:
+						# (and where the wash runs up the beach)
+						if _coast[k] < 20.0 and heights[k] < SEA_LEVEL + 0.6:
 							wet = true
 							break
 					if wet:
 						break
 			if not wet:
 				continue
-			any = true
+			if mat == null:
+				mat = _sea_material()
 			var x0 := -HALF + ci * CHUNK * STEP
 			var z0 := -HALF + cj * CHUNK * STEP
-			var w := CHUNK * STEP
-			for v in [Vector3(x0, 0, z0), Vector3(x0 + w, 0, z0), Vector3(x0, 0, z0 + w), Vector3(x0 + w, 0, z0), Vector3(x0 + w, 0, z0 + w), Vector3(x0, 0, z0 + w)]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _sea_mesh()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.material_override = mat
+			mi.position = Vector3(x0, SEA_LEVEL, z0)
+			# (the waves rise and fall up to a metre: not culled while they show)
+			mi.extra_cull_margin = 2.0
+			mi.set_instance_shader_parameter("chunk_at", Vector2(x0, z0))
+			mi.set_instance_shader_parameter("cold4", Vector4(_cold_at(Vector3(x0, 0, z0)), _cold_at(Vector3(x0 + w, 0, z0)),
+				_cold_at(Vector3(x0, 0, z0 + w)), _cold_at(Vector3(x0 + w, 0, z0 + w))))
+			mi.name = "Sea_%d_%d" % [ci, cj]
+			add_child(mi)
+
+
+## This zone's sea material: the shared one (water_material("sea")) with its floor and shore
+## distance as textures (one float per height sample).
+func _sea_material() -> ShaderMaterial:
+	var m: ShaderMaterial = water_material("sea").duplicate()
+	m.set_shader_parameter("sea_floor", ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RF, heights.to_byte_array())))
+	m.set_shader_parameter("sea_coast", ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RF, _coast.to_byte_array())))
+	m.set_shader_parameter("zone_half", HALF)
+	m.set_shader_parameter("zone_step", STEP)
+	m.set_shader_parameter("zone_n", float(N))
+	return m
+
+
+## The sea's grid: 64 m square from its corner, SEA_CELLS cells a side (shared by every chunk).
+static func _sea_mesh() -> ArrayMesh:
+	if _sea_grid == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var w := CHUNK * STEP
+		var c := w / SEA_CELLS
+		for j in SEA_CELLS + 1:
+			for i in SEA_CELLS + 1:
 				st.set_normal(Vector3.UP)
-				st.set_color(Color(_cold_at(v), 0, 0))
-				st.add_vertex(v + Vector3(0, SEA_LEVEL, 0))
-	if not any:
-		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.material_override = water_material("sea")
-	mi.name = "Sea"
-	add_child(mi)
+				st.add_vertex(Vector3(i * c, 0, j * c))
+		var r := SEA_CELLS + 1
+		for j in SEA_CELLS:
+			for i in SEA_CELLS:
+				var a := j * r + i
+				for q in [a, a + 1, a + r, a + 1, a + r + 1, a + r]:
+					st.add_index(q)
+		_sea_grid = st.commit()
+	return _sea_grid
 
 
 static var _water_mats := {}
@@ -1921,9 +2109,20 @@ static func water_material(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter("deep_at", 16.0)
 			m.set_shader_parameter("wave_scale", 14.0)
 			m.set_shader_parameter("wave_depth", 0.7)
-			m.set_shader_parameter("shore_foam", 0.25)
+			m.set_shader_parameter("shore_foam", 0.07)
 			m.set_shader_parameter("lapping", true)
 		m.set_shader_parameter("river", kind == "river")
+		if kind == "river" or kind == "lake":
+			# Its flecks of foam (a lake's: where a river runs in): patches where this noise is high (shaders/water: flecks).
+			var ft := NoiseTexture2D.new()
+			ft.width = 256
+			ft.height = 256
+			ft.seamless = true
+			var ff := FastNoiseLite.new()
+			ff.frequency = 0.045
+			ff.fractal_octaves = 3
+			ft.noise = ff
+			m.set_shader_parameter("fleck_tex", ft)
 		_water_mats[kind] = m
 	return _water_mats[kind]
 
