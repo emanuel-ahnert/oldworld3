@@ -267,6 +267,20 @@ func water_level(x: float, z: float) -> float:
 	return zn.terrain.water_level(x - zn.position.x, z - zn.position.z)
 
 
+## The water's drag on a swimmer at a world point swimming at up to `speed` m/s (horizontal,
+## m/s): a river carries him along with it, the sea out past the beach pulls him back to the
+## shore, stronger the further out, until he can't get further (Terrain.sea_pull).
+func water_current(x: float, z: float, speed: float) -> Vector2:
+	if World.dungeon:
+		return Vector2.ZERO
+	var zn: Zone = zones.get(cell_of(Vector3(x, 0, z)))
+	if zn == null:
+		return Vector2.ZERO
+	var lx := x - zn.position.x
+	var lz := z - zn.position.z
+	return zn.terrain.river_current(lx, lz) * 0.55 + zn.terrain.sea_pull(lx, lz) * speed
+
+
 func past_sea_wall(x: float, z: float) -> bool:
 	if World.dungeon:
 		return false

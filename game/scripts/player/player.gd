@@ -3303,6 +3303,12 @@ func _physics_process(dt: float) -> void:
 	if camp and (local.length() > 0.01 or Input.is_action_just_pressed("jump") or turn != 0.0):
 		break_camp()
 	var wish := global_transform.basis * local * speed + _knock
+	# The water's drag: a river carries him along, the sea pulls him back out past the beach;
+	# swimming fully, wading the deeper the more (knee-deep: nothing).
+	var pull := 1.0 if swimming else _wade_depth()
+	if pull > 0.0:
+		var cur: Vector2 = World.zones.water_current(global_position.x, global_position.z, speed)
+		wish += Vector3(cur.x, 0.0, cur.y) * pull
 	_knock = _knock.move_toward(Vector3.ZERO, 20.0 * dt)
 	if World.dungeon and is_on_floor() and World.dungeon.on_ice(global_position):
 		# On the Frozen Halls' ice: speed picks up and dies away slowly (sliding).
@@ -4390,6 +4396,16 @@ func _deep_water(dt: float) -> void:
 		velocity = Vector3.ZERO
 		_deep_for = 0.0
 		World.float_text(global_position + Vector3(0, 2.2, 0), "Too far out", Color(0.6, 0.8, 1.0), 40, self)
+
+
+## Wading: how far in toward swimming depth he is (0 knee-deep or on land .. 1 about to float).
+func _wade_depth() -> float:
+	if World.zones == null or World.dungeon or flying() or not is_on_floor():
+		return 0.0
+	var level: float = World.zones.water_level(global_position.x, global_position.z)
+	if is_nan(level):
+		return 0.0
+	return smoothstep(0.5, SWIM_DEPTH, level - global_position.y)
 
 
 func _under_water() -> bool:

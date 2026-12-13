@@ -6,6 +6,8 @@ extends Node3D
 ##   --shot <png>      save a screenshot after --frame frames (default 120), then quit
 ##   --frame N
 ##   --autowalk        the hero runs forward (test runs)
+##   --river-swim      test: in the start zone's river where it's deepest
+##   --swim-log        test: every second how far out to sea he is and the water's drag on him
 ##   --sprint          ... and sprints (test runs)
 ##   --cam-yaw DEG     camera angle around the hero (test runs)
 ##   --zoom M          camera distance (2–15, default 6)
@@ -58,6 +60,10 @@ extends Node3D
 ##   --no-hero         test: the hero unseen (screenshots of a place)
 ##   --grass M         test: dense short grass out to M m (0: none; default by the quality)
 ##   --no-ssao         test: no contact shade (before/after shots)
+##   --storm [L]       test: the zone's weather at once (sandstorm, rain; level L, default 1), and it stays
+##   --no-storm        test: no weather (no sandstorms, no rain)
+##   --weather-demo    test: the zone's weather round quickly, over and over (calm 25 s, rising
+##                     8 s, 25 s at its height, clearing 8 s; soaking 12 s, drying 20 s)
 ##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
 ##   --lair-quest      test: the start zone's lair quest is on
 ## Quality (defaults tuned for the Vega 8 laptop, see design/tech-stack.md):
@@ -219,6 +225,18 @@ func _ready() -> void:
 		start = Vector3(q.x + first.position.x, 0, q.y + first.position.z)
 		var look := (pts[m] + along * (12.0 if args.has("river") else 40.0) - q).normalized()
 		face = atan2(-look.x, -look.y)
+	if args.has("river-swim") and not first.terrain.rivers.is_empty():
+		# Test: in the river where it's deepest (the current carries him off: --swim-log).
+		var tr: Terrain = first.terrain
+		var best := Vector2.ZERO
+		var deep := -INF
+		for p: Vector2 in tr.rivers[0].pts:
+			var d := tr.water_level(p.x, p.y) - tr.height_at(p.x, p.y)
+			if d > deep:
+				deep = d
+				best = p
+		start = Vector3(best.x + first.position.x, 0, best.y + first.position.z)
+		print("RIVER-SWIM depth %.2f" % deep)
 	if args.has("lake"):
 		face = PI / 2                 # facing -X, toward the lake
 	if args.has("beach"):
@@ -1020,6 +1038,15 @@ func _setup_environment() -> void:
 	_daynight.enabled = GameMenu.load_daynight()
 	add_child(_daynight)
 	add_child(sun)
+	var weather := Weather.new()
+	weather.name = "Weather"
+	weather.daynight = _daynight
+	if args.has("storm"):
+		weather.forced = clampf(float(str(args.storm)) if str(args.storm).is_valid_float() else 1.0, 0.0, 1.0)   # test
+	elif args.has("no-storm"):
+		weather.forced = 0.0
+	weather.demo = args.has("weather-demo")    # test: the weather's round quickly, over and over
+	add_child(weather)
 
 
 ## Test (cost of each effect, tools/bench.sh ... --off shadows,clutter): turns parts of the
@@ -2004,6 +2031,14 @@ func _process(_dt: float) -> void:
 		var away := player.global_position - player.target.global_position
 		player.rotation.y = atan2(-away.x, -away.z)       # test: the back to the target (units face -Z)
 		print("BACK TURNED, facing the target: %s" % player._facing_target(90.0))
+	if args.has("swim-log") and player and _frame % 60 == 0:
+		# test: how far out he is and the water's drag on him (the sea's pull, a river's flow)
+		var zn: Zone = World.zones.zone_at(player.global_position)
+		var lp := player.global_position - zn.position
+		print("SWIM f%d %s y %.2f water %.2f ground %.2f swimming %s out %.1f river %s drag %s" % [_frame, zn.cell, player.global_position.y,
+			World.zones.water_level(player.global_position.x, player.global_position.z), World.zones.height_at(player.global_position.x, player.global_position.z),
+			player.swimming, -zn.terrain.sea_distance(lp.x, lp.z),
+			zn.terrain.river_current(lp.x, lp.z), World.zones.water_current(player.global_position.x, player.global_position.z, 2.0)])
 	if args.has("stop-at") and player and _frame == int(args["stop-at"]):
 		player.auto_forward = false                  # test: stop running (over the water: he drops in)
 		player.auto_sprint = false

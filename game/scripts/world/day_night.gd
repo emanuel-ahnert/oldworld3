@@ -29,6 +29,25 @@ var _moon_mat: ShaderMaterial
 var _moon_strength := 0.0
 var _clouds: MeshInstance3D
 var _cloud_mat: ShaderMaterial
+## The deserts' burning sun (zone info "heat", 0..1): a stronger, whiter sun, the brightest sand
+## glowing, colours a little bleached, the fill warm from the sand. And a sandstorm (Weather sets
+## `storm` 0..1 every frame): thick fog of sand, the sun dimmed to a disc behind it.
+var heat := 0.0
+var storm := 0.0
+const STORM_FOG := Color(0.8, 0.64, 0.44)
+const STORM_DENSITY := 0.032
+var _sat0 := -1.0
+var _con0 := -1.0
+var _base := {}                  ## what apply() set, before the storm (fog, sun, ambient)
+## Rain (Weather sets `rain` 0..1 every frame): the sky and fog grey, the fog closes in, the
+## sun behind heavy cloud. `flash`: lightning, the land lit up for a moment.
+var rain := 0.0
+var flash := 0.0
+const RAIN_FOG := Color(0.4, 0.43, 0.47)
+var snowing := false             ## `rain` is snow: the air and sky pale grey-white, not dark grey
+const SNOW_FOG := Color(0.72, 0.76, 0.82)
+var _rain_sky := 0.0             ## the rain the sky was last drawn with (apply())
+var _weather_applied := Vector3(-1, -1, -1)
 var _day := {"sun": Color(1, 0.96, 0.88), "energy": 1.45, "sky": [Color(0.32, 0.5, 0.78), Color(0.7, 0.78, 0.86)], "fog": Color(0.68, 0.76, 0.85)}
 
 
@@ -50,6 +69,7 @@ func set_zone(info: Dictionary) -> void:
 		"night_fog": info.get("night_fog", NIGHT_FOG), "night_sky": info.get("night_sky", NIGHT_SKY),
 		"clouds": float(info.get("clouds", 0.0)), "cloud_tint": info.get("cloud_tint", Color(1, 1, 1)),
 	}
+	heat = float(info.get("heat", 0.0))
 	apply()
 
 
@@ -105,12 +125,22 @@ func _process(dt: float) -> void:
 		return
 	_moon_process()
 	if not enabled:
+		if absf(rain - _rain_sky) > 0.04:
+			apply()
+		elif _weather_changed():
+			_weather_apply()
 		return
 	time = fmod(time + dt / PERIOD, 1.0)
 	# Changing the sky re-renders its radiance map: only every ~1.2 s of game time (cost: ~3 FPS
 	# when done every frame).
-	if absf(time - _applied_at) > 0.0005:
+	if absf(time - _applied_at) > 0.0005 or absf(rain - _rain_sky) > 0.04:
 		apply()
+	elif _weather_changed():
+		_weather_apply()
+
+
+func _weather_changed() -> bool:
+	return Vector3(storm, rain, flash).distance_to(_weather_applied) > 0.002
 
 
 func apply() -> void:
@@ -148,6 +178,14 @@ func apply() -> void:
 	sky.sky_horizon_color = (nsk[1] as Color).lerp(sk[1], day).lerp(DUSK, dusk * 0.45)
 	sky.ground_horizon_color = sky.sky_horizon_color
 	env.fog_light_color = (_day.get("night_fog", NIGHT_FOG) as Color).lerp(_day.fog, day).lerp(DUSK, dusk * 0.25)
+	# Rain: a grey sky and fog (here, with the sky: redrawn as the rain comes and goes, ~1/s).
+	_rain_sky = rain
+	if rain > 0.0:
+		var grey := (SNOW_FOG if snowing else RAIN_FOG) * lerpf(0.25, 1.0, day)
+		sky.sky_top_color = sky.sky_top_color.lerp(grey * 0.6, rain * 0.85)
+		sky.sky_horizon_color = sky.sky_horizon_color.lerp(grey * 0.8, rain * 0.8)
+		sky.ground_horizon_color = sky.sky_horizon_color
+		env.fog_light_color = env.fog_light_color.lerp(grey * 0.82, rain * 0.7)
 	var low := World.fog_end > 0.0
 	if low or bool(_day.get("distance_fog", true)):
 		# Depth fog: dense toward the distance, so the mountains around a zone fade into it
@@ -186,6 +224,48 @@ func apply() -> void:
 	env.ambient_light_color = NIGHT_AMBIENT.lerp(Color(1, 0.85, 0.7), dusk * 0.5).lerp(DAY_AMBIENT, day * (1.0 - dusk * 0.5))
 	env.ambient_light_sky_contribution = lerpf(0.25, 0.85, day)
 	env.ambient_light_energy = lerpf(0.85, 0.72, day)
+	if _sat0 < 0.0:
+		_sat0 = env.adjustment_saturation
+		_con0 = env.adjustment_contrast
+	var hd := heat * day
+	sun.light_energy *= 1.0 + 0.45 * hd
+	sun.light_color = sun.light_color.lerp(Color(1.0, 0.97, 0.9), 0.4 * hd)
+	env.ambient_light_color = env.ambient_light_color.lerp(Color(1.0, 0.88, 0.7), 0.45 * hd)
+	# Hard, dark shade under a burning sun: less fill, more contrast (brighter alone only bleached).
+	env.ambient_light_energy *= 1.0 - 0.3 * hd
+	env.glow_enabled = hd > 0.01
+	env.glow_intensity = 0.7 * hd
+	env.glow_bloom = 0.06 * hd
+	env.glow_hdr_threshold = 0.95
+	env.glow_strength = 1.1
+	env.adjustment_saturation = lerpf(_sat0, 0.98, hd)
+	env.adjustment_contrast = _con0 + 0.1 * hd
+	env.adjustment_brightness = 1.0 - 0.02 * hd
+	env.tonemap_exposure = 1.0
+	_base = {"fog": env.fog_density, "fog_color": env.fog_light_color, "aerial": env.fog_aerial_perspective,
+		"sun": sun.light_energy, "ambient": env.ambient_light_energy,
+		"begin": env.fog_depth_begin, "end": env.fog_depth_end}
+	_weather_apply()
+
+
+## The storm over what apply() set (every frame while it changes: cheap, the sky isn't redrawn).
+func _weather_apply() -> void:
+	_weather_applied = Vector3(storm, rain, flash)
+	if _base.is_empty() or indoor:
+		return
+	var st := storm
+	if env.fog_mode == Environment.FOG_MODE_EXPONENTIAL:
+		env.fog_density = lerpf(float(_base.fog), STORM_DENSITY, st)
+		env.fog_density = lerpf(env.fog_density, 0.018, rain)
+		env.fog_aerial_perspective = lerpf(float(_base.aerial), 0.0, maxf(st, rain))
+	else:
+		# (the rain closes in: the far land greys out sooner)
+		env.fog_depth_begin = float(_base.begin) * (1.0 - 0.7 * rain)
+		env.fog_depth_end = float(_base.end) * (1.0 - 0.45 * rain)
+	env.fog_light_color = (_base.fog_color as Color).lerp(STORM_FOG * lerpf(0.35, 1.0, clampf(float(_base.sun) / 1.5, 0.0, 1.0)), st * 0.9)
+	env.fog_light_color = env.fog_light_color.lerp(Color(0.85, 0.88, 1.0), flash * 0.5)
+	sun.light_energy = float(_base.sun) * (1.0 - 0.6 * st) * (1.0 - 0.85 * rain)
+	env.ambient_light_energy = float(_base.ambient) * (1.0 + 0.25 * st) * (1.0 - 0.1 * rain) * (1.0 + 3.0 * flash)
 
 
 ## The cloud dome round the camera (shaders/clouds), a little inside the moon's distance so
@@ -266,7 +346,12 @@ func _cloud_colors(day: float, dusk: float) -> void:
 	_cloud_mat.set_shader_parameter("light", lit)
 	_cloud_mat.set_shader_parameter("shade", dark)
 	_cloud_mat.set_shader_parameter("horizon", sky.sky_horizon_color)
-	_cloud_mat.set_shader_parameter("coverage", float(_day.get("clouds", 0.0)))
+	_cloud_mat.set_shader_parameter("coverage", lerpf(float(_day.get("clouds", 0.0)), 0.97, rain))
+	if rain > 0.0:
+		# (heavy, dark rain clouds)
+		var cg := SNOW_FOG * 0.9 if snowing else RAIN_FOG
+		_cloud_mat.set_shader_parameter("light", lit.lerp(cg * lerpf(0.15, 0.72, day), rain * 0.85))
+		_cloud_mat.set_shader_parameter("shade", dark.lerp(cg * lerpf(0.08, 0.42, day), rain * 0.9))
 
 
 ## "06:30" for the menu / HUD.

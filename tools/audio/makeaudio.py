@@ -1104,6 +1104,82 @@ def sfx():
     S["dragon_breath"] = reverb(mix((0, roar * 0.7), (0, band(dur, 35, 200, 5.0, r) * env(n, 0.1, 0.2, 0.8, 0.5) * 0.6),
                                     (0.15, cracks(r, 30, dur - 0.5, 800, 6000, 0.01) * 0.35)), 1.6, 0.3, seed=37)
 
+    # Sandstorm (world/weather.gd, looped): a low roar of wind and the hiss of sand driven in it,
+    # both rising and falling in gusts. 12 s that loop without a seam: the noise is filtered in
+    # the frequency domain over the whole buffer (circular) and the gusts are sines of whole
+    # cycles in it.
+    dur = 12.0
+    n = int(dur * SR)
+    t = t_of(dur)
+    sr_ = np.random.default_rng(611)
+    gust = 0.62 + 0.22 * np.sin(2 * np.pi * t * 2 / dur) + 0.12 * np.sin(2 * np.pi * t * 5 / dur + 1.3) \
+        + 0.06 * np.sin(2 * np.pi * t * 11 / dur + 0.4)
+    roar = fft_filter(sr_.uniform(-1, 1, n), low=420, high=40)
+    whistle = fft_filter(sr_.uniform(-1, 1, n), low=1300, high=700) * (0.3 + 0.7 * np.clip(gust - 0.55, 0, 1) * 2.5)
+    hiss = fft_filter(sr_.uniform(-1, 1, n), low=9000, high=2500)
+    hiss *= 0.5 + 0.5 * np.abs(fft_filter(sr_.uniform(-1, 1, n), low=18)) * 6
+    S["sandstorm"] = roar * gust * 1.0 + whistle * 0.25 + hiss * gust ** 2 * 0.35
+
+    # Rain (world/weather.gd, looped): the steady hiss of rain on leaves and ground, softly
+    # swelling, and the patter of near drops. 12 s without a seam: filtered over exactly the
+    # buffer's length (circular), the swell in whole cycles, the drops wrapped round the end.
+    def circ(x, low=None, high=None):
+        f = np.fft.rfftfreq(len(x), 1 / SR)
+        g = np.ones_like(f)
+        if low:
+            g /= np.sqrt(1 + (f / low) ** 4)
+        if high:
+            g *= 1 - 1 / np.sqrt(1 + (f / high) ** 4)
+        return np.fft.irfft(np.fft.rfft(x) * g, len(x))
+    dur = 12.0
+    n = int(dur * SR)
+    t = t_of(dur)
+    rr = np.random.default_rng(613)
+    swell = 0.8 + 0.12 * np.sin(2 * np.pi * t * 3 / dur) + 0.08 * np.sin(2 * np.pi * t * 7 / dur + 0.9)
+    wash = circ(rr.uniform(-1, 1, n), low=7000, high=500) * swell
+    body = circ(rr.uniform(-1, 1, n), low=900, high=120) * 0.35
+    drops = np.zeros(n)
+    for _ in range(int(dur * 70)):
+        at = rr.integers(0, n)
+        m = int(SR * rr.uniform(0.004, 0.012))
+        d = rr.uniform(-1, 1, m) * np.exp(-np.arange(m) / (m * 0.25)) * rr.uniform(0.2, 1.0)
+        idx = (at + np.arange(m)) % n
+        drops[idx] += d
+    drops = circ(drops, low=6000, high=1500)
+    S["rain"] = wash + body + drops * 0.8
+
+    # Snowstorm (the North, looped): falling snow is all but silent, so the wind alone: a soft,
+    # low howl, narrow tones swelling and giving way to each other in slow gusts over a faint
+    # rumble; nothing high (a broad hiss in it sounded like running water). 12 s without a seam.
+    dur = 12.0
+    n = int(dur * SR)
+    t = t_of(dur)
+    rs = np.random.default_rng(619)
+    rumble = circ(rs.uniform(-1, 1, n), low=140, high=35)
+    howl = np.zeros(n)
+    for k, (f, w) in enumerate(((260, 18), (340, 22), (430, 26), (540, 30))):
+        tone = circ(rs.uniform(-1, 1, n), low=f + w, high=f - w)
+        tone /= np.max(np.abs(tone)) + 1e-9
+        # (each in its own slow swell, whole cycles in the loop)
+        sw = 0.5 + 0.5 * np.sin(2 * np.pi * t * (2 + k) / dur + k * 1.7)
+        howl += tone * sw ** 2 * (1.0 - 0.15 * k)
+    gust = 0.65 + 0.25 * np.sin(2 * np.pi * t * 2 / dur + 0.7) + 0.1 * np.sin(2 * np.pi * t * 3 / dur + 2.1)
+    S["snowstorm"] = circ((rumble / (np.max(np.abs(rumble)) + 1e-9) * 0.5 + howl * 0.5) * gust, low=800)
+
+    # Thunder (one-shot, the unholy lands' storms): a near crack, then the long rolling rumble.
+    dur = 7.0
+    n = int(dur * SR)
+    t = t_of(dur)
+    rr = np.random.default_rng(617)
+    crack = fft_filter(rr.uniform(-1, 1, n), low=5000, high=250) * np.exp(-t / 0.09) * (t > 0.0)
+    roll = np.zeros(n)
+    for at, g, w in ((0.15, 1.0, 0.7), (0.9, 0.75, 0.9), (1.9, 0.55, 1.2), (3.2, 0.35, 1.6)):
+        roll += g * np.exp(-((t - at - w * 0.4) / w) ** 2) * (t > at - 0.05)
+    roll = np.maximum(roll, 0.6 * np.exp(-t / 2.2) * np.clip(t / 0.2, 0, 1))
+    rumble = fft_filter(rr.uniform(-1, 1, n), low=160, high=25) * roll
+    mid = fft_filter(rr.uniform(-1, 1, n), low=700, high=150) * roll * 0.25
+    S["thunder"] = reverb((crack * 0.5 + rumble * 1.4 + mid) * env(n, 0.002, 0.1, 1.0, 1.2), 2.4, 0.3, seed=41)
+
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]
     pairs += [(k, s) for k in ("bite", "claw") for s in ("flesh", "metal")]

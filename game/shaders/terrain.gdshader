@@ -22,6 +22,27 @@ uniform float snow = 0.0;
 // Variety: a tileable noise (terrain.gd) drives drier/darker grass patches, ragged bare-soil
 // patches (`bare` = how much; per zone) and fine soil grit between the grass.
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+// How wet the rain has made the land (world/weather.gd: soaks in as it rains, dries after).
+global uniform float rain_wet;
+global uniform float rain_fall;     // how hard it rains now (the drops' rings)
+
+// Rain drops ringing out on wet ground: per cell of 0.33 m one drop, at its own place and time,
+// its ring spreading and fading; the slope of the ring (for the normal), two offset layers.
+vec2 rain_rings(vec2 p, float t) {
+	vec2 sum = vec2(0.0);
+	for (int l = 0; l < 2; l++) {
+		vec2 q = p / 0.33 + float(l) * vec2(0.37, 0.71);
+		vec2 c = floor(q);
+		vec2 h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453);
+		float ph = fract(t * 1.3 + h.x + float(l) * 0.5);
+		vec2 d = fract(q) - (0.25 + 0.5 * h);
+		float r = length(d);
+		float front = ph * 0.45;
+		float ring = sin((r - front) * 50.0) * smoothstep(0.09, 0.0, abs(r - front)) * (1.0 - ph) * (1.0 - ph);
+		sum += d / max(r, 1e-3) * ring;
+	}
+	return sum * 0.35;
+}
 // Small lumps and hollows of the ground, lit by the sun (a normal map of noise, Terrain._bump):
 // without it the meadow was lit as one flat sheet, a coloured carpet.
 uniform sampler2D bump_tex : filter_linear_mipmap, repeat_enable;
@@ -158,6 +179,7 @@ void fragment() {
 	float grit = smoothstep(0.6, 0.85, n_fine) * 0.5 * bare;
 	vec3 col = g;
 	float gl = dot(g, vec3(0.3, 0.59, 0.11));
+	float soil_w = 0.0;     // bare earth and roads (the wettest in rain)
 	if (patch * grassy > 0.01) {
 		// Worn patches: soil of its own (the dirt texture, darker and redder than the roads),
 		// showing first between the blades (where the grass texture is dark) toward their edge,
@@ -167,6 +189,7 @@ void fragment() {
 		d = mix(d, d * grass_tint.rgb * 2.0, grass_tint.a) * (grass_tint.a > 0.0 ? 0.65 : 1.0);   // Unholy: dark olive soil
 		float thin = smoothstep(0.1, 0.95, patch * 1.2 - (g_rel - 1.0) * 0.35);
 		col = mix(col, d, thin * grassy);
+		soil_w = thin * grassy;
 	}
 	if (grit * grassy > 0.01) {
 		// Grit between the blades: the soil's colour from the grass texture's shading (no read
@@ -185,6 +208,7 @@ void fragment() {
 		d = mix(vec3(dot(d, vec3(0.33))), d, road_sat) * road_tint;
 		d *= mix(0.85, 1.1, large.y);
 		col = mix(col, d, dw);
+		soil_w = max(soil_w, dw);
 	}
 	if (shore_w > 0.01) {
 		// Lake shores and beds: pale sand (or mud, the shore_ uniforms).
@@ -261,6 +285,19 @@ void fragment() {
 		wet = max(wet, (1.0 - smoothstep(1.2, 4.2, across + ragged * 14.0)) * 0.85 * smoothstep(-0.5, -0.25, in_h));   // (not ground lower than the water beside it: a dark staircase out to the edge of the river's samples)
 		gloss = max(gloss, (1.0 - smoothstep(0.0, 1.2, across)) * 0.5);
 	}
+	// Rain: the land soaked, darker, and glossy (the sky in it), bare earth and roads the most
+	// (the grass a little less: its blades soak it up); while it still falls, drops ringing
+	// out on the flat.
+	float rain_gloss = 0.0;
+	float ring_amt = 0.0;
+	if (rain_wet > 0.001) {
+		float soak = smoothstep(0.0, 0.6, rain_wet);
+		float pn = textureLod(noise_tex, wpos.xz / 14.0 + vec2(0.17, 0.43), 0.0).r;
+		wet = max(wet, soak * mix(0.7, 1.0, soil_w) * (0.85 + 0.3 * (pn - 0.5)));
+		// (patchy: where water lies longer it shines more)
+		rain_gloss = soak * mix(0.3, 0.85, soil_w) * mix(0.75, 1.0, smoothstep(0.4, 0.65, pn)) * (1.0 - rock_w * 0.3);
+		ring_amt = rain_fall * smoothstep(0.96, 0.99, wnorm.y) * mix(0.35, 1.0, soil_w);
+	}
 	col = mix(col, pow(col, vec3(1.25)) * 0.62, wet);
 	ALBEDO = col;
 	// The ground's small lumps (two scales of the bump map), less on rock (its own texture shows
@@ -268,9 +305,14 @@ void fragment() {
 	vec2 b1 = texture(bump_tex, uv / 7.0).rg * 2.0 - 1.0;
 	vec2 b2 = texture(bump_tex, uv / 2.3 + vec2(0.37, 0.61)).rg * 2.0 - 1.0;
 	vec2 bxy = (b1 * 0.45 + b2 * 0.22) * bump * (1.0 - 0.6 * rock_w) * (1.0 - snow * 0.8);
+	// (the soaked ground's lumps softened: the water's film fills them)
+	bxy *= 1.0 - rain_gloss * 0.5;
+	if (ring_amt > 0.001) {
+		bxy += rain_rings(wpos.xz, TIME) * ring_amt;
+	}
 	vec3 nw = normalize(wnorm + vec3(bxy.x, 0.0, bxy.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	// (a strong sheen mirrored the bright sky: wet sand came out paler than dry from above)
-	ROUGHNESS = mix(mix(0.95, 0.7, wet), 0.45, gloss);
-	SPECULAR = mix(0.2, 0.3, gloss);
+	ROUGHNESS = mix(mix(mix(0.95, 0.7, wet), 0.45, gloss), 0.32, rain_gloss);
+	SPECULAR = mix(mix(0.2, 0.3, gloss), 0.3, rain_gloss);
 }

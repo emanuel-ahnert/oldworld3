@@ -18,6 +18,7 @@ const TYPES := {
 		"music": "grassland", "village_music": "village", "names": "grassland",
 		"fog": Color(0.66, 0.77, 0.9), "sun": Color(1.0, 0.95, 0.85), "frozen_lakes": false,
 		"rock_tint": Color(1.06, 0.94, 0.8), "rock_moss": Color(0.3, 0.42, 0.15, 0.6),
+		"weather": "rain",     # world/weather.gd: showers now and then
 	},
 	"north": {
 		"clouds": 0.55,
@@ -35,6 +36,7 @@ const TYPES := {
 		"fog": Color(0.76, 0.84, 0.95), "sun": Color(0.94, 0.96, 1.0), "frozen_lakes": true,
 		"rock_tint": Color(0.86, 0.93, 1.08),
 		"road_tint": Color(0.46, 0.47, 0.5, 0.12),   # roads: dark grey gravel and trodden snow, not brown
+		"weather": "snow",     # world/weather.gd: snowfall
 	},
 	"desert": {
 		"clouds": 0.0,
@@ -48,6 +50,7 @@ const TYPES := {
 		"inn": "res://assets/buildings/sandinn.glb", "houses": ["res://assets/buildings/domehouse.glb", "res://assets/buildings/sandhouse.glb", "res://assets/buildings/awninghouse.glb", "res://assets/buildings/adobe.glb", "res://assets/buildings/towerhouse.glb"],
 		"music": "desert", "village_music": "oasis", "names": "desert",
 		"fog": Color(0.92, 0.84, 0.7), "distance_fog": false, "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
+		"heat": 1.0, "weather": "sand",    # world/day_night.gd: the burning sun; world/weather.gd: sandstorms
 		"sky": [Color(0.3, 0.52, 0.85), Color(0.9, 0.82, 0.68)],
 	},
 	"ancient": {
@@ -63,6 +66,7 @@ const TYPES := {
 		"dungeons": ["pyramid"],        # design/dungeons.md: inside the great pyramid of the first group
 		"music": "ancient", "village_music": "oasis", "names": "ancient",
 		"fog": Color(0.95, 0.86, 0.68), "distance_fog": false, "sun": Color(1.0, 0.9, 0.72), "frozen_lakes": false,
+		"heat": 1.0, "weather": "sand",
 		"sky": [Color(0.28, 0.5, 0.85), Color(0.95, 0.85, 0.65)],
 	},
 	"mediterranean": {
@@ -113,6 +117,7 @@ const TYPES := {
 		"sky": [Color(0.16, 0.12, 0.2), Color(0.36, 0.42, 0.3)],
 		"rock_tint": Color(0.86, 0.78, 0.95), "rock_moss": Color(0.3, 0.38, 0.16, 0.45),
 		"night_fog": Color(0.1, 0.15, 0.11), "night_sky": [Color(0.02, 0.05, 0.03), Color(0.07, 0.12, 0.08)],
+		"weather": "rain", "thunder": true,    # world/weather.gd: thunderstorms
 	},
 	# The Undead lands: the other face of the east (land_type_at: half its zones), the
 	# necromancers' country. A plague on everything: yellow-green sickly grass, ashen mud paths,
@@ -139,6 +144,8 @@ const TYPES := {
 		"sky": [Color(0.22, 0.24, 0.16), Color(0.46, 0.48, 0.32)],
 		"rock_tint": Color(0.9, 0.9, 0.78), "rock_moss": Color(0.42, 0.44, 0.18, 0.5),
 		"night_fog": Color(0.1, 0.12, 0.07), "night_sky": [Color(0.03, 0.04, 0.02), Color(0.09, 0.11, 0.06)],
+
+		"weather": "rain", "thunder": true,
 	},
 }
 

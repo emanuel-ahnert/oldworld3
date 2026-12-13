@@ -10,6 +10,7 @@ render_mode cull_disabled;
 
 #include "res://shaders/meadow.gdshaderinc"
 
+global uniform float rain_wet;
 uniform vec3 base : source_color = vec3(0.2, 0.31, 0.105);   // the zone's grass (as the terrain shows it)
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;   // Terrain._noise: the ground's own
 uniform float bare = 0.5;
@@ -55,7 +56,8 @@ void vertex() {
 void fragment() {
 	// World up in view space, also on back faces (Godot flips their normal: dark blades).
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	ALBEDO = col;
-	ROUGHNESS = 0.9;
+	// (wet with rain, like the ground under it: world/weather.gd)
+	ALBEDO = mix(col, pow(col, vec3(1.2)) * 0.72, smoothstep(0.0, 0.5, rain_wet) * 0.55);
+	ROUGHNESS = mix(0.9, 0.62, smoothstep(0.2, 0.8, rain_wet));
 	SPECULAR = 0.2;
 }

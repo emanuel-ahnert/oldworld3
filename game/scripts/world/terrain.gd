@@ -364,15 +364,16 @@ func is_water(x: float, z: float) -> bool:
 
 
 ## The water surface's height over a point (zone-local), or NAN on dry land (or ice): where a
-## lake's water lies above the ground.
+## lake's water lies above the ground. In frozen lands the lakes and rivers are ice, the sea
+## isn't (it was taken for ice too: the hero walked out along its bed under the water).
 func water_level(x: float, z: float) -> float:
-	if frozen:
-		return NAN
-	var rl := river_level(x, z)
+	var rl := NAN if frozen else river_level(x, z)
 	if not is_nan(rl):
 		return rl
 	if in_sea(x, z):
 		return SEA_LEVEL
+	if frozen:
+		return NAN
 	for l in lakes:
 		if Vector2(x, z).distance_to(l.center) < float(l.radius) * 1.45 and float(l.level) > height_at(x, z):
 			return float(l.level)
@@ -1449,6 +1450,38 @@ func river_level(x: float, z: float) -> float:
 	if _rdist[k] < float(rivers[0].width) * 0.3 and _rlevel[k] > height_at(x, z):
 		return _rlevel[k]
 	return NAN
+
+
+## The river's flow over a point (zone-local, m/s), zero out of it: its current carries a
+## swimmer along (Player).
+func river_current(x: float, z: float) -> Vector2:
+	if _rdist.is_empty() or is_nan(river_level(x, z)):
+		return Vector2.ZERO
+	var rv: Dictionary = rivers[0]
+	if not rv.has("_flows"):
+		rv["_flows"] = _river_flow(rv).flows
+	var fl: PackedVector2Array = rv._flows
+	var k := _sample(x, z)
+	var sg := clampi(_rseg[k], 0, fl.size() - 1)
+	return fl[sg].lerp(fl[mini(sg + 1, fl.size() - 1)], _rt[k])
+
+
+## The sea's pull back to the shore on a swimmer (zone-local; 0..1 of his own swimming speed):
+## none near the beach, from SEA_PULL.x m out on growing until past SEA_PULL.y it beats him, so
+## he can't swim out far (in place of a wall).
+const SEA_PULL := Vector2(12.0, 42.0)
+func sea_pull(x: float, z: float) -> Vector2:
+	if _coast.is_empty() or ocean or not in_sea(x, z):
+		return Vector2.ZERO
+	var out := -_coast[_sample(x, z)]
+	if out < SEA_PULL.x:
+		return Vector2.ZERO
+	# (shoreward: up the distance to the shore, over a few metres for its noise)
+	var e := STEP * 2.0
+	var g := Vector2(_coast[_sample(x + e, z)] - _coast[_sample(x - e, z)], _coast[_sample(x, z + e)] - _coast[_sample(x, z - e)])
+	if g.length_squared() < 1e-6:
+		return Vector2.ZERO
+	return g.normalized() * 1.35 * smoothstep(SEA_PULL.x, SEA_PULL.y, out)
 
 
 ## The nearest height sample's index.
