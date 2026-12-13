@@ -29,9 +29,22 @@ const LOOKS := {
 
 static var radius := 22.0
 static var density := 0.6
+static var grass_radius := 0.0   ## m of dense short grass round the hero (0: none; GameMenu.QUALITY grass)
 static var instance: Clutter
 
+## Dense short grass (the meadow seen up close, not a painted floor): a patch of blades every
+## GRASS_STEP m in its own chunks within grass_radius, on the zone types that have meadows. Its
+## colour from the same land and noise as the ground under it (shaders/grass, shaders/meadow).
+const GRASS_STEP := 0.5
+const GRASS_LOOKS := {
+	"grassland": Color(0.2, 0.31, 0.105), "mediterranean": Color(0.35, 0.36, 0.15),
+	"unholy": Color(0.22, 0.225, 0.15), "undead": Color(0.34, 0.29, 0.17),
+}
+
 var _chunks := {}            ## Vector2i -> Node3D
+var _gchunks := {}           ## Vector2i -> Node3D (dense grass)
+var _gmats := {}             ## zone type -> ShaderMaterial
+var _blade_mesh: ArrayMesh
 var _mats := {}
 var _meshes := {}
 
@@ -50,13 +63,17 @@ func _ready() -> void:
 
 
 ## New quality: drop everything and rebuild with the new amount.
-static func set_quality(p_radius: float, p_density: float) -> void:
+static func set_quality(p_radius: float, p_density: float, p_grass := 0.0) -> void:
 	radius = p_radius
 	density = p_density
+	grass_radius = p_grass
 	if instance:
 		for c in instance._chunks.values():
 			c.queue_free()
 		instance._chunks.clear()
+		for c in instance._gchunks.values():
+			c.queue_free()
+		instance._gchunks.clear()
 		instance._apply_range()
 
 
@@ -64,6 +81,9 @@ func _apply_range() -> void:
 	for m in _mats.values():
 		m.set_shader_parameter("fade_start", radius - 6.0)
 		m.set_shader_parameter("fade_end", radius - 1.0)
+	for m in _gmats.values():
+		m.set_shader_parameter("fade_start", grass_radius * 0.45)
+		m.set_shader_parameter("fade_end", grass_radius - 1.0)
 
 
 func _process(_dt: float) -> void:
@@ -71,6 +91,8 @@ func _process(_dt: float) -> void:
 	if p == null or World.zones == null or density <= 0.0:
 		return
 	var here := Vector2i(floori(p.global_position.x / CHUNK), floori(p.global_position.z / CHUNK))
+	for m in _mats.values():
+		m.set_shader_parameter("center", Vector2(p.global_position.x, p.global_position.z))
 	var r := int(ceil(radius / CHUNK))
 	var built := 0
 	for dz in range(-r, r + 1):
@@ -86,6 +108,22 @@ func _process(_dt: float) -> void:
 		if not _in_range(c, p.global_position, radius + CHUNK):
 			_chunks[c].queue_free()
 			_chunks.erase(c)
+	if grass_radius > 0.0:
+		for m in _gmats.values():
+			m.set_shader_parameter("center", Vector2(p.global_position.x, p.global_position.z))
+		var gr := int(ceil(grass_radius / CHUNK))
+		var gbuilt := 0
+		for dz in range(-gr, gr + 1):
+			for dx in range(-gr, gr + 1):
+				var c := here + Vector2i(dx, dz)
+				if gbuilt >= 1 or _gchunks.has(c) or not _in_range(c, p.global_position, grass_radius):
+					continue
+				_gchunks[c] = _build_grass(c)
+				gbuilt += 1
+	for c in _gchunks.keys():
+		if not _in_range(c, p.global_position, grass_radius + CHUNK):
+			_gchunks[c].queue_free()
+			_gchunks.erase(c)
 
 
 func _in_range(c: Vector2i, pos: Vector3, r: float) -> bool:
@@ -124,6 +162,116 @@ func _build(c: Vector2i) -> Node3D:
 		_add(node, "flower", flowers, base, zone, rng, func(): return [bl[rng.randi() % bl.size()], rng.randf_range(0.8, 1.2)])
 	_add(node, "pebble", pebbles, base, zone, rng, func(): return [look.pebble * rng.randf_range(0.75, 1.2), rng.randf_range(0.05, 0.16)])
 	return node
+
+
+## A chunk of dense grass: a patch of blades every GRASS_STEP m (jittered) on free ground, each
+## with how lush the land is there, how far it faces the sun, its height and a random number
+## (INSTANCE_CUSTOM; shaders/grass tints it as the ground, shaders/meadow).
+func _build_grass(c: Vector2i) -> Node3D:
+	var node := Node3D.new()
+	add_child(node)
+	var center := Vector3((c.x + 0.5) * CHUNK, 0, (c.y + 0.5) * CHUNK)
+	var zone: Zone = World.zones.zone_at(center)
+	if zone == null or not GRASS_LOOKS.has(zone.type) or zone.terrain == null:
+		return node
+	var t := zone.terrain
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([c.x, c.y, 4517])
+	var n := int(CHUNK / GRASS_STEP)
+	var cells := int(CHUNK / 2.0)
+	# Which 2 m cells are free ground (roads, plaza, water, sand, steep slopes: none).
+	var free := PackedByteArray()
+	free.resize(cells * cells)
+	for cj in cells:
+		for ci in cells:
+			var wx := c.x * CHUNK + (ci + 0.5) * 2.0 - zone.position.x
+			var wz := c.y * CHUNK + (cj + 0.5) * 2.0 - zone.position.z
+			var ok := absf(wx) < Terrain.SIZE / 2 - 2.0 and absf(wz) < Terrain.SIZE / 2 - 2.0
+			if ok:
+				var k := t._sample(wx, wz)
+				ok = Vector2(wx, wz).length() > Terrain.PLAZA_RADIUS and t.dirt[k] < 0.15 and t.shore[k] < 0.2 \
+					and not t.is_water(wx, wz) and t.normal_at(wx, wz).y > 0.86 \
+					and t.road_distance(wx, wz) > Terrain.ROAD_WIDTH * 0.5 + 0.8
+			free[cj * cells + ci] = 1 if ok else 0
+	var buf := PackedFloat32Array()
+	var count := 0
+	for j in n:
+		for i in n:
+			var lx := (i + rng.randf()) * GRASS_STEP
+			var lz := (j + rng.randf()) * GRASS_STEP
+			if free[mini(int(lz / 2.0), cells - 1) * cells + mini(int(lx / 2.0), cells - 1)] == 0:
+				continue
+			var wx := c.x * CHUNK + lx
+			var wz := c.y * CHUNK + lz
+			var zx := wx - zone.position.x
+			var zz := wz - zone.position.z
+			var a := rng.randf() * TAU
+			var sc := rng.randf_range(0.8, 1.2)
+			var hs := rng.randf_range(0.75, 1.3)
+			var co := cos(a) * sc
+			var si := sin(a) * sc
+			var nrm := t.normal_at(zx, zz)
+			buf.append_array([co, 0.0, si, wx, 0.0, sc * hs, 0.0, t.height_at(zx, zz) - 0.03, -si, 0.0, co, wz,
+				t.lush_at(zx, zz), clampf((nrm.x * -0.57 + nrm.z * 0.82) * 3.0, -1.0, 1.0), hs, rng.randf()])
+			count += 1
+	if count == 0:
+		return node
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _blades()
+	mm.instance_count = count
+	mm.buffer = buf
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _grass_mat(zone)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(mi)
+	return node
+
+
+func _grass_mat(zone: Zone) -> ShaderMaterial:
+	if not _gmats.has(zone.type):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/grass.gdshader")
+		var col: Color = GRASS_LOOKS[zone.type]
+		m.set_shader_parameter("base", col)
+		m.set_shader_parameter("noise_tex", Terrain._noise())
+		m.set_shader_parameter("bare", float(zone.info.get("bare", 0.5)))
+		m.set_shader_parameter("fade_start", grass_radius * 0.45)
+		m.set_shader_parameter("fade_end", grass_radius - 1.0)
+		_gmats[zone.type] = m
+	return _gmats[zone.type]
+
+
+## A patch of short blades (about 0.6 m across): thin, tapered, leaning every way; vertex color
+## red: base (0) to tip (1).
+func _blades() -> ArrayMesh:
+	if _blade_mesh:
+		return _blade_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	for k in 14:
+		var a := rng.randf() * TAU
+		var root := Vector3(rng.randf_range(-0.3, 0.3), 0.0, rng.randf_range(-0.3, 0.3))
+		var out := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-out.z, 0, out.x)
+		var h := rng.randf_range(0.12, 0.26)
+		var lean := rng.randf_range(0.05, 0.45)
+		var w := rng.randf_range(0.012, 0.02)
+		var mid := root + out * h * lean * 0.35 + Vector3(0, h * 0.55, 0)
+		var tip := root + out * h * lean + Vector3(0, h, 0)
+		var p := [root - side * w, root + side * w, mid + side * w * 0.7, mid - side * w * 0.7, tip]
+		var up := [0.0, 0.0, 0.55, 0.55, 1.0]
+		for tri in [[0, 1, 2], [0, 2, 3], [3, 2, 4]]:
+			for i in tri:
+				st.set_color(Color(up[i], 0, 0, 0))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(p[i])
+	_blade_mesh = st.commit()
+	return _blade_mesh
 
 
 ## One MultiMesh of `kind` at the spots that are free ground. style() -> [color, scale].

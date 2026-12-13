@@ -397,7 +397,7 @@ func _palace_dunes(terrain: Terrain, center: Vector3, yaw: float) -> void:
 			on.append(float(rise.call(x, z)) > 0.1)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var black := Color(0, 0, 0)
+	var black := Color(0, 0, 0, 0.5)          # (alpha: even ground, Terrain._lush)
 	for i in nx:
 		for j in nz:
 			var a := i * (nz + 1) + j

@@ -9,6 +9,7 @@ render_mode cull_disabled;
 uniform float wind = 1.0;
 uniform float fade_start = 18.0;
 uniform float fade_end = 22.0;
+uniform vec2 center;               // the hero (Clutter builds round him; from the camera it ended short)
 uniform bool up_normal = true;      // blades lit like the ground they stand on
 uniform bool flower = false;
 uniform vec3 stem_color : source_color = vec3(0.25, 0.38, 0.12);
@@ -17,7 +18,7 @@ varying vec3 col;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
-	float d = length(origin.xz - CAMERA_POSITION_WORLD.xz);
+	float d = length(origin.xz - center);
 	VERTEX *= 1.0 - smoothstep(fade_start, fade_end, d);
 	float h = max(VERTEX.y, 0.0);
 	float t = TIME * 1.6 + origin.x * 0.37 + origin.z * 0.23;

@@ -56,6 +56,8 @@ extends Node3D
 ##   --dungeon-log     test (with --dungeon): the hero's health and the nearest monster, every 100 frames
 ##   --dungeon-mob K   test (with --dungeon): all the dungeon's monsters (not the bosses) of kind K
 ##   --no-hero         test: the hero unseen (screenshots of a place)
+##   --grass M         test: dense short grass out to M m (0: none; default by the quality)
+##   --no-ssao         test: no contact shade (before/after shots)
 ##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
 ##   --lair-quest      test: the start zone's lair quest is on
 ## Quality (defaults tuned for the Vega 8 laptop, see design/tech-stack.md):
@@ -310,9 +312,11 @@ func _ready() -> void:
 	add_child(player)
 	World.player = player
 	# Ground clutter, amount by the graphics quality (test runs: --quality Low|Medium|High).
-	var cq: Array = GameMenu.QUALITY[String(args.get("quality", GameMenu.load_quality()))].clutter
+	var cqd: Dictionary = GameMenu.QUALITY[String(args.get("quality", GameMenu.load_quality()))]
+	var cq: Array = cqd.clutter
 	Clutter.radius = float(cq[0])
 	Clutter.density = float(cq[1])
+	Clutter.grass_radius = float(args.get("grass", cqd.get("grass", 0.0)))
 	add_child(Clutter.new())
 	if args.has("level"):
 		player.set_level(int(args.level))
@@ -982,8 +986,15 @@ func _setup_environment() -> void:
 	# Color grade: generated textures and the filmic curve come out greyish; a little more
 	# saturation and contrast gives the brighter, painted look of the older MMOs.
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.22
+	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.06
+	# Contact shade where things meet the ground (bushes, tufts, the hero's feet): Medium and
+	# High (GameMenu.apply_quality).
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.ssao_power = 1.4
+	env.ssao_detail = 0.6
+	env.ssao_light_affect = 0.15
 	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -992,9 +1003,10 @@ func _setup_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-48, -35, 0)
-	sun.light_energy = 1.3
+	sun.light_energy = 1.45
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	var quality: Dictionary = GameMenu.QUALITY[String(args.get("quality", GameMenu.load_quality()))]
+	env.ssao_enabled = bool(quality.get("ssao", false)) and not args.has("no-ssao")
 	sun.shadow_enabled = quality.get("shadows", true)   # Low: none, blob shadows under units instead
 	BlobShadow.enabled = not sun.shadow_enabled
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -1018,7 +1030,11 @@ func _effects_off(what: PackedStringArray) -> void:
 			"shadows":
 				_sun.shadow_enabled = false
 			"clutter":
-				Clutter.set_quality(0.1, 0.0)
+				Clutter.set_quality(0.1, 0.0, 0.0)
+			"grass":
+				Clutter.set_quality(Clutter.radius, Clutter.density, 0.0)
+			"ssao":
+				_env.ssao_enabled = false
 			"clutter-draw":
 				if Clutter.instance:
 					Clutter.instance.visible = false       # still built, not drawn

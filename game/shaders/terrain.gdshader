@@ -3,6 +3,7 @@
 shader_type spatial;
 
 #include "res://shaders/waves.gdshaderinc"
+#include "res://shaders/meadow.gdshaderinc"
 
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_tex_plain : source_color, filter_linear_mipmap, repeat_enable;   // the same texture, cheaper filtering (the second, blended read)
@@ -21,6 +22,10 @@ uniform float snow = 0.0;
 // Variety: a tileable noise (terrain.gd) drives drier/darker grass patches, ragged bare-soil
 // patches (`bare` = how much; per zone) and fine soil grit between the grass.
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+// Small lumps and hollows of the ground, lit by the sun (a normal map of noise, Terrain._bump):
+// without it the meadow was lit as one flat sheet, a coloured carpet.
+uniform sampler2D bump_tex : filter_linear_mipmap, repeat_enable;
+uniform float bump = 1.0;
 uniform float bare = 0.5;
 uniform float snow_line = 1000.0;   // snow caps on mountains above this height (per zone)
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // shores and sea beds, all zones (a zone's path may be cobbles)
@@ -35,6 +40,7 @@ varying vec3 wpos;
 varying vec3 wnorm;
 varying float dirt_w;
 varying float shore_w;
+varying float lush_w;       // hollows and ridges (Terrain.lush_at: COLOR.a): the meadow greener or drier
 varying float ash_w;        // a volcano's slopes (Terrain: COLOR.b): dark ash and rock, no snow
 // Large-scale variation (tens of meters), read once per vertex (2 m apart) instead of per pixel:
 // x: the meadow's brightness (grass texture, 97 m, blurred), y: its warmth (for the roads),
@@ -50,6 +56,7 @@ void vertex() {
 	dirt_w = COLOR.r;
 	shore_w = COLOR.g;
 	ash_w = COLOR.b;
+	lush_w = COLOR.a;
 	wet_at = UV2 == vec2(0.0) ? vec2(1e4, -1e4) : UV2;      // (meshes without it: the crypts' mounds)
 	vec3 big = textureLod(grass_tex_plain, wpos.xz / 97.0, 5.0).rgb;
 	large = vec4(big.g, big.r,
@@ -128,6 +135,7 @@ void fragment() {
 	vec3 dpy = dFdy(wpos);
 	// The grass without a visible repeat: stochastic hex tiling (hex_sample).
 	vec3 g = hex_sample(grass_tex, uv / grass_tile, dpx.xz / grass_tile, dpy.xz / grass_tile);
+	float g_rel = dot(g, vec3(0.3, 0.59, 0.11)) / max(large.x * 0.75, 0.02);    // (blade tips over 1, gaps under)
 	// Large-scale tint variation so meadows are not one flat green.
 	g *= mix(0.82, 1.08, large.x);
 	g = mix(mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, 0.82) * 0.88, g * 1.02, snow);   // grass: a bit less saturated
@@ -137,21 +145,35 @@ void fragment() {
 	float n_mid = nm.r;                                          // their ragged edges
 	float n_fine = nm.g;                                         // grit speckles (0.9 m)
 	float grassy = snow > 0.99 ? 0.0 : 1.0;      // off on snow and sand
-	// Drier, yellowish grass in some places, darker lush grass in others.
-	g = mix(g, g * vec3(1.12, 1.02, 0.66), smoothstep(0.58, 0.78, n_big) * 0.55 * grassy);
-	g *= mix(1.0, mix(0.8, 1.06, n_mid), grassy);
+	// The meadow over the land (shaders/meadow, as the blades on it): drier on the ridges, the
+	// slopes facing the sun and in patches, lusher in the hollows and by the water, clover.
+	float in_h = wpos.y - wet_at.y;
+	float lush = max(lush_w, smoothstep(5.0, 0.8, in_h) * 0.85);
+	float n_clover = texture(noise_tex, uv / 13.0 + vec2(0.53, 0.19)).r;
+	vec3 gm = meadow_tint(g, lush, meadow_sunny(wnorm), n_big, n_mid, n_clover);
+	g = mix(g, gm, grassy);
 	// Bare soil: patches with ragged edges, and grit showing between the blades.
-	float patch = smoothstep(0.7, 0.82, n_big * 0.75 + n_mid * 0.35) * 0.8 * bare;
+	float patch_raw = n_big * 0.75 + n_mid * 0.35;
+	float patch = smoothstep(0.68, 0.86, patch_raw) * 0.9 * bare;
 	float grit = smoothstep(0.6, 0.85, n_fine) * 0.5 * bare;
 	vec3 col = g;
-	float soil = max(patch, grit) * grassy;
-	if (soil > 0.01) {
-		// Soil shaded by the grass texture's light and dark (no read of its own: it showed
-		// almost everywhere, the grit is all over the meadows).
-		float gl = dot(g, vec3(0.3, 0.59, 0.11));
-		vec3 d = vec3(0.36) * (0.55 + 1.3 * gl) * vec3(0.55, 0.47, 0.38) * 1.25 * mix(0.75, 1.05, n_mid);
+	float gl = dot(g, vec3(0.3, 0.59, 0.11));
+	if (patch * grassy > 0.01) {
+		// Worn patches: soil of its own (the dirt texture, darker and redder than the roads),
+		// showing first between the blades (where the grass texture is dark) toward their edge,
+		// so the grass thins out into them instead of a smudge.
+		vec3 d = hex_sample(soil_tex, uv / 1.9, dpx.xz / 1.9, dpy.xz / 1.9);
+		d = mix(vec3(dot(d, vec3(0.33))), d, 0.25) * vec3(0.5, 0.43, 0.35) * mix(0.8, 1.05, n_mid);
 		d = mix(d, d * grass_tint.rgb * 2.0, grass_tint.a) * (grass_tint.a > 0.0 ? 0.65 : 1.0);   // Unholy: dark olive soil
-		col = mix(col, d, soil);
+		float thin = smoothstep(0.1, 0.95, patch * 1.2 - (g_rel - 1.0) * 0.35);
+		col = mix(col, d, thin * grassy);
+	}
+	if (grit * grassy > 0.01) {
+		// Grit between the blades: the soil's colour from the grass texture's shading (no read
+		// of its own: it shows all over the meadows).
+		vec3 d = vec3(0.36) * (0.55 + 1.3 * gl) * vec3(0.55, 0.47, 0.38) * 1.25 * mix(0.75, 1.05, n_mid);
+		d = mix(d, d * grass_tint.rgb * 2.0, grass_tint.a) * (grass_tint.a > 0.0 ? 0.65 : 1.0);
+		col = mix(col, d, grit * grassy * (1.0 - patch));
 	}
 	if (dirt_w > 0.01) {
 		// Ragged road edges and grass patches growing into the road: compare the dirt weight
@@ -230,7 +252,6 @@ void fragment() {
 		// (patchy, and soft: a low sun's highlight off it blew out white along the contours)
 		gloss *= 0.35 + 0.65 * smoothstep(0.3, 0.7, wv_noise(wpos.xz * 1.6 + 3.0));
 	}
-	float in_h = wpos.y - wet_at.y;
 	if (in_h < 2.5) {
 		// About 3 m up from the water, however steep the bank (a river's rises a metre in two:
 		// a band by height alone was a line there, and on a flat lake shore tens of metres).
@@ -242,6 +263,13 @@ void fragment() {
 	}
 	col = mix(col, pow(col, vec3(1.25)) * 0.62, wet);
 	ALBEDO = col;
+	// The ground's small lumps (two scales of the bump map), less on rock (its own texture shows
+	// its form) and none under water's sheen or snow.
+	vec2 b1 = texture(bump_tex, uv / 7.0).rg * 2.0 - 1.0;
+	vec2 b2 = texture(bump_tex, uv / 2.3 + vec2(0.37, 0.61)).rg * 2.0 - 1.0;
+	vec2 bxy = (b1 * 0.45 + b2 * 0.22) * bump * (1.0 - 0.6 * rock_w) * (1.0 - snow * 0.8);
+	vec3 nw = normalize(wnorm + vec3(bxy.x, 0.0, bxy.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	// (a strong sheen mirrored the bright sky: wet sand came out paler than dry from above)
 	ROUGHNESS = mix(mix(0.95, 0.7, wet), 0.45, gloss);
 	SPECULAR = mix(0.2, 0.3, gloss);

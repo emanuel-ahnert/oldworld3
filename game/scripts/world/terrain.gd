@@ -622,6 +622,25 @@ static func _noise() -> ImageTexture:
 	return _noise_tex
 
 
+## The ground's small lumps: a seamless normal map of noise (shaders/terrain: bump_tex), one
+## for every zone.
+static var _bump_tex: NoiseTexture2D
+static func bump_texture() -> NoiseTexture2D:
+	if _bump_tex == null:
+		_bump_tex = NoiseTexture2D.new()
+		_bump_tex.width = 256
+		_bump_tex.height = 256
+		_bump_tex.seamless = true
+		_bump_tex.as_normal_map = true
+		_bump_tex.bump_strength = 6.0
+		var fn := FastNoiseLite.new()
+		fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		fn.frequency = 0.02
+		fn.fractal_octaves = 3
+		_bump_tex.noise = fn
+	return _bump_tex
+
+
 func _build_material() -> void:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
@@ -635,6 +654,7 @@ func _build_material() -> void:
 	var top: String = g.get("rock_top", g.rock)
 	material.set_shader_parameter("rock_top_tex", load(top if ResourceLoader.exists(top) else g.rock))
 	material.set_shader_parameter("noise_tex", _noise())
+	material.set_shader_parameter("bump_tex", bump_texture())
 	material.set_shader_parameter("soil_tex", load("res://assets/terrain/dirt.png"))
 	material.set_shader_parameter("sand_tex", load(g.get("sand", "res://assets/terrain/sand.png")))
 	if zone and zone.type == "ocean":
@@ -691,6 +711,23 @@ func _inland_levels() -> PackedFloat32Array:
 	return lv
 
 
+## How lush the meadow grows at a sample (0..1, 0.5 on even ground): more in hollows, less on
+## ridges (the ground 6 m round against its own height). The terrain's vertex colour alpha and
+## the dense grass on it (Clutter), both through shaders/meadow.
+func _lush(i: int, j: int) -> float:
+	var h := heights[j * N + i]
+	var around := heights[j * N + mini(i + 3, N - 1)] + heights[j * N + maxi(i - 3, 0)] \
+		+ heights[mini(j + 3, N - 1) * N + i] + heights[maxi(j - 3, 0) * N + i]
+	return clampf(0.5 + (around * 0.25 - h) * 0.8, 0.0, 1.0)
+
+
+## The same at a point (zone-local).
+func lush_at(x: float, z: float) -> float:
+	var i := clampi(roundi((x + SIZE / 2) / STEP), 0, N - 1)
+	var j := clampi(roundi((z + SIZE / 2) / STEP), 0, N - 1)
+	return _lush(i, j)
+
+
 func _build_meshes() -> void:
 	var chunks := (N - 1) / CHUNK
 	var inland := _inland_levels()
@@ -705,7 +742,7 @@ func _build_meshes() -> void:
 				for i in range(ci * CHUNK, ci * CHUNK + CHUNK + 1):
 					var x := -SIZE / 2 + i * STEP
 					var z := -SIZE / 2 + j * STEP
-					st.set_color(Color(dirt[j * N + i], shore[j * N + i], _ash(x, z)))
+					st.set_color(Color(dirt[j * N + i], shore[j * N + i], _ash(x, z), _lush(i, j)))
 					st.set_uv2(Vector2(_coast[j * N + i] if has_coast else 1e4, inland[j * N + i]))
 					st.set_normal(normal_at(x, z))
 					st.add_vertex(Vector3(x, heights[j * N + i], z))

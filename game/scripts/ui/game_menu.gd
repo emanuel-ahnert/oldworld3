@@ -10,13 +10,16 @@ const SETTINGS := "user://settings.cfg"
 const QUALITY := {
 	"Low": {"scale": 0.6, "shadow": 30.0, "clutter": [14.0, 0.35], "shadows": false,   # blob shadows instead
 		"view": 100.0, "far": 180.0, "aniso": 0},
-	"Medium": {"scale": 0.75, "shadow": 45.0, "clutter": [20.0, 0.55], "view": 160.0, "far": 600.0, "aniso": 1},
-	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 600.0, "aniso": 2},
+	"Medium": {"scale": 0.75, "shadow": 45.0, "clutter": [20.0, 0.55], "view": 160.0, "far": 600.0, "aniso": 1,
+		"ssao": true, "grass": 18.0},
+	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 600.0, "aniso": 2,
+		"ssao": true, "grass": 26.0},
 }
 ## aniso: anisotropic texture filtering (Viewport.anisotropic_filtering_level: 0 off, 1 2x, 2 4x),
 ## sharp ground at shallow angles; on an integrated GPU it cost a quarter of the frame.
 ## clutter: radius m, density. view: m to the last trees, rocks and bushes; far: m to the end of
-## the world drawn (Low: thick fog hides where it ends, World.set_view).
+## the world drawn (Low: thick fog hides where it ends, World.set_view). ssao: contact shade.
+## grass: m of dense short grass round the hero (Clutter: blades; none on Low).
 
 const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
@@ -94,7 +97,12 @@ static func apply_quality(name: String, viewport: Viewport, p_sun: DirectionalLi
 		p_sun.directional_shadow_max_distance = q.shadow
 		p_sun.shadow_enabled = q.get("shadows", true)
 	BlobShadow.enabled = not q.get("shadows", true)
-	Clutter.set_quality(float(q.clutter[0]), float(q.clutter[1]))
+	Clutter.set_quality(float(q.clutter[0]), float(q.clutter[1]), float(q.get("grass", 0.0)))
+	var env: Environment = viewport.world_3d.environment if viewport.world_3d else null
+	for we in viewport.find_children("*", "WorldEnvironment", true, false):
+		env = (we as WorldEnvironment).environment
+	if env:
+		env.ssao_enabled = bool(q.get("ssao", false))
 	World.set_view(float(q.view), float(q.far))
 
 

@@ -10,6 +10,7 @@ const NIGHT_SKY := [Color(0.03, 0.05, 0.12), Color(0.1, 0.13, 0.24)]
 const NIGHT_FOG := Color(0.12, 0.15, 0.24)
 const DUSK := Color(1.0, 0.55, 0.3)
 const NIGHT_AMBIENT := Color(0.3, 0.38, 0.58)
+const DAY_AMBIENT := Color(0.86, 0.92, 1.0)
 const DIST_FOG_END := 210.0       ## m: distance fog (all zone types but the deserts) full here
 const DIST_FOG_MAX := 0.97        ## its opacity at the end: the rim mountains only a faint shape
 const MOON_SIZE := 4.2            ## degrees across (the real moon: 0.5; a game sky wants it bigger)
@@ -28,7 +29,7 @@ var _moon_mat: ShaderMaterial
 var _moon_strength := 0.0
 var _clouds: MeshInstance3D
 var _cloud_mat: ShaderMaterial
-var _day := {"sun": Color(1, 0.96, 0.88), "energy": 1.3, "sky": [Color(0.32, 0.5, 0.78), Color(0.7, 0.78, 0.86)], "fog": Color(0.68, 0.76, 0.85)}
+var _day := {"sun": Color(1, 0.96, 0.88), "energy": 1.45, "sky": [Color(0.32, 0.5, 0.78), Color(0.7, 0.78, 0.86)], "fog": Color(0.68, 0.76, 0.85)}
 
 
 func _enter_tree() -> void:
@@ -42,7 +43,7 @@ func _exit_tree() -> void:
 
 func set_zone(info: Dictionary) -> void:
 	_day = {
-		"sun": info.sun, "energy": 1.3 * float(info.get("sun_energy", 1.0)),
+		"sun": info.sun, "energy": 1.45 * float(info.get("sun_energy", 1.0)),
 		"sky": info.get("sky", [Color(0.32, 0.5, 0.78), Color(0.7, 0.78, 0.86)]), "fog": info.fog,
 		"fog_density": float(info.get("fog_density", 0.002)),
 		"distance_fog": bool(info.get("distance_fog", true)), "fog_end": float(info.get("fog_end", DIST_FOG_END)),
@@ -179,9 +180,12 @@ func apply() -> void:
 		sky.ground_bottom_color = Color(0.25, 0.3, 0.2)
 	_cloud_colors(day, dusk)
 	# At night the sky is nearly black: a bluish ambient fill keeps the world readable.
-	env.ambient_light_color = NIGHT_AMBIENT.lerp(Color(1, 0.85, 0.7), dusk * 0.5).lerp(Color.WHITE, day * (1.0 - dusk * 0.5))
-	env.ambient_light_sky_contribution = lerpf(0.25, 1.0, day)
-	env.ambient_light_energy = lerpf(0.85, 0.9, day)
+	# By day a cooler, weaker fill than the warm sun (it was as strong as the sun's own light on
+	# the ground: shade came out flat, the meadows one even green); SSAO darkens where things
+	# meet the ground.
+	env.ambient_light_color = NIGHT_AMBIENT.lerp(Color(1, 0.85, 0.7), dusk * 0.5).lerp(DAY_AMBIENT, day * (1.0 - dusk * 0.5))
+	env.ambient_light_sky_contribution = lerpf(0.25, 0.85, day)
+	env.ambient_light_energy = lerpf(0.85, 0.72, day)
 
 
 ## The cloud dome round the camera (shaders/clouds), a little inside the moon's distance so
