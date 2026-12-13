@@ -13,6 +13,10 @@ family: quad  (four legs: wolf, boar, bear)     style=bite|swipe|gore|peck|drago
         snake (coiled body with a raised neck: the sand snake)
         serpent (stretched out, head to tail: the cobra; the clips coil it up)
         biped (two legs and two arms, standing: the imps)
+quad weights: wings=1 (with core: the wings rigid on the chest), limb_r=share (the leg bones
+              only that near the leg), soft=share (a bone's region fading out over that much of
+              the length, not ending at a hard line), neck2=1 / neck3=1 (the neck in two or
+              three bones)
 options: turn=deg (rotate first: the crab's claws pointed sideways), preview=<dir> (strips of
 every clip), blend=<path> (save the .blend).
 Writes <out>.json beside the glb: the walk and run speeds (m/s at playback rate 1).
@@ -141,14 +145,40 @@ def seg_dist(P, h, t):
     return np.linalg.norm(P - (h + s[:, None] * ab), axis=1)
 
 
-def skin(rig, bones, allowed, smooth=4, power=4.0):
+def skin(rig, bones, allowed, smooth=4, power=4.0, solid=None):
     """Weights per welded vertex from the distance to each bone segment (only bones the vertex
     is allowed on), the 3 strongest kept, smoothed over the surface, then written as vertex
     groups with an Armature modifier."""
     names = [b[0] for b in bones]
     D = np.stack([seg_dist(WCO, b[1], b[2]) for b in bones], axis=1)
     A = np.stack([allowed.get(n, np.ones(NW, bool)) for n in names], axis=1)
+    fade = None
+    if "soft" in OPT:
+        # soft=<share of the length>: a bone's region fades out over that far across the surface
+        # instead of ending at a hard line (a bone at half weight on one vertex and none on the
+        # next tore the mesh there whenever it turned).
+        band = float(OPT["soft"]) * LEN
+        fade = A.astype(float)
+        everyone = np.arange(NW)
+        for bi in range(len(names)):
+            inside = A[:, bi]
+            if inside.all() or not inside.any():
+                continue
+            d = geodesic(everyone, np.nonzero(inside)[0])
+            fade[:, bi] = np.clip(1.0 - d / band, 0.0, 1.0)
+        if solid is not None:
+            # solid: (mask, bones): a part riding those bones alone (the wings); the other
+            # bones fade out before they reach it, not into it.
+            mask, owners = solid
+            d = geodesic(everyone, np.nonzero(mask)[0])
+            near = np.clip(d / band, 0.0, 1.0)
+            for bi, n in enumerate(names):
+                if n not in owners:
+                    fade[:, bi] *= near
+        A = fade > 0.0
     W = np.where(A, 1.0 / (D + 0.01 * LEN) ** power, 0.0)
+    if fade is not None:
+        W *= fade
     for _ in range(smooth):
         S = np.zeros_like(W)
         deg = np.zeros(NW)
@@ -212,6 +242,8 @@ def key(rig, frame):
     rig.pose.bones[ROOT].keyframe_insert("location", frame=frame)
 
 
+SKIN = None          # (welded weights, bone names): the quads' skin, for lbs()
+WING_MASKS = {}      # mesh vertices carried mostly by each wing bone (the dragon's death lays them down)
 GROUND_MASK = None   # vertices that rest on the ground when lying (quads: the torso, not the legs)
 
 
@@ -264,14 +296,15 @@ def grounded(rig, pose, loc):
     return tuple(loc)
 
 
-def search(rig, pose, loc, bone, axis, lo, hi, measure, target, step=2.0):
+def search(rig, pose, loc, bone, axis, lo, hi, measure, target, step=2.0, also=()):
     """The angle (deg) about `axis` for `bone` (added to the pose) that brings measure() closest
-    to target."""
+    to target; `also`: more bones turned by the same angle (a bend shared along a long neck)."""
     best, best_err = 0.0, 1e9
     deg = lo
     while deg <= hi:
         p = {k: list(v) for k, v in pose.items()}
-        p.setdefault(bone, []).append((axis, deg))
+        for b_ in (bone, *also):
+            p.setdefault(b_, []).append((axis, deg))
         set_pose(rig, p, loc)
         err = abs(measure() - target)
         if err < best_err:
@@ -482,14 +515,24 @@ def quad():
         # A long neck in two (neck2=1, the dragons'): bent in the middle it arcs down to bite in
         # front of its forelegs; one straight bone could only fold the head back under itself.
         # The joint on the neck's own middle (its curve), not on the straight line.
-        ym = 0.5 * (sp_f[1] + hbase[1])
-        band = WCO[(np.abs(WCO[:, 1] - ym) < 0.03 * LEN) & (np.abs(WCO[:, 0] - cx) < 0.15 * WID)
-                   & (WCO[:, 2] > 0.5 * (sp_f[2] + hbase[2]) - 0.25 * H)]
-        nmid = 0.5 * (sp_f + hbase)
-        if len(band) > 10:
-            nmid = np.array([cx, ym, 0.5 * (band[:, 2].min() + band[:, 2].max())])
-        bones[2:4] = [("Neck", sp_f, nmid, "Chest"), ("Neck2", nmid, hbase, "Neck"), ("Head", hbase, snout, "Neck2")]
-        print(f"NECK2 joint {np.round(nmid, 2).tolist()}")
+        # (neck3=1: in three, its joints a third and two thirds along: a dying dragon's neck,
+        # bent twice in the model, could only be laid straight on the ground so)
+        def joint(f):
+            ym = sp_f[1] + f * (hbase[1] - sp_f[1])
+            band = WCO[(np.abs(WCO[:, 1] - ym) < 0.03 * LEN) & (np.abs(WCO[:, 0] - cx) < 0.15 * WID)
+                       & (WCO[:, 2] > sp_f[2] + f * (hbase[2] - sp_f[2]) - 0.25 * H)]
+            if len(band) > 10:
+                return np.array([cx, ym, 0.5 * (band[:, 2].min() + band[:, 2].max())])
+            return sp_f + f * (hbase - sp_f)
+        if OPT.get("neck3") == "1":
+            j1, j2 = joint(1 / 3), joint(2 / 3)
+            bones[2:4] = [("Neck", sp_f, j1, "Chest"), ("Neck2", j1, j2, "Neck"), ("Neck3", j2, hbase, "Neck2"),
+                          ("Head", hbase, snout, "Neck3")]
+            print(f"NECK3 joints {np.round(j1, 2).tolist()} {np.round(j2, 2).tolist()}")
+        else:
+            nmid = joint(0.5)
+            bones[2:4] = [("Neck", sp_f, nmid, "Chest"), ("Neck2", nmid, hbase, "Neck"), ("Head", hbase, snout, "Neck2")]
+            print(f"NECK2 joint {np.round(nmid, 2).tolist()}")
     # The lower jaw (jaw=1: the biters), so the mouth can open: the snout below the mouth line,
     # hinged a little over halfway back to the head's base. The mouth line: a third of the way up
     # the snout's tip (generated heads come with the mouth closed).
@@ -530,6 +573,29 @@ def quad():
         parent = "Chest" if name[0] == "F" else "Hips"
         bones += [(name + "_up", top, knee, parent), (name + "_lo", knee, foot, name + "_up")]
         leg_top[name] = top
+    wing = None
+    if OPT.get("wings") == "1" and "core" in OPT:
+        # wings=1: the wings (beyond the body's width, above the belly), each on two bones of its
+        # own (root to the middle, middle to the tip) on the chest, nothing else: shared with the
+        # hips, legs and neck their roots tore whenever those turned apart (the death roll).
+        wing = (np.abs(WCO[:, 0] - cx) > 1.2 * core) & (WCO[:, 2] > zb + 0.15 * (back_top(yf) - zb))
+        # Their roots, on the back above the shoulders, beside where the neck rises (nearer its
+        # bone than the chest's): above the back line, wider than the neck.
+        nm = bones[[b[0] for b in bones].index("Neck")][2]
+        ring = WCO[(np.abs(WCO[:, 1] - nm[1]) < 0.03 * LEN) & (np.abs(WCO[:, 2] - nm[2]) < 0.06 * H)]
+        neck_hw = float(np.quantile(np.abs(ring[:, 0] - cx), 0.95)) if len(ring) > 10 else 0.5 * core
+        back = back_top(midp[1])
+        wing |= ((np.abs(WCO[:, 0] - cx) > 1.3 * neck_hw) & (WCO[:, 2] > back)
+                 & (WCO[:, 1] > sp_f[1] - 0.04 * LEN))
+        print(f"WINGS {int(wing.sum())} of {NW} vertices, core {core:.2f} neck {neck_hw:.2f} back {back:.2f}")
+        for side, sx in (("L", 1), ("R", -1)):
+            wv = WCO[wing & ((WCO[:, 0] - cx) * sx > 0)]
+            ax = np.abs(wv[:, 0] - cx)
+            root = wv[ax < np.quantile(ax, 0.03)].mean(axis=0)
+            tip = wv[np.argmax(np.linalg.norm(wv - root, axis=1))]
+            mid = root + 0.5 * (tip - root)
+            bones += [("Wing%s1" % side, root, mid, "Chest"), ("Wing%s2" % side, mid, tip, "Wing%s1" % side)]
+            print(f"WING{side} root {np.round(root, 2).tolist()} tip {np.round(tip, 2).tolist()}")
     rig = build_armature(bones)
     ROOT = "Hips"
     FEET = [n + "_lo" for n in legs]
@@ -541,6 +607,15 @@ def quad():
         sx = 1 if name[1] == "L" else -1
         m = (((WCO[:, 0] - cx) * sx > -0.01) & ((WCO[:, 1] < (yf + yh) / 2) == (name[0] == "F"))
              & (WCO[:, 2] < leg_top[name][2] + 0.05 * H))
+        if "limb_r" in OPT:
+            # limb_r: the leg bones only near the leg itself (within that share of the length,
+            # sideways, of where the leg passes at the vertex's height): on a generated mesh the
+            # belly and flanks between the legs are fused to them and were dragged along (the
+            # dragon's belly tore whenever a foreleg swung).
+            t = track[name]
+            ti = np.clip(np.rint((WCO[:, 2] - t[0, 2]) / (t[1, 2] - t[0, 2])), 0, len(t) - 1).astype(int)
+            near = np.linalg.norm(WCO[:, :2] - t[ti, :2], axis=1) < float(OPT["limb_r"]) * LEN
+            m &= near | (WCO[:, 2] < at(name, 0.5 * zb)[2])          # (the toes spread wider)
         allowed[name + "_up"] = m
         allowed[name + "_lo"] = m & (WCO[:, 2] < at(name, 0.5 * zb)[2] + 0.12 * H)
     allowed["Head"] = WCO[:, 1] < sp_f[1] - 0.02 * LEN
@@ -561,8 +636,9 @@ def quad():
         body = np.abs(WCO[:, 0] - cx) < 1.2 * core
         allowed["Neck"] &= body
         allowed["Head"] &= body
-    if "Neck2" in [b[0] for b in bones]:
-        allowed["Neck2"] = allowed["Neck"]
+    for n in ("Neck2", "Neck3"):
+        if n in [b[0] for b in bones]:
+            allowed[n] = allowed["Neck"]
     allowed["Snout"] = np.zeros(NW, bool)
     if has_tail:
         # Not on the hind feet: toes reaching back toward the tail were nearer its bone than the
@@ -579,7 +655,27 @@ def quad():
             low = WCO[:, 2] < back_top(yh) + 0.08 * H
             allowed["Tail1"] &= low
             allowed["Tail2"] &= low
-    W = skin(rig, bones, allowed)
+    if wing is not None:
+        wing_bones = ("Chest", "WingL1", "WingL2", "WingR1", "WingR2")
+        for n in [b[0] for b in bones]:
+            if n not in wing_bones:
+                allowed[n] = allowed.get(n, np.ones(NW, bool)) & ~wing
+        for side, sx in (("L", 1), ("R", -1)):
+            own = wing & ((WCO[:, 0] - cx) * sx > 0)
+            allowed["Wing%s1" % side] = own
+            allowed["Wing%s2" % side] = own
+        # (the chest keeps only the wings' roots)
+        root_d = np.minimum(*[np.linalg.norm(WCO - bones[[b[0] for b in bones].index("Wing%s1" % sd)][1], axis=1)
+                              for sd in "LR"])
+        allowed["Chest"] = ~wing | (root_d < 0.08 * LEN)
+        # and the neck from the shoulders forward: the wing roots sit beside its base, and the
+        # head bending down tore them.
+        for n in ("Neck", "Neck2", "Neck3"):
+            if n in allowed:
+                allowed[n] &= WCO[:, 1] < sp_f[1] + 0.03 * LEN
+    W = skin(rig, bones, allowed, solid=(wing, wing_bones) if wing is not None else None)
+    global SKIN
+    SKIN = (W, [b[0] for b in bones])
     if has_jaw:
         build_mouth(rig, hinge, snout, mouth_z, z_hi - z_lo)
     # Lying, the torso rests on the ground; the folded legs (thick on generated meshes) may sink
@@ -587,6 +683,13 @@ def quad():
     global GROUND_MASK
     leg_cols = [i for i, b in enumerate(bones) if b[0][:2] in legs]
     GROUND_MASK = (W[:, leg_cols].sum(axis=1) < 0.5)[WELD]
+    global WING_MASKS
+    WING_MASKS = {}
+    if wing is not None:
+        names_ = [b[0] for b in bones]
+        dom = np.array(names_)[np.argmax(W, axis=1)]
+        for n in ("WingL1", "WingL2", "WingR1", "WingR2"):
+            WING_MASKS[n] = (dom == n)[WELD]
     speeds = quad_clips(rig, has_tail, OPT.get("style", "bite"), has_jaw)
     return rig, speeds
 
@@ -633,6 +736,17 @@ def quad_gait(rig, name, frames, amp, lift, phases, bob, has_tail, head=3.0, sta
         if has_tail:
             p["Tail1"] = [(Z, 12 * math.sin(t - 0.6)), (X, 4 * w)]
             p["Tail2"] = [(Z, 16 * math.sin(t - 1.4))]
+            # A tail lying on the ground (the dragon's) is lifted whenever the bounding hips
+            # would drive its tip into it.
+            rest_z = rig.data.bones["Tail2"].tail_local.z
+            if rest_z < 0.1 * H:
+                loc = Vector((0, 0, bob * w))
+                set_pose(rig, p, loc)
+                loc.z -= tails_min_z(rig, FEET) - FEET_Z
+                set_pose(rig, p, loc)
+                if rig.pose.bones["Tail2"].tail.z < rest_z:
+                    up = search(rig, p, loc, "Tail1", X, 0, 30, lambda: rig.pose.bones["Tail2"].tail.z, rest_z, 1.0)
+                    p["Tail1"].append((X, up))
         keys.append((f, p, (0, 0, bob * w)))
     clip(rig, name, keys)
     # Speed: how far a planted foot travels back per second.
@@ -813,6 +927,8 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
         knobs = [("Chest", X, -20, 8, 4), ("Neck", X, -20, 100, 4), ("Head", X, -30, 100, 5)]
         if "Neck2" in rig.pose.bones:
             knobs.insert(2, ("Neck2", X, -20, 100, 4))
+        if "Neck3" in rig.pose.bones:
+            knobs.insert(3, ("Neck3", X, -20, 100, 4))
 
         def snout_dir():
             # (The head pointing down and forward as it lands: not folded back under the neck.)
@@ -821,7 +937,7 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
             return 0.6 * (1.0 - d.dot(Vector((0, -0.6, -0.8))))
         strike = aim(lean, knobs, snout, target, "bite", cost=snout_dir)
         tug = merge(strike, {"Head": [(Z, 8)], "Neck": [(Z, 5), (X, -4)]})
-        half = merge({"Chest": [(X, 1)]}, {k: [(a, d * 0.4) for a, d in strike[k]] for k in ("Neck", "Neck2", "Head") if k in strike})
+        half = merge({"Chest": [(X, 1)]}, {k: [(a, d * 0.4) for a, d in strike[k]] for k in ("Neck", "Neck2", "Neck3", "Head") if k in strike})
         return [(0, rest, (0, 0, 0)), (9, rear, (0, 0, 0)), (15, strike, (0, 0, 0)), (18, tug, (0, 0, 0)),
                 (26, half, (0, 0, 0)), (36, rest, (0, 0, 0))]
 
@@ -834,6 +950,8 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
         knobs = [("Chest", X, -20, 8, 4), ("Neck", X, -30, 80, 4), ("Head", X, -20, 110, 5)]
         if "Neck2" in rig.pose.bones:
             knobs.insert(2, ("Neck2", X, -30, 100, 4))
+        if "Neck3" in rig.pose.bones:
+            knobs.insert(3, ("Neck3", X, -30, 100, 4))
         on = Vector((cx_, -ahead, 0.02 * L))
 
         def look_down():
@@ -930,7 +1048,10 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
                 legs_pose({"FL": -6, "FR": -6, "HL": -4, "HR": -4}, {"HL": 15, "HR": 15}), tail(-12))
     clip(rig, "hit", [(0, rest, (0, 0, 0)), (3, hit, (0, 0.05 * L, 0)), (10, rest, (0, 0, 0))])
     for name, side in (("death", 1), ("death2", -1)):
-        quad_death(rig, name, side, tail)
+        if "WingL1" in rig.pose.bones:
+            dragon_death(rig, name, side, tail)
+        else:
+            quad_death(rig, name, side, tail)
     return {"walk": walk, "run": run}
 
 
@@ -974,14 +1095,186 @@ def quad_death(rig, name, s, tail):
     lie["Neck"] = [(Z, 12 * s), (X, 15)]
     loc = grounded(rig, lie, (0, 0.02 * L, 0))
     head_low = lambda: min(rig.pose.bones["Head"].tail.z, rig.pose.bones["Head"].head.z)  # noqa: E731
-    ang = search(rig, merge(lie, {"Neck": [(Z, 12 * s)]}), loc, "Neck", X, -10, 80, head_low, 0.06 * H, 3.0)
+    # (A two-part neck bends at both joints, half as far: all of it at the base tore the skin
+    # there and the wing roots beside it.)
+    neck2 = ("Neck2",) if "Neck2" in rig.pose.bones else ()
+    ang = search(rig, merge(lie, {"Neck": [(Z, 12 * s)]}), loc, "Neck", X, -10, 45 if neck2 else 80, head_low,
+                 0.06 * H, 3.0, also=neck2)
     lie["Neck"] = [(Z, 12 * s), (X, ang)]
+    for n in neck2:
+        lie[n] = [(X, ang)]
     lie["Head"] = [(X, 10), (Y, 18 * s)]
     loc = grounded(rig, lie, loc)
     settle = merge(lie, {"Hips": [(Y, -5 * s)], "Neck": [(X, -8)]})
     clip(rig, name, [(0, {}, (0, 0, 0)), (4, stagger, grounded(rig, stagger, (0, 0.04 * L, 0))),
                      (12, buckle, grounded(rig, buckle, (0, 0.03 * L, 0))),
                      (19, settle, grounded(rig, settle, loc)), (24, lie, loc), (40, lie, loc)], ground=None)
+
+
+def masked_min_z(mask):
+    """The lowest point of the posed mesh's vertices in mask."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = mesh_obj.evaluated_get(dg)
+    me = ev.to_mesh()
+    co = np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    ev.to_mesh_clear()
+    return float(co[2::3][mask].min())
+
+
+def lbs(rig, idx):
+    """The posed positions of welded vertices idx (armature space), skinned here (linear blend,
+    as the game does) instead of evaluating the whole mesh: the death's searches pose it
+    thousands of times."""
+    Wn, names = SKIN
+    P = np.zeros((len(idx), 3))
+    V = np.c_[WCO[idx], np.ones(len(idx))]
+    for bi, n in enumerate(names):
+        w = Wn[idx, bi]
+        if not w.any():
+            continue
+        pb = rig.pose.bones[n]
+        M = np.array(pb.matrix @ rig.data.bones[n].matrix_local.inverted())
+        P += w[:, None] * (V @ M.T)[:, :3]
+    return P
+
+
+def scaled(pose, k):
+    """The pose with every angle times k (a share of the way there)."""
+    return {b: [(a, d * k) for a, d in v] for b, v in pose.items()}
+
+
+def dragon_death(rig, name, s, tail):
+    """A winged dragon's death: it rears with the wings flung up, then collapses where it
+    stands, onto its belly, slumping a little to one side (s = +1 the left, +X, -1 the right),
+    and ends with everything flat on the ground: the legs sprawled out, the wings fallen open to
+    both sides, the neck and the tail laid out, the head flat. (Toppled onto its side, the wide
+    body, the wing roots and the upper legs made a heap.) Each part is laid down by a search
+    (lbs): as low as it goes on average without sinking in."""
+    L = LEN
+    Wn, names = SKIN
+    dom = np.array(names)[np.argmax(Wn, axis=1)]
+    sub = np.arange(NW)[:: max(1, NW // 5000)]          # (every so many: the searches' sample)
+    part = lambda *bs: sub[np.isin(dom[sub], bs)]       # noqa: E731
+    core = part("Hips", "Chest")
+
+    def ground_loc(pose, loc, idx):
+        loc = Vector(loc)
+        set_pose(rig, pose, loc)
+        loc.z -= float(lbs(rig, idx)[:, 2].min())
+        return loc
+
+    # Collapsed on the belly, slumped a little to one side, the chest sunk lower than the hips.
+    body = {"Hips": [(Y, 10 * s)], "Chest": [(Y, 6 * s), (X, 4)]}
+    loc = ground_loc(body, (0, 0.03 * L, 0), core)
+
+    def flatness(idx):
+        # Lying on the ground: as low as it goes on average (touching at one point, a tail still
+        # arched up into the air), none of it under the ground.
+        # (A hand's breadth under it is let be: the terrain hides it, and a wing's membrane,
+        # hanging below its bones, kept the whole wing off the ground.)
+        h = lbs(rig, idx)[:, 2]
+        return float(np.maximum(h, 0.0).mean() + 8.0 * max(0.0, -h.min() - 0.01 * H))
+
+    def along(bone):
+        b_ = rig.data.bones[bone]
+        return tuple((b_.tail_local - b_.head_local).normalized())     # (a turn about its own length)
+
+    def pair(pose, k1, k2, idx, label):
+        """Two angles searched together (one at a time, the first laid flat drove the second
+        into the ground or up into the air: the neck's S): k = (bone, axis, lo, hi, step)."""
+        best = (1e9, 0.0, 0.0)
+        for a1 in np.arange(k1[2], k1[3] + 1e-6, k1[4]):
+            p1 = merge(pose, {k1[0]: [(k1[1], float(a1))]})
+            for a2 in np.arange(k2[2], k2[3] + 1e-6, k2[4]):
+                set_pose(rig, merge(p1, {k2[0]: [(k2[1], float(a2))]}), loc)
+                c = flatness(idx)
+                if c < best[0]:
+                    best = (c, float(a1), float(a2))
+        print(f"LAY {name} {label} {best[1]} {best[2]}")
+        return merge(pose, {k1[0]: [(k1[1], best[1])]}, {k2[0]: [(k2[1], best[2])]})
+
+    def lay(pose, bone, axis, lo, hi, idx, target, also=(), step=3.0):
+        """The angle for bone (and `also`) laying the part (idx) flattest on the ground."""
+        ang = search(rig, pose, loc, bone, axis, lo, hi, lambda: flatness(idx), 0.0, step, also=also)
+        print(f"LAY {name} {bone} {axis} {ang}")
+        return merge(pose, {b_: [(axis, ang)] for b_ in (bone, *also)})
+
+    g = 0.0
+    # The legs sprawled flat: the forelegs reaching forward, the hind legs out behind, each
+    # splayed out to its side and its lower part laid down.
+    for n in ("FL", "FR", "HL", "HR"):
+        sx = 1 if n[1] == "L" else -1
+        idx = part(n + "_up", n + "_lo")
+        if n[0] == "F":
+            body = lay(body, n + "_up", X, -100, 0, idx, g)
+        else:
+            body = lay(body, n + "_up", X, 0, 100, idx, g)
+        body = lay(body, n + "_up", Y, *sorted((0, sx * 60)), idx, g)
+        body = lay(body, n + "_lo", X, -60, 120, idx, g)
+    # The wings fallen open to both sides: the inner half down over the flank, the outer half
+    # laid out on the ground, swept back a little.
+    for side, sx in (("L", 1), ("R", -1)):
+        w1, w2 = "Wing%s1" % side, "Wing%s2" % side
+        # (both halves together: lowered alone, the inner half drove the tip into the ground),
+        # then turned about its length so the membrane lies flat, not on edge
+        body = pair(body, (w1, Y, *sorted((0, sx * 150)), 5), (w2, Y, *sorted((-sx * 60, sx * 120)), 5),
+                    part(w1, w2), side + " wing")
+        body = lay(body, w1, along(w1), -60, 60, part(w1, w2), g)
+        body = pair(body, (w1, Y, *sorted((-sx * 30, sx * 30)), 3), (w2, Y, *sorted((-sx * 40, sx * 40)), 3),
+                    part(w1, w2), side + " wing again")
+        body = lay(body, w1, X, -60, 20, part(w1, w2), g)
+    # Neck and head stretched out on the ground (bent at both joints), turned a little to the
+    # slumped side, the head laid flat; the tail laid out, curving a little the same way.
+    neck2 = tuple(n for n in ("Neck2", "Neck3") if n in rig.pose.bones)
+    body = merge(body, {"Neck": [(Z, 12 * s)], "Head": [(Y, 15 * s)]})
+    neck = part("Neck", *neck2)                        # (the head laid after: counted in, it
+                                                          # kept the whole neck up off the ground)
+    if len(neck2) == 2:
+        # Down at the base and straightened at the joints, all three searched together: one
+        # angle for all bent it into an S, rising off the shoulders and curling down to the
+        # head; one joint at a time arched it.
+        best = (1e9, 0, 0, 0)
+        for a1 in range(0, 91, 6):
+            for a2 in range(-60, 61, 10):
+                for a3 in range(-60, 61, 10):
+                    set_pose(rig, merge(body, {"Neck": [(X, a1)], "Neck2": [(X, a2)], "Neck3": [(X, a3)]}), loc)
+                    c = flatness(neck)
+                    if c < best[0]:
+                        best = (c, a1, a2, a3)
+        print(f"LAY {name} neck {best[1:]}")
+        body = merge(body, {"Neck": [(X, float(best[1]))]})
+        body = pair(body, ("Neck2", X, best[2] - 9, best[2] + 9, 3), ("Neck3", X, best[3] - 9, best[3] + 9, 3),
+                    neck, "neck tip")
+    elif neck2:
+        body = pair(body, ("Neck", X, -10, 90, 4), ("Neck2", X, -70, 70, 4), neck, "neck")
+    else:
+        body = lay(body, "Neck", X, -20, 80, neck, g)
+    body = lay(body, "Head", X, -40, 60, part("Head"), g)
+    body = lay(body, "Head", along("Head"), -90, 90, part("Head"), g)      # (on its side: the crest flat)
+    if "Tail1" in rig.pose.bones:
+        body = merge(body, {"Tail1": [(Z, -10 * s)], "Tail2": [(Z, -16 * s)]})
+        body = lay(body, "Tail1", X, -30, 40, part("Tail1", "Tail2"), g, also=("Tail2",))
+    lie = body
+    loc = ground_loc(lie, loc, core)                      # (the body itself on the ground)
+    set_pose(rig, lie, loc)
+    print(f"DEATH {name} lowest point {float(lbs(rig, sub)[:, 2].min()):.2f} m")
+    print(f"DEATH {name} lies at {tuple(round(c, 2) for c in loc)}")
+    for lab, bs in (("body", ("Hips", "Chest")), ("neck", ("Neck", "Neck2", "Neck3")), ("head", ("Head",)),
+                    ("wings", ("WingL1", "WingL2", "WingR1", "WingR2")), ("tail", ("Tail1", "Tail2")),
+                    ("legs", tuple(n + e for n in ("FL", "FR", "HL", "HR") for e in ("_up", "_lo")))):
+        h = lbs(rig, part(*bs))[:, 2]
+        print(f"DEATH {name} {lab}: mean {h.mean():.2f} m, top {np.quantile(h, 0.98):.2f} m")
+    rear = merge({"Chest": [(X, -8)], "Neck": [(X, -20)], "Head": [(X, -14)], "Hips": [(Z, 4 * s)]},
+                 legs_pose({"FL": -10, "FR": -8, "HL": 8, "HR": 6}, {}), tail(-12),
+                 {"WingL1": [(Y, -15)], "WingR1": [(Y, 15)]})
+    tip = scaled(lie, 0.45)                                # the legs giving way
+    hit = scaled(lie, 0.9)
+    k0 = Vector((0, 0.04 * L, 0))
+    clip(rig, name, [(0, {}, (0, 0, 0)), (5, rear, tuple(ground_loc(rear, k0, sub))),
+                     (12, tip, tuple(ground_loc(tip, k0.lerp(loc, 0.4), sub))),
+                     (18, hit, tuple(ground_loc(hit, loc, sub))),
+                     (24, lie, tuple(loc)), (40, lie, tuple(loc))], ground=None)
 
 
 # ============================================================================================

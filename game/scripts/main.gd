@@ -698,6 +698,13 @@ func _creature_lineup(clip: String, t: float) -> void:
 			continue
 		ca.player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		ca.player.play(clip)
+		if args.has("creature-repeat"):
+			# Test: a one-shot clip (a death) played again every that many seconds, to watch it.
+			var rt := Timer.new()
+			rt.wait_time = float(args["creature-repeat"])
+			rt.autostart = true
+			rt.timeout.connect(func(): ca.player.stop(); ca.player.play(clip))
+			n.add_child(rt)
 		if t >= 0.0:
 			ca.player.seek(minf(t, ca.player.current_animation_length), true)
 			ca.player.pause()

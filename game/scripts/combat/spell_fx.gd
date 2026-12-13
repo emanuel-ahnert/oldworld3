@@ -1486,6 +1486,8 @@ class ShadowForm extends Node3D:
 	var _wisps: GPUParticles3D
 	var _amount := 0.0
 	var _on := true
+	var _h := 1.0                            ## the body's height, 1 standing (eased to SIT_HEIGHT sitting)
+	const SIT_HEIGHT := 0.55
 	var _scan := 0.0
 	var _covered: Array[GeometryInstance3D] = []
 
@@ -1535,6 +1537,22 @@ class ShadowForm extends Node3D:
 		SpellFx.light_rays(global_position + Vector3(0, 1.2, 0), 1.0, SpellFx.SHADOW)
 
 	func _process(dt: float) -> void:
+		# Sitting (at a camp fire): the flames and the wisps keep to his lower, seated body, a
+		# little wider round his folded legs.
+		if stats:
+			_h = lerpf(_h, SIT_HEIGHT if stats.sitting else 1.0, 1.0 - exp(-3.0 * dt))      # (he sits down in about a second)
+			var wide := lerpf(1.25, 1.0, (_h - SIT_HEIGHT) / (1.0 - SIT_HEIGHT))
+			_flames.scale = Vector3(wide, _h, wide)
+			_wisps.scale = Vector3(wide, _h, wide)
+			# Round his hips, not the spot he stood on (seated, his body is off to one side of it).
+			var model = player.get("model")
+			var hips: Vector3 = model.bone_global("Hips") if model else Vector3.INF
+			var off := Vector3.ZERO
+			if hips.is_finite():
+				off = global_basis.inverse() * (hips - global_position)
+				off.y = 0.0
+			_flames.position = Vector3(off.x, 0.1, off.z)
+			_wisps.position = Vector3(off.x, 1.0 * _h, off.z)
 		if _on and (stats == null or stats.dead or not stats.has_buff("shadowform")):
 			_on = false
 			_flames.emitting = false
