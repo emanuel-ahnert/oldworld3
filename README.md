@@ -8,7 +8,7 @@ Author: Emanuel Ahnert and Claude Opus 5.5
 It is still in early development, with all the balance issues and missing features that come with that.
 
 ## Description
-You pick one of five classes (four more are being designed) and explore a grid of zones that loads around you as you
+You pick one of five classes and explore a grid of zones that loads around you as you
 travel. Enemies roam in packs, call their friends, chase you and give up when dragged too
 far. Kill them for XP, money and loot; learn abilities by level; rest at camp fires and
 inns; push outward into harder zones.
@@ -21,22 +21,21 @@ scripts, a synthesizer in Python). No third-party assets.
 ## Screenshots
 
 <table>
-<tr><td width="33%"><img src="docs/screenshots/warrior-whirlwind.jpg" alt="Warrior, level 12: Whirlwind against a wolf pack in the Grassland"><br><sub>Warrior, level 12: Whirlwind against a wolf pack in the Grassland</sub></td><td width="33%"><img src="docs/screenshots/mage-blizzard.jpg" alt="Mage, level 8: channelling Blizzard on scorpions in the Desert"><br><sub>Mage, level 8: channelling Blizzard on scorpions in the Desert</sub></td><td width="33%"><img src="docs/screenshots/warlock-hellfire.jpg" alt="Warlock, level 8: Hellfire Rain on a wolf pack"><br><sub>Warlock, level 8: Hellfire Rain on a wolf pack</sub></td></tr>
-<tr><td width="33%"><img src="docs/screenshots/priest-ancient.jpg" alt="Priest, level 5: casting Smite at a mummy in the Ancient Desert"><br><sub>Priest, level 5: casting Smite at a mummy in the Ancient Desert</sub></td><td width="33%"><img src="docs/screenshots/mage-fireball.jpg" alt="Mage, level 10: a Fireball flies at a scarab among the Ancient Desert's ruins"><br><sub>Mage, level 10: a Fireball flies at a scarab among the Ancient Desert's ruins</sub></td><td width="33%"><img src="docs/screenshots/druid-moonbeam.jpg" alt="Druid, level 8: Moonbeam on a giant crab in the Mediterranean"><br><sub>Druid, level 8: Moonbeam on a giant crab in the Mediterranean</sub></td></tr>
-<tr><td width="33%"><img src="docs/screenshots/paladin-hoplites.jpg" alt="Paladin, level 8: holding off two hoplites in the Mediterranean"><br><sub>Paladin, level 8: holding off two hoplites in the Mediterranean</sub></td><td width="33%"><img src="docs/screenshots/rogue-bandits.jpg" alt="Rogue, level 6: an elite bandit at its camp in the Grassland"><br><sub>Rogue, level 6: an elite bandit at its camp in the Grassland</sub></td><td width="33%"><img src="docs/screenshots/shaman-north.jpg" alt="Shaman, level 4: totems down against an ice troll in the North"><br><sub>Shaman, level 4: totems down against an ice troll in the North</sub></td></tr>
-<tr><td width="33%"><img src="docs/screenshots/hunter-nomads.jpg" alt="Hunter, level 6: nomad raiders at their camp in the Desert"><br><sub>Hunter, level 6: nomad raiders at their camp in the Desert</sub></td><td width="33%"><img src="docs/screenshots/hunter-crabs.jpg" alt="Hunter, level 6: shooting at giant crabs in the Mediterranean"><br><sub>Hunter, level 6: shooting at giant crabs in the Mediterranean</sub></td><td width="33%"><img src="docs/screenshots/druid-bear.jpg" alt="Druid, level 8: Bear Form against a goblin in the Grassland"><br><sub>Druid, level 8: Bear Form against a goblin in the Grassland</sub></td></tr>
-<tr><td width="33%"><img src="docs/screenshots/warlock-unholy.jpg" alt="Warlock, level 8: Drain Life on a bat swarm in the Unholy lands"><br><sub>Warlock, level 8: Drain Life on a bat swarm in the Unholy lands</sub></td><td width="33%"><img src="docs/screenshots/graveyard-unholy.jpg" alt="A graveyard with a crypt in the Unholy lands"><br><sub>A graveyard with a crypt in the Unholy lands</sub></td><td width="33%"><img src="docs/screenshots/camp-grassland.jpg" alt="Resting at a camp fire by the inn at dusk"><br><sub>Resting at a camp fire by the inn at dusk</sub></td></tr>
-<tr><td width="33%"><img src="docs/screenshots/village-mediterranean.jpg" alt="A Mediterranean settlement"><br><sub>A Mediterranean settlement</sub></td><td width="33%"><img src="docs/screenshots/north-road.jpg" alt="A village in the snow of the North"><br><sub>A village in the snow of the North</sub></td><td width="33%"><img src="docs/screenshots/world-map.jpg" alt="The world map: zones by land and difficulty"><br><sub>The world map: zones by land and difficulty</sub></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/warrior-whirlwind.jpg" alt="Warrior, level 12: Whirlwind between two giant crabs on a Mediterranean beach"><br><sub>Warrior, level 12: Whirlwind between two giant crabs on a Mediterranean beach</sub></td><td width="33%"><img src="docs/screenshots/mage-arcane-blizzard.jpg" alt="Mage, level 14: Arcane Power, then Blizzard on scorpions in the Desert"><br><sub>Mage, level 14: Arcane Power, then Blizzard on scorpions in the Desert</sub></td><td width="33%"><img src="docs/screenshots/priest-shadowform.jpg" alt="Priest, level 8: Shadowform and Mind Flay on ghouls in the Undead lands"><br><sub>Priest, level 8: Shadowform and Mind Flay on ghouls in the Undead lands</sub></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/dragon.jpg" alt="Warrior, level 16: a frost dragon, a rare boss, in the Grassland"><br><sub>Warrior, level 16: a frost dragon, a rare boss, in the Grassland</sub></td><td width="33%"><img src="docs/screenshots/coast-mediterranean.jpg" alt="The Mediterranean coast: surf, wet sand and islands"><br><sub>The Mediterranean coast: surf, wet sand and islands</sub></td><td width="33%"><img src="docs/screenshots/warlock-hellfire.jpg" alt="Warlock, level 8: Hellfire Rain on giant crabs in the Mediterranean"><br><sub>Warlock, level 8: Hellfire Rain on giant crabs in the Mediterranean</sub></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/mage-icetroll.jpg" alt="Mage, level 8: Ice Bolt at an ice troll in the North"><br><sub>Mage, level 8: Ice Bolt at an ice troll in the North</sub></td><td width="33%"><img src="docs/screenshots/rogue-corsairs.jpg" alt="Rogue, level 5: an elite corsair in the Mediterranean"><br><sub>Rogue, level 5: an elite corsair in the Mediterranean</sub></td><td width="33%"><img src="docs/screenshots/warrior-deathknight.jpg" alt="Warrior, level 6: a death knight in the Undead lands"><br><sub>Warrior, level 6: a death knight in the Undead lands</sub></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/mage-fireball.jpg" alt="Mage, level 10: a Fireball at a tomb guardian by the pyramids of the Ancient Desert"><br><sub>Mage, level 10: a Fireball at a tomb guardian by the pyramids of the Ancient Desert</sub></td><td width="33%"><img src="docs/screenshots/priest-ward.jpg" alt="Priest, level 8: Ward of Light and Smite against hoplites in the Mediterranean"><br><sub>Priest, level 8: Ward of Light and Smite against hoplites in the Mediterranean</sub></td><td width="33%"><img src="docs/screenshots/warlock-vampire.jpg" alt="Warlock, level 8: Drain Life on a vampire in the Unholy lands"><br><sub>Warlock, level 8: Drain Life on a vampire in the Unholy lands</sub></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/sandstorm-desert.jpg" alt="A sandstorm in the Desert"><br><sub>A sandstorm in the Desert</sub></td><td width="33%"><img src="docs/screenshots/rain-grassland.jpg" alt="Rain on the Grassland"><br><sub>Rain on the Grassland</sub></td><td width="33%"><img src="docs/screenshots/snow-north.jpg" alt="Snow in the North"><br><sub>Snow in the North</sub></td></tr>
+<tr><td width="33%"><img src="docs/screenshots/graveyard-unholy.jpg" alt="A mausoleum and its graveyard in the Unholy lands"><br><sub>A mausoleum and its graveyard in the Unholy lands</sub></td><td width="33%"><img src="docs/screenshots/camp-grassland.jpg" alt="Resting at a camp fire by the inn at dusk"><br><sub>Resting at a camp fire by the inn at dusk</sub></td><td width="33%"><img src="docs/screenshots/world-map.jpg" alt="The world map: zones by land and difficulty"><br><sub>The world map: zones by land and difficulty</sub></td></tr>
 </table>
 
 ## Features
 
-- **Five playable classes:** Warrior, Mage, Rogue, Priest and Warlock (Paladin, Hunter,
-  Shaman and Druid are shown but not playable yet), each with its own resource (rage, mana, energy), abilities learned by level and
+- **Five classes:** Warrior, Mage, Rogue, Priest and Warlock, each with its own resource (rage, mana, energy), abilities learned by level and
   passives (6 action slots, 3 passive slots).
 - **An endless seeded world** of 512 m zones on a grid, streamed in around you: the
   Grassland at the center, the North, the Desert (Middle Eastern or Ancient), the
-  Mediterranean and the Unholy lands around it, each with its own ground, trees, buildings,
+  Mediterranean, the Unholy and the Undead lands around it, each with its own ground, trees, buildings,
   music, names and enemies. Difficulty rises by one per zone outward; roads lead through
   gaps in the cliffs from zone to zone.
 - **Real-time combat:** a swing timer, a global cooldown, crits, dodges, elements and types,
@@ -46,7 +45,7 @@ scripts, a synthesizer in Python). No third-party assets.
 - **Loot and gear:** generated items by armor type and rarity, worn on the character
   (helms, hoods, plate), potions, a merchant at every inn, quests per zone.
 - **Settlements** with an inn (checkpoint, merchant), road shrines, camps, lakes; a camp fire
-  to rest anywhere; a day and night cycle; death and respawn at the last checkpoint;
+  to rest anywhere; a day and night cycle; weather (rain, thunder, snow, sandstorms); death and respawn at the last checkpoint;
   autosave.
 
 ## Download

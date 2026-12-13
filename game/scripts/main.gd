@@ -22,10 +22,12 @@ extends Node3D
 ##   --gamble-test     test: five gambles on weapon bases (printed)
 ##   --press-id ID     test: ability ID on key 1, pressed from --press-at N (default 450) until it goes
 ##   --fight KIND      test: start next to the nearest group of KIND and fight automatically
+##                     (dragon: any dragon; with --rare-all one is in every Grassland zone)
 ##   --breath-at F     test: at frame F the nearest dragon breathes (DragonBreath)
 ##   --strip           test: no armor worn (the plain clothes under it)
 ##   --nohelp          the HUD without the controls list (screenshots)
 ##   --slot6 ID        test: put ability ID on key 6 (with --press 6)
+##   --casts ID@F,...  test: use ability ID (on key 1) at frame F, for each in turn (screenshots)
 ##   --nobot           test (--fight): target the group but don't fight (use --press)
 ##   --hold M          test (--fight): the group stands stunned, the hero M m away
 ##   --gear RARITY     test: wear a full set of generated gear of the hero's level
@@ -191,7 +193,8 @@ func _ready() -> void:
 				if ZoneTypes.type_at(cell, seed) != "ocean":
 					continue
 				for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-					if ZoneTypes.type_at(cell + d, seed) != "ocean":
+					var lt := ZoneTypes.type_at(cell + d, seed)
+					if lt != "ocean" and (not args.has("start") or lt == String(args.start)):
 						start = Vector3(cell.x * Terrain.SIZE + d.x * (Terrain.HALF + 150.0), 0, cell.y * Terrain.SIZE + d.y * (Terrain.HALF + 150.0))
 						found = true
 						break
@@ -414,7 +417,8 @@ func _ready() -> void:
 	if args.has("dungeon") or args.has("lair-quest") or args.has("quests-done") or args.has("continue"):
 		player.message.connect(func(t): print("MSG ", t))          # test: what the hero is told
 		player.speech.connect(func(t): print("MSG ", t))
-	player.hint.connect(hud.show_hint)
+	if not args.has("nohelp"):
+		player.hint.connect(hud.show_hint)     # (screenshots: no tips over the picture)
 	if args.has("nohud"):
 		hud.visible = false            # test: clean pictures (title background)
 	player.help_hidden = bool(Game.loaded.get("help_hidden", false))
@@ -789,7 +793,7 @@ func _creature_lineup(clip: String, t: float) -> void:
 func _setup_fight(kind: String) -> void:
 	var best: Enemy = null
 	for e in World.enemies:
-		if (e.kind == kind or (kind == "champion" and e.champion != "")) and (best == null or e.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
+		if (e.kind == kind or (kind == "champion" and e.champion != "") or (kind == "dragon" and e.data.get("dragon", false))) and (best == null or e.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
 			best = e
 	if best == null:
 		var kinds := {}
@@ -2044,6 +2048,14 @@ func _process(_dt: float) -> void:
 		player.auto_sprint = false
 	if args.has("stop-at") and player and _frame > int(args["stop-at"]) and _frame % 20 == 0:
 		print("STOPPED f%d y %.2f flying %s swimming %s" % [_frame, player.global_position.y, player.flying(), player.swimming])     # test
+	if args.has("casts") and player:
+		# test: abilities by id at set frames, one after another (Arcane Power, then Blizzard)
+		for c in String(args.casts).split(","):
+			var at := c.split("@")
+			if at.size() == 2 and _frame == int(at[1]):
+				player.loadout[0] = at[0]
+				player.use_ability(1)
+				print("CAST %s at f%d: '%s'" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0]))])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
