@@ -39,6 +39,7 @@ extends Node3D
 ##                     (--hill-min/--hill-max: the slope as normal.y; --hill-charge: the hero
 ##                     below charges the enemy up the hill); prints distance and heights
 ##   --cam-pitch DEG   test: camera pitch (positive looks up; the moon: --time 0.02 --cam-pitch 35)
+##   --wind S          test: the wind at S m/s, held (--wind-dir DEG: its way, 0 toward +x)
 ##   --lineup-move S   test (--lineup): every class plays gait S (run, walk) on the spot, side-on
 ##   --to-north        test: run through the start zone's north crossing
 ##   --zone X,Z        start in that zone of the grid (e.g. 0,-1: north of the start)
@@ -1051,6 +1052,13 @@ func _setup_environment() -> void:
 		weather.forced = 0.0
 	weather.demo = args.has("weather-demo")    # test: the weather's round quickly, over and over
 	add_child(weather)
+	var wind := Wind.new()
+	wind.name = "Wind"
+	if args.has("wind"):
+		wind.forced_speed = float(args.wind)       # test: m/s, held
+	if args.has("wind-dir"):
+		wind.forced_dir = deg_to_rad(float(args["wind-dir"]))   # test: its way (0 toward +x), held
+	add_child(wind)
 
 
 ## Test (cost of each effect, tools/bench.sh ... --off shadows,clutter): turns parts of the

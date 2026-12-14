@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://g838ovhgkxyy"
-path.s3tc="res://.godot/imported/oak_0.png-e7c085bcf4dd5fc6db568d02d0df98b0.s3tc.ctex"
+uid="uid://bsxmgacy3bk2o"
+path.s3tc="res://.godot/imported/broadpalm_broadpalm_leaves.png-77fd4e6cda5339799d55b0253ffa1400.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "60e3cb258a02270c06e5d36d26814bb5"
+"md5": "d59e84d3f067d557b19f06ed029fd8b7"
 }
 
 [deps]
 
-source_file="res://assets/nature/oak_0.png"
-dest_files=["res://.godot/imported/oak_0.png-e7c085bcf4dd5fc6db568d02d0df98b0.s3tc.ctex"]
+source_file="res://assets/nature/broadpalm_broadpalm_leaves.png"
+dest_files=["res://.godot/imported/broadpalm_broadpalm_leaves.png-77fd4e6cda5339799d55b0253ffa1400.s3tc.ctex"]
 
 [params]
 

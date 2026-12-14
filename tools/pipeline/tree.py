@@ -3,7 +3,8 @@ branches, bark and leaf textures drawn here. Replaces generated tree models whos
 in the air (a generated tree is a cloud of leaf flakes without the twigs holding them).
 
 blender -b --python tools/pipeline/tree.py -- <species> <out.glb> [seed]
-species: beech, linden, birch, olive, cypress, bush, pine, snowpine, darkpine, deadtree, thicket
+species: beech, linden, birch, oak, olive, lavender, cypress, bush, pine, snowpine, darkpine, deadtree, thicket, palm,
+broadpalm
 (SPECIES below)
 
 - The skeleton: the trunk grows up (a leader into the crown for most species), limbs leave it
@@ -109,6 +110,47 @@ SPECIES = {
                      card=0.45, cards=1, limb_cards=0, leafy=0.15,
                      leaf="oval", leaf_rgb=(0.34, 0.25, 0.14), leaf_var=0.2,
                      bark="gnarled", bark_rgb=(0.24, 0.21, 0.19), gnarl=0.3),
+    # The gnarled oak (the grassland's rare big tree; replaced a generated model whose crown was
+    # a few solid slabs): a short, thick trunk forking low into heavy limbs that spread wide
+    # (`taper`: the trunk's top radius share, thicker than the olive's), a broad dome of lobed
+    # leaves.
+    "oak": dict(height=12.0, bare=0.34, leader=0.0, trunk_r=0.74, flare=1.9, wiggle=0.15, taper=0.72,
+                leaders=4, leader_angle=(30, 46), leader_len=(0.5, 0.6), limb_from=0.45, limbs=26, limb_angle=60,
+                limb_spread=12, crown_r=7.0, profile=(0.55, 0.5), leafy=0.9,
+                up=0.09, droop=0.02, branches=10, branch_angle=50, branch_len=0.45,
+                card=1.35, cards=11, limb_cards=7,
+                leaf="oak", leaf_rgb=(0.22, 0.37, 0.11), leaf_var=0.12,
+                bark="furrowed", bark_rgb=(0.35, 0.32, 0.28), gnarl=0.14),
+    # Lavender (the Mediterranean's bushes and fields; replaced a generated model, a few solid
+    # purple slabs): a low, round tuft of thin stems rising from the ground, each card a few
+    # stems ending in spikes of purple florets (`card_up`: the cards stand up, not out).
+    "lavender": dict(height=0.85, bare=0.02, leader=0.0, trunk_r=0.025, flare=1.1, wiggle=0.12,
+                     leaders=14, leader_angle=(20, 68), leader_len=(0.32, 0.5), limbs=24, limb_angle=22,
+                     limb_spread=12, crown_r=0.8, profile=(0.4, 0.5),
+                     up=0.25, droop=0.0, branches=3, branch_angle=22, branch_len=0.55,
+                     card=0.5, cards=4, limb_cards=4, limb_t0=0.3, leader_cards=3, card_up=0.55,
+                     leaf="lavender", leaf_rgb=(0.44, 0.22, 0.8), leaf_var=0.1, leaf_under=(0.42, 0.5, 0.36),
+                     bark="smooth", bark_rgb=(0.36, 0.42, 0.3)),
+    # The date palm (the Desert's oases; replaced a generated model with solid fronds standing
+    # off its trunk): a tall, slightly leaning ringed trunk, no limbs; a crown of `fronds`
+    # arching out of its top (`frond_len` m, `card` m wide), young ones up, old ones hanging,
+    # the lowest dry. Each frond one bent strip folded along its rachis (shapes: the leaflets).
+    "palm": dict(palm=True, height=9.0, bare=0.82, leader=1.0, trunk_r=0.22, flare=1.45, wiggle=0.02, taper=0.8,
+                 lean=0.16, limbs=0, limb_angle=0, limb_spread=0, crown_r=4.0, profile=(0.5, 0.5),
+                 up=0.05, droop=0.0, branches=0, branch_angle=0, branch_len=0,
+                 card=1.35, cards=0, limb_cards=0, fronds=22, frond_len=(3.8, 4.9), dry=3,
+                 leaf="frond", leaf_rgb=(0.25, 0.39, 0.13), leaf_var=0.1,
+                 bark="palm", bark_rgb=(0.44, 0.37, 0.29)),
+    # The broad palm (the Ancient Desert's oases): stockier, a fuller crown of more, wider
+    # fronds with broad, close leaflets (`leaflet`: half-width m, gap m, angle deg from the
+    # rachis's side), folded down more (`fold` deg), a brighter green.
+    "broadpalm": dict(palm=True, height=7.5, bare=0.78, leader=1.0, trunk_r=0.27, flare=1.5, wiggle=0.03, taper=0.85,
+                      lean=0.1, limbs=0, limb_angle=0, limb_spread=0, crown_r=4.0, profile=(0.5, 0.5),
+                      up=0.05, droop=0.0, branches=0, branch_angle=0, branch_len=0,
+                      card=1.75, cards=0, limb_cards=0, fronds=28, frond_len=(3.4, 4.4), dry=2,
+                      leaflet=(0.085, (0.1, 0.125), (48, 60)), fold=(30, 42),
+                      leaf="frond", leaf_rgb=(0.3, 0.47, 0.14), leaf_var=0.1,
+                      bark="palm", bark_rgb=(0.47, 0.4, 0.31)),
     # The Unholy thicket: a dense, sickly mound of leaves down to the ground.
     "thicket": dict(height=1.6, bare=0.02, leader=0.0, trunk_r=0.05, flare=1.2, wiggle=0.22,
                     leaders=11, leader_angle=(45, 75), leader_len=(0.42, 0.62), limbs=22, limb_angle=70,
@@ -204,8 +246,8 @@ def outline(t):
 
 
 trunk_len = H * (S["leader"] if S["leader"] > 0 else S["bare"] * 1.15)
-trunk = grow(Vector((0, 0, 0)), UP, trunk_len, S["trunk_r"], S["trunk_r"] * (0.12 if S["leader"] > 0.9 else 0.45), 0,
-             wiggle=S["wiggle"] * 0.5)
+trunk = grow(Vector((0, 0, 0)), turned(UP, S.get("lean", 0.0), rnd(0, 6.28)), trunk_len, S["trunk_r"],
+             S["trunk_r"] * S.get("taper", 0.12 if S["leader"] > 0.9 else 0.45), 0, wiggle=S["wiggle"] * 0.5)
 branches.append(trunk)
 # The root flare: the first ring wider.
 trunk.radii[0] *= S["flare"]
@@ -224,7 +266,7 @@ else:
         d = turned(UP, math.radians(rnd(la0, la1)), az)
         ld = grow(top, d, H * rnd(ll0, ll1), rt * 0.72, rt * 0.2, 0, wiggle=S["wiggle"])
         branches.append(ld)
-        sources.append((ld, 0.25, 0.95))
+        sources.append((ld, S.get("limb_from", 0.25), 0.95))
 
 limbs = []
 az = rnd(0, 6.28)
@@ -379,7 +421,7 @@ def place_cards(b, count, t0):
             card(p, out, S["card"] * 1.15, inner, plane=tipped)
             continue
         out = turned(d, math.radians(rnd(25, 70)), rnd(0, 6.28))
-        card(p, (out + rel.normalized() * 0.4 + UP * 0.15).normalized(), S["card"], inner)
+        card(p, (out + rel.normalized() * 0.4 + UP * S.get("card_up", 0.15)).normalized(), S["card"], inner)
     # The tip: a sprig continuing the branch.
     p, r, d = b.at(1.0)
     card(p - d * S["card"] * 0.15, d, S["card"], 0.0, plane=flat_frame(d)[1] if S.get("planar") else None)
@@ -394,8 +436,56 @@ for lb in limbs:
 for src, _, _ in sources:
     if S.get("leader_cards") and src is not trunk:
         place_cards(src, S["leader_cards"], 0.05)     # (the thicket: leafy down to the ground)
-if S["leader"] > 0.9:
+if S["leader"] > 0.9 and not S.get("palm"):
     place_cards(trunk, S["limb_cards"] * 2, 0.85)
+
+
+def frond(top, az, elev, length, cell, nseg=9):
+    """A palm frond from inside the trunk's top: its rachis arching out and down under its
+    weight, the strip folded along it (the leaflets hang to both sides: seen from the side it
+    is not a line). Three vertices a row (left edge, rachis, right edge), the atlas cell's
+    width across, its height along."""
+    horiz = Vector((math.cos(az), math.sin(az), 0))
+    d = (horiz * math.cos(elev) + UP * math.sin(elev)).normalized()
+    p = top - UP * 0.15 + horiz * 0.05
+    sag = rnd(0.11, 0.17) * (1.4 - math.sin(elev))        # the flatter it starts, the more it sags
+    fold = math.radians(rnd(*S.get("fold", (22, 34))))
+    cu, cv = (cell % 2) * 0.5, (cell // 2) * 0.5
+    step = length / nseg
+    base = len(V)
+    for i in range(nseg + 1):
+        t = i / nseg
+        side = d.cross(UP)
+        side = side.normalized() if side.length > 1e-3 else perp(d)
+        up = side.cross(d).normalized()
+        w = S["card"] / 2 * rnd(0.95, 1.05)
+        sph = (p - Vector((0, 0, H))).normalized()
+        for k, off in enumerate((-(side * math.cos(fold)) - up * math.sin(fold), Vector(), side * math.cos(fold) - up * math.sin(fold))):
+            V.append(p + off * w)
+            N.append((sph * 0.45 + up * 0.55).normalized())
+            UV.append((cu + 0.25 * k, cv + 0.5 * t))
+        if i < nseg:
+            d = (d - UP * sag * (0.4 + t)).normalized()
+            p = p + d * step
+    for i in range(nseg):
+        r0, r1 = base + i * 3, base + (i + 1) * 3
+        for k in range(2):
+            F.append((r0 + k, r0 + k + 1, r1 + k + 1, r1 + k))
+            MAT.append(1)
+
+
+if S.get("palm"):
+    top, _, _ = trunk.at(1.0)
+    n = S["fronds"]
+    az = rnd(0, 6.28)
+    for k in range(n):
+        az += math.radians(137.5) + rnd(-0.15, 0.15)
+        old = k / (n - 1)                                  # 0 the youngest (up) .. 1 the oldest (hanging)
+        dry = k >= n - S["dry"]
+        elev = math.radians(62 - 95 * old + rnd(-6, 6)) if not dry else math.radians(rnd(-75, -60))
+        lo, hi = S["frond_len"]
+        frond(top, az, elev, rnd(lo, hi) * (0.75 if k < 3 else 1.0) * (0.8 if dry else 1.0),
+              3 if dry else rng.choice((0, 1, 2)))
 
 print(f"TREE {SPECIES_NAME}: {len(branches)} branches ({len(limbs)} limbs, {len(twigs)} twigs), "
       f"{sum(1 for m in MAT if m == 1)} leaf cards, {len(F)} faces, {len(V)} vertices")
@@ -432,6 +522,15 @@ def bark_image():
         patch = np.clip((periodic_noise(h, w, 12, 10, 2.2, 5) - 1.3) * 1.2, 0, 1)
         dark = np.clip(mark + patch, 0, 1)[..., None]
         img = img * (1 - dark) + np.array([0.08, 0.07, 0.07]) * dark
+    elif kind == "palm":          # a palm's stem: rings of old leaf bases, staggered round it
+        y = np.arange(h)[:, None] / h
+        x = np.arange(w)[None, :] / w
+        col = np.floor(x * 6)
+        ph = (y * 9 + 0.5 * (col % 2)) % 1.0
+        ring = np.clip(1 - np.abs(ph - 0.15) / 0.12, 0, 1) ** 1.5
+        n = periodic_noise(h, w, 30, 20, 1.5, 8) * 0.06 + periodic_noise(h, w, 6, 30, 1.8, 9) * 0.05
+        shade = (0.88 + 0.22 * ph) * (1 - 0.45 * ring) + n
+        img = c[None, None, :] * shade[..., None]
     else:                         # furrowed / gnarled: vertical ridges and cracks
         ridges = periodic_noise(h, w, 3 if kind == "furrowed" else 8, 26, 1.8, 6)
         cracks = np.clip(-ridges - 0.4, 0, 2)
@@ -451,6 +550,8 @@ def leaf_mask(u, wv, shape):
     elif shape == "birch":
         half = 0.5 * u ** 0.35 * (1 - u) ** 0.9 * 1.4
         half *= 1 + 0.08 * np.sin(u * 60)          # serrated edge
+    elif shape == "oak":                           # rounded lobes, four or five a side
+        half = 0.4 * np.sin(np.pi * u) ** 0.7 * (1 - 0.2 * u) * (0.7 + 0.3 * np.abs(np.sin(u * np.pi * 4.5)))
     elif shape == "needle":
         half = 0.05 * np.sin(np.pi * u) ** 0.3
     elif shape == "lance":
@@ -478,6 +579,85 @@ def leaf_atlas():
         tone = (1.08, 1.0, 0.86, 0.74)[ci]
         crgb = np.zeros((cell, cell, 3))
         ca = np.zeros((cell, cell))
+        if shape == "frond":
+            # A palm frond along the cell (v 0 its base .. 1 its tip, across x 0..1 its width,
+            # drawn in meters of a 3.8 x 1.35 m frond): a pale rachis, narrow leaflets angled
+            # toward the tip, longest at its middle; cell 3 a dead one, brown and ragged.
+            L, W = 3.8, S["card"]
+            lhalf, lgap, lang = S.get("leaflet", (0.03, (0.075, 0.095), (32, 46)))
+            dead = ci == 3
+            X = (xx - 0.5) * W
+            Y = (1 - yy) * L
+            rach = np.array((0.55, 0.52, 0.3)) if not dead else np.array((0.42, 0.33, 0.2))
+            on = (np.abs(X) < 0.022 * (1.25 - Y / L)) & (Y < L * 0.98)
+            crgb[on] = rach * tone
+            ca[on] = 1
+            col0 = base if not dead else np.array((0.42, 0.31, 0.17))
+            k = 0
+            yv = 0.3
+            while yv < L * 0.97:
+                t = yv / L
+                for sgn in (-1, 1):
+                    if dead and r.random() < 0.3:
+                        continue
+                    a = math.radians(r.uniform(*lang) + 18 * t * (46 - lang[0]) / 14)          # swept toward the tip
+                    ll = W * 0.5 * 1.08 * min(1.0, math.sin(math.pi * min(t * 1.25, 1.0)) ** 0.5 + 0.12) * (1 - 0.35 * t) * r.uniform(0.85, 1.05)
+                    dx, dy = sgn * math.cos(a), math.sin(a)
+                    px, py = X - sgn * 0.01, Y - yv
+                    lu = (px * dx + py * dy) / ll
+                    lw = (px * -dy + py * dx)
+                    half = lhalf * np.sin(np.pi * np.clip(lu, 0, 1)) ** 0.55
+                    inside = (lu > 0) & (lu < 1) & (np.abs(lw) < half)
+                    c = col0 * r.uniform(1 - S["leaf_var"], 1 + S["leaf_var"]) * tone
+                    shade = 0.85 + 0.2 * np.clip(1 - np.abs(lw) / np.maximum(half, 1e-3), 0, 1)
+                    crgb[inside] = (c[None, None, :] * shade[..., None])[inside]
+                    ca[inside] = 1
+                yv += r.uniform(*lgap)
+                k += 1
+            y0, x0 = (ci // 2) * cell, (ci % 2) * cell
+            y0 = big - y0 - cell
+            rgb[y0:y0 + cell, x0:x0 + cell] = crgb
+            alpha[y0:y0 + cell, x0:x0 + cell] = ca
+            continue
+        if shape == "lavender":
+            # A few stems fanning up from the bottom middle: grey-green, narrow leaves low down,
+            # a spike of purple florets on the top third of each.
+            stem_c = np.array(S["leaf_under"]) * tone
+            for si in range(r.randint(4, 6)):
+                lean = r.uniform(-0.28, 0.28)
+                top = r.uniform(0.72, 0.95)
+                v = 1 - yy
+                sx = 0.5 + lean * v + r.uniform(-0.04, 0.04)
+                on = (np.abs(xx - sx) < 0.008 + 0.004 * (1 - v)) & (v < top)
+                crgb[on] = stem_c * 0.85
+                ca[on] = 1
+                for li in range(9):                       # narrow leaves up the stem
+                    lv = r.uniform(0.04, 0.55)
+                    side = 1 if li % 2 else -1
+                    ang = side * math.radians(r.uniform(20, 40))
+                    L = r.uniform(0.12, 0.2)
+                    dx, dy = math.sin(ang), -math.cos(ang)
+                    px, py = xx - (0.5 + lean * lv), yy - (1 - lv)
+                    lu = (px * dx + py * dy) / L
+                    lw = (px * -dy + py * dx) / L
+                    inside = (lu > 0) & (lu < 1) & (np.abs(lw) < 0.08 * np.sin(np.pi * np.clip(lu, 0, 1)))
+                    crgb[inside] = stem_c
+                    ca[inside] = 1
+                n_fl = 11
+                for fi in range(n_fl):                    # the spike: florets in whorls, smaller up
+                    fv = top - 0.24 + 0.24 * fi / n_fl
+                    for sgn in (-1, 1):
+                        fx = 0.5 + lean * fv + sgn * r.uniform(0.008, 0.022) * (1.2 - 0.5 * fi / n_fl)
+                        rad = 0.016 * (1.15 - 0.5 * fi / n_fl)
+                        inside = ((xx - fx) / rad) ** 2 + ((yy - (1 - fv)) / (rad * 1.3)) ** 2 < 1
+                        col = base * r.uniform(1 - S["leaf_var"], 1 + S["leaf_var"]) * tone * r.uniform(0.85, 1.1)
+                        crgb[inside] = col
+                        ca[inside] = 1
+            y0, x0 = (ci // 2) * cell, (ci % 2) * cell
+            y0 = big - y0 - cell
+            rgb[y0:y0 + cell, x0:x0 + cell] = crgb
+            alpha[y0:y0 + cell, x0:x0 + cell] = ca
+            continue
         # Twig: from the bottom middle up, a gentle curve.
         bend = r.uniform(-0.12, 0.12)
         stem_x = lambda v: 0.5 + bend * (1 - v) ** 2 - bend
@@ -486,8 +666,8 @@ def leaf_atlas():
         on_twig = (np.abs(xx - stem_x(v)) < twig_w) & (v < 0.88)
         crgb[on_twig] = np.array(S["bark_rgb"]) * 0.7
         ca[on_twig] = 1
-        nleaves = {"oval": 9, "heart": 7, "birch": 11, "lance": 16, "spray": 22, "needle": 44}[shape]
-        size = {"oval": 0.34, "heart": 0.4, "birch": 0.26, "lance": 0.36, "spray": 0.3, "needle": 0.2}[shape]
+        nleaves = {"oak": 8, "oval": 9, "heart": 7, "birch": 11, "lance": 16, "spray": 22, "needle": 44}[shape]
+        size = {"oak": 0.36, "oval": 0.34, "heart": 0.4, "birch": 0.26, "lance": 0.36, "spray": 0.3, "needle": 0.2}[shape]
         order = list(range(nleaves))
         for li in order:
             tv = 0.08 + 0.8 * li / nleaves

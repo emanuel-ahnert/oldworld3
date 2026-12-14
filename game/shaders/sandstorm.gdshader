@@ -13,7 +13,8 @@ uniform float heat = 0.0;                 // the burning sun (0 at night, under 
 uniform vec3 sand : source_color = vec3(0.8, 0.64, 0.44);
 uniform vec3 horizon : source_color = vec3(0.9, 0.85, 0.75);   // the sky at the horizon (the mirage)
 uniform float light = 1.0;                // how lit the sand in the air is (day, dusk, night)
-uniform vec2 wind = vec2(1.0, 0.0);       // the wind's way (x, z)
+uniform vec2 wind = vec2(1.0, 0.0);       // the wind's way (x, z; held while the storm blows)
+uniform float travel = 0.0;               // m it has blown (Wind.travel, wrapped at 1000)
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 0.0, 1.0);
@@ -45,7 +46,7 @@ void fragment() {
 				break;
 			}
 			vec3 p = CAMERA_POSITION_WORLD + dir * (prev + seg * 0.5);
-			float along = dot(p.xz, wind) - TIME * 17.0;     // blown along at the sand's speed
+			float along = dot(p.xz, wind) - travel;          // blown along at the wind's speed
 			float side = dot(p.xz, perp);
 			float n1 = texture(noise_tex, vec2(along * 0.03, side * 0.16 + p.y * 0.3)).r;
 			float n2 = texture(noise_tex, vec2(along * 0.08, side * 0.55 + p.y * 0.8) + vec2(0.37, 0.61)).r;

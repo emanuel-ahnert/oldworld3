@@ -96,6 +96,24 @@ static func farmer_look(rng: RandomNumberGenerator, body := "") -> Dictionary:
 		"shoes": Color(0.2, 0.12, 0.06), "hair": HAIR[rng.randi() % HAIR.size()]}}
 
 
+## The desert lands' people (Desert, Ancient Desert: ROBED_LANDS), whatever their trade: a white
+## robe to the ankles and a white cloth over the head and shoulders, a belt or sash, sandals;
+## the whites a little apart (bleached, cream, ivory). Beards stay; the cloth hides the hair.
+const ROBED_LANDS := ["desert", "ancient"]
+var robed := false                ## dressed for the desert (Settlement, Farm)
+
+static func desert_dress(look: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var white := Color(0.93, 0.92, 0.88).lerp(Color(0.9, 0.86, 0.76), rng.randf())
+	var dress := {"gear/cloth_robe": white, "trousers": white * 0.92, "gear/belt": Color(0.42, 0.3, 0.18).lerp(Color(0.6, 0.55, 0.45), rng.randf()),
+		"shoes": Color(0.36, 0.24, 0.13), "gear/cloth_head": white.lerp(Color(0.97, 0.97, 0.95), 0.5)}
+	for part: String in look.get("dress", {}):
+		if part.begins_with("beard"):
+			dress[part] = look.dress[part]
+	var out := look.duplicate()
+	out.dress = dress
+	return out
+
+
 static func townsfolk_look(rng: RandomNumberGenerator) -> Dictionary:
 	return {"mh": "male" if rng.randf() < 0.55 else "female", "dress": {
 		"shirt": SHIRTS[rng.randi() % SHIRTS.size()], "trousers": TROUSERS[rng.randi() % TROUSERS.size()],
@@ -118,6 +136,8 @@ func _ready() -> void:
 		look = TANNER_LOOK
 	elif look.is_empty() and outfit in TOWNSFOLK:
 		look = townsfolk_look(_rng)
+	if robed and look.has("mh"):
+		look = desert_dress(look, _rng)
 	_model.build(look if not look.is_empty() else {"outfit": dir + outfit, "pick": [1, 1, 1, 1, 1]})
 	position = home
 	position.y = terrain.height_at(home.x, home.z)

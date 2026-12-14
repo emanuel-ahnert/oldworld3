@@ -15,6 +15,12 @@ uniform float dirt_tile = 1.6;
 uniform float rock_tile = 12.0;
 uniform vec3 road_tint = vec3(0.66, 0.56, 0.44);           // per zone: roads and plaza (North: grey)
 uniform float road_sat = 0.5;                              // how much of the dirt texture's color stays
+// Roads paved with stones (the deserts: zone info "road_stones"): drawn here instead of the
+// road texture, a texture's painted light and shade came out flat and smeared once it was turned
+// and blended against repetition. x: on (0/1), y: a stone's size (m); road_stone_color: the
+// stones' color against the ground's (sand) own.
+uniform vec2 road_stones = vec2(0.0, 0.34);
+uniform vec3 road_stone_color = vec3(1.04, 0.99, 0.92);
 uniform vec3 rock_tint : source_color = vec3(1.0);        // per zone: warm, cool or purple rock
 uniform vec4 rock_moss = vec4(0.33, 0.42, 0.18, 0.0);     // rgb: moss on rock facing up, a: how much
 uniform vec4 grass_tint = vec4(1.0, 1.0, 1.0, 0.0);   // rgb: color the grass is pulled toward, a: how far
@@ -111,6 +117,39 @@ vec3 rock_triplanar_t(vec3 p, vec3 n, float tile, vec3 dx, vec3 dy) {
 // replace the two it took before (the second, rotated read only softened the repeat).
 const float HEX_CELL = 2.6;
 
+// Paving stones (Voronoi cells): x the stone's height (0 in the joints, rounding up to its
+// flat top, the stone's own height), y the stone's random id (0..1). p in stones.
+vec2 paving(vec2 p) {
+	vec2 cell = floor(p);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	float id = 0.0;
+	vec2 rel = vec2(0.0);
+	vec2 tilt = vec2(0.0);
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 c = cell + vec2(float(i), float(j));
+			vec2 h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453);
+			vec2 r = c + 0.15 + 0.7 * h - p;
+			float d = dot(r, r);
+			if (d < d1) {
+				d2 = d1;
+				d1 = d;
+				id = h.x;
+				rel = -r;
+				tilt = h.yx - 0.5;
+			} else if (d < d2) {
+				d2 = d;
+			}
+		}
+	}
+	float edge = sqrt(d2) - sqrt(d1);            // (about twice the way to the joint)
+	float top = 1.0 - pow(1.0 - smoothstep(0.1, 0.55, edge), 2.0);
+	// (each stone set a little askew: they catch the light differently)
+	float lie = 0.7 + 0.3 * fract(id * 7.13) + dot(rel, tilt) * 0.6;
+	return vec2(top * lie, id);
+}
+
 vec2 hex_hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
 	q += dot(q, q.yzx + 33.33);
@@ -180,6 +219,7 @@ void fragment() {
 	vec3 col = g;
 	float gl = dot(g, vec3(0.3, 0.59, 0.11));
 	float soil_w = 0.0;     // bare earth and roads (the wettest in rain)
+	vec2 stone_n = vec2(0.0);   // the paving's slopes (for the normal)
 	if (patch * grassy > 0.01) {
 		// Worn patches: soil of its own (the dirt texture, darker and redder than the roads),
 		// showing first between the blades (where the grass texture is dark) toward their edge,
@@ -203,10 +243,40 @@ void fragment() {
 		// with a noise pattern (the grass texture's brightness at a mid scale).
 		float n = n_mid * 0.6 + 0.2;
 		float dw = smoothstep(0.35, 0.65, dirt_w * 1.15 - (n - 0.45) * 0.9);
-		vec3 d = hex_sample(dirt_tex, uv / dirt_tile, dpx.xz / dirt_tile, dpy.xz / dirt_tile);
-		// Pull the generated soil toward a muted earth brown, with large-scale variation.
-		d = mix(vec3(dot(d, vec3(0.33))), d, road_sat) * road_tint;
+		vec3 d;
+		if (road_stones.x > 0.5) {
+			// Stones set in the sand: rounded, each its own shade, sand in the joints (the
+			// ground's own), their slopes lit by the sun; smoothed out with distance (where a
+			// pixel spans a good part of a stone, the average color, no shimmer).
+			vec2 sp = uv / road_stones.y;
+			// (a pixel's footprint: the mean of its two axes; at the low angle the ground is seen
+			// at, the longer one runs away from the camera and grew fast, and the stones melted
+			// into a smear some 20 m ahead)
+			float foot = sqrt(length(dpx.xz) * length(dpy.xz)) / road_stones.y;
+			float relief = 1.0 - smoothstep(0.2, 0.65, foot);
+			vec2 s0 = paving(sp);
+			float e = 0.03;
+			float sx = paving(sp + vec2(e, 0.0)).x;
+			float sz = paving(sp + vec2(0.0, e)).x;
+			float hgt = 0.07;                                         // m from the joints to a stone's top
+			stone_n = -vec2(sx - s0.x, sz - s0.x) / (e * road_stones.y) * hgt * relief;
+			float tone = 0.78 + 0.4 * fract(s0.y * 13.7);
+			vec3 warm = mix(vec3(0.96, 0.98, 1.02), vec3(1.08, 0.97, 0.86), fract(s0.y * 5.3));
+			// Paler and greyer than the sand they lie in (its grain kept), each its own shade.
+			vec3 stone = mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, 0.55) * road_stone_color * tone * warm * (0.92 + 0.16 * n_fine);
+			stone *= 0.75 + 0.25 * s0.x;                               // (rounding down into the joints)
+			vec3 joint = g * 0.62;
+			float on_stone = smoothstep(0.02, 0.15, s0.x);
+			d = mix(joint, stone, on_stone);
+			vec3 far = g * mix(0.62, 0.85, 0.8) * road_stone_color;
+			d = mix(far, d, relief);
+		} else {
+			d = hex_sample(dirt_tex, uv / dirt_tile, dpx.xz / dirt_tile, dpy.xz / dirt_tile);
+			// Pull the generated soil toward a muted earth brown, with large-scale variation.
+			d = mix(vec3(dot(d, vec3(0.33))), d, road_sat) * road_tint;
+		}
 		d *= mix(0.85, 1.1, large.y);
+		stone_n *= dw;
 		col = mix(col, d, dw);
 		soil_w = max(soil_w, dw);
 	}
@@ -310,6 +380,7 @@ void fragment() {
 	if (ring_amt > 0.001) {
 		bxy += rain_rings(wpos.xz, TIME) * ring_amt;
 	}
+	bxy += stone_n * (1.0 - rain_gloss * 0.3);
 	vec3 nw = normalize(wnorm + vec3(bxy.x, 0.0, bxy.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	// (a strong sheen mirrored the bright sky: wet sand came out paler than dry from above)

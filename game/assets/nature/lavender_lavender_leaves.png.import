@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yjfaqck7l07q"
-path.s3tc="res://.godot/imported/oak_1.png-d33094968ecf004f11855490d0e02e4e.s3tc.ctex"
+uid="uid://cteeuteguy7md"
+path.s3tc="res://.godot/imported/lavender_lavender_leaves.png-bf655da62a2fce5078ee7a39dc2d802b.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "0139566ab2724117d1ddca0cf1cb1e38"
+"md5": "e32274991cf64015dce8bfdd0359e1dd"
 }
 
 [deps]
 
-source_file="res://assets/nature/oak_1.png"
-dest_files=["res://.godot/imported/oak_1.png-d33094968ecf004f11855490d0e02e4e.s3tc.ctex"]
+source_file="res://assets/nature/lavender_lavender_leaves.png"
+dest_files=["res://.godot/imported/lavender_lavender_leaves.png-bf655da62a2fce5078ee7a39dc2d802b.s3tc.ctex"]
 
 [params]
 

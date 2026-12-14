@@ -13,6 +13,8 @@ extends Node3D
 ##   "snow" (the North): snowfall. Pale grey-white air and sky (DayNight.rain with .snowing),
 ##     white veils of snow (shaders/rain), flakes drifting and tumbling down round the hero, a
 ##     cold wind (sounds/snowstorm).
+## The wind (world/wind.gd) rises with the weather and holds its way while it blows: the rain
+## slants with it, the snow drifts along it, the sand blows at its speed.
 ## Not in dungeons. Test: --storm [L] (the zone's weather at once, and it stays), --no-storm.
 
 const CALM := Vector2(540.0, 900.0)        ## s between storms
@@ -42,9 +44,12 @@ var _rise := RISE
 var _blow := BLOW
 var _soak := SOAK
 var _dry := DRY
+var thunder := false                       ## a thunderstorm here (the wind blows harder)
 var _thunder_in := -1.0
 var _thunder_gain := 1.0
-var _wind := Vector2(0.8, 0.6)
+var _wind := Vector2(0.8, 0.6)             ## the wind's way (Wind)
+var _speed := 3.0                          ## its m/s
+var _aimed := Vector3(-1, -1, -1)
 var _rng := RandomNumberGenerator.new()
 var _overlay: MeshInstance3D
 var _mats := {}                            ## kind -> ShaderMaterial of the overlay
@@ -70,9 +75,8 @@ func _ready() -> void:
 		m.render_priority = 100
 		_mats[k] = m
 	(_mats.snow as ShaderMaterial).set_shader_parameter("tint", Color(0.8, 0.83, 0.88))   # (white veils of snow)
-	# (drifting as fast as the flakes do across the ground: faster, it looked like a gale the
-	# flakes didn't feel)
-	(_mats.snow as ShaderMaterial).set_shader_parameter("drift", 0.5)
+	(_mats.snow as ShaderMaterial).set_shader_parameter("fall", 1.9)      # (as slow as its flakes: they slant far)
+	# (the veils drift with the air, as the flakes do: Wind's shift)
 	_overlay = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
@@ -218,14 +222,42 @@ void fragment() {
 	return sh
 
 
-## The particles' flight from the wind: sand along it, rain down and a little with it.
+## The particles' flight from the wind: sand along it at its speed, rain falling and carried
+## along nearly as fast, snow floating down and drifting with it.
 func _aim() -> void:
+	var key := Vector3(_wind.x, _wind.y, _speed)
+	if key.distance_to(_aimed) < 0.02:
+		return
+	_aimed = key
 	for p: GPUParticles3D in _parts.sand:
-		(p.process_material as ParticleProcessMaterial).direction = Vector3(_wind.x, 0.05, _wind.y)
-	for p: GPUParticles3D in _parts.rain:
-		(p.process_material as ParticleProcessMaterial).direction = Vector3(_wind.x * 0.25, -1.0, _wind.y * 0.25).normalized()
-	for p: GPUParticles3D in _parts.snow:
-		(p.process_material as ParticleProcessMaterial).direction = Vector3(_wind.x * 0.25, -1.0, _wind.y * 0.25).normalized()
+		var pm := p.process_material as ParticleProcessMaterial
+		pm.direction = Vector3(_wind.x, 0.05, _wind.y)
+		var v := maxf(_speed, 6.0)
+		pm.initial_velocity_min = v * (0.85 if p == _parts.sand[0] else 0.45)
+		pm.initial_velocity_max = v * (1.3 if p == _parts.sand[0] else 0.7)
+	for k in ["rain", "snow"]:
+		var fall: float = 10.5 if k == "rain" else 1.9
+		var carry: float = _speed * (0.9 if k == "rain" else 0.85)
+		var v3 := Vector3(_wind.x * carry, -fall, _wind.y * carry)
+		for p: GPUParticles3D in _parts[k]:
+			var pm := p.process_material as ParticleProcessMaterial
+			pm.direction = v3.normalized()
+			var big: bool = k == "snow" and p == _parts.snow[1]      # (the big flakes fall slower)
+			pm.initial_velocity_min = v3.length() * (0.85 if not big else 0.7)
+			pm.initial_velocity_max = v3.length() * (1.15 if not big else 0.9)
+
+
+## Where the particles are born round the camera: rain above it, snow all round it (both
+## upwind as far as they drift while they fall), sand upwind (it blows in across it).
+func _emit_at(k: String, cam_pos: Vector3) -> Vector3:
+	var w3 := Vector3(_wind.x, 0, _wind.y)
+	match k:
+		"sand":
+			return cam_pos - w3 * 8.0
+		"rain":
+			return cam_pos + Vector3(0, 10, 0) - w3 * minf(_speed * 0.9, 14.0)
+		_:
+			return cam_pos + Vector3(0, 3, 0) - w3 * minf(_speed * 0.85 * 3.0, 22.0)
 
 
 func _process(dt: float) -> void:
@@ -243,8 +275,12 @@ func _process(dt: float) -> void:
 	if absf(soak - _fall) > 0.0 or Engine.get_process_frames() < 3:
 		_fall = soak
 		RenderingServer.global_shader_parameter_set("rain_fall", soak)     # (the drops' rings on it)
-	var thunder := outdoors and kind == "rain" and bool(zone.info.get("thunder", false))
+	thunder = outdoors and kind == "rain" and bool(zone.info.get("thunder", false))
 	_lightning(dt, thunder)
+	if Wind.instance:
+		_wind = Wind.instance.dir
+		_speed = Wind.instance.speed
+		_aim()
 	var desert := want == "sand"
 	if daynight:
 		daynight.storm = level if kind == "sand" else 0.0
@@ -265,8 +301,9 @@ func _process(dt: float) -> void:
 		_overlay.position = Vector3(0, 0, -0.5)
 		var m: ShaderMaterial = _mats[shown]
 		_overlay.material_override = m
-		m.set_shader_parameter("wind", _wind)
 		if shown == "sand":
+			m.set_shader_parameter("wind", _wind)
+			m.set_shader_parameter("travel", Wind.instance.travel if Wind.instance else 0.0)
 			if daynight and daynight.sky:
 				m.set_shader_parameter("horizon", daynight.sky.sky_horizon_color)
 			m.set_shader_parameter("storm", level if kind == "sand" else 0.0)
@@ -275,7 +312,6 @@ func _process(dt: float) -> void:
 		else:
 			m.set_shader_parameter("rain", level)
 			m.set_shader_parameter("light", light * (1.0 + 2.5 * _flash))
-	var w3 := Vector3(_wind.x, 0, _wind.y)
 	for k: String in _parts:
 		var lv := level if k == kind else 0.0
 		for p: GPUParticles3D in _parts[k]:
@@ -288,10 +324,7 @@ func _process(dt: float) -> void:
 				var fm: StandardMaterial3D = p.draw_pass_1.surface_get_material(0)
 				fm.albedo_color = Color(0.97 * light, 0.98 * light, light, 0.9)
 			if cam:
-				# (sand upwind of the camera, so it blows in across it; rain and snow above it, snow
-				# well upwind: it drifts far as it falls)
-				p.global_position = cam.global_position - w3 * 8.0 if k == "sand" \
-					else cam.global_position + (Vector3(0, 10, 0) - w3 * 2.5 if k == "rain" else Vector3(0, 3, 0) - w3 * 2.0)
+				p.global_position = _emit_at(k, cam.global_position)
 	for k: String in _sounds:
 		var s: AudioStreamPlayer = _sounds[k]
 		var lv := level if k == kind else 0.0
@@ -324,9 +357,6 @@ func _cycle(dt: float, want: String) -> void:
 			if _left <= 0.0:
 				_phase = "rise"
 				_left = _rise
-				var a := _rng.randf() * TAU
-				_wind = Vector2(cos(a), sin(a))
-				_aim()
 		"rise":
 			level = smoothstep(0.0, 1.0, 1.0 - _left / _rise)
 			if _left <= 0.0:

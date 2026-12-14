@@ -45,7 +45,8 @@ scripts, a synthesizer in Python). No third-party assets.
 - **Loot and gear:** generated items by armor type and rarity, worn on the character
   (helms, hoods, plate), potions, a merchant at every inn, quests per zone.
 - **Settlements** with an inn (checkpoint, merchant), road shrines, camps, lakes; a camp fire
-  to rest anywhere; a day and night cycle; weather (rain, thunder, snow, sandstorms); death and respawn at the last checkpoint;
+  to rest anywhere; a day and night cycle; weather (rain, thunder, snow, sandstorms) and a wind
+  that bends the trees and drives it; death and respawn at the last checkpoint;
   autosave.
 
 ## Download

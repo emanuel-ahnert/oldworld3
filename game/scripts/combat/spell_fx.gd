@@ -1603,6 +1603,7 @@ class ShadowForm extends Node3D:
 class WardBubble extends Node3D:
 	const GOLD := Color(1.0, 0.82, 0.4)
 	const RADIUS := 1.05
+	const SHAPE := Vector3(0.8, 1.1, 0.8)   ## an upright oval round the body
 	var stats: Combatant
 	var _mat := ShaderMaterial.new()
 	var _mesh := MeshInstance3D.new()
@@ -1639,7 +1640,7 @@ class WardBubble extends Node3D:
 		_mesh.scale = Vector3(0.2, 0.2, 0.2)
 		add_child(_mesh)
 		var tw := create_tween()
-		tw.tween_property(_mesh, "scale", Vector3(1.0, 1.12, 1.0), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_mesh, "scale", SHAPE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(func(): _grown = true)
 		_flash = 1.0
 		var sp := SpellFx.particles(24, 0.9, 0.06, Color(1.0, 0.95, 0.75, 1.0), GOLD, true, 180.0, Vector2(0.4, 1.2), Vector3.ZERO, RADIUS * 0.9)
@@ -1665,7 +1666,7 @@ class WardBubble extends Node3D:
 		# A slow breathing of the bubble.
 		var b := 1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015
 		if _grown:                             # (not while still swelling up)
-			_mesh.scale = Vector3(b, 1.12 * b, b)
+			_mesh.scale = SHAPE * b
 
 	## Used up: it bursts (swells, flashes, sparks fly off); otherwise it just fades.
 	func _end(burst: bool) -> void:

@@ -1166,6 +1166,23 @@ def sfx():
     gust = 0.65 + 0.25 * np.sin(2 * np.pi * t * 2 / dur + 0.7) + 0.1 * np.sin(2 * np.pi * t * 3 / dur + 2.1)
     S["snowstorm"] = circ((rumble / (np.max(np.abs(rumble)) + 1e-9) * 0.5 + howl * 0.5) * gust, low=800)
 
+    # Wind (world/wind.gd, looped, louder the harder it blows): a soft, broad rush of air in the
+    # low and middle tones, swelling and easing in slow gusts, a faint hollow tone rising in the
+    # strongest; nothing high (a hiss sounded like water). 16 s without a seam.
+    dur = 16.0
+    n = int(dur * SR)
+    t = t_of(dur)
+    rw = np.random.default_rng(623)
+    rush = circ(rw.uniform(-1, 1, n), low=520, high=60)
+    rush /= np.max(np.abs(rush)) + 1e-9
+    air = circ(rw.uniform(-1, 1, n), low=1400, high=380)
+    air /= np.max(np.abs(air)) + 1e-9
+    gust = 0.55 + 0.25 * np.sin(2 * np.pi * t * 2 / dur + 0.4) + 0.14 * np.sin(2 * np.pi * t * 5 / dur + 1.9) \
+        + 0.06 * np.sin(2 * np.pi * t * 9 / dur + 0.2)
+    hollow = circ(rw.uniform(-1, 1, n), low=395, high=365)
+    hollow /= np.max(np.abs(hollow)) + 1e-9
+    S["wind"] = rush * gust * 0.7 + air * gust ** 2 * 0.22 + hollow * np.clip(gust - 0.7, 0, 1) * 1.2
+
     # Thunder (one-shot, the unholy lands' storms): a near crack, then the long rolling rumble.
     dur = 7.0
     n = int(dur * SR)

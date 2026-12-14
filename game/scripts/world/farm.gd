@@ -19,6 +19,7 @@ const FIELDS := [Rect2(-11.0, 1.0, 22.0, 8.0), Rect2(-11.0, 11.0, 22.0, 8.0)]
 
 var terrain: Terrain
 var crop := ""
+var robed := false        ## the farmers in the desert's white robes (Villager.desert_dress)
 var _basis := Basis()
 var _center := Vector3.ZERO
 
@@ -72,6 +73,7 @@ static func build(parent: Node3D, p_terrain: Terrain, f: Dictionary, zone_type: 
 	farm.name = "Farm"
 	farm.terrain = p_terrain
 	farm.crop = String(CROPS.get(zone_type, ""))
+	farm.robed = zone_type in Villager.ROBED_LANDS
 	parent.add_child(farm)
 	farm._make(f, info, seed)
 	return farm
@@ -110,6 +112,7 @@ func _make(f: Dictionary, info: Dictionary, seed: int) -> void:
 		var v := Villager.new()
 		v.look = Villager.farmer_look(rng, "male" if i % 2 == 0 else "female")      # a farmer and his wife
 		v.spots = spots
+		v.robed = robed
 		v.setup("farmer", spots[i] - Vector3(0, spots[i].y, 0), terrain, true, seed + 31 + i)
 		add_child(v)
 
@@ -367,6 +370,14 @@ static func _glb_mesh(path: String, height: float) -> Mesh:
 			v[k] = Vector3((v[k].x - aabb.get_center().x) * s, (v[k].y - aabb.position.y) * s, (v[k].z - aabb.get_center().z) * s)
 		arrays[Mesh.ARRAY_VERTEX] = v
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		out.surface_set_material(si, src.surface_get_material(si))
+		var m := src.surface_get_material(si)
+		if path.get_file().get_basename() in Scatter.CARD_TREES and m is BaseMaterial3D:
+			# A procedural plant (the lavender): its leaf cards and stems as the wild ones, in
+			# the wind.
+			var box := Vector4(0.0, 0.0, 0.0, height)
+			var give := float(Scatter.WIND.get(path.get_file().get_basename(), 1.0))
+			m = Scatter.leaf_material(m, Color.WHITE, 0.0, box, give) if (m as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED \
+				else Scatter.bark_material(m, Color.WHITE, box, give)
+		out.surface_set_material(si, m)
 	scene.free()
 	return out

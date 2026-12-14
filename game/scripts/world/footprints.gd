@@ -49,7 +49,9 @@ func _ready() -> void:
 	custom_aabb = AABB(Vector3(-1e5, -1e4, -1e5), Vector3(2e5, 2e4, 2e5))     # (prints anywhere: never culled as a whole)
 
 
-## A boot's print: the sole and, apart, the heel (alpha: how deep), a faint pushed-up rim.
+## A boot's print (alpha: how deep): the ball of the foot and the heel pressed deepest (the
+## weight is there), joined by the waist of the sole, pressed less; a faint pushed-up rim
+## round the whole outline.
 static func _print_tex() -> ImageTexture:
 	if _tex:
 		return _tex
@@ -62,8 +64,11 @@ static func _print_tex() -> ImageTexture:
 			var v := (y + 0.5) / h
 			var sole := Vector2(u / 0.82, (v - 0.33) / 0.3).length()
 			var heel := Vector2(u / 0.66, (v - 0.8) / 0.16).length()
-			var d := minf(sole, heel)
-			var k := 1.0 - smoothstep(0.75, 1.0, d)                 # inside: pressed
+			var waist := Vector2(u / (0.54 + 0.12 * (v - 0.6)), (v - 0.6) / 0.22).length()
+			var d := minf(minf(sole, heel), waist)
+			var deep := 1.0 - smoothstep(0.75, 1.0, minf(sole, heel))   # under the ball and the heel
+			var light := 1.0 - smoothstep(0.7, 1.0, waist)              # the waist between them
+			var k := maxf(deep, light * 0.5)
 			var rim := smoothstep(0.85, 1.0, d) * (1.0 - smoothstep(1.0, 1.15, d))   # the pushed-up edge, lighter
 			img.set_pixel(x, y, Color(1, 1, 1, 0.85 * k + 0.1 * rim))
 	img.generate_mipmaps()

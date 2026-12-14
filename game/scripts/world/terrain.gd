@@ -678,6 +678,8 @@ func _build_material() -> void:
 		var rt: Color = zone.info.road_tint          # rgb: tint, a: saturation kept
 		material.set_shader_parameter("road_tint", Vector3(rt.r, rt.g, rt.b))
 		material.set_shader_parameter("road_sat", rt.a)
+	if zone and zone.info.get("road_stones", false):
+		material.set_shader_parameter("road_stones", Vector2(1.0, 0.4))     # (shaders/terrain: paving)
 	material.set_shader_parameter("rock_moss", zone.info.get("rock_moss", Color(0, 0, 0, 0)) if zone else Color(0, 0, 0, 0))
 	if zone and zone.info.has("grass_tint"):
 		material.set_shader_parameter("grass_tint", zone.info.grass_tint)

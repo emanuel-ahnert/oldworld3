@@ -219,6 +219,7 @@ func build(zone: Zone, seed: int) -> void:
 			v.title = merchant_name
 			v.role = "Merchant"
 		v.setup(pp[0], pp[1], terrain, pp[2], seed + i)
+		v.robed = zone.type in Villager.ROBED_LANDS
 		add_child(v)
 	# The wizard (draws enchantments out of weapons into orbs: Player.extract_enchant), across
 	# the plaza from the merchant, by the notice board.
@@ -230,6 +231,7 @@ func build(zone: Zone, seed: int) -> void:
 	wz.title = wizard_name
 	wz.role = "Wizard"
 	wz.setup("wizard", WIZARD_AT, terrain, false, seed + 7)
+	wz.robed = zone.type in Villager.ROBED_LANDS
 	add_child(wz)
 	# The gambler (Diablo 2 style: base items, what they are comes out once bought).
 	Zone.breathe()
@@ -243,6 +245,7 @@ func build(zone: Zone, seed: int) -> void:
 	gb.title = gambler_name
 	gb.role = "Gambler"
 	gb.setup("gambler", GAMBLER_AT, terrain, false, seed + 9)
+	gb.robed = zone.type in Villager.ROBED_LANDS
 	add_child(gb)
 	# The tanner (dyes armour), by his rack of hides and his vats.
 	Zone.breathe()
@@ -253,6 +256,7 @@ func build(zone: Zone, seed: int) -> void:
 	tn.title = tanner_name
 	tn.role = "Tanner"
 	tn.setup("tanner", TANNER_AT, terrain, false, seed + 11)
+	tn.robed = zone.type in Villager.ROBED_LANDS
 	add_child(tn)
 	HideRack.build(self, terrain, RACK_AT, deg_to_rad(-55.0))
 	Well.build(self, terrain, Vector3(6, 0, -6), 0.3)

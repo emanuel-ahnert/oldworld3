@@ -21,8 +21,9 @@ const KINDS := {
 	"beech": {"path": "res://assets/nature/beech.glb", "h": Vector2(12.0, 17.0), "sink": 0.2, "trunk": 0.4},
 	"linden": {"path": "res://assets/nature/linden.glb", "h": Vector2(10.0, 14.0), "sink": 0.3, "trunk": 0.45},
 	"birch": {"path": "res://assets/nature/birch.glb", "h": Vector2(9.0, 14.0), "sink": 0.2, "trunk": 0.25},
-	"oak": {"path": "res://assets/nature/oak.glb", "h": Vector2(8.0, 12.0), "sink": 0.5, "trunk": 0.8},
+	"oak": {"path": "res://assets/nature/oak.glb", "h": Vector2(9.0, 13.0), "sink": 0.2, "trunk": 0.7},
 	"palm": {"path": "res://assets/nature/palm.glb", "h": Vector2(7.0, 11.0), "sink": 0.2, "trunk": 0.3},
+	"broadpalm": {"path": "res://assets/nature/broadpalm.glb", "h": Vector2(6.0, 9.0), "sink": 0.2, "trunk": 0.35},
 	"cactus": {"path": "res://assets/nature/cactus.glb", "h": Vector2(3.0, 5.5), "sink": 0.3, "trunk": 0.35},
 	"drybush": {"path": "res://assets/nature/drybush.glb", "h": Vector2(1.0, 1.8), "sink": 0.1, "trunk": 0.0},
 	"olive": {"path": "res://assets/nature/olive.glb", "h": Vector2(5.0, 8.0), "sink": 0.2, "trunk": 0.4},
@@ -56,15 +57,23 @@ const KINDS := {
 ## (measured from the meshes). On a slope a wide base would hang in the air on the downhill side:
 ## the tree is sunk to the lowest point under it, or, when that is more than MAX_DROP m, a
 ## narrow-based tree of the zone grows there instead (or none).
-const BASE := {"beech": 0.04, "linden": 0.05, "birch": 0.02, "oak": 0.37, "palm": 0.2, "cactus": 0.35,
+const BASE := {"beech": 0.04, "linden": 0.05, "birch": 0.02, "oak": 0.12, "palm": 0.04, "broadpalm": 0.05, "cactus": 0.35,
 	"olive": 0.1, "cypress": 0.02, "deadtree": 0.08, "darkpine": 0.06, "pine1": 0.06, "pine2": 0.08,
 	"rottree": 0.5, "shroomtree": 0.15, "shroomtall": 0.15, "baretree": 0.08}
 const MAX_DROP := 0.45
 
 ## Vegetation within x m of the camera is invisible, from y m on solid (dithered between).
 const NEAR_FADE := Vector2(2.0, 5.5)
-## The procedural trees (tools/pipeline/tree.py): their leaves get shaders/leaf.
-const CARD_TREES := ["beech", "linden", "birch", "olive", "cypress", "bush", "pine", "snowpine", "darkpine", "deadtree", "thicket"]
+## The procedural trees (tools/pipeline/tree.py): their leaves get shaders/leaf, their bark
+## shaders/bark (both bend in the wind: shaders/wind).
+const CARD_TREES := ["beech", "linden", "birch", "oak", "olive", "cypress", "bush", "pine", "snowpine", "darkpine", "deadtree", "thicket", "lavender", "palm", "broadpalm"]
+## How much each gives in the wind (1: a beech; the bend grows with the tree's height, so small
+## plants more to sway at all).
+## Generated (not procedural) plants that sway too (shaders/sway): how much they give, how much
+## their tops flutter (the dry bush; the palm was one, now procedural).
+const SWAY := {"drybush": [2.5, 0.6]}
+const WIND := {"birch": 1.25, "oak": 0.7, "olive": 0.8, "cypress": 0.55, "pine": 0.7, "snowpine": 0.7,
+	"darkpine": 0.7, "deadtree": 0.45, "bush": 2.5, "thicket": 2.0, "lavender": 3.0, "palm": 0.85, "broadpalm": 0.8}
 
 ## Forest trees and how often each species is picked; the gnarled oak is the rare one.
 const TREES := {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1}
@@ -79,6 +88,7 @@ var _crows := 0.0
 var _eyes := false             ## eyes flare up in the bushes (Unholy lands, BushEyes)
 var forest: FastNoiseLite      ## forest density noise (also used by the enemy spawner)
 var _trees: Dictionary = TREES
+var _palm := "palm"            ## the palm of the oases (zone info "palm")
 
 
 ## avoid: spots kept clear by 9 m (shrines); avoid_big: by 45 m (pyramid groups).
@@ -102,6 +112,7 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 	_eyes = info.get("eyes", false)
 	_crows = float(info.get("crows", 0.0))
 	var oasis: bool = info.get("oasis", false)        ## palms only by the water holes (and rings of them there)
+	_palm = info.get("palm", "palm")                  ## the zone's palm (the Ancient Desert: the broad one)
 	forest = FastNoiseLite.new()
 	forest.seed = seed + 10
 	forest.frequency = 1.0 / 90.0
@@ -151,8 +162,8 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 			var kind := ""
 			if f > forest_min and r < (f - forest_min) * 1.6 * density:
 				kind = _pick_tree(rng.randf())
-				if oasis and kind == "palm" and terrain.lake_distance(px, pz) > OASIS_REACH:
-					kind = _pick_other("palm", rng.randf())          # palms only by the water
+				if oasis and kind == _palm and terrain.lake_distance(px, pz) > OASIS_REACH:
+					kind = _pick_other(_palm, rng.randf())          # palms only by the water
 			elif bushes and r < (0.012 + f * 0.03) * bush_density:
 				kind = bush_kind if bush_kind is String else _pick(bush_kind, rng.randf())
 			elif r > 0.995:
@@ -385,19 +396,19 @@ func _make_mesh(path: String, tint: Color, snow: float, bare := false, matte := 
 			var lm := am.surface_get_material(i) as BaseMaterial3D
 			if lm and lm.cull_mode == BaseMaterial3D.CULL_DISABLED:
 				am.surface_remove(i)
-	var cards := path.get_file().get_basename() in CARD_TREES
+	var base := path.get_file().get_basename()
+	var cards := base in CARD_TREES
+	var box := Vector4(aabb.get_center().x, aabb.position.y, aabb.get_center().z, aabb.size.y)
+	var give := float(WIND.get(base, 1.0))
 	for i in mesh.get_surface_count():
 		var m := mesh.surface_get_material(i)
 		if cards and m is BaseMaterial3D and (m as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED:
 			# The leaves: one double-sided card per sprig (shaders/leaf).
-			var lm := ShaderMaterial.new()
-			lm.shader = preload("res://shaders/leaf.gdshader")
-			lm.set_shader_parameter("albedo_tex", (m as BaseMaterial3D).albedo_texture)
-			lm.set_shader_parameter("tint", (m as BaseMaterial3D).albedo_color * tint)
-			lm.set_shader_parameter("roughness", (m as BaseMaterial3D).roughness)
-			lm.set_shader_parameter("near_fade", NEAR_FADE)
-			lm.set_shader_parameter("snow", snow)          # the North's pines: snow on what faces up
-			mesh.surface_set_material(i, lm)
+			mesh.surface_set_material(i, leaf_material(m, tint, snow, box, give))
+		elif cards and m is BaseMaterial3D:
+			mesh.surface_set_material(i, bark_material(m, tint, box, give))
+		elif SWAY.has(base) and m is BaseMaterial3D:
+			mesh.surface_set_material(i, _sway_material(m, tint, box, SWAY[base]))
 		elif m is BaseMaterial3D:
 			var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
 			if tint != Color.WHITE:
@@ -412,6 +423,51 @@ func _make_mesh(path: String, tint: Color, snow: float, bare := false, matte := 
 			c.distance_fade_max_distance = NEAR_FADE.y
 			mesh.surface_set_material(i, c)
 	return {"mesh": mesh, "aabb": aabb}
+
+
+## The leaves of a procedural tree (its glTF material: texture, color, roughness) as
+## shaders/leaf; box: the model's foot (x, y, z) and height, for the wind (w 0: none).
+static func leaf_material(m: BaseMaterial3D, tint := Color.WHITE, snow := 0.0, box := Vector4.ZERO, give := 1.0) -> ShaderMaterial:
+	var lm := ShaderMaterial.new()
+	lm.shader = preload("res://shaders/leaf.gdshader")
+	lm.set_shader_parameter("albedo_tex", m.albedo_texture)
+	lm.set_shader_parameter("tint", m.albedo_color * tint)
+	lm.set_shader_parameter("roughness", m.roughness)
+	lm.set_shader_parameter("near_fade", NEAR_FADE)
+	lm.set_shader_parameter("snow", snow)          # the North's pines: snow on what faces up
+	lm.set_shader_parameter("wind_box", box)
+	lm.set_shader_parameter("wind_amount", give)
+	return lm
+
+
+## Its bark, as shaders/bark (bending with the leaves).
+static func bark_material(m: BaseMaterial3D, tint := Color.WHITE, box := Vector4.ZERO, give := 1.0) -> ShaderMaterial:
+	var bm := ShaderMaterial.new()
+	bm.shader = preload("res://shaders/bark.gdshader")
+	bm.set_shader_parameter("albedo_tex", m.albedo_texture)
+	bm.set_shader_parameter("tint", m.albedo_color * tint)
+	bm.set_shader_parameter("roughness", m.roughness)
+	bm.set_shader_parameter("near_fade", NEAR_FADE)
+	bm.set_shader_parameter("wind_box", box)
+	bm.set_shader_parameter("wind_amount", give)
+	return bm
+
+
+## A generated plant's material as shaders/sway (in the wind); give: [how much, flutter].
+static func _sway_material(m: BaseMaterial3D, tint: Color, box: Vector4, give: Array) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://shaders/sway.gdshader")
+	sm.set_shader_parameter("albedo_tex", m.albedo_texture)
+	sm.set_shader_parameter("tint", m.albedo_color * tint)
+	if m.roughness_texture:
+		sm.set_shader_parameter("mr_tex", m.roughness_texture)
+	sm.set_shader_parameter("metallic", m.metallic if m.metallic_texture else 0.0)
+	sm.set_shader_parameter("roughness", m.roughness)
+	sm.set_shader_parameter("near_fade", NEAR_FADE)
+	sm.set_shader_parameter("wind_box", box)
+	sm.set_shader_parameter("wind_amount", float(give[0]))
+	sm.set_shader_parameter("flutter", float(give[1]))
+	return sm
 
 
 func _pick(weights: Dictionary, r: float) -> String:
@@ -451,9 +507,9 @@ const OASIS_REACH := 25.0
 
 
 func _oases(terrain: Terrain, rng: RandomNumberGenerator, placed: Dictionary) -> void:
-	if not KINDS.has("palm"):
+	if not KINDS.has(_palm):
 		return
-	var spec: Dictionary = KINDS.palm
+	var spec: Dictionary = KINDS[_palm]
 	for l: Dictionary in terrain.lakes:
 		var c: Vector2 = l.center
 		var r := float(l.radius)
@@ -471,10 +527,10 @@ func _oases(terrain: Terrain, rng: RandomNumberGenerator, placed: Dictionary) ->
 			var hgt := rng.randf_range(spec.h.x, spec.h.y)
 			var ground := terrain.height_at(px, pz)
 			var key := Vector2i(floori(px / CHUNK), floori(pz / CHUNK))
-			if not placed.palm.has(key):
-				placed.palm[key] = []
+			if not placed[_palm].has(key):
+				placed[_palm][key] = []
 			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.08, 0.08)), Vector3(px, ground - spec.sink, pz))
-			placed.palm[key].append([t, hgt])
+			placed[_palm][key].append([t, hgt])
 			_trunks.append([t.origin, hgt, float(spec.trunk)])
 			n -= 1
 

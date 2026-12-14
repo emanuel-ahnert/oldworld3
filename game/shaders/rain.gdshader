@@ -5,13 +5,14 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, blend_mix, fog_disabled, shadows_disabled;
 
+#include "res://shaders/wind.gdshaderinc"
+
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float rain = 0.0;
 uniform vec3 tint : source_color = vec3(0.4, 0.43, 0.48);
 uniform float light = 1.0;                // day, dusk, night
-uniform vec2 wind = vec2(1.0, 0.0);       // the wind's way (x, z)
-uniform float drift = 5.0;                // m/s the veils move with the wind (snow: as slow as its flakes)
+uniform float fall = 10.0;                // m/s the drops (flakes) fall: the veils slant with the wind
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy * 2.0, 0.0, 1.0);
@@ -36,8 +37,8 @@ void fragment() {
 				break;
 			}
 			vec3 p = CAMERA_POSITION_WORLD + dir * (prev + seg * 0.5);
-			// (veils: denser rain drifting through with the gusts, slanted by the wind)
-			vec2 v = p.xz - wind * (p.y * 0.25 + TIME * drift);
+			// (veils: denser rain carried through by the wind, slanted as its drops fall)
+			vec2 v = p.xz - wind_shift - wind_dir * p.y * min(wind_speed * 0.9 / fall, 2.0);
 			float veil = texture(noise_tex, v * 0.008 + vec2(0.71, 0.13)).r;
 			float fine = texture(noise_tex, v * 0.03 + vec2(0.23, 0.57)).r;
 			float dens = 0.3 + 1.2 * smoothstep(0.35, 0.75, veil) * (0.6 + 0.8 * fine);

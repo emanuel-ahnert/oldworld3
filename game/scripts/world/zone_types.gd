@@ -21,6 +21,7 @@ const TYPES := {
 		"weather": "rain",     # world/weather.gd: showers now and then
 	},
 	"north": {
+		"wind": 1.35,      # (how windy: world/wind.gd)
 		"clouds": 0.55,
 		"name": "North",
 		"ground": {"grass": "res://assets/terrain/snow.png", "dirt": "res://assets/terrain/dirt.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png",
@@ -39,10 +40,12 @@ const TYPES := {
 		"weather": "snow",     # world/weather.gd: snowfall
 	},
 	"desert": {
+		"wind": 1.15,      # (how windy: world/wind.gd)
 		"clouds": 0.0,
 		"name": "Desert",
 		"ground": {"grass": "res://assets/terrain/sand_ancient.png", "dirt": "res://assets/terrain/sandpath.png", "rock": "res://assets/terrain/desertrock.png"},
 		"ground_tint": Color(1, 1, 1), "snow": 1.0, "tree_density": 0.3,
+		"road_stones": true,    # roads paved with stones (shaders/terrain)
 		"oasis": true, "trees": {"palm": 0.45, "cactus": 0.35, "drybush": 0.2},
 		"bushes": false,
 		"enemies": {"sand_snake": 12, "scorpion": 12, "ember_spirit": 8, "nomad": 6},
@@ -54,11 +57,13 @@ const TYPES := {
 		"sky": [Color(0.3, 0.52, 0.85), Color(0.9, 0.82, 0.68)],
 	},
 	"ancient": {
+		"wind": 1.1,      # (how windy: world/wind.gd)
 		"clouds": 0.0,
 		"name": "Ancient Desert",
 		"ground": {"grass": "res://assets/terrain/sand_ancient.png", "dirt": "res://assets/terrain/sandpath.png", "rock": "res://assets/terrain/desertrock.png"},
 		"ground_tint": Color(1, 0.97, 0.9), "snow": 1.0, "tree_density": 0.15,
-		"oasis": true, "trees": {"palm": 0.7, "drybush": 0.3},
+		"road_stones": true,    # roads paved with stones (shaders/terrain)
+		"oasis": true, "palm": "broadpalm", "trees": {"broadpalm": 0.7, "drybush": 0.3},
 		"bushes": false,
 		"enemies": {"scarab": 10, "cobra": 10, "mummy": 10, "tomb_guardian": 5},
 		"inn": "res://assets/buildings/temple.glb", "houses": ["res://assets/buildings/mudhouse.glb", "res://assets/buildings/egypthouse.glb", "res://assets/buildings/egyptstone.glb", "res://assets/buildings/reedhut.glb", "res://assets/buildings/granary.glb"],
@@ -70,6 +75,7 @@ const TYPES := {
 		"sky": [Color(0.28, 0.5, 0.85), Color(0.95, 0.85, 0.65)],
 	},
 	"mediterranean": {
+		"wind": 1.25,      # (how windy: world/wind.gd)
 		"clouds": 0.34,
 		"name": "Mediterranean",
 		"ground": {"grass": "res://assets/terrain/med_grass.png", "dirt": "res://assets/terrain/med_path.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png"},
@@ -98,6 +104,7 @@ const TYPES := {
 		"fog": Color(0.7, 0.8, 0.92), "sun": Color(1.0, 0.96, 0.86), "frozen_lakes": false,
 	},
 	"unholy": {
+		"wind": 0.8,      # (how windy: world/wind.gd)
 		"clouds": 0.75, "cloud_tint": Color(0.55, 0.55, 0.6),
 		"name": "Unholy lands",
 		"ground": {"grass": "res://assets/terrain/unholy_grass.png", "dirt": "res://assets/terrain/unholy_path.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png",
@@ -124,6 +131,7 @@ const TYPES := {
 	# rotting grey-green trees and fungus, bone piles; a pale yellow-green haze. The walking dead
 	# (zombies, ghouls, skeletons), the necromancers raising them, death knights, abominations.
 	"undead": {
+		"wind": 0.65,      # (how windy: world/wind.gd)
 		"clouds": 0.8, "cloud_tint": Color(0.6, 0.62, 0.5),
 		"name": "Undead lands",
 		"ground": {"grass": "res://assets/terrain/undead_grass.png", "dirt": "res://assets/terrain/undead_path.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png",

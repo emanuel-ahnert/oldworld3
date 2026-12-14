@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drl2ow5aphh7e"
-path.s3tc="res://.godot/imported/oak_Model_color.png-01f8139e08c36576ce9d71f82a4a611f.s3tc.ctex"
+uid="uid://b2ysw5ilvau2e"
+path.s3tc="res://.godot/imported/oak_oak_leaves.png-93762701c9e642ace0888af82b5def4d.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "c14abf4e18917b6e2f4cfb25a9bdd3ac"
+"md5": "2acbb273d52f95ed08cceefcea3a8f66"
 }
 
 [deps]
 
-source_file="res://assets/nature/oak_Model_color.png"
-dest_files=["res://.godot/imported/oak_Model_color.png-01f8139e08c36576ce9d71f82a4a611f.s3tc.ctex"]
+source_file="res://assets/nature/oak_oak_leaves.png"
+dest_files=["res://.godot/imported/oak_oak_leaves.png-93762701c9e642ace0888af82b5def4d.s3tc.ctex"]
 
 [params]
 

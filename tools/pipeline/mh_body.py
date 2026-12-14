@@ -1041,7 +1041,17 @@ def is_foot(i):
 boot("shoes", ANKLE + 0.07, 0.006)
 
 # --- armour (gear/<type>_<slot>.glb): cloth, leather, mail, plate for chest, legs, hands, feet ---
-if SEX == "male":            # armour for the male heroes only (no female heroes for now)
+# The women get only the townsfolk's pieces (env MH_GEAR_ONLY, e.g. "cloth_robe,cloth_head,belt":
+# the desert's robes and head cloths); the rest is built but not written.
+GEAR_ONLY = [g for g in __import__("os").environ.get("MH_GEAR_ONLY", "").split(",") if g]
+if GEAR_ONLY:
+    _export = common.export_glb
+
+    def _only(objs, path, **kw):
+        if Path(path).parent.name != "gear" or Path(path).stem in GEAR_ONLY:
+            _export(objs, path, **kw)
+    common.export_glb = _only
+if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no female heroes for now)
     (OUT / "gear").mkdir(exist_ok=True)
     KNEE = float(J["LeftLowerLeg"].z)
     WRIST_Z = float(np.mean([J["LeftHand"].z, J["RightHand"].z]))

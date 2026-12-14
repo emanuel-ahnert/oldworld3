@@ -28,14 +28,20 @@
   - flattened areas for the settlement, roads and camps
   - steep rims at the zone border (cliffs / mountains) where there is no crossing
 - **Water:** a river or lakes where the terrain is carved below the water level.
-  In the Desert and the Ancient Desert the lakes are oases: palms grow only within 25 m of
+  In the Desert and the Ancient Desert the lakes are oases (date palms; in the Ancient Desert
+  broad palms, zone info "palm"): palms grow only within 25 m of
   the water, and each water hole gets a ring of 8–14 of them (`Scatter._oases`, zone `oasis`).
 - **Ground materials** blended in the terrain shader: grass, dirt (roads, camp grounds), rock
   (slopes steeper than ~35°), sand/mud by water. Textures are generated
   ([asset-pipeline.md](asset-pipeline.md)), made seamless, tiled every few meters.
+  The deserts' roads (zone `road_stones`) are paving drawn in the shader instead: rounded
+  stones about 0.4 m across set in the sand, each a little askew and its own shade, their
+  slopes lit by the sun (a generated stone texture's painted shading came out flat once
+  turned and blended against repetition); far off they fade to an even stone color.
 - **Footprints** (`world/footprints.gd`): in snow (the North, and snow caps above a zone's
   snow line) and sand (Desert, Ancient Desert) the hero leaves a print every 0.72 m, left and
-  right, pressed into the slope; each lasts 12 s, fading over the last 5. Not in water, a
+  right, pressed into the slope (deepest under the ball and the heel, the waist between them
+  fainter); each lasts 12 s, fading over the last 5. Not in water, a
   dungeon or on something standing on the ground. Test: `--prints-log`.
 - Walkable: slopes up to 45°; steeper is a wall.
 - Collision: Godot `HeightMapShape3D` per chunk.
@@ -292,5 +298,32 @@ dungeons, treasure.
 - **Village people:** a merchant at the stall, a wizard by the notice board (draws
   enchantments out into orbs, design/items.md 5) and two villagers walking over the plaza
   (`world/villager.gd`); they turn to face the hero.
+  In the Desert and the Ancient Desert all of them (and the farmers) wear white robes and
+  white cloths over the head (`Villager.desert_dress`; the women's robe, head cloth and belt
+  built with `MH_GEAR_ONLY=cloth_robe,cloth_head,belt` in tools/pipeline/mh_body.py).
 - **World map** (M, `ui/world_map.gd`): visited zones with name, type and difficulty; their
   neighbors by type color only.
+
+## 8. Wind and weather
+
+- **Weather** (`world/weather.gd`, zone info `weather`): about a tenth of the time a storm
+  rises for a minute or so and clears: sandstorms in the deserts, rain in the grassland and the
+  Unholy and Undead lands (thunder in the latter two), snow in the North, none by the
+  Mediterranean. Rain soaks the ground, grass and bark (shader global `rain_wet`) and they dry
+  slowly after.
+- **Wind** (`world/wind.gd`): one wind round the hero. A breeze of 1–6 m/s freshens and
+  slackens over minutes and veers slowly round; each land has its own share (zone info `wind`:
+  the North 1.35, the Mediterranean coast 1.25, the deserts 1.1–1.15, the Unholy lands 0.8,
+  the Undead lands 0.65). Weather raises it (rain 9 m/s, a thunderstorm 12, snow 6, sand 16)
+  and it holds its way while the storm blows. Gusts on top.
+- **What moves with it** (shader globals `wind_dir`, `wind_speed`, `wind_gust`, `wind_shift`;
+  `shaders/wind.gdshaderinc`): trees and bushes lean and sway (taller ones slower), their limbs
+  bob and their leaves flutter, harder in gust cells that roll across the land with the air
+  (procedural trees and palms: `shaders/leaf`, `shaders/bark`; dry bushes: `shaders/sway`;
+  how much each gives: `Scatter.WIND`, `Scatter.SWAY`); the grass and ground clutter bend; the
+  clouds drift at its pace; rain slants and is carried along, snow drifts along it, sand blows
+  at its speed (particles and the veils over the screen); camp fires and torches lean
+  (`Wind.lean`, not indoors); a strong wind is heard (`sounds/wind`, giving way to a storm's own
+  sound). `wind_shift` (how far the air has moved) wraps at 1000 m, and every pattern that moves
+  with it repeats within that, so the wrap never shows.
+- Tests: `--wind S` (m/s, held), `--wind-dir DEG`, `--storm [L]`, `--no-storm`, `--weather-demo`.

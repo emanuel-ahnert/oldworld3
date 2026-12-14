@@ -6,6 +6,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://shaders/wind.gdshaderinc"
+
 global uniform float rain_wet;
 uniform float wind = 1.0;
 uniform float fade_start = 18.0;
@@ -22,8 +24,13 @@ void vertex() {
 	float d = length(origin.xz - center);
 	VERTEX *= 1.0 - smoothstep(fade_start, fade_end, d);
 	float h = max(VERTEX.y, 0.0);
-	float t = TIME * 1.6 + origin.x * 0.37 + origin.z * 0.23;
-	VERTEX.xz += vec2(sin(t), cos(t * 0.83)) * h * h * 0.35 * wind;
+	// (in the wind: leaning with it, swaying in the gusts; shaders/wind)
+	float f = wind_force();
+	float g = wind_gust_at(origin.xz);
+	float t = wind_time * 2.0 + origin.x * 0.37 + origin.z * 0.23;
+	vec3 lean = vec3(wind_dir.x, 0.0, wind_dir.y) * 2.6 * f * (0.4 + g);
+	VERTEX += wind_to_model(MODEL_MATRIX, lean) * h * h * wind;
+	VERTEX.xz += vec2(sin(t), cos(t * 0.83)) * h * h * (0.12 + 1.1 * f * (0.4 + g)) * wind;
 	if (up_normal) {
 		NORMAL = vec3(0.0, 1.0, 0.0);
 	}

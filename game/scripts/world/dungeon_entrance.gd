@@ -759,6 +759,7 @@ static func flames(size: float, colors := []) -> CPUParticles3D:
 	f.direction = Vector3.UP
 	f.spread = 12.0
 	f.gravity = Vector3(0, 1.2, 0)
+	Wind.lean(f)                             # (leaning with the wind, outdoors)
 	f.initial_velocity_min = 0.35 * size
 	f.initial_velocity_max = 0.8 * size
 	f.scale_amount_min = 0.7
