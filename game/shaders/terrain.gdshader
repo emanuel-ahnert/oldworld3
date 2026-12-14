@@ -95,22 +95,6 @@ void vertex() {
 // taken once outside them): a plain texture() needs its neighbors' coordinates, so the GPU
 // compiler pulled such reads out of their branches and ran them for every pixel (rock, roads
 // and shores everywhere: the terrain was half the frame on an integrated GPU).
-vec3 rock_triplanar_t(vec3 p, vec3 n, float tile, vec3 dx, vec3 dy) {
-	vec3 w = pow(abs(n), vec3(4.0));
-	w /= (w.x + w.y + w.z);
-	vec3 c = vec3(0.0);
-	if (w.x > 0.02) {
-		c += textureGrad(rock_tex, vec2(p.z, -p.y) / tile, vec2(dx.z, -dx.y) / tile, vec2(dy.z, -dy.y) / tile).rgb * w.x;
-	}
-	if (w.y > 0.02) {
-		c += textureGrad(rock_top_tex, p.xz / tile, dx.xz / tile, dy.xz / tile).rgb * w.y;
-	}
-	if (w.z > 0.02) {
-		c += textureGrad(rock_tex, vec2(p.x, -p.y) / tile, vec2(dx.x, -dx.y) / tile, vec2(dy.x, -dy.y) / tile).rgb * w.z;
-	}
-	return c / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 0.001);
-}
-
 // Stochastic hex tiling (after Heitz & Neyret / Mikkelsen): the ground is split into large
 // hexagonal cells (HEX_CELL texture repeats across), each reading the texture with its own random
 // offset and rotation, blended over the cells' corners. No grid of repeats shows; three reads
@@ -184,6 +168,58 @@ vec3 hex_sample(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
 		wsum += vec3(k);
 	}
 	return c / max(wsum.x, 1e-5);
+}
+
+// A cliff face (uv in tiles) without a grid of repeats: hex cells about 0.85 of a tile across,
+// each with its own offset, some mirrored, tilted only a little (the rock's layers stay
+// level). The high straight walls of the zone crossings showed the same ledges row on row.
+vec3 rock_face(vec2 uv, vec2 dx, vec2 dy) {
+	vec2 st = uv / 0.85 * 3.4641;
+	vec2 skew = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+	vec2 base = floor(skew);
+	vec3 f = vec3(fract(skew), 0.0);
+	f.z = 1.0 - f.x - f.y;
+	vec3 w;
+	vec2 v1, v2, v3;
+	if (f.z > 0.0) {
+		w = vec3(f.z, f.y, f.x); v1 = base; v2 = base + vec2(0.0, 1.0); v3 = base + vec2(1.0, 0.0);
+	} else {
+		w = vec3(-f.z, 1.0 - f.y, 1.0 - f.x); v1 = base + vec2(1.0); v2 = base + vec2(1.0, 0.0); v3 = base + vec2(0.0, 1.0);
+	}
+	vec3 c = vec3(0.0);
+	float wsum = 0.0;
+	vec2 vs[3] = vec2[3](v1, v2, v3);
+	for (int i = 0; i < 3; i++) {
+		vec2 h = hex_hash(vs[i] + 71.0);
+		float a = (h.x - 0.5) * 0.25;                       // (±7°)
+		float flip = h.y < 0.5 ? -1.0 : 1.0;                // mirrored left to right
+		mat2 m = mat2(vec2(cos(a) * flip, sin(a) * flip), vec2(-sin(a), cos(a)));
+		vec2 ouv = m * uv + h * 13.0;
+		vec3 s = textureGrad(rock_tex, ouv, m * dx, m * dy).rgb;
+		// (a little brighter or darker each, so the cells read as separate stretches of rock)
+		s *= 0.88 + 0.24 * fract(h.x * 5.31 + h.y * 2.7);
+		float k = pow(w[i], 5.0);
+		c += s * k;
+		wsum += k;
+	}
+	return c / max(wsum, 1e-5);
+}
+
+// hex: the cliff faces in hex cells (rock_face); the broad layer (tiles of 56 m) reads plainly.
+vec3 rock_triplanar_t(vec3 p, vec3 n, float tile, vec3 dx, vec3 dy, bool hex) {
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= (w.x + w.y + w.z);
+	vec3 c = vec3(0.0);
+	if (w.x > 0.02) {
+		c += (hex ? rock_face(vec2(p.z, -p.y) / tile, vec2(dx.z, -dx.y) / tile, vec2(dy.z, -dy.y) / tile) : textureGrad(rock_tex, vec2(p.z, -p.y) / tile, vec2(dx.z, -dx.y) / tile, vec2(dy.z, -dy.y) / tile).rgb) * w.x;
+	}
+	if (w.y > 0.02) {
+		c += textureGrad(rock_top_tex, p.xz / tile, dx.xz / tile, dy.xz / tile).rgb * w.y;
+	}
+	if (w.z > 0.02) {
+		c += (hex ? rock_face(vec2(p.x, -p.y) / tile, vec2(dx.x, -dx.y) / tile, vec2(dy.x, -dy.y) / tile) : textureGrad(rock_tex, vec2(p.x, -p.y) / tile, vec2(dx.x, -dx.y) / tile, vec2(dy.x, -dy.y) / tile).rgb) * w.z;
+	}
+	return c / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 0.001);
 }
 
 void fragment() {
@@ -287,13 +323,18 @@ void fragment() {
 		sand = mix(vec3(shore_base), vec3(sl), shore_detail) * shore_tint;   // (its ripples, softened)
 		col = mix(col, sand, smoothstep(0.1, 0.6, shore_w));
 	}
-	float slope = 1.0 - wnorm.y;
+	// The triangle's own facing (its smooth normal, blended over 2 m, took the foot of a high
+	// wall for nearly flat ground: grass and rock smeared up it, the projections stretched).
+	vec3 fnorm = normalize(cross(dpy, dpx));
+	fnorm *= sign(fnorm.y + 1e-4);
+	vec3 rnorm = normalize(mix(wnorm, fnorm, smoothstep(0.15, 0.4, wnorm.y - fnorm.y)));
+	float slope = 1.0 - rnorm.y;
 	float rock_w = smoothstep(0.16, 0.30, slope);
 	if (rock_w > 0.001) {
 		// Mountains: the rock at two scales (faces don't repeat every few meters), warm and cool
 		// tints over the range, darker strata bands.
-		vec3 rk = rock_triplanar_t(wpos, wnorm, rock_tile, dpx, dpy);
-		vec3 rk_big = rock_triplanar_t(wpos, wnorm, rock_tile * 4.7, dpx, dpy);
+		vec3 rk = rock_triplanar_t(wpos, rnorm, rock_tile, dpx, dpy, true);
+		vec3 rk_big = rock_triplanar_t(wpos, rnorm, rock_tile * 4.7, dpx, dpy, false);
 		rk = mix(rk, rk * rk_big * 2.0, 0.5);
 		float n_rock = large.w;
 		rk *= mix(vec3(0.86, 0.9, 1.0), vec3(1.1, 1.0, 0.86), n_rock);
@@ -313,7 +354,7 @@ void fragment() {
 	if (ash_w > 0.001) {
 		float n_ash = large.z;
 		vec3 ash = mix(vec3(0.12, 0.11, 0.1), vec3(0.19, 0.17, 0.15), n_ash) * (0.85 + 0.3 * n_mid);
-		vec3 basalt = rock_triplanar_t(wpos, wnorm, rock_tile, dpx, dpy) * vec3(0.32, 0.3, 0.3);
+		vec3 basalt = rock_triplanar_t(wpos, wnorm, rock_tile, dpx, dpy, false) * vec3(0.32, 0.3, 0.3);
 		ash = mix(ash, basalt, smoothstep(0.1, 0.3, slope));
 		float streak = smoothstep(0.62, 0.8, large.w) * smoothstep(0.08, 0.2, slope);
 		ash = mix(ash, vec3(0.32, 0.15, 0.08), streak * 0.6);

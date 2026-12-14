@@ -130,6 +130,12 @@ the settings per creature and writes `<name>_rig.glb` (skeleton, skin, clips) an
 - Review: `preview=<dir> view=side|front|top` renders 6 frames per clip, `weights=1` colors
   vertices by their strongest bone. Previews have no ground: check lying poses in game
   (`--creatures death --creature-t 2`) or measure the lowest point.
+- **Shape guides for creatures** (the crab, 2026-12-14): text prompts gave crabs with one
+  claw raised like a tail, too few legs or pincers that weren't pincers. A blockout of simple
+  shapes in Blender (`game_src/raw/med/crab2_blockout.py`: shell, eight legs, two claws held
+  forward) rendered as depth guides SDXL (`--control-scale 0.6 --control-end 0.45`: higher
+  copied the blockout's smooth tubes, a plastic toy). The creature's facing comes from the
+  model's longest axis, so check it from above: the crab needed `turn=32`.
 
 ## 5. Asset manifest
 

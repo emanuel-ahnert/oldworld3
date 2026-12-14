@@ -1582,7 +1582,8 @@ class ShadowForm extends Node3D:
 		var skip: Array = _smoke._rings if _smoke else []
 		for gi in (model as Node).find_children("*", "GeometryInstance3D", true, false):
 			var g := gi as GeometryInstance3D
-			if g in skip or g is GPUParticles3D or g.material_override == _mat:
+			# (particles first: `skip` is typed to MeshInstance3D and errors on anything else)
+			if g is GPUParticles3D or g is CPUParticles3D or g in skip or g.material_override == _mat:
 				continue
 			g.set_meta("shadow_own", g.material_override)
 			g.material_override = _mat

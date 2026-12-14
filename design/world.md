@@ -38,6 +38,11 @@
   stones about 0.4 m across set in the sand, each a little askew and its own shade, their
   slopes lit by the sun (a generated stone texture's painted shading came out flat once
   turned and blended against repetition); far off they fade to an even stone color.
+  Cliff faces (terrain.gdshader `rock_face`) are laid in hex cells about 10 m across, each
+  offset, some mirrored, tilted at most 7° (the rock's layers stay level), one a little lighter
+  or darker than the next: the high straight walls of the crossings showed the same ledges row
+  on row. Rock is judged by the triangle's own slope where the smooth normal (blended over 2 m)
+  takes a wall's foot for flat ground.
 - **Footprints** (`world/footprints.gd`): in snow (the North, and snow caps above a zone's
   snow line) and sand (Desert, Ancient Desert) the hero leaves a print every 0.72 m, left and
   right, pressed into the slope (deepest under the ball and the heel, the waist between them

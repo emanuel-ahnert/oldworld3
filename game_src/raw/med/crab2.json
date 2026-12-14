@@ -1,0 +1,15 @@
+{
+  "job": "59b0492e30",
+  "files": [
+    "m_4401.glb",
+    "m_4401.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 43.7,
+    "preview": 1.0,
+    "export-glb": 8.8,
+    "total": 53.5
+  },
+  "server_dir": "2026-12-14/195848-59b0492e30-m-4401"
+}

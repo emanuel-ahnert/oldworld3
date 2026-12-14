@@ -14,7 +14,7 @@ declare -A ARGS=(
   [boar]="quad style=gore"
   [pig]="quad style=gore"
   [bear]="quad style=swipe lie=side jaw=1"
-  [crab]="bug limbs=10 claws=2 turn=90 core=0.42 spread=50"
+  [crab]="bug limbs=10 claws=2 turn=32 core=0.42 spread=50"
   [spider]="bug limbs=8 turn=90"
   [scorpion]="bug limbs=11 claws=2 tail=1"
   [scarab]="bug limbs=6"

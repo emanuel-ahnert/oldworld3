@@ -195,8 +195,8 @@ func _drops(amount: int, life: float, local: bool) -> CPUParticles3D:
 	d.scale_amount_min = 0.6
 	d.scale_amount_max = 1.0
 	var s := SphereMesh.new()
-	s.radius = 0.014
-	s.height = 0.04
+	s.radius = 0.0098                    # (30% smaller than they were)
+	s.height = 0.028
 	s.radial_segments = 6
 	s.rings = 3
 	var m := StandardMaterial3D.new()

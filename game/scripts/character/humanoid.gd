@@ -614,8 +614,39 @@ func set_enchant(kind: String) -> void:
 		var t := lo
 		lo = hi
 		hi = t
-	var from := lo.lerp(hi, 0.22)
+	var from := lo.lerp(hi, maxf(0.22, _guard_end(m, ax, lo[ax], hi[ax], c)))
 	att.add_child(EnchantFx.make(kind, m.transform * from, m.transform * hi))
+
+
+## Where the grip and guard end, as a share of the way from grip end `g0` to tip `g1` along
+## axis `ax` (in `m`'s space): just past the widest part of the weapon's lower half, its guard
+## (a dagger's grip and guard are nearly half its length; drops strayed onto the handle).
+## A haft without a guard counts whole, up to half the length.
+static func _guard_end(m: Node3D, ax: int, g0: float, g1: float, c: Vector3) -> float:
+	var span := g1 - g0
+	if absf(span) < 0.001:
+		return 0.0
+	var pts: Array[Vector2] = []          # (share along, distance off the axis)
+	var widest := 0.0
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var xf := m.global_transform.affine_inverse() * mi.global_transform if mi.is_inside_tree() else mi.transform
+		for s in mi.mesh.get_surface_count():
+			for v: Vector3 in mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+				var p := xf * v
+				var f := (p[ax] - g0) / span
+				if f < 0.0 or f > 0.55:
+					continue
+				var off := p - c
+				off[ax] = 0.0
+				pts.append(Vector2(f, off.length()))
+				widest = maxf(widest, off.length())
+	var end := 0.0
+	for q in pts:
+		if q.y > widest * 0.6:
+			end = maxf(end, q.x)
+	return minf(end + 0.03, 0.55)
 
 
 ## Weapons and shield put away (sitting at a camp fire): hidden until drawn again.

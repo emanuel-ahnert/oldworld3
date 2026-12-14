@@ -697,7 +697,8 @@
           "job": "09220d3840",
           "server_dir": "2026-11-13/023023-09220d3840-3d-render-of-a-giant-red-crab-with-big-c"
         }
-      ]
+      ],
+      "note": "replaced 2026-12-14 by raw/med/crab2.glb (lopsided: one claw raised like a tail)"
     },
     "raw/med/windspirit.glb": {
       "batch": "batch7.sh",
@@ -2125,6 +2126,40 @@
         }
       ],
       "note": "batch 23's crow flew (wings spread); tools/pipeline/reduce.py could not make it smaller, the original kept"
+    },
+    "raw/med/crab2.glb": {
+      "batch": "by hand (2026-12-14)",
+      "steps": [
+        {
+          "blender": "raw/med/crab2_blockout.py",
+          "out": "raw/med/crab2_depth.png",
+          "args": "38 25",
+          "note": "crab blockout (shell, eight legs, two pincers forward), depth for ControlNet"
+        },
+        {
+          "gen3d": "image",
+          "prompt": "3D render of a giant red rock crab, realistic crab anatomy, three-quarter view from above, two large heavy pincer claws with toothed fingers held in front, eight spiny jointed walking legs, broad carapace with bumps and grooves, a toothed front edge, two stalked eyes, red-orange shell, darker red joints, cream undersides, dark claw tips, detailed, fantasy game creature, plain light grey background, soft studio light",
+          "negative": "scorpion, tail, lobster, spider, several crabs, pattern, text, cooked, plastic, toy, smooth, flat, 2D, painting, illustration",
+          "control": "raw/med/crab2_depth.png",
+          "control_type": "depth",
+          "control_scale": 0.6,
+          "control_end": 0.45,
+          "seed": 4401,
+          "out": "raw/med/crab2.png"
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/med/crab2.png",
+          "seed": 7,
+          "faces": 12000,
+          "job": "59b0492e30",
+          "server_dir": "2026-12-14/195848-59b0492e30-m-4401"
+        },
+        {
+          "blender": "tools/pipeline/creature.py",
+          "args": "raw/med/crab2.glb game/assets/creatures/crab.glb 1.6"
+        }
+      ]
     }
   }
 }
