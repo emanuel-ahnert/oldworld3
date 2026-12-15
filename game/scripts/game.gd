@@ -23,6 +23,8 @@ static var hero_name := ""               ## the new hero's name (title screen); 
 ## players are stopped and the audio server gets two frames to let go of them, the root
 ## viewport is told the mouse left (closing tooltips).
 static func quit(tree: SceneTree) -> void:
+	if World.player and is_instance_valid(World.player):
+		World.player._keep_zoom(true)            # (a zoom changed in the last second)
 	tree.root.notification(Viewport.NOTIFICATION_VP_MOUSE_EXIT)
 	for p: AudioStreamPlayer in tree.root.find_children("*", "AudioStreamPlayer", true, false):
 		p.stop()
@@ -146,6 +148,7 @@ static func write_save(p: Player) -> void:
 		"pos": [p.global_position.x, p.global_position.y, p.global_position.z] if World.dungeon == null else [World.dungeon.outside.x, World.dungeon.outside.y, World.dungeon.outside.z],
 		"yaw": p.rotation.y if World.dungeon == null else World.dungeon.outside_yaw,
 		"checkpoint": [p.checkpoint.x, p.checkpoint.y, p.checkpoint.z],
+		"pet": {"kind": p.pet_kind, "state": p.pet_state, "hp": p.pet_hp},     # (the hunter's beast)
 	}
 	var path := save_path(p.cls)
 	var tmp := path + ".tmp"

@@ -527,8 +527,6 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 			(att.get_child(0) as Node3D).set_meta("rest", (att.get_child(0) as Node3D).transform)
 		if key == "bow":
 			var m := att.get_child(0) as Node3D
-			# At rest turned half round its length: the string between arm and body, not outside the arm.
-			m.transform.basis = m.transform.basis * Basis(Vector3.UP, PI)
 			m.set_meta("rest", m.transform)
 			m.set_meta("aim", _hold_xf(_skel.find_bone(h[0]), offset, BOW_AIM, scale_f))
 		if stowed and key in STOWABLE:
@@ -946,12 +944,33 @@ func set_bow_aim(on: bool, dt: float) -> void:
 		return
 	var m := (_held["bow"] as Node).get_child(0) as Node3D
 	var goal := 1.0 if on else 0.0
-	if is_equal_approx(_bow_aim, goal) and m.has_meta("set"):
+	if is_equal_approx(_bow_aim, goal) and goal == 1.0 and m.has_meta("set"):
 		return
 	_bow_aim = move_toward(_bow_aim, goal, dt * 5.0)
 	m.set_meta("set", true)
-	var a: Transform3D = m.get_meta("rest")
-	m.transform = a.interpolate_with(m.get_meta("aim"), _bow_aim)
+	var att := m.get_parent() as Node3D
+	var aim: Transform3D = att.global_transform * (m.get_meta("aim") as Transform3D)
+	var rest := _bow_rest(att.global_transform * (m.get_meta("rest") as Transform3D))
+	m.global_transform = rest.interpolate_with(aim, _bow_aim)
+
+
+## The bow at rest, every frame (the hand turns with every gait): its length where the hold puts
+## it, turned about that length so the string (the model's -z) faces up and in toward the body,
+## between arm and body; a fixed turn in the hand had it below the bow or outside the arm.
+func _bow_rest(g: Transform3D) -> Transform3D:
+	var sc := g.basis.get_scale()
+	var length := g.basis.y.normalized()
+	var inward := global_position + Vector3(0, 1.0 * scale.y, 0) - g.origin
+	inward.y = 0.0
+	var want := Vector3.UP + inward.normalized() * 1.2
+	var string := want - length * want.dot(length)
+	if string.length() < 0.05:
+		string = inward - length * inward.dot(length)
+	if string.length() < 0.001:
+		return g
+	var z := -string.normalized()
+	var x := length.cross(z).normalized()
+	return Transform3D(Basis(x * sc.x, length * sc.y, z * sc.z), g.origin)
 
 
 ## Every frame after the animation: the staff's hold; under headgear the head's middle and

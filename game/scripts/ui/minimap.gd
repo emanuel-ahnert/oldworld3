@@ -198,7 +198,9 @@ func _draw_map() -> void:
 ## the desert's sand and the North's snow.
 func _mob_dot(v: Control, m: Vector2, e: Enemy) -> void:
 	var c := Color(0.95, 0.42, 0.05)
-	if e.state == Enemy.State.CHASE:
+	if e.controller != null:
+		c = Color(0.3, 0.9, 0.35)               # on the hero's side (a pet, Mind Control)
+	elif e.state == Enemy.State.CHASE:
 		c = Color(1, 0.2, 0.18)
 	elif e.data.behavior == "defensive":
 		c = Color(1, 0.93, 0.1)

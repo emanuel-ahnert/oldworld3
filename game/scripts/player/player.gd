@@ -149,7 +149,15 @@ const ABILITIES_HUNTER := [
 	{"id": "venom_arrow", "name": "Venom Arrow", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "range": 30.0, "element": "Nature"},
 	{"id": "mark_prey", "name": "Mark Prey", "key": 3, "level": 2, "mana": 20, "cd": 0.0, "range": 30.0},
 	{"id": "volley", "name": "Volley", "key": 4, "level": 6, "mana": 30, "cd": 10.0, "power": 45.0, "range": 30.0, "element": "Nature"},
-	{"id": "first_aid", "name": "First Aid", "key": 5, "level": 8, "mana": 30, "cd": 30.0, "cast": 2.0, "heal": 0.3, "self": true},
+	{"id": "first_aid", "name": "First Aid", "key": 5, "level": 8, "mana": 30, "cd": 30.0, "channel": 3.0, "tick": 1.0, "heal": 0.3, "self": true},
+	{"id": "multishot", "name": "Multishot", "key": 6, "level": 3, "mana": 25, "cd": 6.0, "power": 40.0, "range": 30.0, "element": "Physical"},
+	{"id": "bear_trap", "name": "Bear Trap", "key": 7, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "range": 30.0},
+	{"id": "aimed_shot", "name": "Aimed Shot", "key": 8, "level": 6, "mana": 30, "cd": 12.0, "cast": 2.0, "power": 100.0, "range": 30.0, "element": "Physical"},
+	{"id": "tame_beast", "name": "Tame Beast", "key": 9, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "range": 30.0, "any_facing": true},
+	{"id": "call_beast", "name": "Call Beast", "key": 10, "level": 6, "mana": 0, "cd": 0.0, "self": true},
+	{"id": "dismiss_beast", "name": "Dismiss Beast", "key": 11, "level": 6, "mana": 0, "cd": 0.0, "self": true},
+	{"id": "revive_beast", "name": "Revive Beast", "key": 12, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
+	{"id": "abandon_beast", "name": "Abandon Beast", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "self": true},
 ]
 
 ## Shaman: elemental shocks, chain lightning, healing; totems in combat (level 4).
@@ -215,7 +223,9 @@ var stamina := 1.0                  ## 0..1
 var sprinting := false
 var cam_yaw := 0.0                  ## camera yaw relative to the hero
 var cam_pitch := deg_to_rad(-18.0)
-var zoom := 6.0
+var zoom := GameMenu.load_zoom()      ## camera distance, kept in the settings (_keep_zoom)
+var _zoom_saved := zoom
+var _zoom_save_at := 0.0
 
 var cls := "warrior"
 var help_hidden := false          ## the help with the controls put away with H (saved)
@@ -734,8 +744,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					cam_pitch = deg_to_rad(-18.0)
 			MOUSE_BUTTON_WHEEL_UP:
 				zoom = maxf(ZOOM_MIN, zoom * 0.9)
+				_zoom_save_at = Combatant.now() + 1.0
 			MOUSE_BUTTON_WHEEL_DOWN:
 				zoom = minf(ZOOM_MAX, zoom * 1.1)
+				_zoom_save_at = Combatant.now() + 1.0
 		if not (_lmb or _rmb) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			# Released after a drag: the cursor back where the press began (leaving the captured
 			# mode put it in the middle of the screen).
@@ -764,6 +776,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Zoom with "-" (out) and "." (in), by the printed key (German layout: "-" sits right
 		# of "."); holding repeats. Keypad - and + work too.
 		zoom = clampf(zoom * (1.1 if _zoom_key(event as InputEventKey) > 0 else 0.9), ZOOM_MIN, ZOOM_MAX)
+		_zoom_save_at = Combatant.now() + 1.0
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var ke := event as InputEventKey
 		if ke.physical_keycode == KEY_G and KeyBinds.mods_of(ke) == 0:
@@ -1126,8 +1139,6 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Can't do that now"
 	if t < float(cooldowns.get(a.id, 0.0)):
 		return "Not ready yet"
-	if stats.has_buff("shadowform") and a.id != "shadowform" and a.get("element", "") != "Dark":
-		return "Not in Shadow Form"              # (only the shadow spells: no Holy spell, heal or ward)
 	if a.id != "battle_horn" and t < gcd_until and not ignore_gcd:
 		return "Not ready yet"
 	if bear and a.id != "bear_form":
@@ -1153,6 +1164,9 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 			return "Mana is full"
 		if stats.hp <= _life_tap_cost() + 1:
 			return "Not enough health"
+	var pet_why := _pet_problem(a)
+	if pet_why != "":
+		return pet_why
 	match a.id:
 		"battle_horn", "thunder_clap", "frost_ring", "mana_shield", "blink", "whirlwind", "blastwave":
 			return ""
@@ -1230,7 +1244,7 @@ func _queue_process() -> void:
 ## Abilities without the "self" flag that are no attack (they don't start auto-attack).
 const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth", "mind_control"]
 ## Attacks that don't start (and Gouge stops) the auto-attack: they take the target out.
-const NO_AUTO := ["gouge", "sap"]
+const NO_AUTO := ["gouge", "sap", "tame_beast"]
 
 
 func use_ability(key: int) -> void:
@@ -1263,11 +1277,16 @@ func use_ability(key: int) -> void:
 		if Combatant.now() - _whirl_started >= WHIRL_LOCK:
 			_stop_whirl()
 		return
-	# During a channel (Drain Life, Blizzard...) an instant ability ends it and goes off at once
-	# (it was refused, "Already casting", for the channel's whole length).
-	if casting.get("channel", false) and float(a.get("cast", 0.0)) <= 0.0 and not a.has("channel") \
-			and Combatant.now() >= gcd_until:
-		_end_channel()
+	# During a channel (Drain Life, Mind Flay, Blizzard...) any other ability ends it and goes
+	# off (or starts its cast) at once: Mind Blast cuts Mind Flay short, Shadow Bolt Drain Life.
+	# Only when the new one can be used, so a press that fails (mana, range) keeps the channel.
+	if casting.get("channel", false) and a.id != String(casting.a.id) and Combatant.now() >= gcd_until:
+		var running := casting
+		casting = {}
+		var usable := ability_problem(a) == ""
+		casting = running
+		if usable:
+			_end_channel()
 	var why := ability_problem(a)
 	if why != "":
 		# Pressed a moment early (the global cooldown or a cast about to end): remembered and
@@ -1279,6 +1298,10 @@ func use_ability(key: int) -> void:
 		message.emit(why)
 		return
 	_queued_key = 0
+	if stats.has_buff("shadowform") and a.id != "shadowform" and a.get("element", "") != "Dark":
+		# A Holy spell, heal or ward in Shadow Form: the light drives the shadow out (the form
+		# ends, free, as when pressed again) and the spell goes on.
+		stats.buffs.erase("shadowform")
 	if a.id != "stealth":
 		break_camp()                      # (going into stealth at the fire keeps the rest)
 	if starts_auto and stealthed:
@@ -1311,6 +1334,8 @@ func use_ability(key: int) -> void:
 			casting.next = t + float(a.tick)
 			casting.n = 0
 			_channel_fx = SpellFx.Evocation.start(self)
+		elif a.id == "first_aid":
+			casting.next = t + float(a.tick)  # (ticks at 1, 2 and 3 s, the last as it ends)
 		return
 	if float(a.get("cast", 0.0)) > 0.0:
 		# Cast time: the spell goes off at the end, if the hero didn't move (see _cast_process).
@@ -1463,19 +1488,72 @@ func _execute(a: Dictionary) -> void:
 			target.engage()
 		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "shadow_bolt", "storm_bolt", "thorn_lash", "moonbeam":
 			_bolt(a)
-		"steady_shot", "venom_arrow":
-			_arrow(target, float(a.power), String(a.element), a.id)
+		"steady_shot", "venom_arrow", "aimed_shot":
+			_arrow(target, float(a.power), String(a.element), a.id)     # (Aimed Shot: twice Steady Shot's power, cast 2 s)
+		"tame_beast":
+			_tame(target)
+		"call_beast":
+			_pet_out(_pet_spot(), pet_hp)
+			Audio.sfx("magic", -6.0, 0.8)
+		"dismiss_beast":
+			pet_hp = float(pet.stats.hp) / float(maxi(1, pet.stats.max_hp))
+			SpellFx.puff(pet.global_position + Vector3(0, 0.5, 0), Color(0.75, 0.7, 0.6))
+			_pet_remove()
+			pet_state = "dismissed"
+			message.emit("You dismiss your %s." % _pet_name())
+		"abandon_beast":
+			if is_instance_valid(pet):
+				SpellFx.puff(pet.global_position + Vector3(0, 0.5, 0), Color(0.75, 0.7, 0.6))
+			message.emit("You abandon your %s. It is wild again." % _pet_name())
+			_pet_remove()
+			pet_kind = ""
+			pet_state = ""
+		"revive_beast":
+			if is_instance_valid(pet):
+				pet.revive_pet(_pet_spot(), PET_REVIVE_HP)
+				pet_state = "out"
+			else:
+				_pet_out(_pet_spot(), PET_REVIVE_HP)
+			SpellFx.impact(pet.aim_point(), "Holy", 0.8)
+			Audio.sfx("heal")
+			message.emit("Your %s is back on its feet." % _pet_name())
+		"bear_trap":
+			# Bear Trap (level 4): steel jaws snap shut on the target's legs: rooted for
+			# BEAR_TRAP_TIME s, bleeding the while (two ticks, each a Physical hit of its power,
+			# rolled once like Rupture's).
+			model.anim.play_shot("release")
+			var bt := stats.roll_damage(target.stats, float(a.power), false)
+			target.stats.root(BEAR_TRAP_TIME, "Bear Trap")
+			target.stats.add_dot_amount("bear_trap", int(BEAR_TRAP_TIME / Combatant.TICK), bt.amount, stats)
+			SpellFx.bind_feet(target, BEAR_TRAP_TIME, "trap", target.foot_size())
+			Audio.hit("arrow", true, 0.0, target.surface())
+			target.engage()
 		"mark_prey":
 			model.anim.play_shot("release")
 			target.stats.add_buff("mark_prey", 30.0, {"defense": 0.75})
 			target.engage()
+		"multishot":
+			# Multishot (level 3): three arrows at once, at the target and the two enemies nearest
+			# it (within MULTISHOT_REACH of it, in range and sight of the hunter).
+			_arrow(target, float(a.power), "Physical", "multishot")
+			var others: Array = []
+			for e: Enemy in World.enemies:
+				if e == target or e.stats.dead or not e.visible or e.controller != null or e.is_sheep():
+					continue
+				var d := e.global_position.distance_to(target.global_position)
+				if d < MULTISHOT_REACH and global_position.distance_to(e.global_position) <= float(a.range) \
+						and in_sight(global_position, e) and (e.state == Enemy.State.CHASE or e.data.behavior != "defensive"):
+					others.append([d, e])
+			others.sort_custom(func(x, y): return x[0] < y[0])
+			for k in mini(others.size(), MULTISHOT_TARGETS - 1):
+				_arrow(others[k][1], float(a.power), "Physical", "multishot")
 		"volley":
 			model.anim.play_shot("release")
 			var vc := target.global_position
 			for e in World.enemies:
-				if not e.stats.dead and e.global_position.distance_to(vc) < 8.0 and in_sight(vc, e):
+				if not e.stats.dead and e.controller == null and e.global_position.distance_to(vc) < 8.0 and in_sight(vc, e):
 					_arrow(e, float(a.power), "Nature", "volley")
-		"first_aid", "healing_wave":
+		"healing_wave":
 			model.anim.play_shot("release")
 			stats.heal(roundi(stats.max_hp * float(a.heal)))
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % roundi(stats.max_hp * float(a.heal)), Color(0.4, 1, 0.4), 44, self)
@@ -1855,7 +1933,7 @@ const EVASION := 0.7               ## of the melee blows dodged under Evasion
 
 func _smoke_miss(e: Enemy) -> bool:
 	if World.smoke_blocks(global_position, e.global_position):
-		World.float_text(e.global_position + Vector3(0, 1.6, 0), "Miss", Color(0.8, 0.8, 0.8), 40, e)
+		World.float_text(World.text_point(e), "Miss", Color(0.8, 0.8, 0.8), 40, e)
 		Audio.sfx("miss")
 		return true
 	return false
@@ -1929,6 +2007,10 @@ func _cast_process(t: float, moving: bool) -> void:
 			_end_channel()
 			message.emit("Interrupted")
 		elif t >= float(casting.end):
+			if float(casting.next) <= float(casting.end) + 0.01:
+				# A tick due right at the end still comes (Evocation's 8th at 8 s, First Aid's at
+				# 3 s): checked after the end, it was lost.
+				_channel_tick(casting.a, casting.center)
 			_end_channel()
 		elif casting.a.id in ["drain_life", "arcane_missiles", "mind_flay"] and not _drain_holds(casting.target):
 			_end_channel()                  # (the target dead, gone out of range or behind a wall)
@@ -1974,6 +2056,12 @@ var _channel_fx: Node            ## a channel's effect (SpellFx.Blizzard), stopp
 ## One tick of a channel: Blizzard hits and slows every enemy in its circle.
 func _channel_tick(a: Dictionary, c: Vector3) -> void:
 	match a.id:
+		"first_aid":
+			# First Aid (hunter): bandaged over 3 s, a third of its heal a second (30% in all).
+			var fa := roundi(stats.max_hp * float(a.heal) / float(a.channel) * float(a.tick))
+			stats.heal(fa)
+			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % fa, Color(0.4, 1, 0.4), 40, self)
+			Audio.sfx("heal", -6.0)
 		"evocation":
 			# Tick k of 8 gives k/36 of EVOCATION (36 = 1+2+...+8): little at first, most at the end.
 			casting.n = int(casting.get("n", 0)) + 1
@@ -2256,7 +2344,7 @@ func _sudden_death(e: Enemy) -> void:
 		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * (0.3 if trash else 0.1))), false, stats)
 	if not e.stats.dead and low:
 		e.stats.take_damage(e.stats.hp, false, stats)
-		World.float_text(e.global_position + Vector3(0, 2.0, 0), "Sudden Death", Color(1.0, 0.3, 0.2), 40, e)
+		World.float_text(World.text_point(e), "Sudden Death", Color(1.0, 0.3, 0.2), 40, e)
 		Audio.sfx("crit", -2.0)
 
 
@@ -2289,7 +2377,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	var helpless := e.stats.stunned() or e.is_sheep()
 	var dodges := randf() < 0.5 if e.is_flying() else (randf() < e.stats.dodge_chance and to_me.dot(-e.global_transform.basis.z) > 0.0)
 	if not no_miss and not helpless and dodges:
-		World.float_text(e.global_position + Vector3(0, 1.6, 0), "Dodge", Color(0.8, 0.8, 0.8), 40, e)
+		World.float_text(World.text_point(e), "Dodge", Color(0.8, 0.8, 0.8), 40, e)
 		Audio.sfx("miss")
 		overwhelm_until = Combatant.now() + 5.0
 		_combat_spec(20.0)
@@ -2303,7 +2391,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	if white and element == "Physical" and not helpless and randf() < Combatant.glance_chance(lv):
 		r.amount = maxi(1, roundi(r.amount * Combatant.glance_mult(lv)))
 		r.crit = false
-		World.float_text(e.global_position + Vector3(0, 2.3, 0), "Glancing", Color(0.75, 0.75, 0.7), 26, e)
+		World.float_text(World.text_point(e), "Glancing", Color(0.75, 0.75, 0.7), 26, e)
 	if stats.has_buff("holy_seal"):
 		# Holy Seal (paladin): every physical hit adds a Holy hit of power 20.
 		var hs := stats.roll_damage_elem(e.stats, 20.0, "Holy")
@@ -2325,6 +2413,10 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 
 ## Rogue: the first hit out of stealth deals 50% more.
 const CONCUSSIVE_TIME := 4.0
+const CONCUSSIVE_STACKS := 3
+const BEAR_TRAP_TIME := 6.0
+const MULTISHOT_TARGETS := 3         ## Multishot: the target and the 2 enemies nearest it
+const MULTISHOT_REACH := 10.0        ## m round the target it looks for the others
 
 ## An arrow (Hunter): a projectile, physical damage with the element's chart and affinity.
 func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
@@ -2346,8 +2438,13 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		if kind == "venom_arrow":
 			e.stats.add_dot("poison", 15.0, 0.04, stats)
 		if has_passive("Concussive Shots"):
-			# Every arrow slows its target by 60% for 4 s (refreshed by the next one).
-			e.stats.slow(CONCUSSIVE_TIME, 0.4, "Concussed")
+			# Every arrow slows its target by 60% for 4 s, stacking up to CONCUSSIVE_STACKS times
+			# (each stack slows what is left by 60% again: 60%, 84%, 94%); each arrow refreshes it.
+			var n := 1
+			if e.stats.slow_until > Combatant.now() and e.stats.slow_name.begins_with("Concussed"):
+				n = mini(int(e.stats.get_meta("concussed", 1)) + 1, CONCUSSIVE_STACKS)
+			e.stats.set_meta("concussed", n)
+			e.stats.slow(CONCUSSIVE_TIME, pow(0.4, n), "Concussed" if n == 1 else "Concussed ×%d" % n)
 		e.engage(), en)
 
 
@@ -2641,7 +2738,7 @@ func _extra_attack() -> void:
 		return
 	if _target_distance() > _melee_reach(target) + 0.5:
 		return
-	World.float_text(target.global_position + Vector3(0, 2.0, 0), "Extra attack", Color(0.85, 0.9, 1.0), 28, target)
+	World.float_text(World.text_point(target), "Extra attack", Color(0.85, 0.9, 1.0), 28, target)
 	stats.auto_hit = true
 	_melee_hit(Rules.swing_power(stats.swing_time), _next_attack, 1.0)
 	stats.auto_hit = false
@@ -2709,6 +2806,12 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		var e := source.body as Enemy
 		if not e.data.has("ranged") and e.global_position.distance_to(global_position) < 5.0:
 			source.take_damage(maxi(1, ceili(stats.max_hp * 0.07)), false, stats)
+	# Thrill of the Hunt (hunter perk, level 5): a melee hit taken gives +40% movement speed for
+	# 3 s (renewed by the next), to get out of reach again.
+	if has_passive("Thrill of the Hunt") and not stats.ticking and source and source.body is Enemy and not source.dead:
+		var te := source.body as Enemy
+		if not te.data.has("ranged") and te.global_position.distance_to(global_position) < 5.0:
+			stats.add_buff("thrill_of_the_hunt", 3.0, {"speed": 1.4})
 	World.float_text(global_position + Vector3(0, 2.0, 0), "-%d" % amount, Color(1, 0.3, 0.25), 60 if crit else 44, self, crit)
 	# Enrage (level 3): a crit taken, or 30% on any hit, gives +25% damage for 12 s.
 	if has_passive("Enrage") and (crit or randf() < 0.3):
@@ -2732,6 +2835,153 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		var de := source.body as Enemy
 		if not de.data.has("ranged") and de.global_position.distance_to(global_position) < 5.0:
 			source.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
+
+
+## The hunter's beast (level 6: Tame Beast, Call, Dismiss, Revive, Abandon Beast): one at a time,
+## a wild beast tamed in a 5 s cast. It is an Enemy under his control for good (Enemy.make_pet):
+## out (at his side), dismissed (gone till called) or dead (till revived); saved with the hero
+## (pet_kind, pet_state, pet_hp). Wherever he goes it comes along (into dungeons, to the town
+## he wakes in), and it takes his level and his gear's stats as they change.
+const TAMEABLE := ["wolf", "snow_wolf", "dire_wolf", "boar", "bear", "spider", "scorpion", "scarab",
+	"sand_snake", "cobra", "crab", "gryphon"]
+const PET_REVIVE_HP := 0.5          ## of its health, revived
+const PET_CATCH_UP := 35.0          ## m: farther (a teleport, a dungeon door) it is brought to him
+var pet: Enemy
+var pet_kind := ""                  ## the beast's kind (EnemyData), "" none
+var pet_state := ""                 ## "out", "dismissed", "dead"
+var pet_hp := 1.0                   ## its health (share) while not out, and in the save
+var _pet_sync := 0.0
+var _pet_level := -1
+var _pet_gear := {}
+
+
+func _pet_name() -> String:
+	return String(EnemyData.get_kind(pet_kind).get("name", "beast")).to_lower() if pet_kind != "" else "beast"
+
+
+## Why a beast ability can't be used now ("" if it can, or for other abilities).
+func _pet_problem(a: Dictionary) -> String:
+	match a.id:
+		"tame_beast":
+			if pet_kind != "":
+				return "You already have a beast"
+			if target == null or target.stats.dead:
+				return "No target"
+			if not target.kind in TAMEABLE or target.champion != "" or target.rank != "" or target.controller != null or target.summoned:
+				return "Can't tame that"
+			if target.stats.level > stats.level:
+				return "Too strong to tame"
+		"call_beast":
+			if pet_kind == "":
+				return "You have no beast"
+			if pet_state == "dead":
+				return "Your beast is dead"
+			if pet_state == "out":
+				return "Your beast is already here"
+		"dismiss_beast":
+			if pet_kind == "" or pet_state != "out":
+				return "No beast to dismiss"
+		"abandon_beast":
+			if pet_kind == "":
+				return "You have no beast"
+		"revive_beast":
+			if pet_state != "dead":
+				return "Your beast isn't dead" if pet_kind != "" else "You have no beast"
+	return ""
+
+
+## Tame Beast's end: the wild one gone, its tame twin (his level) in its place.
+func _tame(e: Enemy) -> void:
+	if not is_instance_valid(e) or e.stats.dead:
+		return
+	pet_kind = e.kind
+	var at := e.global_position
+	var yaw := e.rotation.y
+	e.vanish_tamed()
+	_pet_out(at, 1.0)
+	pet.rotation.y = yaw
+	SpellFx.impact(pet.aim_point(), "Nature", 0.8)
+	Audio.sfx("heal", -4.0, 0.8)
+	message.emit("You have tamed the %s!" % _pet_name())
+
+
+## A spot beside the hunter for his beast to appear at.
+func _pet_spot() -> Vector3:
+	var at := global_position - global_basis.z * 1.5 + global_basis.x * 1.2
+	at.y = global_position.y if World.dungeon else World.height_at(at.x, at.z)
+	return at
+
+
+## The beast out at `at` with `frac` of its health (a new body: called or after a load).
+func _pet_out(at: Vector3, frac: float) -> void:
+	_pet_remove()
+	var e := Enemy.new()
+	e.setup(pet_kind, stats.level, at)
+	e.prepare()
+	World.root.add_child(e)
+	e.global_position = at
+	e.home = at
+	World.enemies.append(e)
+	e.make_pet(self)
+	e.stats.hp = clampi(roundi(e.stats.max_hp * frac), 1, e.stats.max_hp)
+	pet = e
+	pet_state = "out"
+	pet_hp = frac
+	_pet_level = -1
+
+
+## Its body gone from the world (both enemy lists: the dungeon keeps the outdoor one aside).
+func _pet_remove() -> void:
+	if not is_instance_valid(pet):
+		pet = null
+		return
+	World.enemies.erase(pet)
+	if World.dungeon:
+		World.dungeon._outdoor_enemies.erase(pet)
+	if target == pet:
+		set_target(null)
+	pet.queue_free()
+	pet = null
+
+
+## Every frame (hunters): out after a load; in the enemy list wherever he is; brought to him
+## when left far behind; his level and gear passed on; its death noticed.
+func _pet_process() -> void:
+	if pet_kind == "":
+		return
+	if pet_state == "out" and not is_instance_valid(pet):
+		if is_on_floor() and Engine.get_physics_frames() > 30:
+			_pet_out(_pet_spot(), pet_hp)            # (after a load, or its body lost)
+		return
+	if not is_instance_valid(pet):
+		return
+	if not World.enemies.has(pet):
+		World.enemies.append(pet)
+	if pet_state == "out" and pet.stats.dead:
+		pet_state = "dead"
+		pet_hp = 0.0
+		message.emit("Your %s has died." % _pet_name())
+		return
+	if pet_state != "out":
+		return
+	pet_hp = float(pet.stats.hp) / float(maxi(1, pet.stats.max_hp))
+	if OS.get_cmdline_user_args().has("--pet-log") and Engine.get_physics_frames() % 120 == 0:
+		if OS.get_cmdline_user_args().has("--pet-die") and Engine.get_physics_frames() > 1400 and not has_meta("pet_died"):
+			set_meta("pet_died", true)
+			pet.stats.take_damage(pet.stats.hp, false, null)      # test: the beast falls (once)
+		print("PET %s level %d hp %d/%d atk %.0f def %.0f swing %.2f dist %.1f foe %s state %d" % [pet_kind, pet.stats.level, pet.stats.hp, pet.stats.max_hp, pet.stats.attack, pet.stats.defense, pet.stats.swing_time, pet.global_position.distance_to(global_position), pet._foe.kind if is_instance_valid(pet._foe) else "-", pet.state])     # test
+	var off := pet.global_position - global_position
+	if Vector2(off.x, off.z).length() > PET_CATCH_UP or absf(off.y) > 8.0:
+		var at := _pet_spot()
+		pet.global_position = at
+		pet.home = at
+	var t := Combatant.now()
+	if t >= _pet_sync:
+		_pet_sync = t + 1.0
+		if stats.level != _pet_level or stats.gear != _pet_gear:
+			_pet_level = stats.level
+			_pet_gear = stats.gear.duplicate()
+			pet.sync_pet()
 
 
 ## Imp Swarm (warlock, level 12): in combat an imp comes every IMP_EVERY s (the first at
@@ -2834,7 +3084,7 @@ func psychosis_spread(dead: Enemy) -> void:
 		if e.global_position.distance_to(dead.global_position) < PSYCHOSIS_REACH:
 			mind_pain(e)
 			SpellFx.impact(e.aim_point(), "Dark", 0.6)
-			World.float_text(e.global_position + Vector3(0, 2.2, 0), "Mass Psychosis", SpellFx.SHADOW, 24, e)
+			World.float_text(World.text_point(e), "Mass Psychosis", SpellFx.SHADOW, 24, e)
 
 
 ## Plaguebringer (warlock, level 6): an enemy dying with the hero's Wither or Siphon Life on it
@@ -2859,7 +3109,7 @@ func plague_spread(dead: Enemy, ids: Array) -> void:
 		for id: String in ids:
 			warlock_dot(e, id)
 		SpellFx.impact(e.global_position + Vector3(0, 1.0, 0), "Dark", 0.8)
-		World.float_text(e.global_position + Vector3(0, 2.2, 0), "Plaguebringer", Color(0.6, 0.9, 0.4), 26, e)
+		World.float_text(World.text_point(e), "Plaguebringer", Color(0.6, 0.9, 0.4), 26, e)
 
 
 ## Who killed the hero, for the message and the banner: a champion or boss by name, anything
@@ -2969,7 +3219,7 @@ func _strike_near(at: Vector3, skip: Enemy, power: float, extra: float) -> void:
 	best.engage()
 	flurries += 1
 	if not has_passive("Blade Flurry"):
-		World.float_text(best.global_position + Vector3(0, 2.0, 0), "Rampage", Color(0.85, 0.9, 1.0), 28, best)     # (Blade Flurry's too often to announce)
+		World.float_text(World.text_point(best), "Rampage", Color(0.85, 0.9, 1.0), 28, best)     # (Blade Flurry's too often to announce)
 	_sudden_death(best)
 	Audio.hit(weapon_sound(), r.crit, -4.0, best.surface())
 
@@ -3591,7 +3841,19 @@ func _cc_process() -> void:
 	_cc_text.text = "%s  %.1f" % [what, maxf(left, 0.0)]
 
 
+## The camera's zoom into the settings a second after the last change (not at every wheel step).
+func _keep_zoom(now := false) -> void:
+	if _zoom_save_at > 0.0 and (now or Combatant.now() >= _zoom_save_at):
+		_zoom_save_at = 0.0
+		if not is_equal_approx(zoom, _zoom_saved):
+			_zoom_saved = zoom
+			GameMenu.save_zoom(zoom)
+
+
 func _process(dt: float) -> void:
+	_keep_zoom()
+	if cls == "hunter":
+		_pet_process()
 	_cc_process()
 	_hover_process(dt)
 	_ground_tilt(dt)

@@ -1095,6 +1095,50 @@ static func bind_feet(body: Node3D, duration: float, kind: String, size := 1.0) 
 			tw.tween_property(sp, "scale", Vector3.ONE, 0.15).set_delay(i * 0.012)
 			tw.tween_interval(maxf(0.1, duration - 0.5))
 			tw.tween_property(sp, "scale", Vector3.ONE * 0.01, 0.3)
+	elif kind == "trap":
+		# A bear trap (hunter): a ring of dark steel jaws round the feet, the teeth snapping up and
+		# in, shut on the legs for as long as it holds; then they fall open.
+		var steel := StandardMaterial3D.new()
+		steel.albedo_color = Color(0.55, 0.55, 0.58)
+		steel.metallic = 0.6
+		steel.roughness = 0.35
+		var r := 0.4 * size
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = r - 0.035 * size
+		tm.outer_radius = r + 0.035 * size
+		tm.rings = 24
+		tm.ring_segments = 6
+		ring.mesh = tm
+		ring.material_override = steel
+		ring.position.y = 0.08
+		n.add_child(ring)
+		for side: float in [-1.0, 1.0]:
+			var jaw := Node3D.new()
+			jaw.position.y = 0.08
+			n.add_child(jaw)
+			for i in 7:
+				var a := (PI * (i + 0.5) / 7.0) * side
+				var out := Vector3(cos(a), 0, sin(a))
+				var tooth := shard(Color(0.6, 0.6, 0.62), 0.3 * size, 0.045 * size, 4, 0.2, 1.0)
+				for mi: MeshInstance3D in tooth.find_children("*", "MeshInstance3D", true, false):
+					mi.material_override = steel
+				tooth.position = out * r
+				# Pointing up and in (shut) from lying flat, outward (open).
+				var shut := Basis.looking_at((Vector3.UP * 1.2 - out).normalized(), out)
+				var open := Basis.looking_at(out, Vector3.UP)
+				tooth.basis = open
+				jaw.add_child(tooth)
+				var tw := tooth.create_tween()
+				tw.tween_property(tooth, "basis", shut, 0.09).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+				tw.tween_interval(maxf(0.1, duration - 0.45))
+				tw.tween_property(tooth, "basis", open, 0.3)
+		var spark := particles(14, 0.35, 0.05, Color(1.0, 0.85, 0.5, 1.0), Color(1.0, 0.5, 0.2), true, 70.0, Vector2(1.5, 3.0), Vector3(0, -6.0, 0), 0.1 * size)
+		spark.one_shot = true
+		spark.explosiveness = 1.0
+		spark.position.y = 0.15
+		n.add_child(spark)
+		spark.emitting = true
 	elif kind == "web":
 		# A web spread on the ground round the feet, silk drawn up round the legs.
 		var d := Decal.new()

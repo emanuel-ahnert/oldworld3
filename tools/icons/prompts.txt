@@ -62,6 +62,7 @@ steady_shot | a single wooden longbow fully drawn with an arrow nocked, aiming, 
 venom_arrow | an arrow with a green dripping poisoned tip, dark green background
 mark_prey | a red hunter's target mark crosshair glowing over a beast's eye, dark red background
 volley | many arrows raining down from the sky, brown-orange background
+multishot | three arrows flying side by side in a fan from a longbow, motion streaks, dark green background
 first_aid | a rolled linen bandage with a red cross herb, warm tan background
 # --- Shaman
 storm_bolt | a single jagged bolt of blue lightning striking down from a dark cloud, dark stormy blue background
@@ -165,3 +166,11 @@ spirit_tap | a single greenish glowing ghostly translucent spectral hand with fa
 calm_mind | a serene closed-eyed meditating face in profile with a soft glowing blue lotus of mana above the head, calm deep blue background
 dark_domain | a ring of swirling violet shadow tendrils spreading outward around a dark hooded silhouette, eerie purple glow, black background
 mass_psychosis | several dark purple skulls screaming in a spreading ring of violet shadow ripples, dark violet background
+bear_trap | a heavy iron bear trap with jagged teeth snapped shut, blood drops, dark brown background
+aimed_shot | a single arrow with a glowing crosshair over its tip, drawn bow, focused, deep blue background
+thrill_of_the_hunt | a hunter sprinting away with wind streaks, a wolf snapping behind, adrenaline, orange-green background
+tame_beast | a hunter's open hand reaching out to a calm wolf's head, a soft green glow between them, forest background
+call_beast | a hunting horn with sound waves and a wolf's silhouette answering, warm amber background
+dismiss_beast | a wolf's silhouette walking away into mist, a hand waving it off, pale grey-blue background
+revive_beast | a fallen wolf with a golden healing light rising from it, paw print, warm gold background
+abandon_beast | a broken leather collar on the ground, a wolf's paw prints leading away, dark muted background

@@ -93,6 +93,15 @@ var _stuck := -1.0               ## when it stuck in the target
 
 
 ## An arrow from `from` to the target's chest: a wooden shaft, a steel head, red fletching.
+## How high over its feet a shot strikes the target: where spells aim (Enemy.aim_point: a
+## humanoid's chest, a beast's back), else 1 m. A fixed 1 m went over a boar: the arrows stuck
+## in the air above it.
+static func aim_height(t: Node3D) -> float:
+	if t.has_method("aim_point"):
+		return maxf(0.2, t.aim_point().y - t.global_position.y)
+	return 1.0
+
+
 ## enchant: the bow's enchantment (Items.ENCHANTS): its look on the arrow in flight (EnchantFx
 ## along the shaft; the flames trail behind it) instead of on the bow.
 static func arrow(from: Vector3, p_target: Node3D, p_on_hit: Callable, enchant := "") -> Projectile:
@@ -101,7 +110,7 @@ static func arrow(from: Vector3, p_target: Node3D, p_on_hit: Callable, enchant :
 	p.on_hit = p_on_hit
 	p.speed = ARROW_SPEED
 	p._arrow = true
-	p._height = 1.0
+	p._height = aim_height(p_target)
 	if _arrow_parts.is_empty():
 		_build_arrow_parts()
 	# The model points along -Z (look_at); its tip at the node, the shaft behind it.
@@ -136,7 +145,7 @@ static func knife(from: Vector3, p_target: Node3D, p_on_hit: Callable) -> Projec
 	p.on_hit = p_on_hit
 	p.speed = KNIFE_SPEED
 	p._arrow = true
-	p._height = 1.0
+	p._height = aim_height(p_target)
 	p._spin = 0.0
 	var model: Node3D = load(KNIFE).instantiate()
 	# Turned so its long axis runs along -Z, the point (the end away from the grip, which is at
@@ -246,7 +255,8 @@ func _fly_arrow(goal: Vector3, dt: float) -> void:
 	var dir := d.normalized()
 	if d.length() < speed * dt + 0.3:
 		_hit()
-		var at := goal - dir * 0.25 + Vector3(randf_range(-0.12, 0.12), randf_range(-0.15, 0.15), 0)
+		var spread := clampf(_height / 1.3, 0.3, 1.0)      # (less on a small animal: none over its back)
+		var at := goal - dir * 0.25 + Vector3(randf_range(-0.12, 0.12), randf_range(-0.15, 0.15), 0) * spread
 		var xf := Transform3D(Basis.looking_at(dir), at)
 		reparent(target)
 		global_transform = xf.translated(dir * 0.12)     # the head sunk in

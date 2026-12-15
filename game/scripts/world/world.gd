@@ -52,6 +52,14 @@ static func diag_flag(flag: String) -> bool:
 	return OS.get_cmdline_user_args().has(flag) or OS.get_cmdline_args().has(flag)
 
 
+## Where combat text over a unit starts: just over an enemy's name plate (Enemy.text_point),
+## else 2 m up (the hero).
+static func text_point(n: Node3D) -> Vector3:
+	if n.has_method("text_point"):
+		return n.text_point()
+	return n.global_position + Vector3(0, 2.0, 0)
+
+
 static func float_text(pos: Vector3, text: String, color: Color, size := 48, follow: Node3D = null, sticky := false) -> void:
 	if root == null:
 		return

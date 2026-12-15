@@ -73,6 +73,8 @@ extends Node3D
 ##   --no-ssao         test: no contact shade (before/after shots)
 ##   --storm [L]       test: the zone's weather at once (sandstorm, rain; level L, default 1), and it stays
 ##   --no-storm        test: no weather (no sandstorms, no rain)
+##   --pet-log         test (hunter): the beast's level, health, stats, distance and foe every 2 s;
+##                     --pet-die: it falls once, after about 12 s
 ##   --no-quests       test: drop every quest after 3 s (the minimap's dots in their own colours)
 ##   --house-view FILE test: a camera on a plank panel of the first house of that model in the
 ##                     zone (Placement.add_planks); --panel N which one, --house-dist M how far
@@ -928,6 +930,11 @@ func _apply_save(d: Dictionary) -> void:
 	if oc is Array:
 		for k in oc:
 			player.opened_chests[String(k)] = true
+	var pet = d.get("pet", {})
+	if pet is Dictionary and String(pet.get("kind", "")) != "" and EnemyData.KINDS.has(String(pet.kind)):
+		player.pet_kind = String(pet.kind)        # (the hunter's beast: out again by him once he stands: _pet_process)
+		player.pet_state = String(pet.get("state", "dismissed"))
+		player.pet_hp = clampf(float(pet.get("hp", 1.0)), 0.0, 1.0)
 	var ps = d.get("potion_stock", {})
 	if ps is Dictionary:
 		player.potion_stock = ps

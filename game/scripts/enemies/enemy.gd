@@ -331,6 +331,15 @@ func aim_point() -> Vector3:
 	return _model.global_position + Vector3(0, _aim_h, 0)
 
 
+## Where combat text over it starts (World.text_point): just over its name plate, whatever
+## its height (a giant's, a floating spirit's), not in it or under it.
+const TEXT_OVER_PLATE := 0.3
+func text_point() -> Vector3:
+	if nameplate:
+		return nameplate.global_position + Vector3(0, TEXT_OVER_PLATE, 0)
+	return global_position + Vector3(0, 2.0, 0)
+
+
 ## Where its head is, for effects on the mind (Mind Pain, Mind Blast, Mind Flay): a humanoid's
 ## head; on a creature near the top and toward its front (a beast's head, not its back).
 func head_point() -> Vector3:
@@ -654,6 +663,8 @@ func respawn_soon() -> void:
 
 
 func plate_name() -> String:
+	if pet_of:
+		return "%s  (Pet)" % data.name
 	if rank == "boss":
 		return "%s  (%s Boss)" % [champion, modifier] if modifier != "" else "%s  (Boss)" % champion
 	if rank == "champion":
@@ -730,6 +741,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if humanoid and humanoid.panicking != is_feared():
 		humanoid.set_panic(is_feared())
+	if pet_of and state != State.CHASE:
+		state = State.CHASE                       # (a pet is always at its hunter's side: no idling, no going home)
 	var want := Vector3.ZERO
 	var speed := 0.0
 	match state:
@@ -1310,14 +1323,18 @@ func _social_peers() -> Array:
 ## The hero vanished (the rogue's Vanish): it lost him and goes back where it came from, the
 ## way it does when it gives up a chase (no "Evade", the hero keeps it targeted).
 func lose_hero() -> void:
+	if pet_of:
+		return
 	_rush_end()
 	state = State.RETURN
 
 
 func _go_home() -> void:
+	if pet_of:
+		return
 	_rush_end()
 	if state != State.RETURN:
-		World.float_text(global_position + Vector3(0, 2.0, 0), "Evade", Color(0.85, 0.85, 0.85), 32, self)
+		World.float_text(text_point(), "Evade", Color(0.85, 0.85, 0.85), 32, self)
 	state = State.RETURN
 	# Evading: the hero lets go of it (target and auto-attack), like in WoW.
 	var p := World.player
@@ -2277,7 +2294,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		if amount > 0 and stats.buffs.has(cc):
 			stats.buffs.erase(cc)            # so does any damage a Gouge or a Sap
 			stats.stun_until = Combatant.now()
-			World.float_text(global_position + Vector3(0, 2.0, 0), "%s broken" % String(cc).capitalize(), Color(0.85, 0.85, 0.85), 28, self)
+			World.float_text(text_point(), "%s broken" % String(cc).capitalize(), Color(0.85, 0.85, 0.85), 28, self)
 	if OS.get_cmdline_user_args().has("--dmg-log"):
 		print("DMG %d %s t=%.2f" % [amount, "white" if stats.last_hit_auto else "yellow", Combatant.now()])      # test
 	_last_hurt = Combatant.now()
@@ -2285,7 +2302,7 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		# Thorns: 15% of melee damage goes back to the attacker.
 		source.take_damage(maxi(1, amount * 15 / 100), false, stats)
 	_flinch = 1.0
-	World.float_text(global_position + Vector3(0, 1.8 * float(data.get("scale", 1.0)) if humanoid else maxf(1.3, nameplate.position.y - 0.6), 0), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
+	World.float_text(text_point(), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
 	if state == State.IDLE:
 		engage()
 	if humanoid and randf() < 0.35:
@@ -2354,7 +2371,8 @@ func _on_died(killer: Combatant) -> void:
 	# Killed by one under the priest's Mind Control: his kill (experience, loot, quests).
 	if killer and killer.body is Enemy and (killer.body as Enemy).controller != null:
 		killer = (killer.body as Enemy).controller.stats
-	_drop_control()
+	if pet_of == null:
+		_drop_control()
 	state = State.DEAD
 	_rush_end()
 	if humanoid:
@@ -2385,7 +2403,7 @@ func _on_died(killer: Combatant) -> void:
 	if killer and killer.body is Player and not guard_hit:
 		(killer.body as Player).on_kill(self)
 	elif guard_hit:
-		World.float_text(global_position + Vector3(0, 2.0, 0), "Guards' kill", Color(0.7, 0.7, 0.7), 32, self)
+		World.float_text(text_point(), "Guards' kill", Color(0.7, 0.7, 0.7), 32, self)
 
 
 ## Mind Control (priest, level 7): `controller` the priest it fights for, or null. It goes for
@@ -2400,6 +2418,66 @@ var _mc_pick := 0.0
 const MC_FOLLOW := 3.5              ## m from the priest it keeps, with nothing to fight
 const MC_REACH := 30.0              ## m from the priest it looks for enemies
 const MC_DRAW := 0.35               ## chance an enemy it strikes turns on it
+const MC_POWER := 1.5               ## its damage and attack speed while controlled
+
+## A hunter's tamed beast (Tame Beast, Player.pet): it fights for him as under Mind Control
+## (controller), but for good: it follows him everywhere, never goes home or respawns, attacks
+## PET_ATTACK_SPEED times as fast, and takes his level and the stats of his gear
+## (sync_pet). Dead, it lies until revived (revive_pet).
+var pet_of: Player
+const PET_ATTACK_SPEED := 1.5
+
+
+func make_pet(p: Player) -> void:
+	pet_of = p
+	controller = p
+	no_respawn = true
+	_foe = null
+	guard_foe = null
+	state = State.CHASE
+	stats.swing_time = float(data.swing) / PET_ATTACK_SPEED
+	sync_pet()
+	if _plate_name:
+		_plate_name.text = plate_name()
+	if _plate_bar:
+		_plate_bar.set_instance_shader_parameter("color", plate_color())
+
+
+## The hunter's level and his gear's stats (not its mana), health kept in proportion.
+func sync_pet() -> void:
+	if pet_of == null or not is_instance_valid(pet_of):
+		return
+	var frac := float(stats.hp) / float(maxi(1, stats.max_hp))
+	stats.level = pet_of.stats.level
+	var g: Dictionary = pet_of.stats.gear.duplicate()
+	g.erase("mana")
+	stats.gear = g
+	stats.recompute()
+	if not stats.dead:
+		stats.hp = clampi(roundi(frac * stats.max_hp), 1, stats.max_hp)
+
+
+## Back on its feet at `at` with `frac` of its health (Revive Beast).
+func revive_pet(at: Vector3, frac: float) -> void:
+	_respawn()
+	global_position = at
+	home = at
+	stats.hp = clampi(roundi(stats.max_hp * frac), 1, stats.max_hp)
+	nameplate.visible = true
+	make_pet(pet_of)
+
+
+## A wild one tamed: it is gone from where it stood (its tame twin takes its place, Player); it
+## comes back in time as any slain monster does, with no kill, loot or experience for anyone.
+func vanish_tamed() -> void:
+	_drop_control()
+	_rush_end()
+	stats.dead = true
+	state = State.DEAD
+	_died_at = Combatant.now()
+	visible = false
+	nameplate.visible = false
+	collision_layer = 0
 
 
 func can_mind_control() -> bool:
@@ -2417,7 +2495,7 @@ func mind_control(p: Player) -> void:
 		end_polymorph()
 	state = State.CHASE
 	_swing_at = Combatant.now() + 0.5
-	stats.add_buff("mind_control", 3600.0, {})
+	stats.add_buff("mind_control", 3600.0, {"damage": MC_POWER, "attack_speed": MC_POWER})     # (on his side it fights harder)
 	if _plate_bar:
 		_plate_bar.set_instance_shader_parameter("color", plate_color())
 	# A swirl of shadow over its head, as long as it lasts.
@@ -2427,16 +2505,16 @@ func mind_control(p: Player) -> void:
 	add_child(_mc_fx)
 	_mc_fx.global_position = aim_point() + Vector3(0, 0.55 * float(data.get("scale", 1.0)), 0)
 	SpellFx.impact(aim_point(), "Dark", 0.9)
-	World.float_text(global_position + Vector3(0, 2.2, 0), "Mind Control", SpellFx.SHADOW, 32, self)
+	World.float_text(text_point(), "Mind Control", SpellFx.SHADOW, 32, self)
 
 
 ## The fight over: it is itself again and goes back where it came from (no "Evade").
 func release_control() -> void:
-	if controller == null:
+	if controller == null or pet_of:
 		return
 	_drop_control()
 	if not stats.dead:
-		World.float_text(global_position + Vector3(0, 2.2, 0), "Freed", Color(0.8, 0.8, 0.8), 28, self)
+		World.float_text(text_point(), "Freed", Color(0.8, 0.8, 0.8), 28, self)
 		state = State.RETURN
 
 
@@ -2457,6 +2535,8 @@ func _drop_control() -> void:
 
 
 func _mc_valid(e: Enemy) -> bool:
+	if pet_of and is_instance_valid(e) and (not World.enemies.has(e) or e.global_position.distance_to(pet_of.global_position) > MC_REACH):
+		return false                    # (a pet: only a foe where the hunter is, not one left outside a dungeon)
 	return e != null and is_instance_valid(e) and e != self and e.controller == null and not e.stats.dead \
 		and e.state != State.DEAD and e.visible and not e.is_sheep()
 
@@ -2464,8 +2544,8 @@ func _mc_valid(e: Enemy) -> bool:
 ## Its foe: the priest's target, else the one it fights, else the nearest enemy in the fight.
 func _mc_pick_foe() -> Enemy:
 	var tg = controller.target
-	if tg is Enemy and _mc_valid(tg):
-		return tg
+	if tg is Enemy and _mc_valid(tg) and (pet_of == null or tg.state == State.CHASE):
+		return tg                                  # (a pet: only one in the fight, not any he looks at)
 	if _mc_valid(_foe) and _foe.state == State.CHASE:
 		return _foe
 	var best: Enemy = null
@@ -2473,7 +2553,7 @@ func _mc_pick_foe() -> Enemy:
 	for o in World.enemies:
 		if not _mc_valid(o) or o.state != State.CHASE or o.global_position.distance_to(controller.global_position) > MC_REACH:
 			continue
-		var d := o.global_position.distance_to(global_position)
+		var d := o.global_position.distance_to(controller.global_position if pet_of else global_position)     # (a pet: nearest the hunter, like the imps)
 		if d < best_d:
 			best_d = d
 			best = o
@@ -2483,9 +2563,12 @@ func _mc_pick_foe() -> Enemy:
 ## The way it goes and how fast, under Mind Control: [direction, speed].
 func _mc_move(dt: float, t: float) -> Array:
 	if not is_instance_valid(controller) or controller.stats.dead:
+		if pet_of:
+			return [Vector3.ZERO, 0.0]           # (a pet waits by its fallen hunter)
 		release_control()
 		return [Vector3.ZERO, 0.0]
-	stats.mark_combat()
+	if pet_of == null:
+		stats.mark_combat()                       # (a pet out of a fight heals like the hunter)
 	if stats.stunned():
 		return [Vector3.ZERO, 0.0]
 	if t >= _mc_pick or not _mc_valid(_foe):
@@ -2500,6 +2583,7 @@ func _mc_move(dt: float, t: float) -> Array:
 			return [to.normalized(), run * (1.3 if to.length() > 10.0 else 1.0)]
 		return [Vector3.ZERO, 0.0]
 	controller.stats.mark_combat()                # (his fight goes on while it fights)
+	stats.mark_combat()
 	var tf := _foe.global_position - global_position
 	tf.y = 0.0
 	var reach := float(data.reach) + 0.45 + float(_foe.data.get("radius", 0.5))

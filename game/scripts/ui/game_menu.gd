@@ -89,6 +89,21 @@ static func load_daynight() -> bool:
 
 
 ## Weather (sandstorms, rain, snow) on or off.
+## The camera's distance (mouse wheel, - and .), kept between sessions; 6 m at first.
+static func load_zoom() -> float:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) == OK:
+		return clampf(float(cfg.get_value("camera", "zoom", 6.0)), Player.ZOOM_MIN, Player.ZOOM_MAX)
+	return 6.0
+
+
+static func save_zoom(z: float) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("camera", "zoom", snappedf(z, 0.01))
+	cfg.save(SETTINGS)
+
+
 static func load_weather() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:

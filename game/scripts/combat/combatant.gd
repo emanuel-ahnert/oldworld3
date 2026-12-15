@@ -389,11 +389,11 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	if has_buff("cheat_death") and source and not ticking:
 		# After Cheat Death: every direct hit dodged (damage over time still ticks).
 		if body:
-			World.float_text(body.global_position + Vector3(0, 2.0, 0), "Dodge", Color(0.8, 0.8, 0.8), 36, body)
+			World.float_text(World.text_point(body), "Dodge", Color(0.8, 0.8, 0.8), 36, body)
 		return
 	if now() < immune_until:
 		if body:
-			World.float_text(body.global_position + Vector3(0, 2.0, 0), "Immune", Color(1, 0.95, 0.6), 36, body)
+			World.float_text(World.text_point(body), "Immune", Color(1, 0.95, 0.6), 36, body)
 		return
 	if absorb > 0:
 		var soaked := mini(absorb, amount)
@@ -408,7 +408,7 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 					SpellFx.light_rays(source.body.aim_point() if source.body.has_method("aim_point") else source.body.global_position + Vector3(0, 1.2, 0), 0.6)
 		if amount <= 0:
 			if body:
-				World.float_text(body.global_position + Vector3(0, 2.0, 0), "Absorbed", Color(0.9, 0.9, 1.0), 32, body)
+				World.float_text(World.text_point(body), "Absorbed", Color(0.9, 0.9, 1.0), 32, body)
 			return
 	if has_buff("mana_shield") and uses_mana:
 		# Mana Shield: half of the damage is soaked; its share of max health, halved, is the share
