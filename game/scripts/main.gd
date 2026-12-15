@@ -32,6 +32,14 @@ extends Node3D
 ##   --hold M          test (--fight): the group stands stunned, the hero M m away
 ##   --gear RARITY     test: wear a full set of generated gear of the hero's level
 ##   --whirl           test: Whirlwind at frame --press-at (default 100), full rage (--level 12)
+##   --walk-to X,Z     test (with --champion-log): the way the champions' reach map found from the
+##                     village to the zone-local spot X,Z (~ through water), every 6th step
+##   --walk-png PATH   test (with --champion-log): the reach map as a picture (red: out of reach)
+##   --kite            test (Labyrinth, with --dungeon): the hero runs from cell to far cell on
+##                     the route grid (looking back 2 s in every 10), the nearest 4 monsters
+##                     chasing; prints STUCK for a chaser free to move that made under 0.5 m a
+##                     second for 3 s running, KITE every 5 s (--maze-rock-only: the monsters'
+##                     maze way as before, round the rock only)
 ##   --chase-from X,Z  test: the nearest enemy starts at X,Z and chases the hero (pathfinding)
 ##   --strafe-at F     test: from frame F strafe left (ending a Whirlwind first)
 ##   --pos X,Z         start position (default: in front of the plaza)
@@ -65,6 +73,9 @@ extends Node3D
 ##   --no-ssao         test: no contact shade (before/after shots)
 ##   --storm [L]       test: the zone's weather at once (sandstorm, rain; level L, default 1), and it stays
 ##   --no-storm        test: no weather (no sandstorms, no rain)
+##   --no-quests       test: drop every quest after 3 s (the minimap's dots in their own colours)
+##   --house-view FILE test: a camera on a plank panel of the first house of that model in the
+##                     zone (Placement.add_planks); --panel N which one, --house-dist M how far
 ##   --weather-demo    test: the zone's weather round quickly, over and over (calm 25 s, rising
 ##                     8 s, 25 s at its height, clearing 8 s; soaking 12 s, drying 20 s)
 ##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
@@ -84,6 +95,11 @@ var _lineup_e: Array = []              ## test (--enemy-lineup)
 var _boulder := Vector3.INF            ## test (--boulder-test)
 var _min_hp := 1.0            ## test fights: the hero's lowest health (fraction)
 var _chaser: Enemy                ## test (--chase-from)
+var _kite_goal := Vector3.INF     ## test (--kite): the far cell the hero runs to
+var _kite_seen := {}              ## test (--kite): each chaser's position a second ago
+var _kite_stuck := 0
+var _kite_frozen := 0
+var _kite_false := 0
 var _chase_start := 0.0
 var _taken := {}              ## test fights: source -> [damage, hits, biggest hit]; "healed"
 var zones: ZoneManager
@@ -502,6 +518,9 @@ func _ready() -> void:
 		if lz and not lz.dungeons.is_empty():
 			player.quests.lair_offered[Quests.key_of(lz.cell)] = 0
 			player.quests.visit_inn(lz)
+	if args.has("no-quests"):
+		# Test: drop every quest once the zone's inn has handed them out (minimap dots unmarked).
+		get_tree().create_timer(3.0).timeout.connect(func(): player.quests.active.clear())
 	if args.has("quests-done"):
 		# Test: take on the start inn's quests and finish them; the inn visit hands them in.
 		player.quests.visit_inn(zones.zone_at(Vector3.ZERO))
@@ -1364,6 +1383,8 @@ func _process(_dt: float) -> void:
 			ev.physical_keycode = ev.keycode
 			ev.pressed = true
 			Input.parse_input_event(ev)
+	if args.has("kite") and player and World.dungeon and World.dungeon.plan.has("links"):
+		_kite_test()
 	if args.has("chase-from") and player:
 		# Test: an enemy starts at X,Z (behind an obstacle) and chases the hero standing still;
 		# prints when it arrives (pathfinding).
@@ -1909,6 +1930,33 @@ func _process(_dt: float) -> void:
 			World.set_view(1500.0, 1500.0)
 			for we in find_children("*", "WorldEnvironment", true, false):
 				(we as WorldEnvironment).environment.fog_enabled = false
+	if args.has("house-view") and player and _frame == 30:
+		# Test: the hero before the first house of this model in his zone, facing its first plank
+		# panel (Placement.add_planks), the camera behind him.
+		var tz: Zone = zones.zone_at(player.global_position)
+		for h: Node in tz.find_children("*", "Node3D", true, false):
+			if h.scene_file_path.get_file() != String(args["house-view"]):
+				continue
+			var pl: Node = h.get_node_or_null("Planks")
+			var d: Dictionary = Placement._plank_data.get(String(args["house-view"]), {}) if Placement._plank_data else {}
+			var at: Vector3 = (h as Node3D).global_position
+			var out := Vector3.FORWARD
+			if pl and not d.get("panels", []).is_empty():
+				var p0: Dictionary = d.panels[int(args.get("panel", 0)) % d.panels.size()]
+				at = (h as Node3D).to_global(Vector3(p0.c[0], p0.c[1], p0.c[2]))
+				out = ((h as Node3D).global_transform.basis * Vector3(p0.n[0], 0, p0.n[2])).normalized()
+			var stand := at + Vector3(out.x, 0, out.z).normalized() * float(args.get("house-dist", 9.0))
+			player.global_position = Vector3(stand.x, World.height_at(stand.x, stand.z) + 0.3, stand.z)
+			var to := at - stand
+			player.rotation.y = atan2(-to.x, -to.z)
+			var hcam := Camera3D.new()          # (a camera of its own: the town's houses stand close)
+			add_child(hcam)
+			var dist := float(args.get("house-dist", 9.0))
+			hcam.global_position = at + Vector3(out.x, 0, out.z).normalized() * dist + Vector3(0, dist * 0.4, 0)
+			hcam.look_at(at)
+			hcam.current = true
+			print("HOUSE-VIEW %s planks %s at %s, the hero at %s, out %s" % [h.scene_file_path.get_file(), pl != null, at, player.global_position, out])
+			break
 	if args.has("town-aerial") and player and _frame == 20:
 		# Test: straight down on the start zone's town (the plaza, the roads, the houses).
 		var tz: Zone = zones.zone_at(player.global_position)
@@ -2319,7 +2367,7 @@ func _process(_dt: float) -> void:
 			if e._wander_to.distance_to(e.global_position) > 0.8:
 				moving += 1
 		print("WANDER f%d: %d monsters, %d walking, %d against a wall, bosses at most %.1f m from their spot" % [_frame, World.dungeon.enemies.size(), moving, walled, boss_far])
-	if args.has("passives") and _frame == 5:
+	if args.has("passives") and (_frame == 5 or _frame == 60):        # (again later: the level setup slots its defaults)
 		# Test: "Name,Name,Name" slotted.
 		player.set_passive_loadout(Array(String(args.passives).split(",")))
 	if args.has("rogue-test") and player and _frame % 120 == 0 and _frame > 0:
@@ -2633,3 +2681,89 @@ func _slope_test() -> void:
 		_sl.t = t
 		_sl.mark = player.global_position
 		player.rotation.y += PI
+
+
+## Test (--kite): the hero runs through the maze to a far cell, then another; the nearest
+## monsters chase. A chaser free to move (not frozen, not in reach) that made under 0.5 m in a
+## second is reported STUCK with where it stands and where its way leads.
+func _kite_test() -> void:
+	var dg: Dungeon = World.dungeon
+	var nodes: Array = dg.plan.nodes
+	var cells := mini(nodes.size(), (dg.plan.links as Array).size())
+	if _frame == 60:
+		var near := World.enemies.filter(func(e): return is_instance_valid(e) and not e.stats.dead and e.rank != "boss")
+		near.sort_custom(func(a, b): return a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position))
+		for e: Enemy in near.slice(0, 4):
+			e.engage()
+	if _frame < 60:
+		return
+	var hp := player.global_position
+	if not _kite_goal.is_finite() or Vector2(hp.x - _kite_goal.x, hp.z - _kite_goal.z).length() < 2.0:
+		var best := -1
+		var bd := 0.0
+		for i in cells:
+			var g := dg.to_global(Vector3(nodes[i].x, 0, nodes[i].y))
+			var d := g.distance_to(hp) * randf_range(0.6, 1.0)
+			if d > bd:
+				bd = d
+				best = i
+		_kite_goal = dg.to_global(Vector3(nodes[best].x, 0, nodes[best].y))
+	var w := dg._grid_way(dg.to_local(hp), dg.to_local(_kite_goal), _kite_goal) - hp     # (the grid: the same with --maze-rock-only)
+	w.y = 0.0
+	# Every 8 s it stops and looks back for 2 s (kiting: the statues freeze while seen).
+	var back := (_frame / 60) % 10 >= 8
+	if back:
+		var near: Enemy = null
+		for e: Enemy in World.enemies:
+			if is_instance_valid(e) and e.state == Enemy.State.CHASE and (near == null or e.global_position.distance_to(hp) < near.global_position.distance_to(hp)):
+				near = e
+		if near:
+			var d := near.global_position - hp
+			player.rotation.y = atan2(-d.x, -d.z)
+	elif w.length() > 0.1:
+		player.rotation.y = atan2(-w.x, -w.z)
+	player.auto_forward = not back
+	player.stats.hp = player.stats.max_hp              # (kiting, not dying)
+	if _frame % 60 != 0:
+		return
+	var chasing := 0
+	for e: Enemy in World.enemies:
+		if not is_instance_valid(e) or e.stats.dead or e.state != Enemy.State.CHASE:
+			continue
+		chasing += 1
+		var was: Vector3 = _kite_seen.get(e, Vector3.INF)
+		_kite_seen[e] = e.global_position
+		var dist := e.global_position.distance_to(hp)
+		var run: int = _kite_seen.get(str(e.get_instance_id()), 0)
+		if was.is_finite() and not e._statue_still and dist > 3.5 and e.global_position.distance_to(was) < 0.5 and not e.stats.stunned():
+			run += 1
+		else:
+			run = 0
+		_kite_seen[str(e.get_instance_id())] = run
+		if run >= 3:
+			_kite_stuck += 1
+			var hits := []
+			for i in e.get_slide_collision_count():
+				var c := e.get_slide_collision(i)
+				hits.append("%s" % (c.get_collider() as Node).name if c.get_collider() is Node else "?")
+			print("  pushing %s, velocity %s" % [hits, Vector2(e.velocity.x, e.velocity.z).snapped(Vector2.ONE * 0.1)])
+			var way := dg.way_to(e.global_position, hp)
+			print("STUCK %ds f%d %s at %s dist %.1f way %s (%.1f m) sdf %.2f" % [run, _frame, e.kind, dg.to_local(e.global_position).snapped(Vector3.ONE * 0.1),
+				dist, dg.to_local(way).snapped(Vector3.ONE * 0.1), way.distance_to(e.global_position), dg.sdf(Vector2(dg.to_local(e.global_position).x, dg.to_local(e.global_position).z))])
+	# Frozen statues the camera can't see (a ray from the camera to its chest and head hits rock).
+	var cam := get_viewport().get_camera_3d()
+	var space := get_world_3d().direct_space_state
+	for e: Enemy in World.enemies:
+		if not is_instance_valid(e) or e.stats.dead or e.state != Enemy.State.CHASE or not e._statue_still:
+			continue
+		_kite_frozen += 1
+		var seen := false
+		for h in [1.0, 1.6]:
+			var q := PhysicsRayQueryParameters3D.create(cam.global_position, e.global_position + Vector3(0, h, 0), 1, [e.get_rid(), player.get_rid()])
+			if space.intersect_ray(q).is_empty():
+				seen = true
+		if not seen:
+			_kite_false += 1
+			print("UNSEEN-FROZEN f%d at %s dist %.1f" % [_frame, dg.to_local(e.global_position).snapped(Vector3.ONE * 0.1), e.global_position.distance_to(hp)])
+	if _frame % 300 == 0:
+		print("KITE f%d chasing %d stuck %d hero %s frozen %d of them unseen %d" % [_frame, chasing, _kite_stuck, dg.to_local(hp).snapped(Vector3.ONE), _kite_frozen, _kite_false])

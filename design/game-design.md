@@ -71,7 +71,7 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 | Right mouse drag | Orbit the camera and turn the hero with it |
 | Left + right mouse | Run forward |
 | Mouse wheel | Zoom (2–15 m) |
-| Tab | Target the nearest enemy in front; repeat to cycle |
+| Tab | Target the nearest enemy: those fighting you first (up to 40 m, any direction), then others in front within 25 m (12.5 m while you are in combat); repeat to cycle |
 | Left click on enemy | Target it |
 | 1–9 | Action bar |
 | F | Toggle auto-attack on the target |
@@ -94,6 +94,8 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 
 From Oldworld2: on death the hero respawns at the last checkpoint (inn or road shrine), fully
 healed, loses 10% of the money and the XP toward the next level (never the level itself).
+The death banner (who slew him, what he lost) shows on the spot; he lies there 9 s, then wakes
+at the checkpoint, quietly.
 Checkpoints are activated by interacting with them; they also heal fully.
 
 ## 8. Save System

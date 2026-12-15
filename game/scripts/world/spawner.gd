@@ -297,6 +297,8 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 			continue
 		if _near_dungeon(x, z):
 			continue
+		if not _walkable_to(terrain, x, z):
+			continue
 		var pos := Vector3(x, terrain.height_at(x, z), z)
 		if placed.any(func(p): return p.distance_to(pos) < MIN_GAP) or mine.any(func(p): return p.distance_to(pos) < CHAMPION_GAP):
 			continue
@@ -320,6 +322,105 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 		placed.append(pos)
 		if OS.get_cmdline_user_args().has("--champion-log"):
 			print("CHAMPION %s %d %s at %s, %.0f m out" % [Quests.key_of(zone.cell), slot, name, pos.snapped(Vector3.ONE), Vector2(x, z).length()])    # test
+
+
+## Whether the hero can get to (x, z) from the village: a flood fill over the zone on a
+## WALK_CELL m grid (made once), stepping where the ground rises no steeper than WALK_SLOPE
+## between the terrain's own samples (2 m apart), and anywhere through water (he swims: lakes,
+## rivers, the sea between islands). A champion stood on a rise ringed by cliffs, with no way up
+## (Brontes the Man-Eater); averaged over 6 m at 42° the fill still went up a ridge of 40° and
+## steeper bits (the hero walks up 45° on paper, short of it on the rough slope).
+const WALK_CELL := 4.0                 ## (two terrain samples)
+const WALK_SLOPE := 0.75               ## rise per metre (37°)
+var _walk: PackedByteArray
+var _walk_n := 0
+
+
+func _walkable_to(terrain: Terrain, x: float, z: float) -> bool:
+	if _walk.is_empty():
+		_walk_fill(terrain)
+	var i := clampi(roundi((x + Terrain.HALF) / WALK_CELL), 0, _walk_n - 1)
+	var j := clampi(roundi((z + Terrain.HALF) / WALK_CELL), 0, _walk_n - 1)
+	# (its cell or one beside it: a cell's sample may fall on a rock or a ledge beside the spot)
+	for dj: int in [0, -1, 1]:
+		for di: int in [0, -1, 1]:
+			var a := i + di
+			var b := j + dj
+			if a >= 0 and b >= 0 and a < _walk_n and b < _walk_n and _walk[b * _walk_n + a] == 1:
+				return true
+	return false
+
+
+func _walk_fill(terrain: Terrain) -> void:
+	var us := Time.get_ticks_usec()
+	var n := int(Terrain.SIZE / WALK_CELL) + 1
+	_walk_n = n
+	_walk = PackedByteArray()
+	_walk.resize(n * n)
+	var hs: PackedFloat32Array = terrain.heights       # (2 m samples: cell (i, j) is sample (2i, 2j))
+	var wet := PackedByteArray()           # 0 not known yet, 1 dry, 2 water
+	wet.resize(n * n)
+	var is_wet := func(k: int) -> bool:
+		if wet[k] == 0:
+			var x := (k % n) * WALK_CELL - Terrain.HALF
+			var z := (k / n) * WALK_CELL - Terrain.HALF
+			wet[k] = 2 if terrain.in_sea(x, z) or terrain.lake_distance(x, z) < 0.0 else 1
+		return wet[k] == 2
+	var c := roundi(Terrain.HALF / WALK_CELL)
+	var start := c * n + c
+	_walk[start] = 1
+	var queue := PackedInt32Array([start])
+	var from := PackedInt32Array()          # (test: the way back, --walk-to X,Z)
+	from.resize(n * n)
+	var head := 0
+	var rise := WALK_SLOPE * Terrain.STEP
+	var N := Terrain.N
+	while head < queue.size():
+		var k := queue[head]
+		head += 1
+		var i := k % n
+		var j := k / n
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var a: int = i + d.x
+			var b: int = j + d.y
+			if a < 0 or b < 0 or a >= n or b >= n:
+				continue
+			var o := b * n + a
+			if _walk[o] == 1:
+				continue
+			var h0 := hs[(2 * j) * N + 2 * i]
+			var hm := hs[(2 * j + d.y) * N + 2 * i + d.x]
+			var h1 := hs[(2 * b) * N + 2 * a]
+			if (absf(hm - h0) > rise or absf(h1 - hm) > rise) and not (is_wet.call(k) and is_wet.call(o)):
+				continue
+			_walk[o] = 1
+			from[o] = k
+			queue.append(o)
+	var ua := OS.get_cmdline_user_args()
+	var wi := ua.find("--walk-to")
+	if wi >= 0 and wi + 1 < ua.size():
+		var q := ua[wi + 1].split(",")
+		var k := clampi(roundi((float(q[1]) + Terrain.HALF) / WALK_CELL), 0, n - 1) * n + clampi(roundi((float(q[0]) + Terrain.HALF) / WALK_CELL), 0, n - 1)
+		var way := []
+		while _walk[k] == 1 and k != start and way.size() < 2000:
+			way.append("%d,%d%s(%.0f)" % [(k % n) * WALK_CELL - Terrain.HALF, (k / n) * WALK_CELL - Terrain.HALF, "~" if is_wet.call(k) else "", hs[(2 * (k / n)) * Terrain.N + 2 * (k % n)]])
+			k = from[k]
+		way.reverse()
+		print("WALKTO ", " ".join(way.filter(func(w): return way.find(w) % 6 == 0 or "~" in w)))
+	var pi_ := ua.find("--walk-png")            # test: the reach as a picture (grey: height, red: out of reach)
+	if pi_ >= 0 and pi_ + 1 < ua.size():
+		var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+		for k in n * n:
+			var hv := clampf((hs[(2 * (k / n)) * Terrain.N + 2 * (k % n)] + 5.0) / 90.0, 0.0, 1.0)
+			var col := Color(hv, hv, hv)
+			if is_wet.call(k):
+				col = Color(0.2, 0.35, 0.7)
+			if _walk[k] != 1:
+				col = col.lerp(Color(0.9, 0.1, 0.1), 0.55)
+			img.set_pixel(k % n, k / n, col)
+		img.save_png(ua[pi_ + 1])
+	if OS.get_cmdline_user_args().has("--champion-log"):
+		print("WALK %s %d of %d cells reachable, %.0f ms" % [Quests.key_of(zone.cell), queue.size(), n * n, (Time.get_ticks_usec() - us) / 1000.0])     # test
 
 
 ## A land's rare beasts (ZoneTypes "rare": kind -> the chance of one in a zone; the grassland's

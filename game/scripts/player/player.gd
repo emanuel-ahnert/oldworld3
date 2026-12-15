@@ -35,12 +35,12 @@ const SWING := 2.6                  ## two-handed sword swing time
 
 ## Warrior abilities (design/classes.md, section 2.2). key: action bar slot (1-based).
 const ABILITIES_WARRIOR := [
-	{"id": "heavy_strike", "name": "Heavy Strike", "key": 1, "level": 1, "rage": 15, "cd": 0.0, "power": 50.0},
-	{"id": "battle_horn", "name": "Battle Horn", "key": 2, "level": 1, "rage": 0, "cd": 30.0, "gain": 20},
+	{"id": "heavy_strike", "name": "Heavy Strike", "key": 2, "level": 1, "rage": 15, "cd": 0.0, "power": 50.0},
+	{"id": "battle_horn", "name": "Battle Horn", "key": 5, "level": 1, "rage": 0, "cd": 30.0, "gain": 20},
 	{"id": "overwhelm", "name": "Overwhelm", "key": 3, "level": 2, "rage": 5, "cd": 0.0, "power": 100.0},
-	{"id": "thunder_clap", "name": "Thunder Clap", "key": 6, "level": 4, "rage": 20, "cd": 6.0, "power": 25.0},
-	{"id": "charge", "name": "Charge", "key": 5, "level": 6, "rage": 0, "cd": 15.0, "gain": 15},
-	{"id": "rend", "name": "Rend", "key": 4, "level": 2, "rage": 10, "cd": 0.0},
+	{"id": "thunder_clap", "name": "Thunder Clap", "key": 4, "level": 4, "rage": 20, "cd": 6.0, "power": 25.0},
+	{"id": "charge", "name": "Charge", "key": 1, "level": 2, "rage": 0, "cd": 15.0, "gain": 15},
+	{"id": "rend", "name": "Rend", "key": 6, "level": 2, "rage": 10, "cd": 0.0, "any_facing": true},
 	{"id": "whirlwind", "name": "Whirlwind", "key": 7, "level": 12, "rage": 10, "cd": 60.0, "power": 40.0},
 ]
 ## Whirlwind: spins while rage lasts (WHIRL_RAGE per second, the first second paid on use),
@@ -57,7 +57,7 @@ const ABILITIES_MAGE := [
 	{"id": "ice_bolt", "name": "Ice Bolt", "key": 2, "level": 1, "mana": 24, "cd": 0.0, "cast": 2.0, "power": 55.0, "element": "Ice", "range": 30.0},
 	{"id": "frost_ring", "name": "Frost Ring", "key": 3, "level": 2, "mana": 30, "cd": 20.0, "cast": 0.0, "power": 22.0, "element": "Ice", "range": 0.0},
 	{"id": "mana_shield", "name": "Mana Shield", "key": 4, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0},
-	{"id": "ignite", "name": "Ignite", "key": 5, "level": 4, "mana": 24, "cd": 0.0, "cast": 0.0, "element": "Fire", "range": 30.0},
+	{"id": "ignite", "name": "Ignite", "key": 5, "level": 4, "mana": 24, "cd": 0.0, "cast": 0.0, "element": "Fire", "range": 30.0, "any_facing": true},
 	{"id": "blink", "name": "Blink", "key": 6, "level": 6, "mana": 15, "cd": 15.0, "cast": 0.0},
 	{"id": "fireball", "name": "Fireball", "key": 8, "level": 10, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 60.0, "element": "Fire", "range": 30.0},
 	{"id": "blizzard", "name": "Blizzard", "key": 7, "level": 8, "mana": 45, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 22.0, "element": "Ice", "range": 30.0},
@@ -100,7 +100,7 @@ const ABILITIES_ROGUE := [
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
 	{"id": "vanish", "name": "Vanish", "key": 12, "level": 5, "energy": 20, "cd": 60.0, "self": true},
-	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 15, "cd": 0.0, "power_per_cp": 27.0},
+	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 15, "cd": 0.0, "power_per_cp": 27.0, "any_facing": true},
 	{"id": "evasion", "name": "Evasion", "key": 13, "level": 6, "energy": 0, "cd": 30.0, "self": true},
 	{"id": "smoke_screen", "name": "Smoke Screen", "key": 14, "level": 7, "energy": 20, "cd": 20.0, "self": true},
 ]
@@ -109,15 +109,15 @@ const ABILITIES_ROGUE := [
 ## self: no target needed.
 const ABILITIES_PRIEST := [
 	{"id": "smite", "name": "Smite", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.8, "power": 45.0, "element": "Holy", "range": 30.0},
-	{"id": "mend", "name": "Mend", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 1.5, "heal_power": 95.0, "self": true},
+	{"id": "mend", "name": "Mend", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 2.0, "heal_power": 95.0, "self": true},
 	{"id": "holy_burst", "name": "Holy Burst", "key": 3, "level": 2, "mana": 30, "cd": 10.0, "cast": 0.0, "power": 45.0, "element": "Holy", "self": true},
-	{"id": "ward_of_light", "name": "Ward of Light", "key": 4, "level": 3, "mana": 30, "cd": 15.0, "cast": 0.0, "heal_power": 95.0, "self": true},
+	{"id": "ward_of_light", "name": "Ward of Light", "key": 4, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0, "heal_power": 95.0, "self": true},
 	{"id": "renewal", "name": "Renewal", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
 	{"id": "mind_blast", "name": "Mind Blast", "key": 7, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 75.0, "element": "Dark", "range": 30.0},
 	{"id": "mind_flay", "name": "Mind Flay", "key": 8, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 26.0, "element": "Dark", "glow": "Dark", "range": 30.0},
 	{"id": "shadowform", "name": "Shadow Form", "key": 9, "level": 6, "mana_pct": 0.5, "cd": 1.5, "cast": 0.0, "self": true},
 	{"id": "mind_control", "name": "Mind Control", "key": 10, "level": 7, "mana": 40, "cd": 30.0, "cast": 1.5, "element": "Dark", "range": 30.0},
-	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 24.0, "element": "Dark", "range": 30.0},
+	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 24.0, "element": "Dark", "range": 30.0, "any_facing": true},
 ]
 
 ## Paladin: holy melee with mana, a stun, defense and heals.
@@ -166,7 +166,7 @@ const ABILITIES_SHAMAN := [
 const ABILITIES_DRUID := [
 	{"id": "thorn_lash", "name": "Thorn Lash", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 50.0, "element": "Nature", "range": 30.0},
 	{"id": "rejuvenate", "name": "Rejuvenate", "key": 2, "level": 1, "mana": 25, "cd": 0.0, "self": true},
-	{"id": "insect_swarm", "name": "Insect Swarm", "key": 3, "level": 2, "mana": 30, "cd": 0.0, "range": 30.0, "element": "Nature"},
+	{"id": "insect_swarm", "name": "Insect Swarm", "key": 3, "level": 2, "mana": 30, "cd": 0.0, "range": 30.0, "element": "Nature", "any_facing": true},
 	{"id": "grasping_roots", "name": "Grasping Roots", "key": 4, "level": 3, "mana": 20, "cd": 12.0, "power": 30.0, "range": 30.0, "element": "Nature"},
 	{"id": "moonbeam", "name": "Moonbeam", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 55.0, "element": "Holy", "range": 30.0},
 	{"id": "bear_form", "name": "Bear Form", "key": 6, "level": 6, "mana": 30, "cd": 10.0, "self": true},
@@ -685,6 +685,7 @@ func _level_passives() -> void:
 	stats.deep_wounds = has_passive("Deep Wounds")
 	stats.master_of_arms = has_passive("Master of Arms")
 	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage perk (level 14)
+	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
 	var mm := 1.2 if has_passive("Student of the Arcane") else 1.0      # mage perk: 20% more mana
 	if mm != stats.mana_mult:
 		stats.mana_mult = mm
@@ -891,8 +892,10 @@ func enemy_at(screen_pos: Vector2) -> Enemy:
 ## Tab: the nearest enemy in the fight first, then the nearest in front; repeated presses cycle.
 const TAB_IDLE := 25.0
 func _tab_target() -> void:
-	# Enemies fighting the hero first (nearest first, any direction within 40 m); the rest only
-	# when nearer than TAB_IDLE m and in front. Far ones not in the fight are left out.
+	# Enemies fighting the hero first (nearest first, any direction within 40 m, so far casters
+	# stay reachable); the rest only when nearer than TAB_IDLE m (half that while the hero is in
+	# combat, so Tab doesn't wander off to bystanders) and in front.
+	var idle_range := TAB_IDLE * (0.5 if stats.in_combat() else 1.0)
 	var fwd := -global_transform.basis.z
 	var cands: Array = []
 	for e in World.enemies:
@@ -906,7 +909,7 @@ func _tab_target() -> void:
 				continue
 			cands.append([d.length(), e])
 			continue
-		if d.length() > TAB_IDLE or (d.length() > 3.0 and fwd.angle_to(d.normalized()) > deg_to_rad(75)):
+		if d.length() > idle_range or (d.length() > 3.0 and fwd.angle_to(d.normalized()) > deg_to_rad(75)):
 			continue
 		cands.append([d.length() + 1000.0, e])          # after every one in the fight
 	if cands.is_empty():
@@ -1171,7 +1174,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		if d < float(a.get("min_range", 0.0)):
 			return "Too close (at least %d m)" % roundi(float(a.min_range))
 		if not a.get("any_facing", false) and not _facing_target(90.0):
-			return "You must face the target"    # (any_facing: the warlock's instant dots, behind him too)
+			return "You must face the target"    # (any_facing: the pure damage-over-time spells, behind him too)
 		if float(a.range) > 6.0 and not in_sight(global_position, target):
 			return "Target not in line of sight"         # (a wall, the dungeon's rock, a hill between)
 		if float(a.range) > 6.0 and World.smoke_blocks(global_position, target.global_position):
@@ -1187,8 +1190,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return ""
 	if d > _melee_reach(target):
 		return "Out of range"
-	if not _facing_target(75.0 if _moving() else 60.0):
-		return "You must face the target"
+	if not a.get("any_facing", false) and not _facing_target(75.0 if _moving() else 60.0):
+		return "You must face the target"    # (any_facing: Rend and Rupture, pure bleeds)
 	return ""
 
 
@@ -1234,6 +1237,9 @@ func use_ability(key: int) -> void:
 	var a := ability_by_key(key)
 	if a.is_empty():
 		return
+	if a.id == "mind_control" and _dark_domain():
+		a = a.duplicate()
+		a.cast = 0.0                     # Dark Domain: Mind Control instant in Shadow Form
 	# An attack without a target picks the nearest hostile one (preferring those in front).
 	var attack: bool = not a.get("self", false) and not a.id in NOT_ATTACKS and stats.level >= int(a.level)
 	if attack and (target == null or target.stats.dead):
@@ -1296,7 +1302,10 @@ func use_ability(key: int) -> void:
 		elif a.id == "drain_life":
 			_channel_fx = SpellFx.DrainRay.start(self, target)
 		elif a.id == "mind_flay":
-			_channel_fx = SpellFx.DrainRay.start(self, target, MIND_FLAY_BLUE)
+			_channel_fx = SpellFx.DrainRay.start(self, target, MIND_FLAY_BLUE, 1, 1.8)
+			_channel_fx.to_head = true
+			_flay_head = SpellFx.MindHead.of(target)
+			_flay_head.flaying = true
 			target.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")
 		elif a.id == "evocation":
 			casting.next = t + float(a.tick)
@@ -1369,6 +1378,42 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 	# chain into the next one the moment it goes off (its cast already took longer).
 	if a.id != "battle_horn" and float(a.get("cast", 0.0)) <= 0.0:
 		gcd_until = maxf(gcd_until, t + GCD)
+
+
+## Dark Domain (priest passive, level 14): in Shadow Form every enemy coming within
+## DOMAIN_RADIUS m gets Mind Pain (free; again each time it comes back in), and Mind Control
+## has no cast time. Neutral creatures minding their own business are left alone (not pulled
+## walking by), and those under his Mind Control.
+const DOMAIN_RADIUS := 10.0
+var _domain_in := {}                  ## the enemies inside it last frame (instance ids)
+
+
+func _dark_domain() -> bool:
+	return has_passive("Dark Domain") and stats.has_buff("shadowform") and not stats.dead
+
+
+func _domain_process() -> void:
+	if not _dark_domain():
+		_domain_in.clear()
+		return
+	var now_in := {}
+	for e: Enemy in World.enemies:
+		if not is_instance_valid(e) or e.stats.dead or not e.visible or e.controller != null:
+			continue
+		if e.global_position.distance_to(global_position) > DOMAIN_RADIUS:
+			continue
+		if e.data.behavior == "defensive" and e.state != Enemy.State.CHASE:
+			continue
+		var id := e.get_instance_id()
+		now_in[id] = true
+		if not _domain_in.has(id):
+			mind_pain(e)
+			e.engage()
+			SpellFx.impact(e.aim_point(), "Dark", 0.5)
+	_domain_in = now_in
+
+
+const MIND_BLAST_STUN := 2.0          ## s Mind Blast stuns its target
 
 
 func _stun(e: Enemy, seconds: float) -> void:
@@ -1500,16 +1545,22 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("heal", -4.0)
 		"shadowform":
 			# Shadow Form (priest, level 6): until pressed again (or death), Dark damage +10%,
-			# damage taken -10%, and 20% of the Dark damage dealt heals him (_shadow_heal).
-			stats.add_buff("shadowform", SHADOWFORM_TIME, {"dark": 1.1, "dmg_taken": 0.9})
+			# damage taken -15%, and 25% of the Dark damage dealt heals him (_shadow_heal). The
+			# light leaves him: his Ward of Light and Renewal end (the bubble fades).
+			stats.add_buff("shadowform", SHADOWFORM_TIME, {"dark": 1.1, "dmg_taken": 1.0 - SHADOWFORM_GUARD})
+			stats.absorb = 0
+			stats.absorb_reflect = 0.0
+			stats.dots.erase("renewal")
 			SpellFx.ShadowForm.start(self, stats)
 			Audio.sfx("magic", -4.0, 0.6)
 		"mind_blast":
 			# Mind Blast: no missile, a blast of dark power in the target's head (dark rays).
 			model.anim.play_shot("release")
 			SpellFx.light_rays(target.aim_point(), target.foot_size(), SpellFx.SHADOW)
-			SpellFx.impact(target.aim_point(), "Dark", 0.7)
-			_spell_hit(target, float(a.power), "Dark")
+			SpellFx.MindBurst.at(target.head_point(), target.foot_size())
+			_spell_hit(target, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast)
+			if not target.stats.dead:
+				_stun(target, MIND_BLAST_STUN)       # (reeling from it)
 			Audio.sfx("magic", -2.0, 0.7)
 			target.engage()
 		"mind_pain":
@@ -1810,10 +1861,10 @@ func _smoke_miss(e: Enemy) -> bool:
 	return false
 
 
-func _spell_hit(e: Enemy, power: float, element: String, aimed := true) -> void:
+func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 1.0) -> void:
 	if aimed and _smoke_miss(e):
 		return
-	var r := stats.roll_spell(e.stats, power, element)
+	var r := stats.roll_spell(e.stats, power, element, mult)
 	var hp0 := e.stats.hp
 	e.stats.take_damage(r.amount, r.crit, stats)
 	stats.mark_combat()
@@ -1950,7 +2001,7 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			# Mind Flay: Drain Life's ray without the healing, so harder: Dark damage every second.
 			var e: Enemy = casting.target
 			if _drain_holds(e):
-				_spell_hit(e, float(a.power), "Dark", false)
+				_spell_hit(e, float(a.power), "Dark", false, SPELL_DAMAGE.mind_flay)
 				e.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")     # 70% slower while it lasts (renewed each tick)
 				e.engage()
 		"arcane_missiles":
@@ -1983,8 +2034,12 @@ func _drain_holds(e: Variant) -> bool:
 		and not World.smoke_blocks(global_position, e.global_position)
 
 
+var _flay_head: SpellFx.MindHead      ## the Mind Flay target's head effect, while channelling
 func _end_channel() -> void:
 	casting = {}
+	if is_instance_valid(_flay_head):
+		_flay_head.flaying = false
+	_flay_head = null
 	if _channel_fx and is_instance_valid(_channel_fx):
 		_channel_fx.stop()
 	_channel_fx = null
@@ -2047,7 +2102,7 @@ func _apocalypse_process(t: float) -> void:
 		World.float_text(global_position + Vector3(0, 2.4, 0), "Apocalypse", Color(1.0, 0.45, 0.15), 30, self)
 
 
-## Soulreaper (warlock, level 16): a kill gives back 5% of health and mana and +15% damage for
+## Soulreaper (warlock, level 16): a kill gives back 5% of health and +15% damage for
 ## SOULREAPER_TIME s (Shadow Bolt brings Wither with it too: _bolt).
 const SOULREAPER_TIME := 10.0
 
@@ -2057,7 +2112,6 @@ func _soulreaper() -> void:
 		return
 	var hp := roundi(stats.max_hp * 0.05)
 	stats.heal(hp)
-	stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.05)
 	stats.add_buff("soulreaper", SOULREAPER_TIME, {"damage": 1.15})
 	World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % hp, Color(0.4, 1, 0.4), 32, self)
 
@@ -2262,7 +2316,9 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		_enchant_hit(e)                   # the main-hand weapon's enchantment
 	if power >= 40.0:
 		Audio.sfx("slash", -6.0)          # strong blows: the blade's swish over the impact
-	stats.rage = minf(100.0, stats.rage + (16.0 if r.crit else 8.0) * (1.0 if power < 40.0 else 0.0))
+	# Rage: 8 a hit, 16 a crit (32 with Rampage); none from the big rage-spending blows.
+	var crit_rage := 32.0 if has_passive("Rampage") else 16.0
+	stats.rage = minf(100.0, stats.rage + (crit_rage if r.crit else 8.0) * (1.0 if power < 40.0 else 0.0))
 	if on_hit.is_valid() and not e.stats.dead:
 		on_hit.call(e)
 
@@ -2297,7 +2353,8 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 
 ## Shadow Form (priest, level 6): a stance, on until pressed again (a very long buff).
 const SHADOWFORM_TIME := 1.0e7
-const SHADOWFORM_HEAL := 0.2
+const SHADOWFORM_HEAL := 0.25
+const SHADOWFORM_GUARD := 0.15        ## less damage taken in Shadow Form
 const HOLY_FIRE_SHARE := 0.5          ## Holy Fire: of a Holy spell hit, burning on after it
 const HOLY_FIRE_TICKS := 2           ## ... over 2 ticks of 3 s (6 s)
 const SHADOWFORM_CRIT := 0.25          ## + crit chance of his Dark spells in Shadow Form (Combatant.roll_spell)
@@ -2507,6 +2564,7 @@ func _combat_process(t: float) -> void:
 		stats.add_dot("demon_armor", 9.0, 0.01, stats, true)
 	_imp_process(t)
 	_apocalypse_process(t)
+	_domain_process()
 	_wings_process()
 	if target and (target.stats.dead or not target.visible):
 		set_target(null)
@@ -2727,6 +2785,9 @@ func _fel_stamina() -> void:
 ## The warlock's damage over time: id -> [ticks (of Combatant.TICK s), spell power per tick,
 ## drains (heals the warlock by as much)]. Dark spell damage like a bolt's, rolled once when it
 ## lands (a share of the target's max health made big enemies melt as fast as small ones).
+## Damage tuned per spell, on the whole roll (a change of power alone moved little: the damage
+## formula's flat part outweighs a small power's). Tooltips: the {spell:P:Element:M} tokens.
+const SPELL_DAMAGE := {"mind_blast": 1.3, "mind_flay": 1.3, "mind_pain": 1.3}
 const WARLOCK_DOTS := {"wither": [10, 14.0, false], "siphon_life": [5, 18.0, true]}
 const PLAGUE_REACH := 10.0         ## m: Plaguebringer spreads to enemies this near the one that died
 const PLAGUE_TARGETS := 2
@@ -2746,7 +2807,7 @@ func _poison_blade(e: Enemy) -> void:
 ## Wither or Siphon Life on `e`, its full duration (cast, or spread by Plaguebringer).
 func warlock_dot(e: Enemy, id: String) -> void:
 	var d: Array = WARLOCK_DOTS[id]
-	var per_tick: int = stats.roll_spell(e.stats, float(d[1]), "Dark").amount
+	var per_tick: int = stats.roll_spell(e.stats, float(d[1]), "Dark", float(SPELL_DAMAGE.get(id, 1.0))).amount
 	e.stats.add_dot_amount(id, int(d[0]), per_tick, stats, bool(d[2]))
 	e.engage()
 
@@ -2755,8 +2816,9 @@ func warlock_dot(e: Enemy, id: String) -> void:
 ## its power (Magic, the target's Resistance; in Shadow Form its crit chance).
 func mind_pain(e: Enemy) -> void:
 	var a := ability_by_id("mind_pain")
-	e.stats.add_dot_amount("mind_pain", 8, stats.roll_spell(e.stats, float(a.get("power", 24.0)), "Dark").amount, stats)
+	e.stats.add_dot_amount("mind_pain", 8, stats.roll_spell(e.stats, float(a.get("power", 24.0)), "Dark", SPELL_DAMAGE.mind_pain).amount, stats)
 	e.stats.dots["mind_pain"].dark = true        # (its ticks heal him in Shadow Form: Combatant)
+	SpellFx.MindHead.of(e)                        # (the thorn crown at its head, while it lasts)
 	e.engage()
 
 
@@ -2826,18 +2888,9 @@ func _on_died(killer: Combatant) -> void:
 	died_falling = slain_by == "" and Combatant.now() - _fell_at < 1.0
 	var how := ("You have been slain by %s." % slain_by) if slain_by != "" else ("You fell to your death." if died_falling else "You died.")
 	message.emit(how + " You wake up at the last checkpoint…")
-	stats.last_combat = -100.0
-	for e in World.enemies:
-		if e.state == Enemy.State.CHASE:
-			e._go_home()
-
-
-var deaths := 0
-
-
-func _respawn() -> void:
+	# Death penalty (design/game-design.md, 7): 10% of the money and the XP toward the next level,
+	# shown on the spot under the death banner (not later, waking in town).
 	deaths += 1
-	# Death penalty (design/game-design.md, 7): 10% of the money and the XP toward the next level.
 	var lost_money := money - int(money * 0.9)
 	var lost_xp := xp
 	money -= lost_money
@@ -2846,6 +2899,18 @@ func _respawn() -> void:
 	lines.append("Lost %s (10%% of your money)" % Items.money_text(lost_money) if lost_money > 0 else "No money lost")
 	lines.append("Lost %d XP (the progress toward level %d)" % [lost_xp, stats.level + 1] if lost_xp > 0 else "No XP lost")
 	death_banner.emit.call_deferred(lines)
+	stats.last_combat = -100.0
+	for e in World.enemies:
+		if e.state == Enemy.State.CHASE:
+			e._go_home()
+
+
+var deaths := 0
+const DEAD_TIME := 9.0               ## s the hero lies where he fell before waking at his checkpoint
+
+
+## After DEAD_TIME lying where he fell (the death banner and its losses shown there, _on_died).
+func _respawn() -> void:
 	stats.revive()
 	if World.dungeon:
 		World.dungeon.leave_now()          # out of the dungeon: he wakes at his checkpoint
@@ -2854,7 +2919,7 @@ func _respawn() -> void:
 	global_position = checkpoint
 	velocity = Vector3.ZERO
 	_dead_at = -1.0
-	respawned_at = Combatant.now()        # (the town's and zone's banners stay quiet: the death banner shows)
+	respawned_at = Combatant.now()
 	set_target(null)
 	model.anim.set_move("idle")
 	saved_point.emit()
@@ -2920,6 +2985,7 @@ func on_kill(e: Enemy) -> void:
 	_combat_spec(40.0)
 	if has_passive("Rampage"):
 		stats.rage = minf(100.0, stats.rage + 25.0)       # warrior (level 16): a kill fires him up
+		cooldowns.erase("charge")                          # ... Charge is ready again
 		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
 		# is done with: a kill by it strikes on in turn).
 		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
@@ -2935,8 +3001,13 @@ func on_kill(e: Enemy) -> void:
 	if has_passive("Master of Subtlety") and float(cooldowns.get("vanish", 0.0)) > Combatant.now():
 		cooldowns["vanish"] = float(cooldowns["vanish"]) - 10.0      # rogue (level 6): each kill takes 10 s off Vanish
 	if has_passive("Killing Spree"):
-		# Rogue (level 12): a kill fills the energy and gives 5 s of +50% speed and +30% damage.
+		# Rogue (level 12): a kill fills the energy, gives back 5% of health and gives 5 s of +50%
+		# speed and +30% damage.
 		stats.energy = 100.0
+		var hp := roundi(stats.max_hp * 0.05)
+		if not stats.dead and stats.hp < stats.max_hp:
+			stats.heal(hp)
+			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % hp, Color(0.4, 1, 0.4), 32, self)
 		stats.add_buff("killing_spree", KILLING_SPREE_TIME, {"damage": 1.3, "speed": 1.5})
 	var gained := Rules.enemy_xp(e.stats.level, stats.level, e.stats.tier)
 	money += e.stats.level * ({"elite": 8, "champion": 40 if e.champion != "" else 12, "boss": 60}.get(e.stats.tier, 3) as int)
@@ -3217,7 +3288,7 @@ func _physics_process(dt: float) -> void:
 	if stats.dead:
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0) if not is_on_floor() else Vector3.ZERO
 		move_and_slide()
-		if t - _dead_at > 4.0:
+		if t - _dead_at > DEAD_TIME:
 			_respawn()
 		return
 	_combat_process(t)
@@ -3283,7 +3354,7 @@ func _physics_process(dt: float) -> void:
 		# Improved Sprint (rogue, level 2): stamina lasts five times as long (Oldworld2).
 		var drain := 0.2 if has_passive("Improved Sprint") else 1.0
 		if has_passive("Superior Specimen"):
-			drain *= 0.5                # warrior perk (level 4): sprinting tires half as fast
+			drain *= 0.2                # warrior perk (level 4): sprinting tires a fifth as fast
 		if levitate():
 			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
 		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)
@@ -3490,14 +3561,14 @@ func _cc_process() -> void:
 	if _cc_node == null:
 		_cc_node = Node3D.new()
 		add_child(_cc_node)
-		_cc_node.position = Vector3(0, 2.45, 0)
+		_cc_node.position = Vector3(0, 2.75, 0)
 		_cc_icon = Sprite3D.new()
 		_cc_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_cc_icon.fixed_size = true
-		_cc_icon.pixel_size = 0.0007
+		_cc_icon.pixel_size = 0.00056
 		_cc_icon.no_depth_test = true
 		_cc_icon.render_priority = 3
-		_cc_icon.offset = Vector2(0, 120)          # (texture px) above the name
+		_cc_icon.offset = Vector2(0, 150)          # (texture px) above the name (the same gap at its smaller size)
 		_cc_node.add_child(_cc_icon)
 		_cc_text = Label3D.new()
 		_cc_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED

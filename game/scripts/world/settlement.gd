@@ -326,6 +326,7 @@ func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: floa
 	add_child(n)
 	Placement.put_on_ground(n, terrain, pos, size, yaw, by_height, 0.15)
 	Placement.add_footing(n, path)
+	Placement.add_planks(n, path)          # (wooden doors, boards and a floor where the grass showed inside)
 	if path.get_file() == "pyramid.glb":
 		Placement.add_hull_collision(n)        # its sloping sides right to the foot
 	else:

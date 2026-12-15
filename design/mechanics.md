@@ -69,7 +69,13 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
   older saves' weapons halved on loading); fists count as Damage 2. Enemies: 1. Spells don't
   use it.
 - Element: the chart from Oldworld2 (8 elements; heroes are always Physical-typed and take
-  neutral damage). Random 0.85–1.0. Other: buffs, debuffs, Enrage, gear.
+  neutral damage), but fire burns Nature ×2, Nature does ×1 against Fire (Oldworld2 had
+  Fire ×0.5 against Nature and Nature ×2 against Fire) and ×2 against Water;
+  and every effective element is ×1.25, every resisted one ×0.75 (Oldworld2: ×2 and ×0.5;
+  Nature against Air stays ×0). Random 0.85–1.0. Other: buffs, debuffs, Enrage, gear.
+- **Enemy rank** (Rules.TIER_DAMAGE, in Other): trash ×0.8, elite ×1.4, champion ×1.54,
+  dungeon boss ×1.68 (elites, champions and bosses each +40% since 0.50). Health: elites ×1.4,
+  champions ×3.5, dungeon bosses ×6.5 the kind's own.
 - **No random misses**, as in Oldworld2: hits always land unless a visible mechanic says
   otherwise (Flying dodges 50% of melee; Smoke; evade abilities).
 - **Glancing and crushing blows** (classic WoW, 5 weapon skill a level; `Combatant`), so
@@ -89,7 +95,7 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
 
 | Resource | Classes | Rules |
 |----------|---------|-------|
-| **Rage** 0–100 | Warrior | Starts at 0. Dealing damage gives rage (auto-attack hit: 8, crit: 16); taking damage gives 1 per 2% of max HP lost. Decays by 2/s out of combat |
+| **Rage** 0–100 | Warrior | Starts at 0. Dealing damage gives rage (auto-attack hit: 8, crit: 16, 32 with Rampage); taking damage gives 1 per 2% of max HP lost. Decays by 2/s out of combat |
 | Energy 0–100 | Rogue (later) | Refills 10 per 2 s |
 | Mana | Casters (later) | Abilities cost ~5–10% of max mana; regenerates 2%/s after 5 s without casting |
 

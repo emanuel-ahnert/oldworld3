@@ -511,8 +511,8 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 		# Held about the middle, the top tipped a little outward and forward (clear of the robe).
 		offset = STAFF_GRIP
 		rot = STAFF_TILT
-	elif mh != "" and key in ["weapon", "offhand"]:
-		offset = MH_GRIP * Vector3(1 if key == "weapon" else -1, 1, 1)
+	elif mh != "" and key in ["weapon", "offhand", "bow"]:
+		offset = MH_GRIP * Vector3(1 if key == "weapon" else -1, 1, 1)     # (the bow's grip too: through the hand it showed)
 	var att := _attach(h[0], path, offset, rot if rot != null else h[2], scale_f)
 	if att and path.get_file().begins_with("axe"):
 		# The axe model's blade points along its -Z: turned about the haft, the edge faces
@@ -527,6 +527,8 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 			(att.get_child(0) as Node3D).set_meta("rest", (att.get_child(0) as Node3D).transform)
 		if key == "bow":
 			var m := att.get_child(0) as Node3D
+			# At rest turned half round its length: the string between arm and body, not outside the arm.
+			m.transform.basis = m.transform.basis * Basis(Vector3.UP, PI)
 			m.set_meta("rest", m.transform)
 			m.set_meta("aim", _hold_xf(_skel.find_bone(h[0]), offset, BOW_AIM, scale_f))
 		if stowed and key in STOWABLE:

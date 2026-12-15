@@ -57,6 +57,7 @@ var affinity := 1.5                   ## Physical attacks by Physical-typed unit
 var rage := 0.0                       ## warrior resource, 0..100
 var uses_rage := false
 var regen_mult := 1.0                 ## out-of-combat regeneration factor (warriors 2x)
+var calm_regen := 1.0                 ## out-of-combat mana regeneration factor (the priest's Calm Mind: 2x)
 var dead := false
 var last_combat := -100.0
 var stun_until := 0.0
@@ -345,13 +346,13 @@ func roll_damage(target: Combatant, power: float, auto := false, extra := 1.0) -
 
 
 ## A spell hit: Magic vs. Resistance, element chart against the target's types.
-func roll_spell(target: Combatant, power: float, element: String) -> Dictionary:
+func roll_spell(target: Combatant, power: float, element: String, mult := 1.0) -> Dictionary:
 	var crit := rng.randf() < _crit_vs(target) + (0.25 if element == "Dark" and has_buff("shadowform") else 0.0)     # Shadow Form (Player.SHADOWFORM_CRIT)
 	var aff := 1.5 if element in affinities else 1.0
 	var em := Rules.element_mult(element, target.types)
 	if element == "Dark" and has_buff("shadowform"):
 		em = maxf(em, 1.0)           # Shadow Form: no resisting its shadow (undead, demons...)
-	var other: float = buff_mult("damage") * em * (buff_mult("dark") if element == "Dark" else 1.0)
+	var other: float = buff_mult("damage") * em * (buff_mult("dark") if element == "Dark" else 1.0) * mult
 	var amount := Rules.damage(level, power, magic * buff_mult("magic"), target.resistance, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit, "mult": em}
 
@@ -536,7 +537,7 @@ func _process(dt: float) -> void:
 				if d.get("drain", false) and d.source and not d.source.dead:
 					d.source.heal(d.amount)
 				if d.get("dark", false) and d.source and not d.source.dead and d.source.has_buff("shadowform"):
-					d.source.heal(maxi(1, roundi(amt * 0.2)))      # Shadow Form: a Dark tick heals its priest (Player.SHADOWFORM_HEAL)
+					d.source.heal(maxi(1, roundi(amt * Player.SHADOWFORM_HEAL)))      # Shadow Form: a Dark tick heals its priest
 				if dead:
 					return
 		if t > float(d.until):
@@ -554,4 +555,4 @@ func _process(dt: float) -> void:
 	if uses_energy:
 		energy = minf(100.0, energy + 5.0 * dt)
 	if uses_mana and t - last_cast > 5.0 and mana < max_mana:
-		mana = minf(max_mana, mana + max_mana * 0.02 * dt)
+		mana = minf(max_mana, mana + max_mana * 0.02 * (calm_regen if not in_combat() else 1.0) * dt)

@@ -25,7 +25,7 @@
 
 ## 2. Monsters
 
-- **All champion level**: champion strength (2.5× health, +15% attack and defence), shown with
+- **All champion level**: champion strength (3.5× health, +15% attack and defence, 1.54× damage), shown with
   "(Champion)" and the orange health bar, but no names or modifiers of their own.
 - **About two levels above the zone**: the zone's enemies are levels 5d−4 … 5d (d = the zone's
   difficulty), its champion 5d+1; dungeon monsters are 5d … 5d+1.
@@ -54,7 +54,7 @@
   rock and stick); bosses stay within 2.5 m of their place in the chamber.
 - Killed monsters stay dead until the hero leaves the dungeon (no respawns behind him); a new
   visit brings them back (the dungeon is built anew).
-- **Bosses**: a named boss (5× health, +25%, a champion modifier, bigger) waits at the end of
+- **Bosses**: a named boss (6.5× health, +25%, 1.68× damage, a champion modifier, bigger) waits at the end of
   each tunnel, level 5d+2. A killed boss stays dead for the round of the dungeon quest (saved).
 
 ## 3. Treasure

@@ -15,7 +15,7 @@ extends Node3D
 ##     cold wind (sounds/snowstorm).
 ## The wind (world/wind.gd) rises with the weather and holds its way while it blows: the rain
 ## slants with it, the snow drifts along it, the sand blows at its speed.
-## Not in dungeons. Test: --storm [L] (the zone's weather at once, and it stays), --no-storm.
+## Not in dungeons, nor with the options' Weather off (GameMenu.load_weather). Test: --storm [L] (the zone's weather at once, and it stays), --no-storm.
 
 const CALM := Vector2(540.0, 900.0)        ## s between storms
 const RISE := 20.0                         ## s to build up, and as long to clear
@@ -23,6 +23,7 @@ const BLOW := Vector2(40.0, 80.0)          ## s at full strength
 const BOLT := Vector2(6.0, 20.0)           ## s between lightning strikes in a thunderstorm
 
 static var instance: Weather
+static var enabled := GameMenu.load_weather()   ## the options' Weather (off: always calm)
 var daynight: DayNight
 var forced := -1.0                         ## test: a weather level that stays (--storm 1)
 
@@ -264,7 +265,7 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var zone: Zone = World.zones.zone_at(World.player.global_position) if World.zones and World.player else null
 	var outdoors := zone != null and not (daynight and daynight.indoor)
-	var want := String(zone.info.get("weather", "")) if outdoors else ""
+	var want := String(zone.info.get("weather", "")) if outdoors and (enabled or forced >= 0.0) else ""
 	_cycle(dt, want)
 	# The land soaks up the rain and dries slowly after it (the shaders' rain_wet: ground, grass).
 	var soak := level if kind == "rain" else 0.0

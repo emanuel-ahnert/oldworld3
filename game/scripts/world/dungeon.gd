@@ -700,6 +700,7 @@ func keep_off_walls(body: Node3D, radius: float) -> void:
 	body.global_position = Vector3(to.x, maxf(body.global_position.y, floor_at(to.x, to.z)), to.z)
 
 
+static var _rock_only := OS.get_cmdline_user_args().has("--maze-rock-only")    # test: the maze's way as before (rock only)
 static var _no_keep_off := OS.get_cmdline_user_args().has("--no-keep-off")     # test: as before
 
 
@@ -717,7 +718,7 @@ func way_to(from: Vector3, to: Vector3) -> Vector3:
 	if not plan.has("links"):
 		return _grid_way(lf0, lt0, to)
 	if _open2(Vector2(lf0.x, lf0.z), Vector2(lt0.x, lt0.z), WAY_CLEAR):
-		return to
+		return _round_props(lf0, lt0, to)
 	var lf := to_local(from)
 	var lt := to_local(to)
 	var a := _near_cell(Vector2(lf.x, lf.z))
@@ -750,7 +751,21 @@ func way_to(from: Vector3, to: Vector3) -> Vector3:
 			best = q
 		else:
 			break
-	return to_global(Vector3(best.x, lf.y, best.y))
+	return _round_props(lf, Vector3(best.x, lf.y, best.y), to_global(Vector3(best.x, lf.y, best.y)))
+
+
+## In the maze: the straight way to the next point (lt, local; `to` the same, global) when no
+## prop stands in it, else round the props on the route grid. The cells' way saw only the rock:
+## kited through the Labyrinth, the monsters ran into an altar, a column or a light well's rim
+## and stood there pushing.
+func _round_props(lf: Vector3, lt: Vector3, to: Vector3) -> Vector3:
+	if _rock_only:
+		return to
+	if _nav == null:
+		_nav_build()
+	if _nav_line(Vector2(lf.x, lf.z), Vector2(lt.x, lt.z)):
+		return to
+	return _grid_way(lf, lt, to)
 
 
 ## The route grid of the tunnels and caves (built the first time a monster asks): NAV_CELL m

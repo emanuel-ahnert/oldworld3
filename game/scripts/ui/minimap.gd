@@ -153,10 +153,7 @@ func _draw_map() -> void:
 				v.draw_circle(_w(ew), 5.0, Color(0, 0, 0))
 				v.draw_circle(_w(ew), 3.5, Color(1, 0.55, 0.1))
 			elif ew.distance_to(_center) < 120.0:
-				# A dark rim, and on the North's snow a deeper orange (yellow on white was hard to see).
-				var idle := Color(0.95, 0.5, 0.05) if z.type == "north" else Color(0.95, 0.75, 0.3)
-				v.draw_circle(_w(ew), 3.0, Color(0, 0, 0, 0.7))
-				v.draw_circle(_w(ew), 2.0, Color(1, 0.3, 0.25) if e.state == Enemy.State.CHASE else idle)
+				_mob_dot(v, _w(ew), e)
 	# Dungeon entrances near by; on a lair quest the way to it (an arrow at the rim when it is
 	# off the map).
 	var quest_to := Vector2.INF
@@ -196,6 +193,19 @@ func _draw_map() -> void:
 
 ## The way to something off the map (world x, z): an arrow at the rim pointing at it (nothing
 ## while it is on the map: its own mark shows it).
+## A common mob: red while it chases, orange when idle but hostile, yellow when neutral (only
+## defends itself, like its yellow nameplate). An opaque black rim keeps the yellow readable on
+## the desert's sand and the North's snow.
+func _mob_dot(v: Control, m: Vector2, e: Enemy) -> void:
+	var c := Color(0.95, 0.42, 0.05)
+	if e.state == Enemy.State.CHASE:
+		c = Color(1, 0.2, 0.18)
+	elif e.data.behavior == "defensive":
+		c = Color(1, 0.93, 0.1)
+	v.draw_circle(m, 3.2, Color(0, 0, 0, 0.95))
+	v.draw_circle(m, 2.1, c)
+
+
 func _rim_arrow(v: Control, world: Vector2, c: Color) -> void:
 	var rel := _w(world) - Vector2(SIZE_PX, SIZE_PX) / 2
 	var edge := SIZE_PX / 2 - 12.0
@@ -272,8 +282,7 @@ func _draw_dungeon(v: Control) -> void:
 			v.draw_circle(em, 5.5, Color(0, 0, 0))
 			v.draw_circle(em, 4.0, Color(0.85, 0.25, 0.6))
 		else:
-			v.draw_circle(em, 3.0, Color(0, 0, 0, 0.7))
-			v.draw_circle(em, 2.0, Color(1, 0.3, 0.25) if e.state == Enemy.State.CHASE else Color(0.95, 0.55, 0.15))
+			_mob_dot(v, em, e)
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
 	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
 	var r := Vector2(-f.y, f.x)

@@ -90,7 +90,9 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	stats.dodge_chance = data.get("dodge", 0.05)    # slow or bodiless kinds: 0 (enemy_data)
 	var strong := champion != "" or rank != ""
 	var m := (1.25 if rank == "boss" else 1.15) if strong else 1.0
-	var hp_k := (5.0 if rank == "boss" else 2.5) if strong else 1.0
+	var hp_k := (6.5 if rank == "boss" else 3.5) if strong else 1.0     # (champions: 2.5, +40%)
+	if stats.tier == "elite":
+		hp_k *= 1.4                                # (elites: +40%)
 	hp_k *= float(data.get("hp_k", 1.0))       # (a dragon: twice a boss's)
 	stats.setup(level, {"hp": float(data.hp) * hp_k, "attack": float(data.attack) * m, "defense": float(data.defense) * m, "resistance": float(data.get("resistance", 8)) * m, "magic": float(data.get("magic", 4)) * m})
 	if modifier == "Swift":
@@ -327,6 +329,16 @@ func aim_point() -> Vector3:
 		else:
 			return global_position + Vector3(0, 0.8, 0)
 	return _model.global_position + Vector3(0, _aim_h, 0)
+
+
+## Where its head is, for effects on the mind (Mind Pain, Mind Blast, Mind Flay): a humanoid's
+## head; on a creature near the top and toward its front (a beast's head, not its back).
+func head_point() -> Vector3:
+	var a := aim_point()
+	if humanoid:
+		return a + Vector3(0, 1.85 * 0.22 * _model.scale.y, 0)
+	var top := (a.y - _model.global_position.y) / 0.7
+	return a + Vector3(0, top * 0.15, 0) - global_basis.z * float(data.get("radius", 0.5)) * 0.6
 
 
 func _visual_top() -> float:

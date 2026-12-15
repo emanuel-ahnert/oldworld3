@@ -39,15 +39,15 @@ const TEXT := {
 	"paladin:Judgment Hammer": "A hammer blow, Holy damage (power 30{phys:30:Holy}), that stuns the target for 2.5 s",
 	"paladin:Righteous Strike": "A melee strike, Holy damage (power 50{phys:50:Holy})",
 	"priest:Holy Burst": "Instant: holy light bursts out to 8 m around you, Holy damage (power 45{spell:45:Holy}) to every enemy in it",
-	"priest:Mind Blast": "Cast 1.5 s, 30 m: destroys the target's mind with a blast of dark power, Dark damage (power 75{spell:75:Dark})",
-	"priest:Mind Flay": "Channelled 6 s, 30 m: shadow tears at the target's mind, Dark damage every second (power 26{spell:26:Dark} a tick, 6 ticks), and it moves 70% slower while it lasts. Moving ends it",
-	"priest:Shadow Form": "Instant, 1.5 s cooldown: you take on a form of darkness until you press it again: +10% Dark damage dealt, 10% less damage taken, 20% of the Dark damage you deal heals you, shadow spells cost half the mana and crit 25% more often, and nothing resists your shadow. Only shadow spells can be cast in it: no Holy spell, heal or ward. Leaving it costs nothing",
-	"priest:Mend": "Cast 1.5 s: heals {heal:95} health",
+	"priest:Mind Blast": "Cast 1.5 s, 30 m: destroys the target's mind with a blast of dark power, Dark damage (power 75{spell:75:Dark:1.3}), and it is stunned for 2 s",
+	"priest:Mind Flay": "Channelled 6 s, 30 m: shadow tears at the target's mind, Dark damage every second (power 26{spell:26:Dark:1.3} a tick, 6 ticks), and it moves 70% slower while it lasts. Moving ends it",
+	"priest:Shadow Form": "Instant, 1.5 s cooldown: you take on a form of darkness until you press it again: +10% Dark damage dealt, 15% less damage taken, 25% of the Dark damage you deal heals you, shadow spells cost half the mana and crit 25% more often, and nothing resists your shadow. Only shadow spells can be cast in it: no Holy spell, heal or ward; entering it ends your Ward of Light and Renewal. Leaving it costs nothing",
+	"priest:Mend": "Cast 2 s: heals {heal:95} health",
 	"priest:Mind Control": "1.5 s cast, 30 s cooldown: an ordinary or elite enemy (no champion or boss) fights for you until the fight ends: it attacks your target, or else the nearest enemy fighting you, and follows you when there is none. Your own attacks can't hurt it, and its kills count as yours. You can control several at once. When the fight is over it goes back home",
-	"priest:Mind Pain": "Instant, 30 m: Dark damage every 3 s for 24 s (power 24{spell:24:Dark} a tick)",
+	"priest:Mind Pain": "Instant, 30 m: Dark damage every 3 s for 24 s (power 24{spell:24:Dark:1.3} a tick)",
 	"priest:Renewal": "Instant: heals {heal:15} health every 3 s for 24 s ({heal:120} in all)",
 	"priest:Smite": "Cast 1.8 s, 30 m, no mana: strikes the target with holy light at once, golden rays bursting out of it (power 45{spell:45:Holy})",
-	"priest:Ward of Light": "Instant: a bubble of light round you that soaks up the next {heal:95} damage",
+	"priest:Ward of Light": "Instant, 30 s cooldown: a bubble of light round you that soaks up the next {heal:95} damage",
 	"rogue:Cheap Shot": "A low blow (power 10{phys:10}) that stuns the target for 3 s. Gives a combo point",
 	"rogue:Gut Slash": "A deep slash, Physical damage (power 75{phys:75}). Gives a combo point",
 	"rogue:Knife Throw": "A thrown knife, 5–25 m: Physical damage (power 45{phys:45}). Gives a combo point",
@@ -89,21 +89,22 @@ const TEXT := {
 
 ## class -> [[level, name, text]]
 const PASSIVES := {
-	"warrior": [[9, "Master of Arms", "+15% critical strike chance, and another 2% for each level the enemy is below you. Each of your auto-attacks has a 10% chance of an extra attack right after it."], [10, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting"], [12, "Sudden Death", "Any hit on a target already below 20% of its health kills it at once; your hits also have a chance to deal a share of the target's max health on top: against ordinary enemies 30% of your hits deal 30%, against elites, champions and bosses 10% deal 10%."], [16, "Rampage", "Each of your attacks has a 35% chance to strike another enemy nearby as well; every kill gives you 25 rage and strikes the nearest other enemy at once."]],
+	"warrior": [[4, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting"], [9, "Master of Arms", "+15% critical strike chance, and another 2% for each level the enemy is below you. Each of your auto-attacks has a 10% chance of an extra attack right after it."], [12, "Sudden Death", "Any hit on a target already below 20% of its health kills it at once; your hits also have a chance to deal a share of the target's max health on top: against ordinary enemies 30% of your hits deal 30%, against elites, champions and bosses 10% deal 10%."], [16, "Rampage", "Each of your attacks has a 35% chance to strike another enemy nearby as well; every kill gives you 25 rage, makes Charge ready again and strikes the nearest other enemy at once; critical strikes give twice as much rage."]],
 	"mage": [[6, "Frostbite", "When an Ice spell slows its target (Ice Bolt, Blizzard), a 30% chance to root it in place for 3 s too."],
 		[10, "Improved Blink", "Every attack that hits you has a 20% chance to make Blink ready again; out of combat Blink has no cooldown."],
 		[12, "Firestarter", "Every enemy a fire spell hits is set alight (Ignite's burn)."]],
-	"warlock": [[6, "Plaguebringer", "When an enemy dies with your Wither or Siphon Life on it, each spreads to up to 2 enemies near it, at full duration."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s."], [12, "Imp Swarm", "In combat an imp comes to your side every 5 s (at most 3 at a time, each for up to 20 s). It follows you and throws Hex Bolts at the enemies fighting you."], [14, "Apocalypse", "When a fight starts, Hellfire Rain comes down on the nearest enemy in it, with no cast and no mana (if Hellfire Rain is ready); as long as the fight lasts, each rain ending brings the next one down on the enemy nearest then."], [16, "Soulreaper", "Every killing blow gives back 5% of your health and mana and +15% damage for 10 s. Your Shadow Bolt also puts Wither on its target."]],
+	"warlock": [[6, "Plaguebringer", "When an enemy dies with your Wither or Siphon Life on it, each spreads to up to 2 enemies near it, at full duration."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s."], [12, "Imp Swarm", "In combat an imp comes to your side every 5 s (at most 3 at a time, each for up to 20 s). It follows you and throws Hex Bolts at the enemies fighting you."], [14, "Apocalypse", "When a fight starts, Hellfire Rain comes down on the nearest enemy in it, with no cast and no mana (if Hellfire Rain is ready); as long as the fight lasts, each rain ending brings the next one down on the enemy nearest then."], [16, "Soulreaper", "Every killing blow gives back 5% of your health and +15% damage for 10 s. Your Shadow Bolt also puts Wither on its target."]],
 	"shaman": [[4, "Totems", "Entering combat places a Wrath Totem and a Healing Stream Totem for 30 s. Within 20 m of them your Magic is +25% and you heal 4% of your max health{hp:0.04} every 3 s."]],
 	"rogue": [[2, "Combat Specialization", "When an enemy dodges your attack you gain 20 energy; a kill gives 40. Your auto-attacks are 15% faster."], [6, "Master of Subtlety", "In stealth you move at 120% speed instead of 70%, and Stealth has no cooldown. Each killing blow takes 10 s off Vanish's cooldown. Breaking stealth gives +30% damage for 5 s."], [10, "Cheat Death", "Once every 2 minutes, a lethal hit leaves 10% health instead and removes all your debuffs (poisons, bleeds, curses, stuns, roots, slows); then you dodge every attack for 3 s."],
 		[8, "Prey on the Weak", "+5% critical hit chance for each level above the enemy, up to 100%."],
-		[12, "Killing Spree", "Killing an enemy fills your energy and gives you +50% speed and +30% damage for 5 s."],
+		[12, "Killing Spree", "Killing an enemy fills your energy, gives back 5% of your health and gives you +50% speed and +30% damage for 5 s."],
 		[14, "Blade Flurry", "Your melee hits have a 50% chance to strike another enemy nearby as well."]],
 	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Auto Shot, Steady Shot, Venom Arrow, Volley) slows its target by 60% for 4 s."]],
 	"priest": [[4, "Reflective Shield", "Ward of Light reflects 25% of the damage it absorbs back to the attacker."],
 		[5, "Holy Fire", "Your Holy spells set what they hit burning: another 50% of their damage over the next 6 s (a tick every 3 s). Every hit adds a burn of its own: the earlier ones run on unchanged."],
 		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% damage dealt and 10% less damage taken, for the next 20 hits you take or until the fight ends."],
-		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too. Every enemy you kill makes Mind Control ready again."]],
+		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too. Every enemy you kill makes Mind Control ready again."],
+		[14, "Dark Domain", "In Shadow Form, every enemy that comes within 10 m of you is afflicted with Mind Pain, and Mind Control is an instant cast."]],
 	"druid": [[4, "Thorns", "Enemies hitting you in melee take 7% of your max health{hp:0.07} in damage."]],
 }
 
@@ -111,7 +112,7 @@ const PASSIVES := {
 ## aren't crowded out of the passive slots by the strong ones). class -> [[level, name, text]]
 const PERKS := {
 	"warrior": [[3, "Enrage", "Taking a crit (or 30% on any hit) gives +25% damage for 12 s"],
-		[4, "Superior Specimen", "You move 20% faster, and sprinting uses up your stamina half as fast."],
+		[4, "Superior Specimen", "You move 20% faster, and sprinting uses up your stamina at only a fifth of the normal rate."],
 		[5, "Deep Wounds", "Your critical strikes make the target bleed for another 30% of their damage over 9 s (a tick every 3 s). Every crit adds a bleed of its own: the earlier ones run on unchanged."],
 		[8, "Second Wind", "30% chance when hit (always on a crit taken): heals 3% of max health{hp:0.03} every 3 s for 9 s; refreshes, doesn't stack. While stunned, rooted or slowed you gain 5 rage a second"]],
 	"mage": [[2, "Student of the Arcane", "Your mana pool is 20% larger, and every killing blow gives back 10% of your mana and resets the cooldown of Blink."],
@@ -119,7 +120,7 @@ const PERKS := {
 		[14, "Arcane Domination", "All the damage you deal is 10% higher, and every killing blow lengthens Arcane Power by 5 s."]],
 	"warlock": [[3, "Fel Stamina", "Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
-	"priest": [[4, "Levitate", "Out of combat you move 30% faster; sprinting, you levitate a little above the ground and use up no stamina. A hit drops you to the ground."], [8, "Spirit Tap", "Killing an enemy that gives experience gives you 3% of your max mana at once and another 10% over the next 10 s."]],
+	"priest": [[2, "Calm Mind", "Out of combat your mana comes back 100% faster."], [4, "Levitate", "Out of combat you move 30% faster; sprinting, you levitate a little above the ground and use up no stamina. A hit drops you to the ground."], [8, "Spirit Tap", "Killing an enemy that gives experience gives you 3% of your max mana at once and another 10% over the next 10 s."]],
 }
 
 
@@ -204,7 +205,7 @@ static func describe_aura(id: String, name: String, left: float) -> String:
 
 ## The placeholders ({hp:…}, {phys:…}, {spell:…}) filled in from the hero (World.player).
 static func fill(text: String) -> String:
-	var re := RegEx.create_from_string("\\{(hp|phys|spell|heal):([0-9.]+)(?::(\\w+))?\\}")
+	var re := RegEx.create_from_string("\\{(hp|phys|spell|heal):([0-9.]+)(?::([A-Za-z]+))?(?::([0-9.]+))?\\}")
 	var hero: Player = World.player if is_instance_valid(World.player) else null
 	var out := text
 	for m in re.search_all(text):
@@ -218,7 +219,7 @@ static func fill(text: String) -> String:
 				"heal":
 					rep = "%d" % st.scaled(v)          # a set amount grown with Magic (Combatant.scaled)
 				"phys", "spell":
-					var d := estimate(st, m.get_string(1) == "spell", v, m.get_string(3) if m.get_string(3) != "" else "Physical")
+					var d := estimate(st, m.get_string(1) == "spell", v, m.get_string(3) if m.get_string(3) != "" else "Physical", float(m.get_string(4)) if m.get_string(4) != "" else 1.0)
 					rep = ": %d–%d damage" % [d.x, d.y]
 		out = out.replace(m.get_string(), rep)
 	return out
@@ -226,10 +227,10 @@ static func fill(text: String) -> String:
 
 ## The damage range of power `power` against a same-level common enemy (Defense 10,
 ## Resistance 8 at level 1, the middle of enemy_data), neutral to the element, without crits.
-static func estimate(st: Combatant, spell: bool, power: float, element: String) -> Vector2i:
+static func estimate(st: Combatant, spell: bool, power: float, element: String, mult := 1.0) -> Vector2i:
 	var aff := 1.5 if element in st.affinities else 1.0
 	if spell:
-		return Rules.damage_range(st.level, power, st.magic * st.buff_mult("magic"), Rules.grow(8.0, st.level), aff, st.buff_mult("damage"))
+		return Rules.damage_range(st.level, power, st.magic * st.buff_mult("magic"), Rules.grow(8.0, st.level), aff, st.buff_mult("damage") * mult)
 	var lvl := 1 if st.weapon_damage >= 0.0 else st.level
 	if element == "Physical":
 		aff = st.affinity

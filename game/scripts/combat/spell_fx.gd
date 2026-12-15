@@ -1379,10 +1379,14 @@ class DrainRay extends Node3D:
 
 	var color := Color(0.5, 1.0, 0.55)
 	var strands := 1
+	var speed := 1.0
+	var to_head := false          ## ends at the target's head (Mind Flay), not its chest
 
-	## `c`: its colour (Drain Life's green; Mind Flay's shadow violet), `n` strands twisting.
-	static func start(p_caster: Node3D, p_target: Node3D, c := Color(0.5, 1.0, 0.55), n := 1) -> DrainRay:
+	## `c`: its colour (Drain Life's green; Mind Flay's shadow violet), `n` strands twisting,
+	## `spd` how fast they wobble (Mind Flay's quicker).
+	static func start(p_caster: Node3D, p_target: Node3D, c := Color(0.5, 1.0, 0.55), n := 1, spd := 1.0) -> DrainRay:
 		var r := DrainRay.new()
+		r.speed = spd
 		r.caster = p_caster
 		r.target = p_target
 		r.color = c
@@ -1434,9 +1438,13 @@ class DrainRay extends Node3D:
 			queue_free()
 			return
 		var a := _hand()
-		var b: Vector3 = target.aim_point() if target.has_method("aim_point") else target.global_position + Vector3(0, 0.8, 0)
+		var b: Vector3 = target.global_position + Vector3(0, 0.8, 0)
+		if to_head and target.has_method("head_point"):
+			b = target.head_point()
+		elif target.has_method("aim_point"):
+			b = target.aim_point()
 		var cam := get_viewport().get_camera_3d()
-		var t := Time.get_ticks_msec() / 1000.0
+		var t := Time.get_ticks_msec() / 1000.0 * speed
 		_mesh.clear_surfaces()
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 		# One strand, thin and glowing, wobbling along its length.
@@ -1911,3 +1919,254 @@ class ArcanePower extends Node3D:
 		tw.tween_property(_light, "light_energy", 0.0, 0.4)
 		tw.tween_interval(1.0)
 		tw.tween_callback(queue_free)
+
+
+## Unshaded, double-sided vertex-colour material for the hand-drawn (ImmediateMesh) mind
+## effects: blended, not added, so the violet still shows against a bright meadow or sand.
+static func _line_mat() -> StandardMaterial3D:
+	if not _mats.has("line"):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		m.disable_receive_shadows = true
+		_mats["line"] = m
+	return _mats["line"]
+
+
+## A band facing the camera from `a` to `b` (local to `origin`), `w0` wide at a and `w1` at b.
+static func _ribbon(mesh: ImmediateMesh, origin: Vector3, cam: Vector3, a: Vector3, b: Vector3,
+		w0: float, w1: float, c0: Color, c1: Color) -> void:
+	var dir := b - a
+	var view := cam - (origin + (a + b) * 0.5)
+	var across := dir.cross(view).normalized()
+	if not across.is_finite() or across.is_zero_approx():
+		return
+	var al := a + across * w0
+	var ar := a - across * w0
+	var bl := b + across * w1
+	var br := b - across * w1
+	for v in [[al, c0], [ar, c0], [br, c1], [al, c0], [br, c1], [bl, c1]]:
+		mesh.surface_set_color(v[1])
+		mesh.surface_add_vertex(v[0])
+
+
+## The priest's effects on an enemy's mind, drawn at its head (Enemy.head_point), one per enemy:
+## - Mind Pain: a crown of violet thorns turning slowly round the head for as long as the pain is
+##   on it, the thorns flaring out at every tick;
+## - Mind Flay: while it is channelled, rings of blue light closing in on the head, over and over.
+## With both on, the crown rises over the head (and the rings keep to the head itself), so the
+## two never overlap; it settles back when the Flay ends.
+class MindHead extends Node3D:
+	const PAIN := Color(0.62, 0.38, 1.0)
+	const FLAY := Color(0.35, 0.6, 1.0)
+	const THORNS := 8
+	var body: Node3D
+	var flaying := false
+	var _mesh := ImmediateMesh.new()
+	var _pain := 0.0          ## 0..1: how much of each is shown (fading in and out)
+	var _flay := 0.0
+	var _lift := 0.0          ## 0..1: the crown raised over the head while the Flay is on
+	var _flare := 0.0
+	var _tick := -1.0
+	var _t := 0.0
+	var _light: OmniLight3D
+
+	## The one on `e`, made if it has none.
+	static func of(e: Node3D) -> MindHead:
+		if e.has_meta("mind_head"):
+			var h = e.get_meta("mind_head")
+			if is_instance_valid(h):
+				return h
+		var m := MindHead.new()
+		m.body = e
+		e.set_meta("mind_head", m)
+		World.root.add_child(m)
+		m.global_position = e.head_point()
+		return m
+
+	func _ready() -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _mesh
+		mi.material_override = SpellFx._line_mat()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_light = OmniLight3D.new()
+		_light.light_color = PAIN
+		_light.light_energy = 0.0
+		_light.omni_range = 2.5
+		add_child(_light)
+
+	func _process(dt: float) -> void:
+		if not is_instance_valid(body):
+			queue_free()
+			return
+		var st = body.get("stats")
+		var alive: bool = st != null and not st.dead and body.visible
+		var pain_on: bool = alive and st.dots.has("mind_pain")
+		var flay_on := alive and flaying
+		if pain_on:
+			var nx := float(st.dots["mind_pain"].get("next", 0.0))
+			if _tick >= 0.0 and nx != _tick:
+				_flare = 1.0
+			_tick = nx
+		else:
+			_tick = -1.0
+		_pain = move_toward(_pain, 1.0 if pain_on else 0.0, dt * 4.0)
+		_flay = move_toward(_flay, 1.0 if flay_on else 0.0, dt * 5.0)
+		_lift = move_toward(_lift, 1.0 if flay_on and _pain > 0.0 else 0.0, dt * 3.0)
+		_flare = maxf(0.0, _flare - dt * 2.5)
+		if _pain <= 0.0 and _flay <= 0.0 and not pain_on and not flay_on:
+			if body.get_meta("mind_head", null) == self:
+				body.remove_meta("mind_head")
+			queue_free()
+			return
+		_t += dt
+		global_position = body.head_point()
+		var s := clampf(body.foot_size(), 0.8, 2.0)
+		var cam := get_viewport().get_camera_3d()
+		var eye := cam.global_position if cam else global_position + Vector3(0, 5, 5)
+		_mesh.clear_surfaces()
+		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		if _pain > 0.0:
+			_draw_crown(s, eye)
+		if _flay > 0.0:
+			_draw_ripples(s, eye)
+		_mesh.surface_end()
+		var e := smoothstep(0.0, 1.0, _lift)
+		_light.position.y = lerpf(0.05, 0.4, e) * s
+		_light.light_color = PAIN.lerp(FLAY, _flay * 0.6)
+		_light.light_energy = 0.5 * _pain * (1.0 + _flare) + 0.6 * _flay
+
+	## Mind Pain: a turning ring with thorns pointing out and up; raised by `_lift`.
+	func _draw_crown(s: float, eye: Vector3) -> void:
+		var e := smoothstep(0.0, 1.0, _lift)
+		var y := lerpf(0.04, 0.4, e) * s
+		var r := lerpf(0.24, 0.18, e) * s * (0.85 + 0.15 * _pain)
+		var a := _pain * (0.8 + 0.2 * _flare)
+		var col := Color(0.55, 0.25, 0.95, a)
+		var dim := Color(0.3, 0.1, 0.55, a * 0.9)
+		var spin := _t * 0.9
+		var n := 36
+		for i in n:
+			var t0 := spin + TAU * i / n
+			var t1 := spin + TAU * (i + 1) / n
+			var w0 := 0.02 * s * (1.0 + 0.5 * sin(t0 * 5.0 + _t * 3.0))
+			var p0 := Vector3(cos(t0) * r, y + sin(t0 * 3.0 + _t * 2.0) * 0.015 * s, sin(t0) * r)
+			var p1 := Vector3(cos(t1) * r, y + sin(t1 * 3.0 + _t * 2.0) * 0.015 * s, sin(t1) * r)
+			SpellFx._ribbon(_mesh, global_position, eye, p0, p1, w0, w0, dim, dim)
+		var reach := (0.12 + 0.08 * _flare) * s
+		for k in THORNS:
+			var th := spin + TAU * k / THORNS + sin(_t * 1.7 + k) * 0.06
+			var out := Vector3(cos(th), 0, sin(th))
+			var base := out * r + Vector3(0, y, 0)
+			var tip := base + (out * 0.75 + Vector3(0, 0.65, 0)).normalized() * reach * (0.8 + 0.3 * sin(k * 2.3))
+			SpellFx._ribbon(_mesh, global_position, eye, base, tip, 0.035 * s, 0.0, col, Color(0.95, 0.75, 1.0, a))
+
+	## Mind Flay: three wavering rings at the head closing in on it, fading in as they shrink.
+	func _draw_ripples(s: float, eye: Vector3) -> void:
+		var n := 32
+		for k in 3:
+			var p := fposmod(_t * 1.1 + k / 3.0, 1.0)
+			var r := lerpf(0.45, 0.07, p) * s
+			var a := sin(p * PI) * _flay * 0.8
+			var col := Color(FLAY.r, FLAY.g, FLAY.b, a)
+			var y := (sin(_t * 3.0 + k) * 0.02 - 0.02) * s
+			var ph := _t * 6.0 + k * 2.0
+			var prev := Vector3.ZERO
+			for i in n + 1:
+				var th := TAU * i / n
+				var rr := r * (1.0 + 0.12 * sin(th * 5.0 + ph) * (1.0 - p))
+				var q := Vector3(cos(th) * rr, y + sin(th * 4.0 - ph) * 0.025 * s, sin(th) * rr)
+				if i > 0:
+					SpellFx._ribbon(_mesh, global_position, eye, prev, q, 0.014 * s, 0.014 * s, col, col)
+				prev = q
+
+
+## Mind Blast at the head: a flash, two violet shockwaves running out from it and jagged
+## splinters of shadow bursting out every way, all gone in half a second.
+class MindBurst extends Node3D:
+	const LIFE := 0.55
+	const SPIKES := 11
+	var size := 1.0
+	var _mesh := ImmediateMesh.new()
+	var _t := 0.0
+	var _dirs: Array[Vector3] = []
+	var _rings: Array[Sprite3D] = []
+	var _flash: Sprite3D
+	var _light: OmniLight3D
+
+	static func at(pos: Vector3, s := 1.0) -> void:
+		var b := MindBurst.new()
+		b.size = clampf(s, 0.8, 2.0)
+		World.root.add_child(b)
+		b.global_position = pos
+
+	func _ready() -> void:
+		for k in SPIKES:
+			var d := Vector3(randf_range(-1, 1), randf_range(-0.6, 1.0), randf_range(-1, 1))
+			_dirs.append(d.normalized() if d.length() > 0.1 else Vector3.UP)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _mesh
+		mi.material_override = SpellFx._line_mat()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		for k in 2:
+			var r := Sprite3D.new()
+			r.texture = SpellFx._ring_tex()
+			r.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			r.shaded = false
+			r.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+			r.modulate = SpellFx.SHADOW
+			r.pixel_size = 0.01
+			r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(r)
+			_rings.append(r)
+		_flash = Sprite3D.new()
+		_flash.texture = SpellFx.glow_tex()
+		_flash.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_flash.shaded = false
+		_flash.modulate = Color(0.85, 0.7, 1.0)
+		_flash.pixel_size = 0.012 * size
+		_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_flash)
+		_light = OmniLight3D.new()
+		_light.light_color = SpellFx.SHADOW
+		_light.light_energy = 3.0
+		_light.omni_range = 3.5 * size
+		add_child(_light)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		var p := _t / LIFE
+		if p >= 1.0:
+			queue_free()
+			return
+		var s := size
+		for k in _rings.size():
+			var q := clampf((_t - k * 0.09) / (LIFE * 0.75), 0.0, 1.0)
+			var e := 1.0 - pow(1.0 - q, 3.0)
+			_rings[k].pixel_size = lerpf(0.002, 0.012, e) * s
+			_rings[k].modulate.a = (1.0 - q) * (0.9 if q > 0.0 else 0.0)
+		_flash.modulate.a = maxf(0.0, 1.0 - p * 3.0)
+		_flash.pixel_size = (0.012 + 0.01 * p) * s
+		_light.light_energy = 3.0 * (1.0 - p)
+		var cam := get_viewport().get_camera_3d()
+		var eye := cam.global_position if cam else global_position + Vector3(0, 5, 5)
+		var out := 1.0 - pow(1.0 - minf(p * 1.6, 1.0), 2.0)
+		var a := 1.0 - p
+		_mesh.clear_surfaces()
+		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in SPIKES:
+			var d := _dirs[k]
+			var kink := d.cross(Vector3.UP).normalized() * 0.04 * s if absf(d.y) < 0.95 else Vector3.RIGHT * 0.04 * s
+			var a0 := d * (0.08 + 0.25 * out) * s
+			var mid := d * (0.18 + 0.4 * out) * s + kink
+			var tip := d * (0.25 + 0.6 * out) * s
+			var c0 := Color(SpellFx.SHADOW.r, SpellFx.SHADOW.g, SpellFx.SHADOW.b, a)
+			var c1 := Color(0.9, 0.75, 1.0, a)
+			SpellFx._ribbon(_mesh, global_position, eye, a0, mid, 0.03 * s * a, 0.02 * s * a, c0, c0)
+			SpellFx._ribbon(_mesh, global_position, eye, mid, tip, 0.02 * s * a, 0.0, c0, c1)
+		_mesh.surface_end()

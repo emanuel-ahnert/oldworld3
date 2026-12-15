@@ -658,12 +658,11 @@ func show_level(level: int, learned: Array) -> void:
 			_fresh[ab.id] = Combatant.now() + 12.0
 
 
-## After a death: the penalty, under a red "You died".
+## On dying, where he fell: the penalty, under a red "You died".
 func show_death(lines: Array) -> void:
 	var by := player.slain_by if player else ""
-	# (Lower than the others: waking in town, the town's name and the messages came over it.)
 	var title := ("You have been slain by %s" % by) if by != "" else ("You fell to your death" if player and player.died_falling else "You died")
-	_banner(title, lines, Color(0.95, 0.25, 0.2), Color(1.0, 0.85, 0.75), 340)
+	_banner(title, lines, Color(0.95, 0.25, 0.2), Color(1.0, 0.85, 0.75))
 
 
 ## A big title in the upper middle with lines under it, fading in and out.
@@ -744,6 +743,15 @@ func _process(_dt: float) -> void:
 		_clock.offset_top = 14 - 12
 		_clock.offset_bottom = 14 + 12
 		add_child(_clock)
+		# The day and night, a round dial on the map's top-left corner (the sun and moon round it).
+		var dial := DayDial.new()
+		dial.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		var dw := dial.custom_minimum_size.x
+		dial.offset_left = -Minimap.SIZE_PX - 16 - dw * 0.35
+		dial.offset_right = dial.offset_left + dw
+		dial.offset_top = 14 - dw * 0.35
+		dial.offset_bottom = dial.offset_top + dw
+		add_child(dial)
 		# Rich text: done quests stand out in green from the active ones (white).
 		_quests = RichTextLabel.new()
 		_quests.bbcode_enabled = true
@@ -764,7 +772,7 @@ func _process(_dt: float) -> void:
 		player.level_banner.connect(show_level)
 		player.death_banner.connect(show_death)
 		player.entered_town.connect(func(town: String, _zone: String):
-			if Combatant.now() - player.respawned_at > 3.0:          # (waking there after a death: not over the death banner)
+			if Combatant.now() - player.respawned_at > 3.0:          # (waking there after a death: quiet)
 				show_zone(town, ""))                       # (the town's name alone: the zone's was shown on entering it)
 		_combat = CombatIcon.new()
 		_combat.set_anchors_preset(Control.PRESET_CENTER_TOP)

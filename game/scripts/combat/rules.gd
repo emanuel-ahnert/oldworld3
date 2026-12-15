@@ -4,7 +4,7 @@ extends RefCounted
 
 const CRIT_ABILITY := 1.5
 const CRIT_AUTO := 2.0
-const TIER_DAMAGE := {"player": 1.0, "trash": 0.8, "elite": 1.0, "champion": 1.1, "boss": 1.2}
+const TIER_DAMAGE := {"player": 1.0, "trash": 0.8, "elite": 1.4, "champion": 1.54, "boss": 1.68}   ## (elites 1.0, champions 1.1, dungeon bosses 1.2: each +40%)
 const TIER_XP := {"trash": 1.0, "elite": 2.0, "champion": 3.0, "boss": 5.0}
 
 
@@ -90,14 +90,19 @@ static func swing_power(swing_time: float) -> float:
 
 
 ## Oldworld2's element chart (design/mechanics.md): attack element against defender types.
+## Changed: fire burns nature (beasts, plants, insects) ×2, and nature does no more than normal
+## against fire (Oldworld2 had it the other way round: its Nature was the earth smothering fire);
+## nature drinks up water ×2.
+const STRONG := 1.25        ## an effective element (Oldworld2: 2x, too strong)
+const RESISTED := 0.75      ## a resisted one (Oldworld2: 0.5)
 const CHART := {
-	"Fire": {"Fire": 0.5, "Water": 0.5, "Ice": 2.0, "Nature": 0.5, "Dark": 2.0},
-	"Water": {"Fire": 2.0, "Water": 0.5, "Nature": 2.0},
-	"Ice": {"Fire": 0.5, "Water": 0.5, "Ice": 0.5, "Nature": 2.0, "Air": 2.0},
-	"Nature": {"Fire": 2.0, "Ice": 2.0, "Air": 0.0},
-	"Air": {"Water": 2.0, "Nature": 0.5, "Air": 0.5},
-	"Holy": {"Holy": 0.5, "Dark": 2.0},
-	"Dark": {"Holy": 2.0, "Dark": 0.5},
+	"Fire": {"Fire": RESISTED, "Water": RESISTED, "Ice": STRONG, "Nature": STRONG, "Dark": STRONG},
+	"Water": {"Fire": STRONG, "Water": RESISTED, "Nature": STRONG},
+	"Ice": {"Fire": RESISTED, "Water": RESISTED, "Ice": RESISTED, "Nature": STRONG, "Air": STRONG},
+	"Nature": {"Water": STRONG, "Ice": STRONG, "Air": 0.0},
+	"Air": {"Water": STRONG, "Nature": RESISTED, "Air": RESISTED},
+	"Holy": {"Holy": RESISTED, "Dark": STRONG},
+	"Dark": {"Holy": STRONG, "Dark": RESISTED},
 }
 
 

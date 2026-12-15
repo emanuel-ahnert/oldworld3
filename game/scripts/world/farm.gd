@@ -124,6 +124,7 @@ func _put(path: String, at: Vector3, size: float, yaw: float) -> void:
 	add_child(n)
 	Placement.put_on_ground(n, terrain, Vector3(at.x, 0, at.z), size, yaw, false, 0.15)
 	Placement.add_footing(n, path)
+	Placement.add_planks(n, path)          # (wooden doors, boards and a floor where the grass showed inside)
 	Placement.add_box_collision(n)
 
 

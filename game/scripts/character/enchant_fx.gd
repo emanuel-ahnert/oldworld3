@@ -202,9 +202,9 @@ func _drops(amount: int, life: float, local: bool) -> CPUParticles3D:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.emission_enabled = true
-	m.emission = Color(0.25, 0.7, 0.1)
-	m.emission_energy_multiplier = 0.6
+	m.emission_enabled = true                # (a faint glow only: brighter, it shone like a lamp)
+	m.emission = Color(0.15, 0.4, 0.06)
+	m.emission_energy_multiplier = 0.15
 	m.roughness = 0.15
 	s.material = m
 	d.mesh = s
@@ -216,7 +216,7 @@ static func _drop_ramp(at: Array, alpha: Array) -> Gradient:
 	var g := Gradient.new()
 	var cols := PackedColorArray()
 	for k in at.size():
-		cols.append(Color(0.42, 0.92, 0.2, alpha[k]).lerp(Color(0.25, 0.6, 0.1, alpha[k]), float(at[k])))
+		cols.append(Color(0.22, 0.5, 0.08, alpha[k]).lerp(Color(0.12, 0.32, 0.05, alpha[k]), float(at[k])))   # a dark venom green
 	g.offsets = PackedFloat32Array(at)
 	g.colors = cols
 	return g

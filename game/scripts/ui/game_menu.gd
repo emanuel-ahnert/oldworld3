@@ -25,7 +25,7 @@ const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
 const FADED := Color(0.72, 0.68, 0.6)
 const MAIN_ITEMS := ["Resume", "Options", "Save and back to the title", "Save and quit"]
-const OPTION_ITEMS := ["Quality", "Day and night", "Sound effects", "Music", "Back"]
+const OPTION_ITEMS := ["Quality", "Day and night", "Weather", "Sound effects", "Music", "Back"]
 const VOLUME_STEP := 10           ## % per Left/Right
 
 var player: Player
@@ -85,6 +85,14 @@ static func load_daynight() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:
 		return bool(cfg.get_value("video", "daynight", true))
+	return true
+
+
+## Weather (sandstorms, rain, snow) on or off.
+static func load_weather() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) == OK:
+		return bool(cfg.get_value("video", "weather", true))
 	return true
 
 
@@ -178,6 +186,8 @@ func _value(item: String) -> String:
 			return "<  %s  >" % load_quality()
 		"Day and night":
 			return "<  %s  >" % ("on" if load_daynight() else "off (morning)")
+		"Weather":
+			return "<  %s  >" % ("on" if load_weather() else "off")
 		"Sound effects":
 			return _bar(load_volume("sfx"))
 		"Music":
@@ -324,6 +334,8 @@ func _change(step: int) -> void:
 			_cycle_quality(step)
 		"Day and night":
 			_toggle_daynight()
+		"Weather":
+			_toggle_weather()
 		"Sound effects":
 			_set_volume("sfx", step)
 			Audio.sfx("miss")           # a sample at the new volume
@@ -359,6 +371,8 @@ func _select() -> void:
 			_cycle_quality(1)
 		"Day and night":
 			_toggle_daynight()
+		"Weather":
+			_toggle_weather()
 		"Sound effects", "Music":
 			_change(1)
 		"Save and back to the title":
@@ -382,6 +396,14 @@ func _cycle_quality(step := 1) -> void:
 	apply_quality(next, get_viewport(), sun)
 	if daynight:
 		daynight.apply()          # the fog for the new view range at once
+
+
+func _toggle_weather() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("video", "weather", not load_weather())
+	cfg.save(SETTINGS)
+	Weather.enabled = load_weather()      # off: the weather now clears in a few seconds
 
 
 func _toggle_daynight() -> void:
