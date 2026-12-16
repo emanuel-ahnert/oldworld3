@@ -316,7 +316,7 @@ func _tanner_rebuild() -> void:
 	_tan_cost.text = "%s: %s" % [_tan_pick.name, Items.money_text(cost)]
 	_tan_cost.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7) if player.money >= cost else Color(0.6, 0.5, 0.45))
 	var kind := Items.dye_kind(_tan_pick)
-	for dye: String in Items.dyes_for(kind):
+	for dye: String in Items.dyes_for(kind, true):
 		var sw := Button.new()
 		sw.custom_minimum_size = Vector2(36, 36)
 		sw.focus_mode = Control.FOCUS_NONE

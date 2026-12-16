@@ -269,8 +269,8 @@ func _fight(dt: float) -> bool:
 ## Whether the guard goes for monster `e`: alive, near the post, and coming for the village
 ## (in a chase, or inside the wall); a polymorphed sheep is left alone.
 func _wants(e: Enemy, post: Vector3, within: float) -> bool:
-	if not is_instance_valid(e) or e.stats == null or e.stats.dead or not e.visible or e.is_sheep():
-		return false
+	if not is_instance_valid(e) or e.stats == null or e.stats.dead or not e.visible or e.is_sheep() or e.controller != null:
+		return false                 # (a hunter's beast or one under Mind Control: on the hero's side)
 	if e.global_position.distance_to(post) > within:
 		return false
 	var inside: bool = get_parent() is Node3D and (e.global_position - (get_parent() as Node3D).global_position).length() < Palisade.RADIUS

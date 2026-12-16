@@ -938,10 +938,71 @@ func _staff_update() -> void:
 var _bow_aim := 0.0
 
 
+## Shooting (BowDraw): the string drawn back to the cheek over DRAW_TIME s, let go, and the
+## arms back to the animation's. Held fully drawn while `bow_hold` (a cast: Aimed Shot).
+const DRAW_TIME := 0.3
+const LOOSE_TIME := 0.08
+const DRAW_FADE := 0.3
+var _draw: BowDraw
+var _draw_t := -1.0
+var _draw_hold := false
+
+
+## Starts a shot; the s until the string is let go (when the arrow leaves). Drawn already (held
+## through a cast): let go at once.
+func bow_shot() -> float:
+	if not _held.has("bow") or _skel == null:
+		return 0.0
+	if _draw == null:
+		_draw = BowDraw.new()
+		_draw.name = "BowDraw"
+		_skel.add_child(_draw)
+	_draw_hold = false
+	if _draw_t >= DRAW_TIME * 0.9 and _draw_t <= DRAW_TIME:
+		_draw_t = DRAW_TIME
+		return 0.0
+	_draw_t = 0.0
+	return DRAW_TIME
+
+
+func bow_hold(on: bool) -> void:
+	if on and not _draw_hold:
+		if _draw_t < 0.0 or _draw_t > DRAW_TIME:
+			bow_shot()
+		_draw_hold = true
+	elif not on and _draw_hold:
+		_draw_hold = false
+		_draw_t = DRAW_TIME + LOOSE_TIME       # (a cast broken off: the string eased back)
+
+
+func _draw_update(dt: float) -> void:
+	if _draw == null:
+		return
+	if _draw_t < 0.0:
+		_draw.active = false
+		return
+	_draw_t += dt
+	if _draw_hold:
+		_draw_t = minf(_draw_t, DRAW_TIME)
+	var t := _draw_t
+	_draw.active = true
+	if t <= DRAW_TIME:
+		_draw.draw = t / DRAW_TIME
+		_draw.influence = minf(1.0, t / 0.1)
+	else:
+		_draw.draw = 1.0 + minf(1.0, (t - DRAW_TIME) / LOOSE_TIME)
+		var f := (t - DRAW_TIME - LOOSE_TIME) / DRAW_FADE
+		_draw.influence = clampf(1.0 - f, 0.0, 1.0)
+		if f >= 1.0:
+			_draw_t = -1.0
+			_draw.active = false
+
+
 ## The bow from its rest hold (0) to its shooting hold (1), eased over about 0.2 s.
 func set_bow_aim(on: bool, dt: float) -> void:
 	if not _held.has("bow"):
 		return
+	_draw_update(dt)
 	var m := (_held["bow"] as Node).get_child(0) as Node3D
 	var goal := 1.0 if on else 0.0
 	if is_equal_approx(_bow_aim, goal) and goal == 1.0 and m.has_meta("set"):
@@ -955,14 +1016,14 @@ func set_bow_aim(on: bool, dt: float) -> void:
 
 
 ## The bow at rest, every frame (the hand turns with every gait): its length where the hold puts
-## it, turned about that length so the string (the model's -z) faces up and in toward the body,
-## between arm and body; a fixed turn in the hand had it below the bow or outside the arm.
+## it, turned about that length so the string (the model's -z) faces up and a little in, nearer
+## the arm than the body; a fixed turn in the hand had it below the bow or outside the arm.
 func _bow_rest(g: Transform3D) -> Transform3D:
 	var sc := g.basis.get_scale()
 	var length := g.basis.y.normalized()
 	var inward := global_position + Vector3(0, 1.0 * scale.y, 0) - g.origin
 	inward.y = 0.0
-	var want := Vector3.UP + inward.normalized() * 1.2
+	var want := Vector3.UP + inward.normalized() * 0.45     # (the string up beside the arm, a little in)
 	var string := want - length * want.dot(length)
 	if string.length() < 0.05:
 		string = inward - length * inward.dot(length)

@@ -2425,6 +2425,12 @@ const MC_POWER := 1.5               ## its damage and attack speed while control
 ## PET_ATTACK_SPEED times as fast, and takes his level and the stats of his gear
 ## (sync_pet). Dead, it lies until revived (revive_pet).
 var pet_of: Player
+const PET_GIVE_UP := 6.0
+const PET_SPEED := 1.5                ## a hunter's beast runs 50% faster than in the wild
+var _pet_foe_was: Enemy
+var _pet_busy_at := 0.0
+var _pet_shunned := {}               ## instance id: time a beast leaves that foe be till (out of reach)
+var pet_order: Enemy                ## a pet: the foe Pet Attack sent it at (till it dies or gets away)
 const PET_ATTACK_SPEED := 1.5
 
 
@@ -2535,6 +2541,8 @@ func _drop_control() -> void:
 
 
 func _mc_valid(e: Enemy) -> bool:
+	if pet_of and is_instance_valid(e) and Combatant.now() < float(_pet_shunned.get(e.get_instance_id(), 0.0)):
+		return false
 	if pet_of and is_instance_valid(e) and (not World.enemies.has(e) or e.global_position.distance_to(pet_of.global_position) > MC_REACH):
 		return false                    # (a pet: only a foe where the hunter is, not one left outside a dungeon)
 	return e != null and is_instance_valid(e) and e != self and e.controller == null and not e.stats.dead \
@@ -2543,6 +2551,10 @@ func _mc_valid(e: Enemy) -> bool:
 
 ## Its foe: the priest's target, else the one it fights, else the nearest enemy in the fight.
 func _mc_pick_foe() -> Enemy:
+	if pet_order != null:
+		if _mc_valid(pet_order):
+			return pet_order                       # (a pet: the foe its hunter sent it at, Pet Attack)
+		pet_order = null
 	var tg = controller.target
 	if tg is Enemy and _mc_valid(tg) and (pet_of == null or tg.state == State.CHASE):
 		return tg                                  # (a pet: only one in the fight, not any he looks at)
@@ -2574,7 +2586,18 @@ func _mc_move(dt: float, t: float) -> Array:
 	if t >= _mc_pick or not _mc_valid(_foe):
 		_mc_pick = t + 0.5
 		_foe = _mc_pick_foe()
-	var run: float = data.speed * stats.move_factor()
+	if pet_of and _foe != null:
+		# A beast that neither lands a blow nor takes one for PET_GIVE_UP s (its foe out of
+		# reach: over water, up a cliff) leaves it be for a while, so the fight can end.
+		if _foe != _pet_foe_was:
+			_pet_foe_was = _foe
+			_pet_busy_at = t
+		if t - maxf(_pet_busy_at, _last_hurt) > PET_GIVE_UP:
+			_pet_shunned[_foe.get_instance_id()] = t + 15.0
+			pet_order = null
+			_foe = null
+			_pet_foe_was = null
+	var run: float = data.speed * stats.move_factor() * (PET_SPEED if pet_of else 1.0)
 	if _foe == null:
 		var to := controller.global_position - global_position
 		to.y = 0.0
@@ -2608,6 +2631,7 @@ func _mc_attack(foe: Enemy) -> void:
 				return
 			var r := stats.roll_spell(foe.stats, Rules.swing_power(stats.swing_time), el)
 			foe.stats.take_damage(r.amount, r.crit, stats)
+			_pet_busy_at = Combatant.now()
 			_mc_draw(foe))
 		return
 	var delay := _strike()
@@ -2624,6 +2648,7 @@ func _mc_attack(foe: Enemy) -> void:
 			return
 		var r := stats.roll_damage(foe.stats, Rules.swing_power(stats.swing_time), true)
 		foe.stats.take_damage(r.amount, r.crit, stats)
+		_pet_busy_at = Combatant.now()
 		Audio.hit(hit_sound(), r.crit, -4.0, foe.surface())
 		_mc_draw(foe))
 
@@ -2895,3 +2920,10 @@ func _animate(dt: float, speed: float) -> void:
 	_visual.position.y = (absf(sin(_phase)) * 0.06) if moving else 0.0
 	_visual.rotation.x = (sin(_phase * 2.0) * 0.04) if moving else 0.0
 	_visual.position.z = -sin(_lunge * PI) * 0.45 + _flinch * 0.12
+
+
+## Pet Attack: the hunter sends his beast at this foe, in the fight or not; it keeps to it while it lives.
+func attack_order(e: Enemy) -> void:
+	pet_order = e
+	_foe = e
+	_mc_pick = 0.0

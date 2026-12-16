@@ -143,21 +143,22 @@ const ABILITIES_WARLOCK := [
 	{"id": "fear", "name": "Fear", "key": 6, "level": 6, "mana": 25, "cd": 20.0, "cast": 2.0, "range": 30.0},
 ]
 
-## Hunter: a bow with an automatic ranged shot (5–30 m), shots and traps-like debuffs.
+## Hunter: a bow (its arrows come from the abilities: no automatic shot), traps and a tamed beast.
 const ABILITIES_HUNTER := [
-	{"id": "steady_shot", "name": "Steady Shot", "key": 1, "level": 1, "mana": 20, "cd": 0.0, "power": 50.0, "range": 30.0, "element": "Physical"},
+	{"id": "steady_shot", "name": "Steady Shot", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "power": 50.0, "range": 30.0, "element": "Physical"},
 	{"id": "venom_arrow", "name": "Venom Arrow", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "range": 30.0, "element": "Nature"},
 	{"id": "mark_prey", "name": "Mark Prey", "key": 3, "level": 2, "mana": 20, "cd": 0.0, "range": 30.0},
 	{"id": "volley", "name": "Volley", "key": 4, "level": 6, "mana": 30, "cd": 10.0, "power": 45.0, "range": 30.0, "element": "Nature"},
 	{"id": "first_aid", "name": "First Aid", "key": 5, "level": 8, "mana": 30, "cd": 30.0, "channel": 3.0, "tick": 1.0, "heal": 0.3, "self": true},
 	{"id": "multishot", "name": "Multishot", "key": 6, "level": 3, "mana": 25, "cd": 6.0, "power": 40.0, "range": 30.0, "element": "Physical"},
-	{"id": "bear_trap", "name": "Bear Trap", "key": 7, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "range": 30.0},
+	{"id": "bear_trap", "name": "Bear Trap", "key": 7, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "self": true},
 	{"id": "aimed_shot", "name": "Aimed Shot", "key": 8, "level": 6, "mana": 30, "cd": 12.0, "cast": 2.0, "power": 100.0, "range": 30.0, "element": "Physical"},
-	{"id": "tame_beast", "name": "Tame Beast", "key": 9, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "range": 30.0, "any_facing": true},
+	{"id": "tame_beast", "name": "Tame Beast", "key": 14, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "range": 30.0, "any_facing": true, "book": true},
+	{"id": "pet_attack", "name": "Pet Attack", "key": 9, "level": 6, "mana": 0, "cd": 0.0, "range": 30.0, "any_facing": true},
 	{"id": "call_beast", "name": "Call Beast", "key": 10, "level": 6, "mana": 0, "cd": 0.0, "self": true},
-	{"id": "dismiss_beast", "name": "Dismiss Beast", "key": 11, "level": 6, "mana": 0, "cd": 0.0, "self": true},
+	{"id": "dismiss_beast", "name": "Dismiss Beast", "key": 11, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
 	{"id": "revive_beast", "name": "Revive Beast", "key": 12, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
-	{"id": "abandon_beast", "name": "Abandon Beast", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "self": true},
+	{"id": "abandon_beast", "name": "Abandon Beast", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "self": true, "book": true},
 ]
 
 ## Shaman: elemental shocks, chain lightning, healing; totems in combat (level 4).
@@ -539,7 +540,7 @@ static func _patterned(item: Dictionary, c: Color, second: Color) -> Variant:
 
 
 ## The classes' own headgear: the part a dye goes on (else the first listed).
-const CLASS_HEAD_MAIN := {"paladin": "gear/paladin_head", "warlock": "gear/cloth_head", "priest": "gear/priest_head"}
+const CLASS_HEAD_MAIN := {"paladin": "gear/paladin_head", "warlock": "gear/cloth_head", "priest": "gear/priest_head", "hunter": "gear/cloth_head"}
 
 
 ## A dyed piece's main colour (Items.dye_kind's palette; plate with its pattern).
@@ -665,7 +666,7 @@ const CLASS_HEAD_LOOKS := {
 	"priest": {"gear/priest_head": Color(0.86, 0.84, 0.78), "gear/priest_trim": Color(0.72, 0.56, 0.22)},
 	"warlock": {"gear/cloth_head": null, "gear/warlock_horns": Color(0.2, 0.17, 0.15)},     # (the plain hood: its own one stood out too wide)
 	"rogue": {"gear/rogue_head": Color(0.1, 0.1, 0.1), "gear/rogue_veil": Color(0.015, 0.015, 0.018)},
-	"hunter": {"gear/hunter_head": Color(0.18, 0.3, 0.14)},
+	"hunter": {"gear/cloth_head": Color(0.18, 0.3, 0.14)},     # (the plain hood: its own one ballooned round the head)
 	"shaman": {"gear/shaman_band": Color(0.55, 0.16, 0.1)},
 	"druid": {"gear/druid_head": Color(0.36, 0.25, 0.14), "gear/druid_leaves": Color(0.3, 0.45, 0.16)},
 }
@@ -1107,8 +1108,8 @@ func slot_of(id: String) -> int:
 ## A newly learned ability not on the bar goes into the first free slot (empty, or holding an
 ## ability not learned yet), its default slot first.
 func _slot_ability(ab: Dictionary) -> void:
-	if slot_of(ab.id) >= 0:
-		return
+	if slot_of(ab.id) >= 0 or ab.get("book", false):
+		return                     # ("book": seldom used, kept off the bar unless put there by hand)
 	var lv := {}
 	for a in abilities():
 		lv[a.id] = int(a.level)
@@ -1244,7 +1245,7 @@ func _queue_process() -> void:
 ## Abilities without the "self" flag that are no attack (they don't start auto-attack).
 const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth", "mind_control"]
 ## Attacks that don't start (and Gouge stops) the auto-attack: they take the target out.
-const NO_AUTO := ["gouge", "sap", "tame_beast"]
+const NO_AUTO := ["gouge", "sap", "tame_beast", "pet_attack"]
 
 
 func use_ability(key: int) -> void:
@@ -1492,10 +1493,16 @@ func _execute(a: Dictionary) -> void:
 			_arrow(target, float(a.power), String(a.element), a.id)     # (Aimed Shot: twice Steady Shot's power, cast 2 s)
 		"tame_beast":
 			_tame(target)
+		"pet_attack":
+			pet.attack_order(target)
+			model.anim.play_shot("release")
+			Audio.sfx("magic", -10.0, 1.3)
 		"call_beast":
 			_pet_out(_pet_spot(), pet_hp)
 			Audio.sfx("magic", -6.0, 0.8)
 		"dismiss_beast":
+			if not is_instance_valid(pet) or pet_state != "out":
+				return                       # (it fell during the cast)
 			pet_hp = float(pet.stats.hp) / float(maxi(1, pet.stats.max_hp))
 			SpellFx.puff(pet.global_position + Vector3(0, 0.5, 0), Color(0.75, 0.7, 0.6))
 			_pet_remove()
@@ -1518,16 +1525,13 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("heal")
 			message.emit("Your %s is back on its feet." % _pet_name())
 		"bear_trap":
-			# Bear Trap (level 4): steel jaws snap shut on the target's legs: rooted for
-			# BEAR_TRAP_TIME s, bleeding the while (two ticks, each a Physical hit of its power,
-			# rolled once like Rupture's).
-			model.anim.play_shot("release")
-			var bt := stats.roll_damage(target.stats, float(a.power), false)
-			target.stats.root(BEAR_TRAP_TIME, "Bear Trap")
-			target.stats.add_dot_amount("bear_trap", int(BEAR_TRAP_TIME / Combatant.TICK), bt.amount, stats)
-			SpellFx.bind_feet(target, BEAR_TRAP_TIME, "trap", target.foot_size())
-			Audio.hit("arrow", true, 0.0, target.surface())
-			target.engage()
+			# Bear Trap (level 4): steel jaws set at his feet; the first enemy to step in is
+			# rooted for BEAR_TRAP_TIME s and bleeds the while (BearTrap). One at a time.
+			if is_instance_valid(_bear_trap):
+				_bear_trap.queue_free()
+			_bear_trap = BearTrap.place(self, global_position, float(a.power))
+			model.anim.play_shot("strike")
+			Audio.sfx("chest", -8.0, 1.4)
 		"mark_prey":
 			model.anim.play_shot("release")
 			target.stats.add_buff("mark_prey", 30.0, {"defense": 0.75})
@@ -2175,7 +2179,7 @@ func _apocalypse_process(t: float) -> void:
 			hf = ab
 	var best: Enemy = null
 	for e in World.enemies:
-		if is_instance_valid(e) and not e.stats.dead and e.state == Enemy.State.CHASE \
+		if is_instance_valid(e) and not e.stats.dead and e.state == Enemy.State.CHASE and e.controller == null \
 				and e.global_position.distance_to(global_position) < 30.0 \
 				and (best == null or e.global_position.distance_to(global_position) < best.global_position.distance_to(global_position)):
 			best = e
@@ -2419,12 +2423,21 @@ const MULTISHOT_TARGETS := 3         ## Multishot: the target and the 2 enemies 
 const MULTISHOT_REACH := 10.0        ## m round the target it looks for the others
 
 ## An arrow (Hunter): a projectile, physical damage with the element's chart and affinity.
+var _drawing_until := 0.0              ## a draw under way: more arrows at once (Multishot, Volley) leave with it
+
+
 func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 	if World.smoke_blocks(global_position, e.global_position):
 		return                           # (Smoke Screen between: no shot)
-	model.anim.play_shot("release")
-	Audio.sfx("bow_shot%d" % (randi() % 3 + 1), -3.0)
 	stats.mark_combat()
+	# The string drawn back first (Humanoid.bow_shot); the arrow leaves when it is let go.
+	var loose := model.bow_shot() if _drawing_until <= Combatant.now() else maxf(0.0, _drawing_until - Combatant.now())
+	_drawing_until = Combatant.now() + loose
+	if loose > 0.0:
+		await get_tree().create_timer(loose, false).timeout
+		if not is_instance_valid(e) or e.stats.dead or stats.dead:
+			return
+	Audio.sfx("bow_shot%d" % (randi() % 3 + 1), -3.0)
 	var en := String(equipped.get("main", {}).get("enchant", "")) if String(equipped.get("main", {}).get("kind", "")) == "bow" else ""
 	Projectile.arrow(global_position + Vector3(0, 1.4, 0) - global_transform.basis.z * 0.5, e, func():
 		if e.stats.dead or _smoke_miss(e):
@@ -2697,13 +2710,6 @@ func _combat_process(t: float) -> void:
 				stats.rage -= WHIRL_RAGE
 				_whirl_hit()
 		return                        # no auto-attack swings while spinning
-	if cls == "hunter" and auto_attacking and target and t >= _swing_at and not stats.stunned() and casting.is_empty():
-		var d := _target_distance()
-		if d > 5.0 and d < 30.0 and _facing_target(90.0) and in_sight(global_position, target):
-			# Auto Shot: the bow fires on the swing timer.
-			_swing_at = t + stats.swing_time
-			_arrow(target, Rules.swing_power(stats.swing_time), "Physical", "auto")
-			return
 	if auto_attacking and target and t >= _swing_at and not stats.stunned() and casting.is_empty():
 		if _target_distance() <= _melee_reach(target) and _facing_target(75.0 if _moving() else 60.0):
 			_swing_at = t + _swing()
@@ -2849,6 +2855,7 @@ const PET_CATCH_UP := 35.0          ## m: farther (a teleport, a dungeon door) i
 var pet: Enemy
 var pet_kind := ""                  ## the beast's kind (EnemyData), "" none
 var pet_state := ""                 ## "out", "dismissed", "dead"
+var _bear_trap: BearTrap          ## the hunter's Bear Trap on the ground (one at a time)
 var pet_hp := 1.0                   ## its health (share) while not out, and in the save
 var _pet_sync := 0.0
 var _pet_level := -1
@@ -2878,6 +2885,15 @@ func _pet_problem(a: Dictionary) -> String:
 				return "Your beast is dead"
 			if pet_state == "out":
 				return "Your beast is already here"
+		"pet_attack":
+			if pet_kind == "":
+				return "You have no beast"
+			if pet_state != "out" or not is_instance_valid(pet) or pet.stats.dead:
+				return "Your beast isn't here"
+			if target == null or target.stats.dead:
+				return "No target"
+			if target == pet or target.controller != null or target.is_sheep():
+				return "Not a foe"
 		"dismiss_beast":
 			if pet_kind == "" or pet_state != "out":
 				return "No beast to dismiss"
@@ -2969,7 +2985,21 @@ func _pet_process() -> void:
 		if OS.get_cmdline_user_args().has("--pet-die") and Engine.get_physics_frames() > 1400 and not has_meta("pet_died"):
 			set_meta("pet_died", true)
 			pet.stats.take_damage(pet.stats.hp, false, null)      # test: the beast falls (once)
+		if OS.get_cmdline_user_args().has("--pet-attack") and Engine.get_physics_frames() > 800 and not has_meta("pet_sent"):
+			var idle: Enemy = null
+			for e: Enemy in World.enemies:
+				if e != pet and e.controller == null and not e.stats.dead and e.state == Enemy.State.IDLE and e.visible \
+						and (idle == null or e.global_position.distance_to(global_position) < idle.global_position.distance_to(global_position)):
+					idle = e
+			if idle:
+				set_meta("pet_sent", true)
+				idle.global_position = global_position + (idle.global_position - global_position).normalized() * 20.0     # (test: within reach)
+				set_target(idle)
+				use_ability(slot_of("pet_attack") + 1)      # test: Pet Attack on a bystander
+				print("PET ATTACK sent at %s (state %d, %.1f m)" % [idle.kind, idle.state, idle.global_position.distance_to(global_position)])
 		print("PET %s level %d hp %d/%d atk %.0f def %.0f swing %.2f dist %.1f foe %s state %d" % [pet_kind, pet.stats.level, pet.stats.hp, pet.stats.max_hp, pet.stats.attack, pet.stats.defense, pet.stats.swing_time, pet.global_position.distance_to(global_position), pet._foe.kind if is_instance_valid(pet._foe) else "-", pet.state])     # test
+		var chasing := World.enemies.filter(func(e): return e.state == Enemy.State.CHASE and not e.stats.dead and e.controller == null).map(func(e): return "%s@%.0fm" % [e.kind, e.global_position.distance_to(global_position)])
+		print("PET COMBAT hero %s (%.1f s) pet %s chasing %s" % [stats.in_combat(), Combatant.now() - stats.last_combat, pet.stats.in_combat(), chasing])     # test
 	var off := pet.global_position - global_position
 	if Vector2(off.x, off.z).length() > PET_CATCH_UP or absf(off.y) > 8.0:
 		var at := _pet_spot()
@@ -3236,6 +3266,10 @@ func on_kill(e: Enemy) -> void:
 	if has_passive("Rampage"):
 		stats.rage = minf(100.0, stats.rage + 25.0)       # warrior (level 16): a kill fires him up
 		cooldowns.erase("charge")                          # ... Charge is ready again
+	if has_passive("Thrill of the Hunt"):
+		var back := roundi(stats.max_mana * 0.15)          # hunter (level 5): every kill, 15% of max mana
+		stats.mana = minf(stats.max_mana, stats.mana + back)
+		World.float_text(World.text_point(self), "+%d mana" % back, Color(0.4, 0.6, 1.0), 32, self)
 		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
 		# is done with: a kill by it strikes on in turn).
 		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
@@ -3862,6 +3896,7 @@ func _process(dt: float) -> void:
 	if cls == "hunter":
 		# The bow turns to its shooting hold in combat (and for any shot), slanted at rest.
 		model.set_bow_aim(auto_attacking or stats.in_combat() or not casting.is_empty(), dt)
+		model.bow_hold(String(casting.get("a", {}).get("id", "")) == "aimed_shot")     # (drawn through the cast)
 	# A two-hander is carried like a one-hander; in combat both hands take it (Humanoid).
 	model.set_two_hand_stance(auto_attacking or stats.in_combat(), dt)
 	if _whirl_fx:
@@ -4147,7 +4182,7 @@ func near_vendor() -> bool:
 ## At a town's tanner: the armour piece `it` (worn or in the bags) dyed `dye` (or given that
 ## finish), for Items.dye_cost.
 func dye_item(it: Dictionary, dye: String) -> void:
-	if not near_tanner() or not Items.dyeable(it) or not dye in Items.dyes_for(Items.dye_kind(it)):
+	if not near_tanner() or not Items.dyeable(it) or not dye in Items.dyes_for(Items.dye_kind(it), true):
 		return
 	if String(it.get("dye", "")) == dye:
 		return
@@ -4398,7 +4433,8 @@ const WEAPON_SIZE := {"sword": 0.85, "greatsword": 1.2, "greataxe": 1.62, "maul"
 ## plate pieces, a robe with a cloth chest.
 func _show_weapons() -> void:
 	var c: Dictionary = CLASSES[cls]
-	var main: Dictionary = equipped.get("main", {})
+	var worn := Items.shown(equipped)          # (not the pieces in the invisible dye)
+	var main: Dictionary = worn.get("main", {})
 	var kind := String(main.get("kind", ""))
 	if WEAPON_MODELS.has(kind):
 		var path: String = WEAPON_MODELS[kind]
@@ -4411,13 +4447,13 @@ func _show_weapons() -> void:
 		model.set_two_handed(false)
 	model.equip_model("bow", "res://assets/weapons/bow.glb" if kind == "bow" else "")
 	model.set_enchant(String(main.get("enchant", "")))
-	var off_kind := String(equipped.get("off", {}).get("kind", ""))
+	var off_kind := String(worn.get("off", {}).get("kind", ""))
 	model.equip_model("shield", "res://assets/weapons/shield.glb" if off_kind == "shield" else "")
 	model.equip_model("offhand", "res://assets/weapons/dagger.glb" if off_kind == "offdagger" else "")
 	if model.mh != "":
-		model.set_dress(mh_dress(cls, equipped))      # the MakeHuman body: its own gear
+		model.set_dress(mh_dress(cls, worn))      # the MakeHuman body: its own gear
 		return
-	var head: Dictionary = equipped.get("head", {})
+	var head: Dictionary = worn.get("head", {})
 	var helm := String(HEADGEAR.get(head.get("kind", ""), "")) if not head.is_empty() else ""
 	if Items.cloth_style(head) == "jellycap":
 		helm = "res://assets/gear/head_jellycap.glb"
@@ -4425,9 +4461,9 @@ func _show_weapons() -> void:
 		helm = "res://assets/gear/head_mask.glb"                 # leather: a mask
 	model.equip_model("helmet", helm if ResourceLoader.exists(helm) else "")
 	model.set_hood_color(Items.cloth_colors(head))
-	var legs_kind := String(equipped.get("legs", {}).get("kind", ""))
+	var legs_kind := String(worn.get("legs", {}).get("kind", ""))
 	model.set_layer("legs", LEG_LAYERS.plate if legs_kind == "plate" else "")
-	var chest_kind := String(equipped.get("chest", {}).get("kind", ""))
+	var chest_kind := String(worn.get("chest", {}).get("kind", ""))
 	model.set_layer("shoulders", SHOULDER_LAYERS.plate if chest_kind == "plate" else "")
 	var robe: Array = ROBES.get(cls, ROBE_PLAIN)
 	model.set_robe(robe[0] if chest_kind == "cloth" else Color.TRANSPARENT, robe[1], robe[2])
@@ -4438,7 +4474,7 @@ func _show_weapons() -> void:
 	for slot in ["chest", "hands", "legs", "feet"]:
 		# Cloth handwraps and slippers: bare hands and the plain shoes (the casters' outfits
 		# had coloured gloves and shoes that clashed with their robes).
-		var it: Dictionary = equipped.get(slot, {})
+		var it: Dictionary = worn.get(slot, {})
 		var cloth_extremity: bool = slot in ["hands", "feet"] and it.get("kind", "") == "cloth"
 		pick.append(1.0 if not it.is_empty() and not cloth_extremity else 0.0)
 	model.set_pick(pick)
@@ -4912,7 +4948,7 @@ func _enemy_tip(e: Enemy) -> String:
 		lines.append("Polymorphed.")
 	elif e.is_feared():
 		lines.append("Feared.")
-	elif e.state == Enemy.State.CHASE:
+	elif e.state == Enemy.State.CHASE and e.controller == null:
 		lines.append("Fighting you.")
 	if e.guard_hit:
 		lines.append("Struck by the guards: no reward.")

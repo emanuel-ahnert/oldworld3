@@ -150,7 +150,7 @@ func build(zone: Zone, seed: int) -> void:
 	rng.seed = seed + 70
 	# The inn north of the plaza, its front toward the plaza center.
 	var inn_pos := Vector3(0, 0, -30)
-	_place(zone.info.inn, terrain, inn_pos, float(zone.info.get("inn_size", 13.0 if zone.type == "grassland" else 18.0)), 0.0)
+	_place(zone.info.inn, terrain, inn_pos, Placement.door_fit(zone.info.inn, float(zone.info.get("inn_size", 13.0 if zone.type == "grassland" else 18.0))), 0.0)
 	checkpoints.append({"name": "the inn", "pos": inn_pos + origin, "spawn": Vector3(0, 0, -16) + origin})
 	# Houses on a ring around the plaza, not on roads and not in front of the inn.
 	# The whole footprint clear of the road (the middle 11 m off it let a big house reach onto
@@ -166,27 +166,44 @@ func build(zone: Zone, seed: int) -> void:
 		houses[i] = houses[j]
 		houses[j] = t
 	var placed := 0
-	var spots: Array[Vector3] = []
+	var spots: Array = []                  # [position, size] of the houses placed
+	var cursor := 0
 	for ring in [[31.0, 12, 0.2], [37.0, 16, 0.0]]:
 		for i in int(ring[1]):
 			if placed >= 5:
 				break
 			var a := TAU * i / float(ring[1]) + float(ring[2])
 			var p := Vector3(sin(a) * float(ring[0]), 0, -cos(a) * float(ring[0]))
-			var house: String = houses[placed % houses.size()]
-			# (the North's longhouses long and low: bigger; its cabins and huts as any house)
-			var size := rng.randf_range(8.5, 10.0) * (1.4 if house.get_file() == "longhouse.glb" else 1.0)
-			if terrain.road_distance(p.x, p.z) < size * 0.71 + Terrain.ROAD_WIDTH + 1.5 or p.distance_to(inn_pos) < 15.0 + size * 0.5:
-				continue
-			if float(ring[0]) + size * 0.71 > Palisade.RADIUS - 1.5:
-				continue                           # (inside the palisade)
-			if spots.any(func(q): return q.distance_to(p) < size * 1.25):
+			# The next house in turn that fits this spot (one too big for it, now that houses are
+			# sized by their doors, goes to a later spot instead of holding up the rest).
+			var house := ""
+			var size := 0.0
+			for k in houses.size():
+				var h: String = houses[(cursor + k) % houses.size()]
+				# (the North's longhouses long and low: bigger; its cabins and huts as any house)
+				var sz := Placement.door_fit(h, rng.randf_range(8.5, 10.0) * (1.4 if h.get_file() == "longhouse.glb" else 1.0))
+				if terrain.road_distance(p.x, p.z) < sz * 0.71 + Terrain.ROAD_WIDTH + 1.5 or p.distance_to(inn_pos) < 15.0 + sz * 0.5:
+					continue
+				if float(ring[0]) + sz * 0.71 > Palisade.RADIUS - 1.5:
+					continue                           # (inside the palisade)
+				var clear := true
+				for q: Array in spots:
+					if (q[0] as Vector3).distance_to(p) < (sz + float(q[1])) * 0.6:
+						clear = false
+						break
+				if not clear:
+					continue
+				house = h
+				size = sz
+				cursor += k + 1                        # (the next spot: the house after this one)
+				break
+			if house == "":
 				continue
 			var yaw := atan2(p.x, p.z) + PI        # face the plaza
 			_place(house, terrain, p, size, yaw)
 			if OS.get_cmdline_user_args().has("--town-report"):
-				print("HOUSE %s at %s: %.1f m clear of the road's edge" % [zone.type, p.snapped(Vector3.ONE), terrain.road_distance(p.x, p.z) - size * 0.71 - Terrain.ROAD_WIDTH])   # test
-			spots.append(p)
+				print("HOUSE %s %s (%.1f m) at %s: %.1f m clear of the road's edge" % [zone.type, house.get_file(), size, p.snapped(Vector3.ONE), terrain.road_distance(p.x, p.z) - size * 0.71 - Terrain.ROAD_WIDTH])   # test
+			spots.append([p, size])
 			placed += 1
 	# The inn's notice board (quests) and the merchant's stall, on the plaza in front of the inn.
 	# The notice board, big and with its name over it: where the quests are.

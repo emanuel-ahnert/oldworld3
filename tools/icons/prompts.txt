@@ -170,6 +170,7 @@ bear_trap | a heavy iron bear trap with jagged teeth snapped shut, blood drops, 
 aimed_shot | a single arrow with a glowing crosshair over its tip, drawn bow, focused, deep blue background
 thrill_of_the_hunt | a hunter sprinting away with wind streaks, a wolf snapping behind, adrenaline, orange-green background
 tame_beast | a hunter's open hand reaching out to a calm wolf's head, a soft green glow between them, forest background
+pet_attack | a snarling wolf leaping forward along a hunter's pointing arm, a red target mark ahead, dusk forest background
 call_beast | a hunting horn with sound waves and a wolf's silhouette answering, warm amber background
 dismiss_beast | a wolf's silhouette walking away into mist, a hand waving it off, pale grey-blue background
 revive_beast | a fallen wolf with a golden healing light rising from it, paw print, warm gold background

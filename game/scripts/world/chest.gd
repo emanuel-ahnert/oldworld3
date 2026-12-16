@@ -143,7 +143,7 @@ func _room_needed(p: Player) -> int:
 ## while: still a fight, the chest stays shut. (in_combat() alone lapses 5 s after the last hit.)
 func _hunted(p: Player) -> bool:
 	for e in World.enemies:
-		if is_instance_valid(e) and not e.stats.dead and e.state == Enemy.State.CHASE and not e.is_feared() \
+		if is_instance_valid(e) and not e.stats.dead and e.state == Enemy.State.CHASE and not e.is_feared() and e.controller == null \
 				and e.global_position.distance_to(p.global_position) < 40.0:
 			return true
 	return false

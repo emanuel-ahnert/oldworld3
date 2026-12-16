@@ -31,6 +31,7 @@ extends Node3D
 ##   --nobot           test (--fight): target the group but don't fight (use --press)
 ##   --hold M          test (--fight): the group stands stunned, the hero M m away
 ##   --gear RARITY     test: wear a full set of generated gear of the hero's level
+##   --class-head      test: wear the class's own headgear (the Ranger's Hood, ...)
 ##   --whirl           test: Whirlwind at frame --press-at (default 100), full rage (--level 12)
 ##   --walk-to X,Z     test (with --champion-log): the way the champions' reach map found from the
 ##                     village to the zone-local spot X,Z (~ through water), every 6th step
@@ -74,7 +75,8 @@ extends Node3D
 ##   --storm [L]       test: the zone's weather at once (sandstorm, rain; level L, default 1), and it stays
 ##   --no-storm        test: no weather (no sandstorms, no rain)
 ##   --pet-log         test (hunter): the beast's level, health, stats, distance and foe every 2 s;
-##                     --pet-die: it falls once, after about 12 s
+##                     --pet-die: it falls once, after about 12 s; --pet-attack: Pet Attack on the nearest
+##                     bystander, once, after about 7 s
 ##   --no-quests       test: drop every quest after 3 s (the minimap's dots in their own colours)
 ##   --house-view FILE test: a camera on a plank panel of the first house of that model in the
 ##                     zone (Placement.add_planks); --panel N which one, --house-dist M how far
@@ -372,6 +374,11 @@ func _ready() -> void:
 				player.equip(player.bag.size() - 1)
 				if args.has("gear-log"):
 					print("GEAR %s %s %s %s" % [slot, it.name, it.get("kind", ""), Items.chest_style(it) if slot == "chest" else ""])     # test
+	if args.has("class-head"):
+		# Test: the class's own headgear on (Items.CLASS_HEADS).
+		player.add_item({"name": Items.CLASS_HEADS[player.cls], "slot": "head", "kind": Items.CLASS_ARMOR[player.cls], "ilvl": 1,
+			"rarity": "common", "stats": {}, "class": player.cls})
+		player.equip(player.bag.size() - 1)
 	if args.has("wear"):
 		# Test: wear an item of this armour type in a slot, e.g. --wear legs:leather,feet:plate.
 		var wr := RandomNumberGenerator.new()
@@ -1826,7 +1833,7 @@ func _process(_dt: float) -> void:
 			player.global_position = World.dungeon.to_global(Vector3(q.x, 0.3, q.y))
 			player.stats.hp = player.stats.max_hp
 		else:
-			var n := World.dungeon.enemies.filter(func(e): return is_instance_valid(e) and e.state == Enemy.State.CHASE).size()
+			var n := World.dungeon.enemies.filter(func(e): return is_instance_valid(e) and e.state == Enemy.State.CHASE and e.controller == null).size()
 			print("AGGRO after %d cells: %d of %d monsters after the hero" % [k, n, World.dungeon.enemies.size()])
 			var off_floor := World.dungeon.enemies.filter(func(e): return is_instance_valid(e) and not e.stats.dead and absf(e.global_position.y - World.dungeon.floor_at(e.global_position.x, e.global_position.z)) > 0.15)
 			print("FLOOR %d monsters more than 15 cm off the floor" % off_floor.size())
@@ -2328,7 +2335,7 @@ func _process(_dt: float) -> void:
 			rad_to_deg(acos(n.y)), rad_to_deg(acos(up.y)), rad_to_deg(acos(clampf(up.dot(n), -1, 1))), c.rotation.snapped(Vector3.ONE * 0.01)])
 	if args.has("tanner-test") and player:
 		# Test: the hero by the start town's tanner (facing him), money, the bags open; at frame 90
-		# the chest piece picked, at 120 dyed --tanner-dye (or the second of its dyes).
+		# the chest piece (or --tanner-slot's) picked, at 120 dyed --tanner-dye (or the second of its dyes).
 		var st: Settlement = zones.zone_at(player.global_position).settlement if zones.zone_at(player.global_position) else null
 		if _frame == 40 and st:
 			var tp := st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, -2.6))
@@ -2338,14 +2345,14 @@ func _process(_dt: float) -> void:
 		if _frame == 60:
 			_bags.toggle()
 		if _frame == 90:
-			_bags._tan_pick = player.equipped.get("chest", {})
+			_bags._tan_pick = player.equipped.get(String(args.get("tanner-slot", "chest")), {})
 			_bags._dirty = true
 			print("TANNER near %s name %s, chest %s dye '%s' cost %d" % [player.near_tanner(), player.tanner_name, _bags._tan_pick.get("name", ""), _bags._tan_pick.get("dye", ""), Items.dye_cost(_bags._tan_pick) if not _bags._tan_pick.is_empty() else -1])
 		if _frame == 120 and not _bags._tan_pick.is_empty():
 			var before := player.money
 			var dy := String(args.get("tanner-dye", Items.dyes_for(String(_bags._tan_pick.kind))[1]))
 			player.dye_item(_bags._tan_pick, dy)
-			print("TANNER after: dye '%s' paid %d, dress %s" % [player.equipped.chest.get("dye", ""), before - player.money, Player.mh_dress(player.cls, player.equipped).keys()])
+			print("TANNER after: dye '%s' paid %d, dress %s" % [_bags._tan_pick.get("dye", ""), before - player.money, Player.mh_dress(player.cls, player.equipped).keys()])
 	if args.has("wizard-test") and player:
 		# Test (with --enchant K, --pos by the start town's wizard): money, the bags open, at
 		# frame 100 the main weapon's enchantment drawn out.

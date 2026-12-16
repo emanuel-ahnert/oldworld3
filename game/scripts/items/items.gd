@@ -333,22 +333,42 @@ const PATTERN_CHANCE := {"common": 0.1, "uncommon": 0.25, "rare": 0.45, "epic": 
 const ARMOR_SLOTS := ["head", "chest", "legs", "hands", "feet"]
 
 
-## The dyes (or finishes) an armour type can take, by name.
-static func dyes_for(kind: String) -> Array:
+## The Tanner's invisible dye: the piece is worn (its stats count) but not shown, e.g. to go
+## bareheaded in a helmet. Any other dye shows it again.
+const INVISIBLE := "invisible"
+
+
+## The dyes (or finishes) an armour type can take, by name; at the Tanner (`tanner`) the
+## invisible dye too, last (found and starting pieces never come in it).
+static func dyes_for(kind: String, tanner := false) -> Array:
+	var out: Array = []
 	match kind:
 		"cloth":
-			return CLOTH_DYES.keys()
+			out = CLOTH_DYES.keys()
 		"leather":
-			return LEATHER_DYES.keys()
+			out = LEATHER_DYES.keys()
 		"mail":
-			return MAIL_FINISHES.keys()
+			out = MAIL_FINISHES.keys()
 		"plate":
-			return PLATE_FINISHES.keys()
-	return []
+			out = PLATE_FINISHES.keys()
+	if tanner and not out.is_empty():
+		out.append(INVISIBLE)
+	return out
+
+
+## What of `equipped` shows on the hero: all but the pieces in the invisible dye.
+static func shown(equipped: Dictionary) -> Dictionary:
+	var out := {}
+	for slot in equipped:
+		if String(equipped[slot].get("dye", "")) != INVISIBLE:
+			out[slot] = equipped[slot]
+	return out
 
 
 ## A dye's main colour (the Tanner's swatches).
 static func dye_color(kind: String, dye: String) -> Color:
+	if dye == INVISIBLE:
+		return Color(0.85, 0.85, 0.85, 0.15)          # (a clear swatch)
 	match kind:
 		"cloth":
 			return CLOTH_DYES[dye][0]
@@ -363,6 +383,8 @@ static func dye_color(kind: String, dye: String) -> Color:
 
 ## How a dye reads on an item ("Dyed crimson", "Blackened").
 static func dye_text(kind: String, dye: String) -> String:
+	if dye == INVISIBLE:
+		return "Invisible (worn, not shown)"
 	if kind == "mail" or kind == "plate":
 		return {"iron": "Plain iron", "steel": "Bright steel", "bright": "Polished bright", "blued": "Blued steel",
 			"gilded": "Gilded", "red lacquer": "Scales lacquered red", "green lacquer": "Scales lacquered green"}.get(dye, dye.capitalize())
@@ -422,6 +444,8 @@ static func dye_cost(item: Dictionary) -> int:
 static func dye(item: Dictionary, name: String) -> void:
 	item["dye"] = name
 	var dk := dye_kind(item)
+	if name == INVISIBLE:
+		return                         # (its colours kept for when it is dyed again)
 	if item.slot == "head" and not item.has("class") and (dk == "cloth" or dk == "leather"):
 		var a := dye_color(dk, name)
 		var b: Color = CLOTH_DYES[name][1] if dk == "cloth" else a.darkened(0.4)
