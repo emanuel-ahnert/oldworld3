@@ -2330,11 +2330,13 @@ func turn_on_guard(g: Node3D) -> void:
 		state = State.CHASE
 
 
-## Still fighting that guard: he's there and still after it.
+## Still fighting that guard: he's there, alive and still after it. (A fallen hunter's beast
+## kept its foe, and the monsters went on striking its body: dead, it is let go.)
 func _fighting_guard() -> bool:
 	if guard_foe == null:
 		return false
-	if not is_instance_valid(guard_foe) or guard_foe.get("_foe") != self:
+	if not is_instance_valid(guard_foe) or guard_foe.get("_foe") != self \
+			or (guard_foe.get("stats") is Combatant and (guard_foe.get("stats") as Combatant).dead):
 		guard_foe = null
 		return false
 	return true
@@ -2540,10 +2542,13 @@ func _drop_control() -> void:
 		_plate_bar.set_instance_shader_parameter("color", plate_color())
 
 
-func _mc_valid(e: Enemy) -> bool:
+## (`listed`: e comes from World.enemies itself, so the search through it is skipped: done for
+## every candidate, a pet's foe search went through the whole list once per enemy, and with
+## three zones loaded, 1,400 enemies, that took the game down to 5 FPS.)
+func _mc_valid(e: Enemy, listed := false) -> bool:
 	if pet_of and is_instance_valid(e) and Combatant.now() < float(_pet_shunned.get(e.get_instance_id(), 0.0)):
 		return false
-	if pet_of and is_instance_valid(e) and (not World.enemies.has(e) or e.global_position.distance_to(pet_of.global_position) > MC_REACH):
+	if pet_of and is_instance_valid(e) and ((not listed and not World.enemies.has(e)) or e.global_position.distance_to(pet_of.global_position) > MC_REACH):
 		return false                    # (a pet: only a foe where the hunter is, not one left outside a dungeon)
 	return e != null and is_instance_valid(e) and e != self and e.controller == null and not e.stats.dead \
 		and e.state != State.DEAD and e.visible and not e.is_sheep()
@@ -2555,6 +2560,8 @@ func _mc_pick_foe() -> Enemy:
 		if _mc_valid(pet_order):
 			return pet_order                       # (a pet: the foe its hunter sent it at, Pet Attack)
 		pet_order = null
+	if pet_of and not pet_of.stats.in_combat() and not stats.in_combat():
+		return null                                # (a pet out of a fight looks for none: only Pet Attack sends it)
 	var tg = controller.target
 	if tg is Enemy and _mc_valid(tg) and (pet_of == null or tg.state == State.CHASE):
 		return tg                                  # (a pet: only one in the fight, not any he looks at)
@@ -2563,7 +2570,7 @@ func _mc_pick_foe() -> Enemy:
 	var best: Enemy = null
 	var best_d := INF
 	for o in World.enemies:
-		if not _mc_valid(o) or o.state != State.CHASE or o.global_position.distance_to(controller.global_position) > MC_REACH:
+		if o.state != State.CHASE or not _mc_valid(o, true) or o.global_position.distance_to(controller.global_position) > MC_REACH:
 			continue
 		var d := o.global_position.distance_to(controller.global_position if pet_of else global_position)     # (a pet: nearest the hunter, like the imps)
 		if d < best_d:
@@ -2583,7 +2590,9 @@ func _mc_move(dt: float, t: float) -> Array:
 		stats.mark_combat()                       # (a pet out of a fight heals like the hunter)
 	if stats.stunned():
 		return [Vector3.ZERO, 0.0]
-	if t >= _mc_pick or not _mc_valid(_foe):
+	# A new pick every 0.5 s, or at once when the foe falls or goes (not every frame while
+	# there is none: the search goes through every enemy loaded).
+	if t >= _mc_pick or (_foe != null and not _mc_valid(_foe)):
 		_mc_pick = t + 0.5
 		_foe = _mc_pick_foe()
 	if pet_of and _foe != null:

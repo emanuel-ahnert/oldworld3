@@ -852,7 +852,7 @@ func _process(_dt: float) -> void:
 		# The clock runs over the ability's own cooldown or the global cooldown, whichever ends
 		# later.
 		var own := float(player.cooldowns.get(a.id, 0.0)) - t
-		var gcd := (player.gcd_until - t) if a.id != "battle_horn" else 0.0
+		var gcd := (player.gcd_until - t) if not a.id in Player.OFF_GCD else 0.0
 		var left := maxf(own, gcd)
 		var total := float(a.cd) if own >= gcd else Player.GCD
 		var learned := s.level >= int(a.level)

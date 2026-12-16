@@ -1066,6 +1066,11 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = quality.get("shadows", true)   # Low: none, blob shadows under units instead
 	BlobShadow.enabled = not sun.shadow_enabled
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# A small depth bias and no normal bias: Godot's default normal bias (2 texels) pushed a
+	# low sun's shadows half a metre off the feet, and the heroes looked like they floated.
+	# (A depth bias of 0.05 still keeps the grass free of shadow stripes.)
+	sun.shadow_bias = float(args.get("shadow-bias", 0.05))
+	sun.shadow_normal_bias = float(args.get("shadow-nbias", 0.0))
 	sun.directional_shadow_max_distance = float(args.get("shadow-dist", GameMenu.QUALITY[String(args.get("quality", GameMenu.load_quality()))].shadow))
 	_sun = sun
 	_daynight = DayNight.new()
@@ -2333,6 +2338,8 @@ func _process(_dt: float) -> void:
 		var up := c.global_basis.y.normalized()
 		print("CORPSE %s: slope %.0f deg, body tilt %.0f deg, off the slope by %.0f deg, rot %s" % [c.kind,
 			rad_to_deg(acos(n.y)), rad_to_deg(acos(up.y)), rad_to_deg(acos(clampf(up.dot(n), -1, 1))), c.rotation.snapped(Vector3.ONE * 0.01)])
+	if args.has("bags-close") and _frame == int(args["bags-close"]):
+		_bags.toggle()                     # test: the bags shut again (with --bags)
 	if args.has("tanner-test") and player:
 		# Test: the hero by the start town's tanner (facing him), money, the bags open; at frame 90
 		# the chest piece (or --tanner-slot's) picked, at 120 dyed --tanner-dye (or the second of its dyes).
@@ -2505,7 +2512,7 @@ func _process(_dt: float) -> void:
 		top.sort_custom(func(a, b): return cnt[a] > cnt[b])
 		var prep := World.enemies.filter(func(e): return e._prepared)
 		var awake := prep.filter(func(e): return not e._parked)
-		print("PERF f%d fps %d nodes %d objects %d enemies %d (models %d, awake %d) zones %s draws %d prims %dk pos %s | %s" % [_frame, Engine.get_frames_per_second(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), World.enemies.size(), prep.size(), awake.size(), zones.zones.keys() if zones else [], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000), player.global_position.snapped(Vector3.ONE), ", ".join(top.slice(0, 8).map(func(k): return "%s %d" % [k, cnt[k]]))])
+		print("PERF f%d proc %.1f ms phys %.1f ms fps %d nodes %d objects %d enemies %d (models %d, awake %d) zones %s draws %d prims %dk pos %s | %s" % [_frame, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Engine.get_frames_per_second(), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), World.enemies.size(), prep.size(), awake.size(), zones.zones.keys() if zones else [], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000), player.global_position.snapped(Vector3.ONE), ", ".join(top.slice(0, 8).map(func(k): return "%s %d" % [k, cnt[k]]))])
 	if args.has("bench") and player != null:
 		var now := Time.get_ticks_msec() / 1000.0
 		if _bench_start < 0.0 and _frame > 30:

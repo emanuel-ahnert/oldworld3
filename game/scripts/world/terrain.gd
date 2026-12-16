@@ -2006,6 +2006,18 @@ func _apply_coast(origin: Vector2) -> void:
 				_mtn[k] = 0.0
 				shore[k] = 1.0
 				dirt[k] = 0.0
+	# The settlement flat again: the coast lifts the land within 340 m of the shore toward its
+	# cliff tops, and a town near the sea had a ridge through its plaza, roads and houses. Its
+	# ground goes back to one height, the coast's at its middle, fading out as before.
+	var hc := heights[(N / 2) * N + N / 2]
+	var reach := ceili((PLAZA_RADIUS + 45.0) / STEP)
+	for j in range(N / 2 - reach, N / 2 + reach + 1):
+		for i in range(N / 2 - reach, N / 2 + reach + 1):
+			var k := j * N + i
+			if _coast[k] < 0.0:
+				continue                      # (the sea stays sea)
+			var d := Vector2(-HALF + i * STEP, -HALF + j * STEP).length()
+			heights[k] = lerpf(hc, heights[k], smoothstep(PLAZA_RADIUS + 8.0, PLAZA_RADIUS + 45.0, d))
 
 
 ## Whether a point (zone-local) is under the sea.

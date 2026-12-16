@@ -31,6 +31,7 @@ const ZOOM_MIN := 2.0
 const ZOOM_MAX := 15.0
 const MELEE_RANGE := 2.6            ## plus the target's radius
 const GCD := 1.5
+const OFF_GCD := ["battle_horn", "pet_attack"]      ## abilities outside the global cooldown: they neither wait for it nor start it
 const SWING := 2.6                  ## two-handed sword swing time
 
 ## Warrior abilities (design/classes.md, section 2.2). key: action bar slot (1-based).
@@ -157,7 +158,7 @@ const ABILITIES_HUNTER := [
 	{"id": "pet_attack", "name": "Pet Attack", "key": 9, "level": 6, "mana": 0, "cd": 0.0, "range": 30.0, "any_facing": true},
 	{"id": "call_beast", "name": "Call Beast", "key": 10, "level": 6, "mana": 0, "cd": 0.0, "self": true},
 	{"id": "dismiss_beast", "name": "Dismiss Beast", "key": 11, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
-	{"id": "revive_beast", "name": "Revive Beast", "key": 12, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
+	{"id": "revive_beast", "name": "Revive Beast", "key": 12, "level": 6, "mana": 0, "cd": 0.0, "cast": 2.0, "self": true},
 	{"id": "abandon_beast", "name": "Abandon Beast", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "self": true, "book": true},
 ]
 
@@ -1140,7 +1141,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Can't do that now"
 	if t < float(cooldowns.get(a.id, 0.0)):
 		return "Not ready yet"
-	if a.id != "battle_horn" and t < gcd_until and not ignore_gcd:
+	if not a.id in OFF_GCD and t < gcd_until and not ignore_gcd:
 		return "Not ready yet"
 	if bear and a.id != "bear_form":
 		return "Not in Bear Form"
@@ -1221,7 +1222,7 @@ var _queued_until := 0.0
 ## own cooldown counts too: a queued one must be ready by then); INF in a channel.
 func _blocked_for(a: Dictionary) -> float:
 	var t := Combatant.now()
-	var wait := maxf(gcd_until - t, float(cooldowns.get(a.id, 0.0)) - t)
+	var wait := maxf(0.0 if a.id in OFF_GCD else gcd_until - t, float(cooldowns.get(a.id, 0.0)) - t)
 	if not casting.is_empty():
 		if casting.get("channel", false):
 			return INF
@@ -1402,7 +1403,7 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 		cooldowns[a.id] = t + float(a.cd)
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
-	if a.id != "battle_horn" and float(a.get("cast", 0.0)) <= 0.0:
+	if not a.id in OFF_GCD and float(a.get("cast", 0.0)) <= 0.0:
 		gcd_until = maxf(gcd_until, t + GCD)
 
 
@@ -2255,8 +2256,9 @@ func _cast_fx_process() -> void:
 	if _cast_glow == null:
 		var el := String(a.get("glow", a.get("element", HEAL_ELEMENT.get(cls, "Holy"))))
 		_cast_glow = model.attach_to_bone("LeftHand", SpellFx.hand_glow(el), Vector3(0, -0.08, 0.04))
-		# The rune at the feet only for the big ones: channels and casts of 2.5 s or more.
-		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5 or a.id == "hellfire_rain") and a.id != "evocation":     # (Evocation: its own; Blizzard's is here too, not on its area)
+		# The rune at the feet only for the big ones: channels and casts of 2.5 s or more. Never
+		# under a hunter (no magic circles for Tame Beast, Dismiss Beast or First Aid).
+		if (a.has("channel") or float(a.get("cast", 0.0)) >= 2.5 or a.id == "hellfire_rain") and a.id != "evocation" and cls != "hunter":     # (Evocation: its own; Blizzard's is here too, not on its area)
 			_cast_rune = SpellFx.rune(SpellFx.color(el), 1.1, 0.25, 0.5)
 			add_child(_cast_rune)
 			_cast_rune.position.y = 0.06
@@ -2451,13 +2453,12 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		if kind == "venom_arrow":
 			e.stats.add_dot("poison", 15.0, 0.04, stats)
 		if has_passive("Concussive Shots"):
-			# Every arrow slows its target by 60% for 4 s, stacking up to CONCUSSIVE_STACKS times
-			# (each stack slows what is left by 60% again: 60%, 84%, 94%); each arrow refreshes it.
-			var n := 1
-			if e.stats.slow_until > Combatant.now() and e.stats.slow_name.begins_with("Concussed"):
-				n = mini(int(e.stats.get_meta("concussed", 1)) + 1, CONCUSSIVE_STACKS)
-			e.stats.set_meta("concussed", n)
-			e.stats.slow(CONCUSSIVE_TIME, pow(0.4, n), "Concussed" if n == 1 else "Concussed ×%d" % n)
+			# Every arrow slows its target by 60% for 4 s; more arrows add to the time left (up to
+			# CONCUSSIVE_STACKS arrows' worth), never to the slow.
+			var left := 0.0
+			if e.stats.slow_until > Combatant.now() and e.stats.slow_name == "Concussed":
+				left = e.stats.slow_until - Combatant.now()
+			e.stats.slow(minf(left + CONCUSSIVE_TIME, CONCUSSIVE_TIME * CONCUSSIVE_STACKS), 0.4, "Concussed")
 		e.engage(), en)
 
 
@@ -2857,6 +2858,7 @@ var pet_kind := ""                  ## the beast's kind (EnemyData), "" none
 var pet_state := ""                 ## "out", "dismissed", "dead"
 var _bear_trap: BearTrap          ## the hunter's Bear Trap on the ground (one at a time)
 var pet_hp := 1.0                   ## its health (share) while not out, and in the save
+const PET_REGEN := 0.1              ## the beast's health back per second out of combat
 var _pet_sync := 0.0
 var _pet_level := -1
 var _pet_gear := {}
@@ -2903,6 +2905,8 @@ func _pet_problem(a: Dictionary) -> String:
 		"revive_beast":
 			if pet_state != "dead":
 				return "Your beast isn't dead" if pet_kind != "" else "You have no beast"
+			if _fight_on():
+				return "Not in combat"
 	return ""
 
 
@@ -2976,6 +2980,8 @@ func _pet_process() -> void:
 	if pet_state == "out" and pet.stats.dead:
 		pet_state = "dead"
 		pet_hp = 0.0
+		pet._foe = null                  # (the monsters it fought let it go)
+		pet.pet_order = null
 		message.emit("Your %s has died." % _pet_name())
 		return
 	if pet_state != "out":
@@ -3008,6 +3014,10 @@ func _pet_process() -> void:
 	var t := Combatant.now()
 	if t >= _pet_sync:
 		_pet_sync = t + 1.0
+		# Out of the fight the beast heals fast: PET_REGEN of its max health a second (set
+		# quietly, not as heals: no green number every second over its head).
+		if not _fight_on() and not pet.stats.in_combat() and pet.stats.hp < pet.stats.max_hp:
+			pet.stats.hp = mini(pet.stats.max_hp, pet.stats.hp + maxi(1, roundi(pet.stats.max_hp * PET_REGEN)))
 		if stats.level != _pet_level or stats.gear != _pet_gear:
 			_pet_level = stats.level
 			_pet_gear = stats.gear.duplicate()

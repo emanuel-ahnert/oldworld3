@@ -22,4 +22,4 @@ case " $* " in *" --quality "*) ;; *) set -- "$@" --quality Medium ;; esac
 # Silent (the dummy audio driver); SHOT_AUDIO=1 keeps the sound.
 audio=(--audio-driver Dummy)
 [ "${SHOT_AUDIO:-0}" = 1 ] && audio=()
-timeout $((secs + 60)) godot "${audio[@]}" --path "$game" -- --bench "$secs" "$@" 2>&1 | grep -E "BENCH|ERROR" || true
+timeout $((secs + 60)) godot "${audio[@]}" --path "$game" -- --bench "$secs" "$@" 2>&1 | grep -E "BENCH|ERROR|HITCH" || true
