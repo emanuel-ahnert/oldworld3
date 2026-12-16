@@ -84,7 +84,7 @@ const ABILITIES_MAGE := [
 	{"id": "polymorph", "name": "Polymorph", "key": 9, "level": 5, "mana": 30, "cd": 0.0, "cast": 1.5, "range": 30.0},
 	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 60.0, "channel": 8.0, "tick": 1.0, "self": true, "glow": "Ice"},
 	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
-	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 12, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 30.0, "element": "Arcane", "range": 30.0},
+	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 12, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 45.0, "element": "Arcane", "range": 30.0},
 	{"id": "arcane_power", "name": "Arcane Power", "key": 19, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
 ]
 ## Arcane Missiles: a channel of 5 missiles, one a second; mana_pct: its cost, a share of the max
@@ -133,11 +133,11 @@ const ABILITIES_PRIEST := [
 	{"id": "holy_burst", "name": "Holy Burst", "key": 3, "level": 2, "mana": 30, "cd": 10.0, "cast": 0.0, "power": 45.0, "element": "Holy", "self": true},
 	{"id": "ward_of_light", "name": "Ward of Light", "key": 4, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0, "heal_power": 95.0, "self": true},
 	{"id": "renewal", "name": "Renewal", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
-	{"id": "mind_blast", "name": "Mind Blast", "key": 7, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 75.0, "element": "Dark", "range": 30.0},
-	{"id": "mind_flay", "name": "Mind Flay", "key": 8, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 26.0, "element": "Dark", "glow": "Dark", "range": 30.0},
+	{"id": "mind_blast", "name": "Mind Blast", "key": 7, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 135.0, "element": "Dark", "range": 30.0},
+	{"id": "mind_flay", "name": "Mind Flay", "key": 8, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 47.0, "element": "Dark", "glow": "Dark", "range": 30.0},
 	{"id": "shadowform", "name": "Shadow Form", "key": 9, "level": 6, "mana_pct": 0.5, "cd": 1.5, "cast": 0.0, "self": true},
 	{"id": "mind_control", "name": "Mind Control", "key": 10, "level": 7, "mana": 40, "cd": 30.0, "cast": 1.5, "element": "Dark", "range": 30.0},
-	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 24.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 43.0, "element": "Dark", "range": 30.0, "any_facing": true},
 ]
 
 ## Paladin: holy melee with mana, a stun, defense and heals.
@@ -156,7 +156,7 @@ const ABILITIES_WARLOCK := [
 	{"id": "siphon_life", "name": "Siphon Life", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
 	{"id": "drain_life", "name": "Drain Life", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 18.0, "element": "Dark", "glow": "Nature", "range": 30.0},
 	{"id": "wither", "name": "Wither", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
-	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 8, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 70.0, "element": "Dark", "range": 30.0},
+	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 8, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 105.0, "element": "Dark", "range": 30.0},
 	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 4, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
 	{"id": "life_tap", "name": "Life Tap", "key": 5, "level": 3, "mana": 0, "cd": 0.0, "self": true},
 	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 7, "level": 4, "mana": 20, "cd": 0.0, "cast": 0.0, "range": 30.0},
@@ -168,9 +168,9 @@ const ABILITIES_HUNTER := [
 	{"id": "steady_shot", "name": "Steady Shot", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "power": 50.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
 	{"id": "venom_arrow", "name": "Venom Arrow", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Nature"},
 	{"id": "mark_prey", "name": "Mark Prey", "key": 3, "level": 2, "mana": 20, "cd": 0.0, "range": 30.0},
-	{"id": "volley", "name": "Volley", "key": 4, "level": 6, "mana": 30, "cd": 10.0, "power": 45.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Nature"},
+	{"id": "volley", "name": "Volley", "key": 4, "level": 6, "mana": 30, "cd": 60.0, "channel": 12.0, "tick": 1.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
 	{"id": "first_aid", "name": "First Aid", "key": 5, "level": 8, "mana": 30, "cd": 30.0, "channel": 3.0, "tick": 1.0, "heal": 0.3, "self": true},
-	{"id": "multishot", "name": "Multishot", "key": 6, "level": 3, "mana": 25, "cd": 6.0, "power": 40.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
+	{"id": "multishot", "name": "Multishot", "key": 6, "level": 3, "mana": 25, "cd": 6.0, "charges": 3, "power": 40.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
 	{"id": "raptor_strike", "name": "Raptor Strike", "key": 7, "level": 2, "mana": 15, "cd": 6.0},
 	{"id": "mongoose_bite", "name": "Mongoose Bite", "key": 8, "level": 4, "mana": 20, "cd": 10.0},
 	{"id": "bear_trap", "name": "Bear Trap", "key": 9, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "self": true},
@@ -304,7 +304,28 @@ var visited := {}                  ## "x,z" -> true for every zone the hero has 
 var target: Enemy
 var auto_attacking := false
 var checkpoint := Vector3.ZERO
-var cooldowns := {}                 ## ability id -> ready time
+var cooldowns := {}                 ## ability id -> ready time (with charges: the next charge's)
+## Abilities with "charges" (Multishot: 3): id -> charges left. One comes back each time the
+## cooldown runs out, which starts again while any are missing; usable with one left.
+var charges := {}
+
+
+func charges_of(a: Dictionary) -> int:
+	return int(charges.get(a.id, int(a.get("charges", 0))))
+
+
+func _charges_process(t: float) -> void:
+	for id in charges.keys():
+		var a := ability_by_id(id)
+		var n := int(charges[id])
+		if a.is_empty() or n >= int(a.charges):
+			charges.erase(id)
+		elif t >= float(cooldowns.get(id, 0.0)):
+			charges[id] = n + 1
+			if n + 1 < int(a.charges):
+				cooldowns[id] = t + cooldown_of(a)
+			else:
+				charges.erase(id)
 var gcd_until := 0.0
 var overwhelm_until := 0.0          ## Overwhelm is usable until then (after a miss)
 var camera: Camera3D
@@ -1190,7 +1211,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Learned at level %d" % a.level
 	if stats.dead or (stats.stunned() and a.id != "blink" and a.id != "vanish"):      # (Blink and Vanish break out of a stun too)
 		return "Can't do that now"
-	if t < float(cooldowns.get(a.id, 0.0)):
+	if (charges_of(a) <= 0 if a.has("charges") else t < float(cooldowns.get(a.id, 0.0))):
 		return "Not ready yet"
 	if not a.id in OFF_GCD and t < gcd_until and not ignore_gcd:
 		return "Not ready yet"
@@ -1295,7 +1316,8 @@ var _queued_until := 0.0
 ## own cooldown counts too: a queued one must be ready by then); INF in a channel.
 func _blocked_for(a: Dictionary) -> float:
 	var t := Combatant.now()
-	var wait := maxf(0.0 if a.id in OFF_GCD else gcd_until - t, float(cooldowns.get(a.id, 0.0)) - t)
+	var own := float(cooldowns.get(a.id, 0.0)) - t if not (a.has("charges") and charges_of(a) > 0) else 0.0
+	var wait := maxf(0.0 if a.id in OFF_GCD else gcd_until - t, own)
 	if not casting.is_empty():
 		if casting.get("channel", false):
 			return INF
@@ -1326,9 +1348,9 @@ func use_ability(key: int) -> void:
 	var a := ability_by_key(key)
 	if a.is_empty():
 		return
-	if a.id == "mind_control" and _dark_domain():
+	if a.id == "mind_control" and has_passive("Mass Psychosis"):
 		a = a.duplicate()
-		a.cast = 0.0                     # Dark Domain: Mind Control instant in Shadow Form
+		a.cast = 0.0                     # Mass Psychosis: Mind Control is instant
 	# An attack without a target picks the nearest hostile one (preferring those in front).
 	var attack: bool = not a.get("self", false) and not a.id in NOT_ATTACKS and stats.level >= int(a.level)
 	if attack and (target == null or target.stats.dead):
@@ -1473,7 +1495,13 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 		stats.last_cast = t
 	if float(a.cd) > 0.0 and not (a.id == "charge" and has_passive("Juggernaut")) and not (a.id == "stealth" and has_passive("Master of Subtlety")) \
 			and not (a.id == "blink" and has_passive("Improved Blink") and not stats.in_combat()):
-		cooldowns[a.id] = t + cooldown_of(a)
+		if a.has("charges"):
+			var n := charges_of(a)
+			if n >= int(a.charges):
+				cooldowns[a.id] = t + cooldown_of(a)     # (the recharge starts with the first one spent)
+			charges[a.id] = n - 1
+		else:
+			cooldowns[a.id] = t + cooldown_of(a)
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
 	if not a.id in OFF_GCD and float(a.get("cast", 0.0)) <= 0.0:
@@ -1481,8 +1509,8 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 
 
 ## Dark Domain (priest passive, level 14): in Shadow Form every enemy coming within
-## DOMAIN_RADIUS m gets Mind Pain (free; again each time it comes back in), and Mind Control
-## has no cast time. Neutral creatures minding their own business are left alone (not pulled
+## DOMAIN_RADIUS m gets Mind Pain (free; again each time it comes back in); Mind Pain running
+## out on an enemy comes back on it, and every kill makes Mind Blast ready again. Neutral creatures minding their own business are left alone (not pulled
 ## walking by), and those under his Mind Control.
 const DOMAIN_RADIUS := 10.0
 var _domain_in := {}                  ## the enemies inside it last frame (instance ids)
@@ -1511,6 +1539,14 @@ func _domain_process() -> void:
 			e.engage()
 			SpellFx.impact(e.aim_point(), "Dark", 0.5)
 	_domain_in = now_in
+
+
+## Dark Domain: Mind Pain ran out on `e` (Enemy._on_dot_ended): on it again, for free.
+func mind_pain_ended(e: Enemy) -> void:
+	if not has_passive("Dark Domain") or stats.dead or not is_instance_valid(e) or not e.visible \
+			or e.controller != null or e.is_sheep():
+		return
+	mind_pain(e)
 
 
 const MIND_BLAST_STUN := 2.0          ## s Mind Blast stuns its target
@@ -1639,12 +1675,6 @@ func _execute(a: Dictionary) -> void:
 			others.sort_custom(func(x, y): return x[0] < y[0])
 			for k in mini(others.size(), MULTISHOT_TARGETS - 1):
 				_arrow(others[k][1], float(a.power), "Physical", "multishot")
-		"volley":
-			model.anim.play_shot("release")
-			var vc := target.global_position
-			for e in World.enemies:
-				if not e.stats.dead and e.controller == null and e.global_position.distance_to(vc) < 8.0 and in_sight(vc, e):
-					_arrow(e, float(a.power), "Nature", "volley")
 		"healing_wave":
 			model.anim.play_shot("release")
 			stats.heal(roundi(stats.max_hp * float(a.heal)))
@@ -1904,6 +1934,7 @@ func _execute(a: Dictionary) -> void:
 			SpellFx.ArcanePower.start(self, stats)
 		"mana_shield":
 			stats.add_buff("mana_shield", 20.0, {})
+			SpellFx.WardBubble.start_mana(self, stats)
 			Audio.sfx("magic")
 		"ignite":
 			model.anim.play_shot("release")
@@ -2106,10 +2137,12 @@ func _cast_process(t: float, moving: bool) -> void:
 			_end_channel()
 		elif casting.a.id in ["drain_life", "arcane_missiles", "mind_flay"] and not _drain_holds(casting.target):
 			_end_channel()                  # (the target dead, gone out of range or behind a wall)
+		elif casting.a.id == "volley" and not _volley_holds(casting.target):
+			_end_channel()
 		elif t >= float(casting.next):
 			casting.next = float(casting.next) + float(casting.a.tick)
 			_channel_tick(casting.a, casting.center)
-		if not casting.is_empty() and casting.a.id in ["drain_life", "arcane_missiles", "mind_flay"] and is_instance_valid(casting.target):
+		if not casting.is_empty() and casting.a.id in ["drain_life", "arcane_missiles", "mind_flay", "volley"] and is_instance_valid(casting.target):
 			_face(casting.target.global_position)    # turned to his victim, wherever it runs (feared)
 		return
 	var e: Enemy = casting.target
@@ -2196,6 +2229,20 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 						return
 					_spell_hit(e, float(a.power), "Arcane")
 					e.engage())
+		"volley":
+			# Volley (hunter, level 6): every second an arrow at the target and at every enemy
+			# within VOLLEY_RADIUS m of it, each VOLLEY_SHARE of a bow swing's damage.
+			var vt: Enemy = casting.target
+			if _volley_holds(vt):
+				var vc := vt.global_position
+				var power := Rules.swing_power(stats.swing_time) * VOLLEY_SHARE
+				for e: Enemy in World.enemies:
+					if e.stats.dead or not e.visible or e.controller != null or e.is_sheep():
+						continue
+					if e == vt or (e.global_position.distance_to(vc) < VOLLEY_RADIUS and in_sight(vc, e) \
+							and (e.state == Enemy.State.CHASE or e.data.behavior != "defensive")):
+						_arrow(e, power, "Physical", "volley")
+						e.engage()
 		"blizzard":
 			for e in World.enemies:
 				# (No line of sight per tick: it falls from the sky on the whole circle; a target
@@ -2205,6 +2252,17 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 					e.stats.slow(2.0, 0.5, "Chilled")
 					_frostbite(e)
 					e.engage()
+
+
+## Volley goes on while its target lives, is in reach (a little slack) and in sight.
+const VOLLEY_RADIUS := 8.0
+const VOLLEY_SHARE := 0.4
+
+
+func _volley_holds(e: Variant) -> bool:
+	return e is Enemy and is_instance_valid(e) and not e.stats.dead \
+		and e.global_position.distance_to(global_position) < ability_range(ability_by_id("volley")) + 3.0 \
+		and in_sight(global_position, e) and not World.smoke_blocks(global_position, e.global_position)
 
 
 ## Drain Life goes on while its target lives, is in range (a little slack) and in sight.
@@ -2399,6 +2457,7 @@ func weapon_sound() -> String:
 ## and `on_hit`) at the clip's moment of impact (CharAnimator.impact), if the target is still
 ## alive and within reach then.
 func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extra_crit := 0.0, element := "Physical", on_hit := Callable(), crit_dmg := 1.0) -> void:
+	_weapon_mode(true)                    # (a hunter: the melee weapons drawn, and kept out)
 	if anim == "offhand":
 		model.offhand_stab()              # the left arm thrusts (no clip of its own)
 	else:
@@ -2517,6 +2576,8 @@ func _raptor_root(e: Enemy) -> void:
 const CONCUSSIVE_TIME := 4.0
 const CONCUSSIVE_STACKS := 3
 const BEAR_TRAP_TIME := 6.0
+const VENOM_POWER := 60.0           ## Venom Arrow's poison, all its ticks together
+const THRILL_TIME := 15.0           ## Thrill of the Hunt's speed (and stamina) after a melee hit taken
 const RAPTOR_DAMAGE := 1.2           ## Raptor Strike: a swing's damage times this
 const RAPTOR_CRIT := 0.1             ## ... + crit chance
 const RAPTOR_CRIT_DMG := 1.3         ## ... its crits times this
@@ -2562,7 +2623,12 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		Audio.hit("arrow", r.crit, 0.0, e.surface())
 		_enchant_hit(e, "ranged")         # the bow's enchantment
 		if kind == "venom_arrow":
-			e.stats.add_dot("poison", 15.0, 0.04, stats)
+			# Venom Arrow's poison: VENOM_POWER of Nature damage rolled now (with the bow's
+			# Damage, like the arrow), over POISON_TICKS ticks (15 s).
+			stats.weapon_mult = Rules.weapon_mult(_ranged_damage)
+			var pv := stats.roll_damage_elem(e.stats, VENOM_POWER, "Nature")
+			stats.weapon_mult = melee_mult
+			e.stats.add_dot_amount("poison", POISON_TICKS, ceili(float(pv.amount) / POISON_TICKS), stats)
 		if has_passive("Concussive Shots"):
 			# Every arrow slows its target by 60% for 4 s; more arrows add to the time left (up to
 			# CONCUSSIVE_STACKS arrows' worth), never to the slow.
@@ -2573,23 +2639,27 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		e.engage(), en)
 
 
-## A bow and melee weapons both worn: the bow in hand (the melee weapons put away, not shown)
-## unless the target is in melee reach, when the melee weapons are drawn and the bow goes on the
-## back. A shot
-## being drawn or cast keeps the bow out.
+## A bow and melee weapons both worn: the last used stays in hand. A melee blow draws the melee
+## weapons (the bow on the back), a shot (or a shot being cast) the bow (the melee weapons put
+## away, not shown). At first: the bow.
+var _melee_out := false
+
+
 func _weapon_mode_process() -> void:
 	if not equipped.has("ranged"):
 		_weapon_mode(true)
 		return
-	var shooting := _drawing_until > Combatant.now() or String(casting.get("a", {}).get("id", "")) in SHOTS
-	var close := target != null and is_instance_valid(target) and not target.stats.dead and _target_distance() <= _melee_reach(target) + 0.5
-	_weapon_mode(close and not shooting)
+	if String(casting.get("a", {}).get("id", "")) in SHOTS:
+		_melee_out = false
+	_weapon_mode(_melee_out)
 	# A target come into melee reach in a fight: the melee weapons strike on their own.
-	if close and not shooting and not auto_attacking and stats.in_combat() and target.state == Enemy.State.CHASE:
+	var close := target != null and is_instance_valid(target) and not target.stats.dead and _target_distance() <= _melee_reach(target) + 0.5
+	if close and not auto_attacking and stats.in_combat() and target.state == Enemy.State.CHASE:
 		auto_attacking = true
 
 
 func _weapon_mode(melee: bool) -> void:
+	_melee_out = melee
 	var bow := equipped.has("ranged")
 	model.sling("bow", melee and bow)
 	model.hide_held("weapon", bow and not melee)      # (the melee weapons aren't shown on the back)
@@ -2801,6 +2871,7 @@ func _tips_process() -> void:
 
 
 func _combat_process(t: float) -> void:
+	_charges_process(t)
 	_combat_end_check(t)
 	_mc_process()
 	_tips_process()
@@ -2951,11 +3022,11 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		if not e.data.has("ranged") and e.global_position.distance_to(global_position) < 5.0:
 			source.take_damage(maxi(1, ceili(stats.max_hp * 0.07)), false, stats)
 	# Thrill of the Hunt (hunter perk, level 5): a melee hit taken gives +40% movement speed for
-	# 3 s (renewed by the next), to get out of reach again.
+	# THRILL_TIME s (renewed by the next), sprinting at a fifth of the stamina, to get out of reach.
 	if has_passive("Thrill of the Hunt") and not stats.ticking and source and source.body is Enemy and not source.dead:
 		var te := source.body as Enemy
 		if not te.data.has("ranged") and te.global_position.distance_to(global_position) < 5.0:
-			stats.add_buff("thrill_of_the_hunt", 3.0, {"speed": 1.4})
+			stats.add_buff("thrill_of_the_hunt", THRILL_TIME, {"speed": 1.4})
 	World.float_text(global_position + Vector3(0, 2.0, 0), "-%d" % amount, Color(1, 0.3, 0.25), 60 if crit else 44, self, crit)
 	# Enrage (level 3): a crit taken, or 30% on any hit, gives +25% damage for 12 s.
 	if has_passive("Enrage") and (crit or randf() < 0.3):
@@ -3244,7 +3315,7 @@ func warlock_dot(e: Enemy, id: String) -> void:
 ## its power (Magic, the target's Resistance; in Shadow Form its crit chance).
 func mind_pain(e: Enemy) -> void:
 	var a := ability_by_id("mind_pain")
-	e.stats.add_dot_amount("mind_pain", 8, stats.roll_spell(e.stats, float(a.get("power", 24.0)), "Dark", SPELL_DAMAGE.mind_pain).amount, stats)
+	e.stats.add_dot_amount("mind_pain", 8, stats.roll_spell(e.stats, float(a.get("power", 43.0)), "Dark", SPELL_DAMAGE.mind_pain).amount, stats)
 	e.stats.dots["mind_pain"].dark = true        # (its ticks heal him in Shadow Form: Combatant)
 	SpellFx.MindHead.of(e)                        # (the thorn crown at its head, while it lasts)
 	e.engage()
@@ -3405,6 +3476,8 @@ func _strike_near(at: Vector3, skip: Enemy, power: float, extra: float) -> void:
 func on_kill(e: Enemy) -> void:
 	if has_passive("Mass Psychosis") and float(cooldowns.get("mind_control", 0.0)) > Combatant.now():
 		cooldowns.erase("mind_control")              # Mass Psychosis: a kill makes Mind Control ready again
+	if has_passive("Dark Domain"):
+		cooldowns.erase("mind_blast")                # Dark Domain: a kill makes Mind Blast ready again
 	if float(cooldowns.get("whirlwind", 0.0)) > Combatant.now():
 		# Every kill takes WHIRL_KILL_CD s off Whirlwind's cooldown.
 		cooldowns["whirlwind"] = float(cooldowns["whirlwind"]) - WHIRL_KILL_CD
@@ -3413,16 +3486,19 @@ func on_kill(e: Enemy) -> void:
 	_combat_spec(40.0)
 	if has_passive("Master Marksman") and cooldowns.has("aimed_shot"):
 		cooldowns.erase("aimed_shot")                 # hunter (level 10): a killing blow, Aimed Shot ready again
+	if has_passive("Survivalist"):
+		cooldowns.erase("raptor_strike")              # hunter (level 10): a kill, Raptor Strike and Mongoose Bite ready again
+		cooldowns.erase("mongoose_bite")
 	if has_passive("Rampage"):
 		stats.rage = minf(100.0, stats.rage + 25.0)       # warrior (level 16): a kill fires him up
 		cooldowns.erase("charge")                          # ... Charge is ready again
+		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
+		# is done with: a kill by it strikes on in turn).
+		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
 	if has_passive("Thrill of the Hunt"):
 		var back := roundi(stats.max_mana * 0.15)          # hunter (level 5): every kill, 15% of max mana
 		stats.mana = minf(stats.max_mana, stats.mana + back)
 		World.float_text(World.text_point(self), "+%d mana" % back, Color(0.4, 0.6, 1.0), 32, self)
-		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
-		# is done with: a kill by it strikes on in turn).
-		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
 	if has_passive("Student of the Arcane"):
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
@@ -3789,6 +3865,8 @@ func _physics_process(dt: float) -> void:
 		var drain := 0.2 if has_passive("Improved Sprint") else 1.0
 		if has_passive("Superior Specimen"):
 			drain *= 0.2                # warrior perk (level 4): sprinting tires a fifth as fast
+		if stats.has_buff("thrill_of_the_hunt"):
+			drain *= 0.2                # hunter perk (level 5): Thrill of the Hunt, a fifth of the stamina
 		if levitate():
 			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
 		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)
@@ -5093,6 +5171,28 @@ const BEHAVIOR_TEXT := {
 }
 
 
+## The hero's quests an enemy counts for (its kind's hunts; a champion's bounty for that very
+## champion): [title, have, need] each.
+func quests_for(e: Enemy) -> Array:
+	if e == null or e.controller != null:
+		return []
+	var champ := e.champion if e.rank == "" else ""
+	var key := Quests.champion_key(e).get_slice("|", 0) if champ != "" else ""
+	var out := []
+	for q: Dictionary in quests.active:
+		if q.has("lair") or String(q.get("kind", "")) != e.kind:
+			continue
+		if q.has("champion") and (q.champion != champ or q.zone != key):
+			continue
+		out.append([String(q.title), int(q.have), int(q.need)])
+	return out
+
+
+## "Trouble with Wolves: 2 of 8" (or "done").
+static func quest_line(q: Array) -> String:
+	return "%s: %s" % [q[0], ("%d of %d" % [q[1], q[2]]) if q[1] < q[2] else "done"]
+
+
 func _enemy_tip(e: Enemy) -> String:
 	var rank: String = {"elite": "Elite", "champion": "Champion", "boss": "Boss"}.get(e.stats.tier, "")
 	var small := "Level %d%s · %d / %d health" % [e.stats.level, ("  " + rank) if rank != "" else "", e.stats.hp, e.stats.max_hp]
@@ -5108,4 +5208,6 @@ func _enemy_tip(e: Enemy) -> String:
 		lines.append("Fighting you.")
 	if e.guard_hit:
 		lines.append("Struck by the guards: no reward.")
+	for q: Array in quests_for(e):
+		lines.append("Quest: " + quest_line(q))
 	return "\n".join(lines)

@@ -14,10 +14,10 @@
   far, and only hunters can use them (no class but the hunter has ranged abilities yet). Bows
   in the main hand of older saves move there on load; a hunter left with an empty main hand
   gets the starting hatchet.
-- **Bow and melee weapons together** (hunter): the bow in hand and the melee weapons put away
-  (not shown), until the target is in melee reach: then the melee weapons are drawn, the bow goes on
-  the back and the auto-attack starts on its own. Arrows hit with the bow's Damage, melee
-  blows with the melee weapon's. Bow shots need at least 5 m.
+- **Bow and melee weapons together** (hunter): the weapon last used stays in hand. A melee blow
+  draws the melee weapons (the bow goes on the back), a shot the bow (the melee weapons are put
+  away, not shown); at first the bow. A target in melee reach in a fight starts the auto-attack
+  by itself. Arrows hit with the bow's Damage, melee blows with the melee weapon's. Bow shots need at least 5 m.
 - **Weapons and shields are visible:** the main hand shows the item's kind (sword, mace, dagger,
   staff, axe), a shield appears on the forearm, and a head item shows as a plate helm,
   chainmail coif, leather cap or cloth hood. Other armor changes the numbers only; the class

@@ -47,7 +47,7 @@ var _dirty := true
 ## button, and the bag's buttons are made anew after every change (a sale), so it vanished
 ## until the mouse went out and back in.
 var _tip: PanelContainer
-var _tip_text: Label
+var _tip_text: RichTextLabel
 
 
 func _ready() -> void:
@@ -352,6 +352,7 @@ func _item_button(item: Dictionary, width: float, text: String) -> Button:
 		b.add_theme_color_override("font_color", c)
 		b.add_theme_color_override("font_hover_color", c.lightened(0.3))
 		b.tooltip_text = Items.describe(item, player.cls, player.stats.level)
+		b.set_meta("tip_color", c)               # (the tooltip's name in the rarity's colour)
 		if Items.problem(item, player.cls, player.stats.level) != "":
 			b.add_theme_color_override("font_color", Color(0.85, 0.3, 0.25))
 	b.focus_mode = Control.FOCUS_NONE
@@ -437,23 +438,34 @@ func _tip_process() -> void:
 		st.set_content_margin_all(10)
 		_tip.add_theme_stylebox_override("panel", st)
 		_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_tip_text = Label.new()
-		_tip_text.add_theme_font_size_override("font_size", 15)
+		_tip_text = RichTextLabel.new()          # (coloured as the other tooltips: Tip.format)
+		_tip_text.bbcode_enabled = true
+		_tip_text.fit_content = true
+		_tip_text.scroll_active = false
+		_tip_text.custom_minimum_size = Vector2(Tip.WIDTH, 0)
+		_tip_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tip_text.add_theme_font_size_override("normal_font_size", 15)
+		_tip_text.add_theme_font_size_override("bold_font_size", 17)
+		_tip_text.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
 		_tip.add_child(_tip_text)
 		add_child(_tip)
 	var mouse := _panel.get_global_mouse_position()
 	var text := ""
+	var title := Color(0, 0, 0, 0)
+	var test := OS.get_cmdline_user_args().has("--tip-test")      # test: the main hand's tooltip shown
 	for b: Button in _panel.find_children("*", "Button", true, false):
 		if b.tooltip_text != "":
 			b.set_meta("tip", b.tooltip_text)
 			b.tooltip_text = ""
-		if text == "" and b.is_visible_in_tree() and b.has_meta("tip") and b.get_global_rect().has_point(mouse):
+		if text == "" and b.is_visible_in_tree() and b.has_meta("tip") and (b.get_global_rect().has_point(mouse) or (test and _slots.get("main") == b)):
 			text = String(b.get_meta("tip"))
+			title = b.get_meta("tip_color", Color(0, 0, 0, 0))
 	_tip.visible = text != ""
 	if text == "":
 		return
-	if _tip_text.text != text:
-		_tip_text.text = text
+	var bb := Tip.format(text, title)
+	if _tip_text.text != bb:
+		_tip_text.text = bb
 		_tip.reset_size()
 	var vs := _panel.get_viewport_rect().size
 	var at := mouse + Tip.GAP              # (the same place as the other tooltips: clear of the cursor)
@@ -517,6 +529,7 @@ func _rebuild() -> void:
 		fresh.free()
 		b.text = String(it.name) if not it.is_empty() else Items.SLOT_NAMES[slot]
 		b.tooltip_text = Items.describe(it, player.cls, player.stats.level) if not it.is_empty() else "%s: nothing" % Items.SLOT_NAMES[slot]
+		b.set_meta("tip_color", Items.color(it) if not it.is_empty() else Color(0, 0, 0, 0))
 		if it.is_empty():
 			b.add_theme_color_override("font_color", Color(0.45, 0.43, 0.4))
 	_name.text = "%s, %s level %d" % [player.hero_name, Player.CLASSES[player.cls].name, player.stats.level]

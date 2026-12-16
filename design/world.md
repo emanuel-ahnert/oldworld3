@@ -115,7 +115,8 @@
   at each end up from the road, then as many **spans** between them as the length needs (stone
   ~7 m between piers, timber ~5 m between piles). It spans from where the road leaves the
   water to where it comes out again (followed along the road, up to 30 m each way), so both
-  ends are on the road. Where the road meets the river at under 16° it stays a ford. Shrines
+  ends are on the road, and on up the banks while they rise (up to 20 m more: a river cut
+  deep into the land had its bridge at the foot of a bank 3-4 m high). Where the road meets the river at under 16° it stays a ford. Shrines
   halfway along a road move along it to dry ground (one stood in a ford). Walkable; monsters
   wade the ford under it.
 - Tests: `--feature river` (every zone has a river), `--feature-log` (rivers, bridges). Seed 1
@@ -244,7 +245,9 @@ dungeons, treasure.
   statue in front. Obelisks before the temple (inn), mud-brick houses. Enemies
   (`EnemyData.ANCIENT`): Scarab (swarms of 2–3, aggressive, Hard Shell), Cobra (spits venom
   from 12 m, Venom Bite; built in code, `enemies/serpent.gd`: reared up with its hood spread
-  when still, slithering stretched out when it moves), Mummy (slow; Wrap: 30% slow for 5 s; Ancient Curse: −25% Attack for
+  when still, slithering stretched out when it moves; scaled skin, `shaders/serpent`; a modelled
+  head with brows, eyes, nostrils, a jaw that drops open to strike and a flicking tongue; the
+  desert's Sand Snake the same body in sand colours, dark pale-edged saddles and slit pupils), Mummy (slow; Wrap: 30% slow for 5 s; Ancient Curse: −25% Attack for
   10 s), Tomb Guardian (elite, 32–55 m from a pyramid; Sun Strike: Holy blow; Sacred Ward).
 - **Sky** colors are part of the zone type (murky grey-green in the Unholy lands, pale gold over
   the deserts); so is the fog density (`fog_density`, default 0.002).

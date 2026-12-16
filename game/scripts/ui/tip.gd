@@ -99,17 +99,66 @@ func _show(control: Control, text: String) -> void:
 	if control != null:
 		_title = Color(0, 0, 0, 0)
 	_last = text
-	var lines := text.split("\n")
-	var head := ("#" + _title.to_html(false)) if _title.a > 0.0 and control == null else "#f2cc73"
-	var out := "[b][color=%s]%s[/color][/b]" % [head, lines[0].replace("[", "[lb]")]
-	if lines.size() > 1 and lines[1] != "":
-		out += "\n[color=#a59d8e]%s[/color]" % lines[1].replace("[", "[lb]")
-	if lines.size() > 2:
-		out += "\n" + "\n".join(lines.slice(2)).replace("[", "[lb]")
-	_text.text = out
+	_text.text = format(text, _title if control == null else Color(0, 0, 0, 0))
 	_panel.visible = true
 	_panel.reset_size()
 	_place()
+
+
+## Tooltip text as BBCode: the first line the name (bold, gold or `title`), the second the small
+## print (grey), then the description; in all of them the numbers and words that matter
+## coloured (COLORS by the groups of TOKENS). Shared with the bags' tooltip (Inventory).
+const COLORS := {
+	"neg": "#ff6b5a", "pos": "#6fe36f", "dmg": "#ffd27a", "heal": "#7dff9a", "mana": "#6fa8ff",
+	"rage": "#ff6b5a", "energy": "#ffe14d", "num": "#9fd8ff", "quest": "#ffd200",
+	"Physical": "#d9d2c3", "Fire": "#ff8a3d", "Ice": "#8fdcff", "Nature": "#7ed957", "Holy": "#ffe58a",
+	"Dark": "#c08cff", "Arcane": "#ff8ae0", "Air": "#c9f0ff", "Water": "#5fb3ff",
+}
+const TOKENS := "(?<pos>(?<![\\w.])\\+\\d+(?:\\.\\d+)?%?(?: ?[A-Z][a-z]+(?: [A-Z][a-z]+)?)?)" \
+	+ "|(?<neg>(?<![\\w.])[−-]\\d+(?:\\.\\d+)?%?(?: ?[A-Z][a-z]+(?: [A-Z][a-z]+)?)?)" \
+	+ "|(?<dmg>\\d+(?:–\\d+)? (?:damage|Damage)\\b)" \
+	+ "|(?<heal>\\d+(?:–\\d+)? healed\\b)" \
+	+ "|(?<elem>\\b(?:Physical|Fire|Ice|Nature|Holy|Dark|Arcane|Air|Water)\\b)" \
+	+ "|(?<mana>\\b\\d+%? (?:of max )?mana\\b)|(?<rage>\\b\\d+ rage\\b)|(?<energy>\\b\\d+ energy\\b)" \
+	+ "|(?<num>\\b\\d+(?:\\.\\d+)?(?:–\\d+)?(?: ?%| s\\b| m\\b| min\\b))"
+## Whole lines in red: what keeps the hero from using it.
+const BLOCKED := ["Requires level", "can't use", "can't wear", "can't do", "Learned at level"]
+static var _re: RegEx
+
+
+static func format(text: String, title := Color(0, 0, 0, 0)) -> String:
+	var lines := text.split("\n")
+	var head := ("#" + title.to_html(false)) if title.a > 0.0 else "#f2cc73"
+	var out := "[b][color=%s]%s[/color][/b]" % [head, lines[0].replace("[", "[lb]")]
+	if lines.size() > 1 and lines[1] != "":
+		out += "\n[color=#a59d8e]%s[/color]" % _paint(lines[1])
+	for i in range(2, lines.size()):
+		out += "\n" + _paint(lines[i])
+	return out
+
+
+## One line, escaped, its tokens coloured.
+static func _paint(line: String) -> String:
+	if BLOCKED.any(func(b): return line.contains(b)):
+		return "[color=%s]%s[/color]" % [COLORS.neg, line.replace("[", "[lb]")]
+	if line.begins_with("Quest: "):
+		return "[color=%s]%s[/color]" % [COLORS.quest, line.replace("[", "[lb]")]
+	if _re == null:
+		_re = RegEx.create_from_string(TOKENS)
+	var out := ""
+	var at := 0
+	for m in _re.search_all(line):
+		out += line.substr(at, m.get_start() - at).replace("[", "[lb]")
+		var col := ""
+		for g in ["pos", "neg", "dmg", "heal", "mana", "rage", "energy", "num"]:
+			if m.get_string(g) != "":
+				col = COLORS[g]
+				break
+		if col == "" and m.get_string("elem") != "":
+			col = COLORS[m.get_string("elem")]
+		out += "[color=%s]%s[/color]" % [col, m.get_string().replace("[", "[lb]")]
+		at = m.get_end()
+	return out + line.substr(at).replace("[", "[lb]")
 
 
 func _hide() -> void:

@@ -103,6 +103,7 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	add_child(stats)
 	stats.died.connect(_on_died)
 	stats.damaged.connect(_on_damaged)
+	stats.dot_ended.connect(_on_dot_ended)
 
 
 var _prepared := false
@@ -172,6 +173,8 @@ func prepare() -> void:
 			sn.dark_band = Color(0.5, 0.36, 0.2)
 			sn.belly = Color(0.88, 0.8, 0.62)
 			sn.hooded = false
+			sn.pattern = 1                 # (dark saddles edged pale, spots down its flanks)
+			sn.slit = true
 			sn.rear_height = 0.12
 		_visual = sn
 		_visual.rotation.y = PI          # (built facing +Z like the generated creatures)
@@ -2434,11 +2437,14 @@ var _pet_busy_at := 0.0
 var _pet_shunned := {}               ## instance id: time a beast leaves that foe be till (out of reach)
 var pet_order: Enemy                ## a pet: the foe Pet Attack sent it at (till it dies or gets away)
 const PET_ATTACK_SPEED := 1.5
+## A beast's damage, always (Combatant.damage_bonus: a base factor; buffs such as Beast Master's
+## enrage multiply on top of it, never added to it).
+const PET_DAMAGE := 1.5
 ## Beast Master (hunter passive, level 10): each of the beast's hits has BEAST_RAGE_CHANCE to
 ## enrage it for BEAST_RAGE_TIME s (another +50% attack speed, double damage); it takes
 ## BEAST_GUARD times the damage, always.
 const BEAST_RAGE_CHANCE := 0.3
-const BEAST_RAGE_TIME := 6.0
+const BEAST_RAGE_TIME := 12.0
 const BEAST_GUARD := 0.7
 
 
@@ -2450,6 +2456,7 @@ func make_pet(p: Player) -> void:
 	guard_foe = null
 	state = State.CHASE
 	stats.swing_time = float(data.swing) / PET_ATTACK_SPEED
+	stats.damage_bonus = PET_DAMAGE
 	sync_pet()
 	if _plate_name:
 		_plate_name.text = plate_name()
@@ -2468,6 +2475,7 @@ func sync_pet() -> void:
 	stats.gear = g
 	stats.recompute()
 	stats.taken_mult = BEAST_GUARD if pet_of.has_passive("Beast Master") else 1.0
+	stats.damage_bonus = PET_DAMAGE
 	if not stats.dead:
 		stats.hp = clampi(roundi(frac * stats.max_hp), 1, stats.max_hp)
 
@@ -2952,3 +2960,9 @@ func attack_order(e: Enemy) -> void:
 	pet_order = e
 	_foe = e
 	_mc_pick = 0.0
+
+
+## A damage over time ran out on it: the hero's Mind Pain comes back with Dark Domain.
+func _on_dot_ended(id: String, source: Combatant) -> void:
+	if id == "mind_pain" and source and source.body is Player and not stats.dead:
+		(source.body as Player).mind_pain_ended(self)

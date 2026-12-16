@@ -97,7 +97,7 @@ static func two_handed(kind: String) -> bool:
 
 ## A weapon's Damage for its item level, rarity and kind (Rules: WEAPON_BASE, TWO_HANDED).
 static func weapon_damage_for(ilvl: int, rarity: String, kind: String) -> int:
-	var d := Rules.weapon_ref(ilvl) * float(RARITY[rarity].mod) * (Rules.TWO_HANDED if two_handed(kind) else 1.0) * (1.0 if kind == "bow" else Rules.MELEE_DAMAGE)
+	var d := Rules.weapon_ref(ilvl) * float(RARITY[rarity].mod) * (Rules.TWO_HANDED if two_handed(kind) else 1.0) * (Rules.RANGED_DAMAGE if kind in RANGED else Rules.MELEE_DAMAGE)
 	return maxi(1, roundi(d))
 
 

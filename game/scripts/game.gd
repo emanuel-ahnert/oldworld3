@@ -91,7 +91,7 @@ static func _rezone(d: Dictionary) -> Dictionary:
 
 
 ## Saves of version 1 (up to 0.39): melee weapons had twice the Damage (Rules.MELEE_DAMAGE).
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 
 ## Bows moved from the main hand to the ranged slot (before 0.53): worn ones into it, those in
@@ -118,16 +118,22 @@ static func _reslot(d: Dictionary) -> Dictionary:
 
 
 ## An older save's items brought up to date: version 1's melee weapons (all but bows, off-hand
-## daggers too) with their Damage halved.
+## daggers too) with their Damage halved; before version 3 the ranged weapons' (bows) too.
 static func _rescale(d: Dictionary) -> Dictionary:
-	if int(d.get("version", 1)) >= SAVE_VERSION:
+	var ver := int(d.get("version", 1))
+	if ver >= SAVE_VERSION:
 		return d
 	var walk := func(v: Variant, me: Callable) -> void:
 		if v is Dictionary:
 			var kind := String(v.get("kind", ""))
 			var st = v.get("stats", null)
-			if st is Dictionary and st.has("damage") and kind != "bow" and (Items.WEAPONS.has(kind) or kind in Items.OFF_WEAPONS):
-				st["damage"] = maxi(1, roundi(float(st.damage) * Rules.MELEE_DAMAGE))
+			var weapon: bool = Items.WEAPONS.has(kind) or kind in Items.OFF_WEAPONS
+			if st is Dictionary and st.has("damage") and weapon:
+				if kind in Items.RANGED:
+					if ver < 3:
+						st["damage"] = maxi(1, roundi(float(st.damage) * Rules.RANGED_DAMAGE))
+				elif ver < 2:
+					st["damage"] = maxi(1, roundi(float(st.damage) * Rules.MELEE_DAMAGE))
 			else:
 				for k in v:
 					me.call(v[k], me)

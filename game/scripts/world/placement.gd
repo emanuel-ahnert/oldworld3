@@ -76,6 +76,9 @@ static func add_box_collision(n: Node3D, shrink := 0.8, layer := 1) -> void:
 
 ## Collision the shape of the model itself (its convex hull): for the pyramids, whose sloping
 ## sides a box inside the footprint left open at the foot (the hero walked in and saw inside).
+## (Built on the zone builder's thread, outside the scene tree: no global transforms there, the
+## shapes all landed at the model's origin. Each mesh's place relative to `n` from the local
+## transforms of the nodes between.)
 static func add_hull_collision(n: Node3D) -> void:
 	var body := StaticBody3D.new()
 	n.add_child(body)
@@ -85,7 +88,13 @@ static func add_hull_collision(n: Node3D) -> void:
 		var cs := CollisionShape3D.new()
 		cs.shape = mi.mesh.create_convex_shape(true, false)
 		body.add_child(cs)
-		cs.global_transform = mi.global_transform
+		var rel := Transform3D.IDENTITY
+		var p: Node = mi
+		while p != null and p != n:
+			if p is Node3D:
+				rel = (p as Node3D).transform * rel
+			p = p.get_parent()
+		cs.transform = rel                 # (the body sits at `n`'s origin, unturned)
 
 
 static var _weathered := {}

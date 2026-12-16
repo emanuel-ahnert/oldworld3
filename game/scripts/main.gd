@@ -428,6 +428,8 @@ func _ready() -> void:
 		                                 # only then, a monster beside the hero noticed him first)
 	if args.has("fight"):
 		_setup_fight(String(args.fight))
+	if args.has("serpents"):
+		_serpents()
 	if args.has("creatures"):
 		_creature_lineup(String(args.creatures), float(args.get("creature-t", -1)))
 	if args.has("lineup"):
@@ -527,6 +529,8 @@ func _ready() -> void:
 		if lz and not lz.dungeons.is_empty():
 			player.quests.lair_offered[Quests.key_of(lz.cell)] = 0
 			player.quests.visit_inn(lz)
+	if args.has("take-quests"):
+		player.quests.visit_inn(zones.zone_at(Vector3.ZERO))     # test: the start inn's quests, wherever he starts
 	if args.has("no-quests"):
 		# Test: drop every quest once the zone's inn has handed them out (minimap dots unmarked).
 		get_tree().create_timer(3.0).timeout.connect(func(): player.quests.active.clear())
@@ -772,6 +776,31 @@ func _lineup() -> void:
 	player.visible = false
 
 
+## Test: the code-built serpents side by side in front of the hero, their heads toward the
+## camera (--serpents; --serpents strike: striking, the jaws open).
+func _serpents() -> void:
+	var fwd := -player.global_transform.basis.z
+	var right := player.global_transform.basis.x
+	for i in 2:
+		var sn := Serpent.new()
+		if i == 1:
+			sn.band = Color(0.74, 0.6, 0.38)
+			sn.dark_band = Color(0.5, 0.36, 0.2)
+			sn.belly = Color(0.88, 0.8, 0.62)
+			sn.hooded = false
+			sn.pattern = 1
+			sn.slit = true
+			sn.rear_height = 0.12
+		add_child(sn)
+		var p := player.global_position + fwd * float(args.get("serpents-dist", 3.2)) + right * (i - 0.5) * 1.1
+		sn.global_position = Vector3(p.x, World.height_at(p.x, p.z), p.z)
+		sn.scale = Vector3.ONE * (1.4 if i == 0 else 1.1)
+		sn.look_at(sn.global_position + fwd, Vector3.UP)         # (+Z, its head, toward the camera)
+		var lunge := 0.5 if str(args.serpents) == "strike" else 0.0
+		get_tree().process_frame.connect(func(): sn.animate(get_process_delta_time(), 0.0, lunge, 0.0))
+	player.visible = false
+
+
 ## Test: every rigged creature in a row in front of the hero playing `clip` (held at time t
 ## when t >= 0); "walkattack" walks them on the spot through the AnimationTree and attacks.
 func _creature_lineup(clip: String, t: float) -> void:
@@ -839,6 +868,10 @@ func _setup_fight(kind: String) -> void:
 	player.global_position = Vector3(p.x, World.height_at(p.x, p.z) + 0.2, p.z)
 	player.look_at(Vector3(best.global_position.x, player.global_position.y, best.global_position.z))
 	player.rotation.x = 0
+	if args.has("hold-face"):
+		# Test: the one held turned to face the hero (its head toward the camera).
+		best.look_at(Vector3(p.x, best.global_position.y, p.z))
+		best.rotation.x = 0
 	if args.has("notarget"):
 		return              # test: the hero just stands there; does it target the attacker?
 	player.set_target(best)

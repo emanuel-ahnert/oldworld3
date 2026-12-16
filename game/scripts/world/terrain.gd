@@ -2301,6 +2301,7 @@ func _build_sea_wall() -> void:
 
 
 ## Where a road crosses a river: a bridge (Waterfront.bridge), its ends on the banks.
+const BANK_REACH := 20               ## m a bridge's end goes on up a rising bank, at most
 func _plan_bridges() -> void:
 	bridges.clear()
 	if rivers.is_empty():
@@ -2338,11 +2339,33 @@ func _plan_bridges() -> void:
 				var d1 := (path[path.size() - 1] - path[path.size() - 2]).normalized()
 				path.insert(0, path[0] + d0 * 2.0)                 # (onto the banks)
 				path.append(path[path.size() - 1] + d1 * 2.0)
+				# Up the banks while they rise (a river cut deep into the land: the road came down
+				# a bank 3-4 m high to a bridge at its foot, which ended in that wall).
+				for e in BANK_REACH:
+					var nx: Vector2 = path[0] + d0
+					if height_at(nx.x, nx.y) < height_at(path[0].x, path[0].y) + 0.1:
+						break
+					path.insert(0, nx)
+				for e in BANK_REACH:
+					var nx: Vector2 = path[path.size() - 1] + d1
+					if height_at(nx.x, nx.y) < height_at(path[path.size() - 1].x, path[path.size() - 1].y) + 0.1:
+						break
+					path.append(nx)
 				var level: float = rv.levels[m]
 				var h0 := height_at(path[0].x, path[0].y)
 				var h1 := height_at(path[path.size() - 1].x, path[path.size() - 1].y)
 				bridges.append({"pos": path[path.size() / 2], "path": path, "level": level, "h0": h0, "h1": h1,
 					"top": maxf(level + 2.4, maxf(h0, h1) + 0.5), "width": 4.2})
+
+
+## Test (--feature-log): the ground every 2 m for 16 m on beyond a bridge's end (from `a` through `b`).
+func _ground_beyond(a: Vector2, b: Vector2) -> String:
+	var d := (b - a).normalized()
+	var out := []
+	for k in 9:
+		var p := b + d * k * 2.0
+		out.append("%.1f" % height_at(p.x, p.y))
+	return " ".join(out)
 
 
 ## From pos on segment k of a road, along it (way: 1 on, -1 back), the points every metre to the
@@ -2371,5 +2394,10 @@ func _build_bridges() -> void:
 		var rp: PackedVector2Array = rivers[0].pts
 		print("RIVER %s to %s (%s), %d bridges %s" % [zone.cell if zone else Vector2i.ZERO, rp[rp.size() - 1].snapped(Vector2.ONE), "a lake" if rivers[0].get("lake", false) else "the sea",
 			bridges.size(), bridges.map(func(b): return b.pos.snapped(Vector2.ONE))])     # test
+		for b in bridges:
+			var pth: PackedVector2Array = b.path
+			var o := zone.position if zone else Vector3.ZERO
+			print("BRIDGE at %s level %.2f top %.2f ends %.2f / %.2f  ground beyond: %s / %s" % [(b.pos + Vector2(o.x, o.z)).snapped(Vector2.ONE), b.level, b.top, b.h0, b.h1,
+				_ground_beyond(pth[1], pth[0]), _ground_beyond(pth[pth.size() - 2], pth[pth.size() - 1])])     # test
 	for b in bridges:
 		Waterfront.bridge(self, b, zone.type if zone else "grassland")

@@ -16,19 +16,19 @@ const TEXT := {
 	"hunter:First Aid": "Channelled 3 s: bandages heal 10% of your max health{hp:0.1} a second, 30% in all. Moving ends it",
 	"hunter:Mark Prey": "Instant, 30 m: the target's Defense −25% for 30 s, so every physical hit on it deals more",
 	"hunter:Steady Shot": "Instant arrow, 5–30 m, no mana: Physical damage (power 50{phys:50})",
-	"hunter:Venom Arrow": "Instant arrow, 5–30 m: Nature damage (power 25{phys:25:Nature}) and poison, 4% of the target's max health every 3 s for 15 s (20% in all)",
-	"hunter:Multishot": "Instant, 5–30 m, 6 s cooldown: three arrows at once, at the target and the two enemies nearest it, Physical damage (power 40{phys:40}) each",
+	"hunter:Venom Arrow": "Instant arrow, 5–30 m: Nature damage (power 25{phys:25:Nature}) and poison, Nature damage over 15 s (power 60{phys:60:Nature} in all, a tick every 3 s)",
+	"hunter:Multishot": "Instant, 5–30 m, 3 charges (one back every 6 s): three arrows at once, at the target and the two enemies nearest it, Physical damage (power 40{phys:40}) each",
 	"hunter:Raptor Strike": "Instant, melee: a blow with your main-hand weapon, 20% stronger than a swing, with +10% critical hit chance and critical hits 30% harder. The target is rooted for 2 s",
 	"hunter:Mongoose Bite": "Instant, melee: strike with your main-hand and off-hand weapons at once (the main hand only without an off-hand weapon). Then your melee attacks are 20% faster for 5 s",
 	"hunter:Bear Trap": "Instant, 30 s cooldown: set steel jaws on the ground at your feet. The first enemy to step in is held in place for 6 s while it bleeds Physical damage (power 60{phys:60} every 3 s, twice). The trap waits 60 s; one at a time",
 	"hunter:Aimed Shot": "Cast 2 s, 5–30 m, 12 s cooldown: a carefully aimed arrow, Physical damage (power 100{phys:100}), twice a Steady Shot's",
-	"hunter:Tame Beast": "Cast 5 s, 30 m: tame a wild beast (a wolf, boar, bear, spider, scorpion, scarab, snake, crab or gryphon of your level or below) to fight at your side. It follows you everywhere, attacks the enemies fighting you (your target first, else the one nearest you), attacking and running 50% faster than in the wild, and grows with your level and the stats of your gear. Out of combat it heals 10% of its health a second. You can have one beast at a time",
+	"hunter:Tame Beast": "Cast 5 s, 30 m: tame a wild beast (a wolf, boar, bear, spider, scorpion, scarab, snake, crab or gryphon of your level or below) to fight at your side. It follows you everywhere, attacks the enemies fighting you (your target first, else the one nearest you), hitting 50% harder and attacking and running 50% faster than in the wild, and grows with your level and the stats of your gear. Out of combat it heals 10% of its health a second. You can have one beast at a time",
 	"hunter:Pet Attack": "Instant, off the global cooldown, 30 m: sends your beast at the target, even one not yet fighting you. It keeps at it until the target dies or gets away",
 	"hunter:Call Beast": "Instant: calls your dismissed beast back to your side",
 	"hunter:Dismiss Beast": "Cast 5 s: sends your beast away until you call it again",
 	"hunter:Revive Beast": "Cast 2 s, out of combat only: brings your fallen beast back to your side with half its health",
 	"hunter:Abandon Beast": "Instant: lets your beast go for good, so you can tame another",
-	"hunter:Volley": "Instant, 5–30 m: an arrow at every enemy within 8 m of the target, Nature damage (power 45{phys:45:Nature}) each",
+	"hunter:Volley": "Channelled 12 s, 5–30 m, 1 min cooldown: every second an arrow at the target and at every enemy within 8 m of it, each 40% of a bow swing's Physical damage. Moving ends it, and so does the target dying or getting away",
 	"mage:Arcane Missiles": "Channelled for 5 s, 30 m: five arcane missiles at the target, one a second, Arcane damage (power 30{spell:30:Arcane}) each. Costs 40% of your max mana. Moving or a stun breaks it",
 	"mage:Arcane Power": "Instant, no mana: lightning gathers round you and all the damage you deal is 30% higher for 20 s",
 	"mage:Blastwave": "Instant: a wave of fire bursts out from you, Fire damage (power 63{spell:63:Fire}) to every enemy within 7 m, and slows them by 70% for 3 s",
@@ -110,15 +110,15 @@ const PASSIVES := {
 		[12, "Killing Spree", "Killing an enemy fills your energy, gives back 5% of your health and gives you +50% speed and +30% damage for 5 s."],
 		[14, "Blade Flurry", "Your melee hits have a 50% chance to strike another enemy nearby as well."]],
 	"hunter": [
-		[10, "Beast Master", "Your beast takes 30% less damage, always. Each of its hits has a 30% chance to enrage it for 6 s: another +50% attack speed and double damage."],
+		[10, "Beast Master", "Your beast takes 30% less damage, always. Each of its hits has a 30% chance to enrage it for 12 s: double damage and +50% attack speed, multiplied on top of everything else."],
 		[10, "Master Marksman", "Your bow shots and Mark Prey reach 8 m further and start a global cooldown of only 1 s. Your arrows have +20% critical hit chance, and their critical hits deal 30% more. Every killing blow makes Aimed Shot ready again."],
-		[10, "Survivalist", "Bear Trap and First Aid have a 10 s cooldown, and your traps deal double damage. You heal 1% of your max health{hp:0.01} every 3 s, in combat or not. Your melee hits deal 30% more damage and have +20% critical hit chance."],
+		[10, "Survivalist", "Bear Trap and First Aid have a 10 s cooldown, and your traps deal double damage. You heal 1% of your max health{hp:0.01} every 3 s, in combat or not. Your melee hits deal 30% more damage and have +20% critical hit chance. Every killing blow makes Raptor Strike and Mongoose Bite ready again."],
 		[10, "Lone Wolf", "While no beast of yours is out (none, dismissed or dead), you deal 20% more damage and have +15% critical hit chance."]],
 	"priest": [[4, "Reflective Shield", "Ward of Light reflects 25% of the damage it absorbs back to the attacker."],
 		[5, "Holy Fire", "Your Holy spells set what they hit burning: another 50% of their damage over the next 6 s (a tick every 3 s). Every hit adds a burn of its own: the earlier ones run on unchanged."],
 		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% damage dealt and 10% less damage taken, for the next 20 hits you take or until the fight ends."],
-		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too. Every enemy you kill makes Mind Control ready again."],
-		[14, "Dark Domain", "In Shadow Form, every enemy that comes within 10 m of you is afflicted with Mind Pain, and Mind Control is an instant cast."]],
+		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too. Every enemy you kill makes Mind Control ready again, and Mind Control is an instant cast."],
+		[14, "Dark Domain", "In Shadow Form, every enemy that comes within 10 m of you is afflicted with Mind Pain. When your Mind Pain runs out on an enemy, it is afflicted again. Every enemy you kill makes Mind Blast ready again."]],
 	"druid": [[4, "Thorns", "Enemies hitting you in melee take 7% of your max health{hp:0.07} in damage."]],
 }
 
@@ -133,7 +133,7 @@ const PERKS := {
 		[4, "Clearcasting", "Every spell you cast has a 10% chance to make your next spell free (no mana)."],
 		[14, "Arcane Domination", "All the damage you deal is 10% higher, and every killing blow lengthens Arcane Power by 5 s."]],
 	"warlock": [[3, "Fel Stamina", "Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
-	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Steady Shot, Aimed Shot, Venom Arrow, Multishot, Volley) slows its target by 60% for 4 s. More arrows add 4 s each to the time left, up to 12 s; the slow stays at 60%."], [5, "Thrill of the Hunt", "Getting hit by a melee attack makes you move 40% faster for 3 s. Every kill gives back 15% of your max mana."]],
+	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Steady Shot, Aimed Shot, Venom Arrow, Multishot, Volley) slows its target by 60% for 4 s. More arrows add 4 s each to the time left, up to 12 s; the slow stays at 60%."], [5, "Thrill of the Hunt", "Getting hit by a melee attack makes you move 40% faster for 15 s, and sprinting uses only 20% of the stamina meanwhile. Every kill gives back 15% of your max mana."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
 	"priest": [[2, "Calm Mind", "Out of combat your mana comes back 100% faster."], [4, "Levitate", "Out of combat you move 30% faster; sprinting, you levitate a little above the ground and use up no stamina. A hit drops you to the ground."], [8, "Spirit Tap", "Killing an enemy that gives experience gives you 3% of your max mana at once and another 10% over the next 10 s."]],
 }
@@ -152,6 +152,8 @@ static func describe(cls: String, a: Dictionary, key: Variant = -1) -> String:
 	var parts := ["Level %d" % int(a.level)]
 	if cost != "":
 		parts.append(cost)
+	if a.has("charges"):
+		parts.append("%d charges" % int(a.charges))
 	if cd > 0.0:
 		parts.append(("%d s cooldown" % roundi(cd)) if cd < 60.0 else ("%d min cooldown" % roundi(cd / 60.0)))
 	var k := ((" (%s)" % key) if key != "—" else "") if key is String else ("" if int(key) == 0 else " (%d)" % (int(key) if int(key) > 0 else int(a.key)))
@@ -176,7 +178,7 @@ const EFFECTS := {
 	"vampiric_touch": ["Vampiric Touch", "Loses health every 3 s for 9 s to the caster, who is healed for as much."],
 	"killing_spree": ["Killing Spree", "+50% speed and +30% damage."],
 	"mongoose_bite": ["Mongoose Bite", "Melee attacks 20% faster."],
-	"thrill_of_the_hunt": ["Thrill of the Hunt", "+40% movement speed."],
+	"thrill_of_the_hunt": ["Thrill of the Hunt", "+40% movement speed; sprinting uses 20% of the stamina."],
 	"cheat_death": ["Cheat Death", "Dodging every attack."],
 	"disease": ["Disease", "Rotting from a zombie's bite: takes damage every 3 s, and all healing and health regeneration do half."],
 	"bleed": ["Bleeding", "Takes Physical damage every 3 s."],

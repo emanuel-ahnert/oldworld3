@@ -8,6 +8,7 @@ signal damaged(amount: int, crit: bool, source: Combatant)
 signal attacked(source: Combatant)    ## every strike, also when absorbed or immune
 signal missed(source: Combatant)
 signal healed(amount: int)
+signal dot_ended(id: String, source: Combatant)    ## a damage over time ran out (not cleansed, not on death)
 
 const TICK := 3.0                     ## damage/heal over time tick (s)
 const COMBAT_LINGER := 5.0            ## in combat for this long after the last hit
@@ -546,6 +547,7 @@ func _process(dt: float) -> void:
 					return
 		if t > float(d.until):
 			dots.erase(k)
+			dot_ended.emit(k, d.source)
 	if not in_combat():
 		# Out of combat only: health regenerates 2% per second (warriors 4%), rage decays. In a
 		# fight none comes back by itself, for the hero (in combat while anything is after him:

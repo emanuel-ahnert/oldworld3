@@ -37,6 +37,7 @@ const WEAPON_PAR := 1.2
 ## Melee weapons (all but the bow) have half the Damage they had up to 0.39 (they hit too hard);
 ## saves from before have theirs halved on loading (Game._rescale). Fists halved with them.
 const MELEE_DAMAGE := 0.5
+const RANGED_DAMAGE := 0.5          ## ranged weapons (bows) the same, since 0.54 (save version 3)
 const FIST := 0.25
 
 

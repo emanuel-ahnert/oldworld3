@@ -13,6 +13,7 @@ var _hero: Dictionary
 var _target: Dictionary
 var _slots: Array = []
 var _bar_box: VBoxContainer
+var _target_quest: Label
 var _xp: ProgressBar
 var _cast: ProgressBar
 var _cast_label: Label
@@ -108,6 +109,11 @@ func _ready() -> void:
 	_help.text = HELP
 	_hero = _frame(Vector2.ZERO, Color(0.25, 0.75, 0.3), true)
 	_target = _frame(Vector2.ZERO, Color(0.8, 0.25, 0.2), false)
+	# Under the target frame: the quests it counts for, "Trouble with Wolves: 2 of 8".
+	_target_quest = _label(Vector2(8, 54), 14, _target.root)
+	_target_quest.add_theme_color_override("font_color", Color(1.0, 0.82, 0.0))
+	_target_quest.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_target_quest.add_theme_constant_override("outline_size", 4)
 	_hero_auras = _aura_row(Vector2.ZERO, _hero.root)
 	_target_auras = _aura_row(Vector2.ZERO, _target.root)
 	_dock_frames()
@@ -611,7 +617,13 @@ func _build_action_bar() -> void:
 		var cd := _label(Vector2(0, 20), 20, slot)
 		cd.size = Vector2(68, 24)
 		cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_slots.append({"a": a, "slot": slot, "shade": shade, "sweep": sweep, "cd": cd, "style": sb, "name": nm})
+		# Charges left (Multishot), bottom right.
+		var ch := _label(Vector2(0, 42), 15, slot)
+		ch.size = Vector2(64, 20)
+		ch.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		ch.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		ch.add_theme_constant_override("outline_size", 4)
+		_slots.append({"a": a, "slot": slot, "shade": shade, "sweep": sweep, "cd": cd, "style": sb, "name": nm, "charges": ch})
 
 
 ## The abilities menu changed the bar: built again on the next frame.
@@ -847,6 +859,9 @@ func _process(_dt: float) -> void:
 		_target.name.text = "%s   level %d%s" % [es.display_name, es.level, "   Elite" if es.tier == "elite" else ("   Champion" if es.tier == "champion" else ("   Boss" if es.tier == "boss" else ""))]
 		_target.hp.value = float(es.hp) / es.max_hp
 		_target.hp_text.text = "%d / %d" % [es.hp, es.max_hp]
+		var qs := player.quests_for(e)
+		_target_quest.text = "\n".join(qs.map(func(q): return Player.quest_line(q)))
+		_target_quest.visible = not qs.is_empty()
 	for sl in _slots:
 		var a: Dictionary = sl.a
 		if a.is_empty():
@@ -855,9 +870,13 @@ func _process(_dt: float) -> void:
 		# The clock runs over the ability's own cooldown or the global cooldown, whichever ends
 		# later.
 		var own := float(player.cooldowns.get(a.id, 0.0)) - t
+		if a.has("charges"):
+			sl.charges.text = "%d" % player.charges_of(a)
+			if player.charges_of(a) > 0:
+				own = 0.0                 # (one left: usable, no sweep for the next one)
 		var gcd := (player.gcd_until - t) if not a.id in Player.OFF_GCD else 0.0
 		var left := maxf(own, gcd)
-		var total := float(a.cd) if own >= gcd else Player.GCD
+		var total := player.cooldown_of(a) if own >= gcd else Player.GCD
 		var learned := s.level >= int(a.level)
 		sl.sweep.frac = clampf(left / maxf(total, 0.01), 0.0, 1.0) if left > 0.0 and learned else 0.0
 		sl.cd.text = ("%d" % ceili(left)) if left > 1.5 else ""

@@ -65,8 +65,9 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
 - **Weapon (the hero's physical hits):** Other includes 1.2 × weapon Damage / 8 (Rules
   WEAPON_PAR, WEAPON_BASE); hits don't grow with the hero's level, the weapon brings the growth
   (a weapon's Damage: 8 grown 10% per item level, × rarity, two-handers × 1.3). Melee weapons
-  (all but the bow, off-hand daggers too) have half that Damage since 0.40 (Rules.MELEE_DAMAGE;
-  older saves' weapons halved on loading); fists count as Damage 2. Enemies: 1. Spells don't
+  (off-hand daggers too) have half that Damage since 0.40 (Rules.MELEE_DAMAGE), ranged weapons
+  (bows) since 0.54 (Rules.RANGED_DAMAGE); older saves' weapons are halved on loading (save
+  versions 2 and 3); fists count as Damage 2. Enemies: 1. Spells don't
   use it.
 - Element: the chart from Oldworld2 (8 elements; heroes are always Physical-typed and take
   neutral damage), but fire burns Nature ×2, Nature does ×1 against Fire (Oldworld2 had

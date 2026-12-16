@@ -14,7 +14,10 @@
 //   the zone's sea floor and shore distance (sea_floor, sea_coast: one sample every 2 m) to
 //   know where it is shallow and which way the shore lies.
 shader_type spatial;
-render_mode cull_disabled, depth_draw_always, specular_schlick_ggx, fog_disabled;
+// (no sun shadows on it: the sea bed a few cm under the surface shadowed it in the coarser
+// cascade, and its foam in the shallows went dark beyond a straight line through the hero;
+// what lies under it, the scene it shows through, keeps its own)
+render_mode cull_disabled, depth_draw_always, specular_schlick_ggx, fog_disabled, shadows_disabled;
 
 #include "res://shaders/waves.gdshaderinc"
 

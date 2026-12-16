@@ -1652,9 +1652,16 @@ class ShadowForm extends Node3D:
 ## Ward of Light: a bubble of golden light round the priest while the ward holds. It swells up
 ## round him (overshooting a little), shimmers, glows less as the shield wears down, lights up
 ## for a moment with every hit it soaks, and bursts in a flash of sparks when it is used up (or
-## fades when it ends otherwise). It follows `stats.absorb`.
+## fades when it ends otherwise). It follows `stats.absorb`. Mana Shield (mage) is the same
+## bubble in blue (start_mana): it holds while the buff does, glows less as the mana runs down,
+## lights up with every hit it soaks and bursts when the mana is gone.
 class WardBubble extends Node3D:
 	const GOLD := Color(1.0, 0.82, 0.4)
+	const BLUE := Color(0.35, 0.6, 1.0)
+	const BLUE_SPARK := Color(0.8, 0.9, 1.0, 1.0)
+	var mana_mode := false
+	var tint := GOLD
+	var spark := Color(1.0, 0.95, 0.75, 1.0)
 	const RADIUS := 1.05
 	const SHAPE := Vector3(0.8, 1.1, 0.8)   ## an upright oval round the body
 	var stats: Combatant
@@ -1676,9 +1683,24 @@ class WardBubble extends Node3D:
 		body.add_child(fx)
 		return fx
 
+	static func start_mana(body: Node3D, p_stats: Combatant) -> WardBubble:
+		var old := body.get_node_or_null("ManaShieldFx")
+		if old:
+			old.queue_free()
+		var fx := WardBubble.new()
+		fx.name = "ManaShieldFx"
+		fx.stats = p_stats
+		fx.mana_mode = true
+		fx.tint = BLUE
+		fx.spark = BLUE_SPARK
+		body.add_child(fx)
+		return fx
+
 	func _ready() -> void:
 		_full = maxf(1.0, float(stats.absorb))
 		_last = stats.absorb
+		if mana_mode:
+			stats.damaged.connect(_soaked)
 		var sm := SphereMesh.new()
 		sm.radius = RADIUS
 		sm.height = RADIUS * 2.0
@@ -1686,7 +1708,7 @@ class WardBubble extends Node3D:
 		sm.rings = 24
 		_mesh.mesh = sm
 		_mat.shader = preload("res://shaders/ward_bubble.gdshader")
-		_mat.set_shader_parameter("tint", GOLD)
+		_mat.set_shader_parameter("tint", tint)
 		_mesh.material_override = _mat
 		_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_mesh.position.y = 0.95
@@ -1696,7 +1718,7 @@ class WardBubble extends Node3D:
 		tw.tween_property(_mesh, "scale", SHAPE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(func(): _grown = true)
 		_flash = 1.0
-		var sp := SpellFx.particles(24, 0.9, 0.06, Color(1.0, 0.95, 0.75, 1.0), GOLD, true, 180.0, Vector2(0.4, 1.2), Vector3.ZERO, RADIUS * 0.9)
+		var sp := SpellFx.particles(24, 0.9, 0.06, spark, tint, true, 180.0, Vector2(0.4, 1.2), Vector3.ZERO, RADIUS * 0.9)
 		sp.position.y = 0.95
 		sp.one_shot = true
 		sp.explosiveness = 0.8
@@ -1704,6 +1726,16 @@ class WardBubble extends Node3D:
 
 	func _process(dt: float) -> void:
 		if _ending:
+			return
+		if mana_mode:
+			if stats == null or stats.dead or not stats.has_buff("mana_shield"):
+				_end(stats != null and not stats.dead and stats.mana < 1.0)     # (the mana gone: it bursts)
+				return
+			_flash = maxf(0.0, _flash - dt * 5.0)
+			_mat.set_shader_parameter("flash", _flash)
+			_mat.set_shader_parameter("strength", clampf(stats.mana / maxf(1.0, stats.max_mana), 0.0, 1.0))
+			if _grown:
+				_mesh.scale = SHAPE * (1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015)
 			return
 		if stats == null or stats.dead or stats.absorb <= 0:
 			_end(stats != null and not stats.dead and _last > 0 and stats.absorb <= 0)
@@ -1721,6 +1753,9 @@ class WardBubble extends Node3D:
 		if _grown:                             # (not while still swelling up)
 			_mesh.scale = SHAPE * b
 
+	func _soaked(_amount: int, _crit: bool, _source: Combatant) -> void:
+		_flash = 1.0                             # (Mana Shield: a hit soaked)
+
 	## Used up: it bursts (swells, flashes, sparks fly off); otherwise it just fades.
 	func _end(burst: bool) -> void:
 		_ending = true
@@ -1728,7 +1763,7 @@ class WardBubble extends Node3D:
 		if burst:
 			_mat.set_shader_parameter("flash", 1.0)
 			tw.tween_property(_mesh, "scale", _mesh.scale * 1.3, 0.25)
-			var sp := SpellFx.particles(40, 0.7, 0.07, Color(1.0, 0.95, 0.75, 1.0), GOLD, true, 180.0, Vector2(2.0, 3.5), Vector3.ZERO, RADIUS)
+			var sp := SpellFx.particles(40, 0.7, 0.07, spark, tint, true, 180.0, Vector2(2.0, 3.5), Vector3.ZERO, RADIUS)
 			sp.position.y = 0.95
 			sp.one_shot = true
 			sp.explosiveness = 0.95
@@ -1835,7 +1870,8 @@ class InnerFire extends Node3D:
 ## violet bolts striking down onto him and a flash; then jagged arcs crackle round his body
 ## (redrawn many times a second), now and then one leaps to the ground, sparks rise and a violet
 ## light flickers. It follows the buff on `stats` (lengthened by kills) and fades when it ends.
-## Sitting at a camp fire the arcs keep to his lower body (SIT_HEIGHT of the standing heights).
+## Sitting at a camp fire the arcs keep to his lower body (SIT_HEIGHT of the standing heights),
+## round his seated body (forward of where he stood).
 class ArcanePower extends Node3D:
 	const TINT := Color(0.8, 0.55, 1.0)
 	var stats: Combatant
@@ -1925,6 +1961,22 @@ class ArcanePower extends Node3D:
 		_light.light_energy = lerpf(_light.light_energy, randf_range(1.2, 2.8), 1.0 - exp(-20.0 * dt))
 		_h = lerpf(_h, SIT_HEIGHT if stats.sitting else 1.0, 1.0 - exp(-3.0 * dt))     # (he sits down in about a second)
 		_light.position.y = 1.2 * _h
+		# Seated, round his seated body (halfway from the hips to the knees), not the spot he
+		# stood on: round that, the arcs crackled behind his back.
+		var sit := clampf((1.0 - _h) / (1.0 - SIT_HEIGHT), 0.0, 1.0)
+		var body := get_parent() as Node3D
+		var model = body.get("model") if body else null
+		var mid := Vector3.INF
+		if model and sit > 0.01:
+			var hips: Vector3 = model.bone_global("Hips")
+			var kl: Vector3 = model.bone_global("LeftLowerLeg")
+			var kr: Vector3 = model.bone_global("RightLowerLeg")
+			mid = hips.lerp((kl + kr) * 0.5, 0.5) if hips.is_finite() and kl.is_finite() and kr.is_finite() else hips
+		var off := Vector3.ZERO
+		if mid.is_finite():
+			off = body.global_basis.inverse() * (mid - body.global_position)
+			off.y = 0.0
+		position = off * sit
 		var t := Time.get_ticks_msec() / 1000.0
 		if t < _next:
 			return
