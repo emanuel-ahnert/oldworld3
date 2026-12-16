@@ -9,7 +9,15 @@
 - **Bag:** 20 slots (B or I opens the bags window, which doesn't pause the game). Click an item
   to equip it (the old one goes back to the bag), click a potion to drink it, click an equipped
   item to take it off. Hover shows the details.
-- **Slots:** Head, Chest, Legs, Hands, Feet, Main hand, Off hand, Neck, Ring.
+- **Slots:** Head, Chest, Legs, Hands, Feet, Main hand, Off hand, Ranged, Neck, Ring. The
+  Ranged slot (right of the two hands) holds the ranged weapon, for every class; only bows so
+  far, and only hunters can use them (no class but the hunter has ranged abilities yet). Bows
+  in the main hand of older saves move there on load; a hunter left with an empty main hand
+  gets the starting hatchet.
+- **Bow and melee weapons together** (hunter): the bow in hand and the melee weapons put away
+  (not shown), until the target is in melee reach: then the melee weapons are drawn, the bow goes on
+  the back and the auto-attack starts on its own. Arrows hit with the bow's Damage, melee
+  blows with the melee weapon's. Bow shots need at least 5 m.
 - **Weapons and shields are visible:** the main hand shows the item's kind (sword, mace, dagger,
   staff, axe), a shield appears on the forearm, and a head item shows as a plate helm,
   chainmail coif, leather cap or cloth hood. Other armor changes the numbers only; the class
@@ -40,10 +48,10 @@ ItemLevel − 2.
   is the biggest damage piece. Physical weapons carry no Attack any more (suffixes still add
   stats); casters' staves, maces and daggers also put 2.2× their budget into Magic plus some
   Mana. Kinds per class as in Oldworld2 (sword, axe, mace, dagger, staff, bow) and the
-  two-handed **greatsword** (warrior, paladin), **greataxe** (warrior, shaman) and **maul**
+  two-handed **greatsword** (warrior, paladin, hunter), **greataxe** (warrior, shaman, hunter) and **maul**
   (warrior, paladin, shaman): 30% more damage, no off hand (equipping one puts the off-hand
   item in the bag, and the other way round). **Off hands:** shield (Defense; warrior, paladin,
-  shaman), orb (Magic; casters), parrying dagger (Attack; rogue).
+  shaman), orb (Magic; casters), parrying dagger (Attack; rogue, warrior, hunter: dual wield).
 - **Jewelry** (neck, ring): one random stat.
 - **Suffixes:** of the Bear (Attack, Health), Owl (Magic, Mana), Fox (Crit, Attack), Turtle
   (Defense, Resistance), Serpent (Magic, Crit), Boar (Attack, Defense), Wolf (Attack, Crit),
@@ -96,9 +104,10 @@ Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; 
 - **Drop only from dungeon boss chests**, 30% each (dungeons.md, 3), as an epic item of the
   chest's level; never sold by merchants (sell price 60 × item level).
 - **Use** (click in the bags): the main-hand weapon is enchanted for good (`item.enchant`), an
-  earlier enchantment replaced; the orb is used up. Needs a main-hand weapon. The tooltip of an
+  earlier enchantment replaced; the orb is used up. Needs a main-hand weapon. A hunter's orb
+  goes on his bow (the main hand without one). The tooltip of an
   enchanted weapon says what it does.
-- Works on the main hand's melee hits and on bow shots (not the off hand). On a bow the look
+- Works on the enchanted weapon's hits: the main hand's melee hits, or the bow's arrows (not the off hand). On a bow the look
   is on the arrows in flight (`Projectile.arrow`), not on the bow.
 
 | Orb | On a hit | Look on the weapon |

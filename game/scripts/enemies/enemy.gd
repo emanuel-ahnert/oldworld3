@@ -2434,6 +2434,12 @@ var _pet_busy_at := 0.0
 var _pet_shunned := {}               ## instance id: time a beast leaves that foe be till (out of reach)
 var pet_order: Enemy                ## a pet: the foe Pet Attack sent it at (till it dies or gets away)
 const PET_ATTACK_SPEED := 1.5
+## Beast Master (hunter passive, level 10): each of the beast's hits has BEAST_RAGE_CHANCE to
+## enrage it for BEAST_RAGE_TIME s (another +50% attack speed, double damage); it takes
+## BEAST_GUARD times the damage, always.
+const BEAST_RAGE_CHANCE := 0.3
+const BEAST_RAGE_TIME := 6.0
+const BEAST_GUARD := 0.7
 
 
 func make_pet(p: Player) -> void:
@@ -2461,8 +2467,18 @@ func sync_pet() -> void:
 	g.erase("mana")
 	stats.gear = g
 	stats.recompute()
+	stats.taken_mult = BEAST_GUARD if pet_of.has_passive("Beast Master") else 1.0
 	if not stats.dead:
 		stats.hp = clampi(roundi(frac * stats.max_hp), 1, stats.max_hp)
+
+
+## A hit of the beast's landed: Beast Master may enrage it.
+func _pet_hit() -> void:
+	_pet_busy_at = Combatant.now()
+	if pet_of and is_instance_valid(pet_of) and pet_of.has_passive("Beast Master") and randf() < BEAST_RAGE_CHANCE:
+		if not stats.has_buff("beast_enrage"):
+			World.float_text(World.text_point(self), "Enraged", Color(1.0, 0.45, 0.3), 30, self)
+		stats.add_buff("beast_enrage", BEAST_RAGE_TIME, {"damage": 2.0, "attack_speed": 1.5})
 
 
 ## Back on its feet at `at` with `frac` of its health (Revive Beast).
@@ -2640,7 +2656,7 @@ func _mc_attack(foe: Enemy) -> void:
 				return
 			var r := stats.roll_spell(foe.stats, Rules.swing_power(stats.swing_time), el)
 			foe.stats.take_damage(r.amount, r.crit, stats)
-			_pet_busy_at = Combatant.now()
+			_pet_hit()
 			_mc_draw(foe))
 		return
 	var delay := _strike()
@@ -2657,7 +2673,7 @@ func _mc_attack(foe: Enemy) -> void:
 			return
 		var r := stats.roll_damage(foe.stats, Rules.swing_power(stats.swing_time), true)
 		foe.stats.take_damage(r.amount, r.crit, stats)
-		_pet_busy_at = Combatant.now()
+		_pet_hit()
 		Audio.hit(hit_sound(), r.crit, -4.0, foe.surface())
 		_mc_draw(foe))
 

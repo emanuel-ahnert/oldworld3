@@ -70,7 +70,7 @@ static func read_save(cls: String) -> Dictionary:
 	if not has_save(cls):
 		return {}
 	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path(cls)))
-	return _rescale(_rezone(d)) if d is Dictionary else {}
+	return _reslot(_rescale(_rezone(d))) if d is Dictionary else {}
 
 
 ## A save made with another zone size (before 0.34 zones were 1024 m, Terrain.SIZE now): its
@@ -92,6 +92,29 @@ static func _rezone(d: Dictionary) -> Dictionary:
 
 ## Saves of version 1 (up to 0.39): melee weapons had twice the Damage (Rules.MELEE_DAMAGE).
 const SAVE_VERSION := 2
+
+
+## Bows moved from the main hand to the ranged slot (before 0.53): worn ones into it, those in
+## the bags marked for it. A hunter left with an empty main hand gets the starting hatchet.
+static func _reslot(d: Dictionary) -> Dictionary:
+	var eq = d.get("equipped", null)
+	if eq is Dictionary:
+		var main = eq.get("main", null)
+		if main is Dictionary and String(main.get("kind", "")) in Items.RANGED:
+			eq.erase("main")
+			main["slot"] = "ranged"
+			if not eq.has("ranged"):
+				eq["ranged"] = main
+			elif d.get("bag", null) is Array:
+				(d.bag as Array).append(main)
+			if String(d.get("class", "")) == "hunter":
+				eq["main"] = Items.starter_kit("hunter").get("main", {})
+	var bag = d.get("bag", null)
+	if bag is Array:
+		for it in bag:
+			if it is Dictionary and String(it.get("slot", "")) == "main" and String(it.get("kind", "")) in Items.RANGED:
+				it["slot"] = "ranged"
+	return d
 
 
 ## An older save's items brought up to date: version 1's melee weapons (all but bows, off-hand
@@ -126,7 +149,7 @@ static func saves() -> Array:
 		if FileAccess.file_exists(path):
 			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if d is Dictionary:
-				out.append({"class": cls, "data": _rescale(_rezone(d)), "time": FileAccess.get_modified_time(path)})
+				out.append({"class": cls, "data": _reslot(_rescale(_rezone(d))), "time": FileAccess.get_modified_time(path)})
 	out.sort_custom(func(x, y): return int(x.time) > int(y.time))
 	return out
 
@@ -144,7 +167,7 @@ static func write_save(p: Player) -> void:
 		"level": p.stats.level, "xp": p.xp, "money": p.money,
 		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,
-		"hp": p.stats.hp, "loadout": p.loadout, "passives": p.passive_loadout,
+		"hp": p.stats.hp, "loadout": p.loadout, "known": p.ability_ids(), "passives": p.passive_loadout,
 		"pos": [p.global_position.x, p.global_position.y, p.global_position.z] if World.dungeon == null else [World.dungeon.outside.x, World.dungeon.outside.y, World.dungeon.outside.z],
 		"yaw": p.rotation.y if World.dungeon == null else World.dungeon.outside_yaw,
 		"checkpoint": [p.checkpoint.x, p.checkpoint.y, p.checkpoint.z],

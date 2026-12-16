@@ -3,7 +3,8 @@ class_name KeyBinds
 ## Player.SLOTS slots has a list of key combinations, a physical key plus modifiers (Shift, Ctrl,
 ## Alt), matched exactly: 1, Shift+1 and Alt+1 are three different keys. Stored in the settings
 ## (GameMenu.SETTINGS, section "keys"), the same for every hero.
-## Defaults: 1-6 (and the keypad's 1-6; F and R for 5 and 6 too), F1-F6 the upper bar.
+## Defaults: 1-6 (and the keypad's 1-6; F and R for 5 and 6 too), F1-F6 the upper bar, Alt+1-6
+## the third bar.
 ## The movement keys, Space (jump), Escape and the modifier keys alone can't be bound; a key that
 ## opens a window or does something else (B, M, N, T, Tab, ...) only with a modifier.
 
@@ -31,8 +32,10 @@ static func defaults() -> Array:
 				b.append([KEY_F, 0])
 			elif i == 5:
 				b.append([KEY_R, 0])
-		else:
+		elif i < 2 * Player.BAR:
 			b = [[KEY_F1 + i - Player.BAR, 0]]
+		else:
+			b = [[KEY_1 + i - 2 * Player.BAR, ALT]]
 		out.append(b)
 	return out
 
@@ -46,9 +49,17 @@ static func ensure() -> void:
 	if cfg.load(GameMenu.SETTINGS) != OK or not cfg.has_section_key("keys", "slots"):
 		return
 	var saved = cfg.get_value("keys", "slots")
-	if not (saved is Array) or saved.size() != Player.SLOTS:
+	if not (saved is Array) or saved.size() > Player.SLOTS:
 		return
-	for i in Player.SLOTS:
+	# (Keys saved before the third bar: its defaults kept, unless one is bound elsewhere.)
+	var taken := {}
+	for kbs in saved:
+		for kb in kbs:
+			if kb is Array and kb.size() == 2:
+				taken[[int(kb[0]), int(kb[1])]] = true
+	for i in range(saved.size(), Player.SLOTS):
+		binds[i] = binds[i].filter(func(kb): return not taken.has(kb))
+	for i in saved.size():
 		var b: Array = []
 		for kb in saved[i]:
 			if kb is Array and kb.size() == 2:

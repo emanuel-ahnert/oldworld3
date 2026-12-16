@@ -18,7 +18,7 @@ var _layer_at := 0.0
 const DOLL_LAYER := 20
 const DOLL_LEFT := ["head", "neck", "chest"]
 const DOLL_RIGHT := ["hands", "legs", "feet", "ring"]
-const DOLL_BOTTOM := ["main", "off"]
+const DOLL_BOTTOM := ["main", "off", "ranged"]
 var _bag_grid: GridContainer
 var _stats: Label
 var _money: Label
@@ -476,7 +476,7 @@ func _regamble() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	for slot: String in Items.GAMBLE_SLOTS:
-		if slot == "off" and player.cls in ["hunter"]:
+		if not Items.class_has_slot(player.cls, slot):
 			continue
 		_gamble.append(Items.gamble_base(slot, player.stats.level, player.cls, rng))
 	_gamble.shuffle()
@@ -491,12 +491,13 @@ func _restock() -> void:
 	rng.randomize()
 	_shop.append(Items.POTION.duplicate(true))
 	var lvl := player.stats.level
-	for slot in ["main", "chest", "legs", "head", "off", "feet"]:
-		if slot == "off" and player.cls in ["hunter"]:
+	for slot in ["main", "ranged", "chest", "legs", "head", "off", "feet"]:
+		if not Items.class_has_slot(player.cls, slot):
 			continue
 		_shop.append(Items.make(slot, lvl, "common", player.cls, rng, true))
 	if rng.randf() < 0.5:
-		_shop.append(Items.make(Items.SLOTS[rng.randi() % Items.SLOTS.size()], lvl, "uncommon", player.cls, rng, true))
+		var slots := Items.SLOTS.filter(func(sl): return Items.class_has_slot(player.cls, sl))
+		_shop.append(Items.make(slots[rng.randi() % slots.size()], lvl, "uncommon", player.cls, rng, true))
 	_dirty = true
 
 
@@ -525,6 +526,9 @@ func _rebuild() -> void:
 	var weapon := "Weapon damage %d (x%.2f)" % [roundi(maxf(s.weapon_damage, 0.0)), s.weapon_mult]
 	if off > 0:
 		weapon += "   off hand %d (x%.2f)" % [off, Rules.weapon_mult(off)]
+	var ranged := Items.weapon_damage(player.equipped.get("ranged", {}))
+	if ranged > 0:
+		weapon += "   ranged %d (x%.2f)" % [ranged, Rules.weapon_mult(ranged)]
 	_stats.text = "%s\n%s\nAttack %d   Defense %d\nMagic %d   Resistance %d\nCrit %.0f%%" % [first,
 		weapon, roundi(s.attack), roundi(s.defense), roundi(s.magic), roundi(s.resistance), s.crit_chance * 100.0]
 
@@ -561,6 +565,8 @@ func _rebuild() -> void:
 	var enchanted := []
 	if String(player.equipped.get("main", {}).get("enchant", "")) != "":
 		enchanted.append([-1, player.equipped.main])
+	if String(player.equipped.get("ranged", {}).get("enchant", "")) != "":
+		enchanted.append([-2, player.equipped.ranged])
 	for i in player.bag.size():
 		if String(player.bag[i].get("enchant", "")) != "":
 			enchanted.append([i, player.bag[i]])

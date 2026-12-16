@@ -128,15 +128,15 @@ func _ready() -> void:
 	_stamina.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_stamina.offset_left = -120
 	_stamina.offset_right = 120
-	_stamina.offset_top = -200
-	_stamina.offset_bottom = -192
+	_stamina.offset_top = BAR_TOP - 12           # (just over the third action bar)
+	_stamina.offset_bottom = BAR_TOP - 4
 	add_child(_stamina)
 	_cast = _bar(Color(0.95, 0.75, 0.3))
 	_cast.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_cast.offset_left = -160
 	_cast.offset_right = 160
-	_cast.offset_top = -240
-	_cast.offset_bottom = -222
+	_cast.offset_top = BAR_TOP - 38              # (over the stamina bar, clear of the action bars)
+	_cast.offset_bottom = BAR_TOP - 20
 	_cast.visible = false
 	add_child(_cast)
 	_cast_label = _label(Vector2.ZERO, 14, _cast)
@@ -206,7 +206,7 @@ const FRAME_GAP := 16
 const BAR_HALF := 3 * 74
 const BUTTONS_X := -(BAR_HALF + FRAME_GAP + FRAME_W) / 2.0 - 64.0     ## the camp and potion buttons: from a quarter of the width
 const BAR_BOTTOM := -46
-const BAR_TOP := BAR_BOTTOM - 2 * 64 - 6     ## the top of the upper action bar (the unit frames line up with it)
+const BAR_TOP := BAR_BOTTOM - 3 * 64 - 2 * 6     ## the top of the third action bar (the unit frames line up with it)
 
 
 ## The camp fire's button in the bottom left corner: its icon, the cooldown's clock sweep and
@@ -532,7 +532,7 @@ func _show_auras(row: HFlowContainer, s: Combatant) -> void:
 			l.text = String(a.name) + (("  " + secs) if secs != "" else "")
 			l.add_theme_color_override("font_color", c.lerp(Color.WHITE, 0.45))
 			box.custom_minimum_size = l.get_combined_minimum_size() + Vector2(10, 4)
-		chip.set_meta("tip", AbilityText.describe_aura(String(a.get("id", "")), String(a.name), left))
+		chip.set_meta("tip", AbilityText.describe_aura(String(a.get("id", "")), String(a.name), left, int(a.get("tick", 0))))
 		(chip.get_theme_stylebox("panel") as StyleBoxFlat).border_color = c
 
 
@@ -547,6 +547,9 @@ func _build_action_bar() -> void:
 	bars.add_theme_constant_override("separation", 6)
 	add_child(bars)
 	_bar_box = bars
+	var third := HBoxContainer.new()
+	third.add_theme_constant_override("separation", 6)
+	bars.add_child(third)
 	var upper := HBoxContainer.new()
 	upper.add_theme_constant_override("separation", 6)
 	bars.add_child(upper)
@@ -556,7 +559,7 @@ func _build_action_bar() -> void:
 	if not player.loadout_changed.is_connected(_rebuild_bar):
 		player.loadout_changed.connect(_rebuild_bar)
 	for i in Player.SLOTS:
-		var bar := main if i < Player.BAR else upper
+		var bar := main if i < Player.BAR else (upper if i < 2 * Player.BAR else third)
 		var a := player.slot_ability(i)
 		var slot := Panel.new()
 		slot.custom_minimum_size = Vector2(68, 64)

@@ -2113,11 +2113,34 @@ func _build_sea() -> void:
 func _sea_material() -> ShaderMaterial:
 	var m: ShaderMaterial = water_material("sea").duplicate()
 	m.set_shader_parameter("sea_floor", ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RF, heights.to_byte_array())))
-	m.set_shader_parameter("sea_coast", ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RF, _coast.to_byte_array())))
+	m.set_shader_parameter("sea_coast", ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RF, _wave_coast().to_byte_array())))
 	m.set_shader_parameter("zone_half", HALF)
 	m.set_shader_parameter("zone_step", STEP)
 	m.set_shader_parameter("zone_n", float(N))
 	return m
+
+
+## The shore distance the breakers roll in by (shaders/waves: their crests are its lines):
+## smoothed out at sea. Where the nearest shore changes (two beaches, a headland) the plain
+## distance has a crease, and the crests met there at an angle, two sets of waves running
+## different ways along a sharp line. Shrunk to 1/8 and grown back (about 16 m of blur), with
+## the exact distance kept by the shore (the wash, the wet sand) and at the zone's edge (the
+## next zone's waves meet these without a seam).
+func _wave_coast() -> PackedFloat32Array:
+	var img := Image.create_from_data(N, N, false, Image.FORMAT_RF, _coast.to_byte_array())
+	img.resize(N / 8, N / 8, Image.INTERPOLATE_BILINEAR)
+	img.resize(N, N, Image.INTERPOLATE_CUBIC)
+	var soft := img.get_data().to_float32_array()
+	var out := _coast.duplicate()
+	for j in N:
+		var ej := absf(-HALF + j * STEP)
+		for i in N:
+			var k := j * N + i
+			var edge := maxf(ej, absf(-HALF + i * STEP))
+			var w := smoothstep(6.0, 30.0, absf(_coast[k])) * (1.0 - smoothstep(HALF - 60.0, HALF - 20.0, edge))
+			if w > 0.0:
+				out[k] = lerpf(_coast[k], soft[k], w)
+	return out
 
 
 ## The sea's grid: 64 m square from its corner, SEA_CELLS cells a side (shared by every chunk).

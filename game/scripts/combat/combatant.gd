@@ -28,6 +28,9 @@ var mana := 0.0
 var max_mana := 0.0
 var mana_mult := 1.0                 ## the max mana times this (Student of the Arcane: 1.2)
 var damage_bonus := 1.0              ## all damage dealt times this, for good (Arcane Domination: 1.1)
+var crit_bonus := 0.0                ## + crit chance on every hit (Lone Wolf: 0.15 without a beast)
+var crit_dmg := 1.0                  ## crits deal this much more (set round a ranged roll: Master Marksman)
+var taken_mult := 1.0                ## all damage taken times this (Beast Master's beast: 0.7)
 var uses_mana := false
 var energy := 100.0                   ## rogue resource, 0..100, refills 5 per second
 var uses_energy := false
@@ -196,7 +199,8 @@ func auras() -> Array:
 	for k: String in dots:
 		var d: Dictionary = dots[k]
 		var st := int(d.get("stacks", 0))
-		out.append({"name": k.capitalize() + (" (%d)" % st if st > 1 else ""), "id": k, "left": float(d.until) - t, "debuff": not d.heal, "stacks": st})
+		out.append({"name": k.capitalize() + (" (%d)" % st if st > 1 else ""), "id": k, "left": float(d.until) - t, "debuff": not d.heal, "stacks": st,
+			"tick": int(d.get("amount", 0))})          # (a set amount a tick: shown in its tooltip)
 	if t < stun_until and not buffs.has("gouge") and not buffs.has("sap"):    # (they show as themselves)
 		out.append({"name": stun_name, "id": "stunned", "left": stun_until - t, "debuff": true})
 	if t < root_until:
@@ -296,7 +300,7 @@ func add_wound(dealt: int, source: Combatant, name := "deep_wounds", ticks := DE
 func _crit_vs(target: Combatant) -> float:
 	if target and target.sitting:
 		return 1.0
-	var c := crit_chance
+	var c := crit_chance + crit_bonus
 	if master_of_arms:
 		c += 0.15 + (0.02 * maxi(0, level - target.level) if target else 0.0)
 	if prey_on_weak and target:
@@ -308,7 +312,7 @@ func roll_damage_elem(target: Combatant, power: float, element: String) -> Dicti
 	var crit := rng.randf() < _crit_vs(target)
 	var aff := 1.5 if element in affinities else 1.0
 	var other: float = buff_mult("damage") * Rules.element_mult(element, target.types) * (buff_mult("dark") if element == "Dark" else 1.0) * float(Rules.TIER_DAMAGE.get(tier, 1.0)) * weapon_mult
-	var amount := Rules.damage(_hit_level(), power, attack * buff_mult("attack"), target.defense * target.buff_mult("defense"), aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
+	var amount := Rules.damage(_hit_level(), power, attack * buff_mult("attack"), target.defense * target.buff_mult("defense"), aff, Rules.CRIT_ABILITY * crit_dmg if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit}
 
 
@@ -339,7 +343,7 @@ const CRUSH_MULT := 1.5
 ## Returns {amount, crit}; the caller applies it with target.take_damage.
 func roll_damage(target: Combatant, power: float, auto := false, extra := 1.0) -> Dictionary:
 	var crit := rng.randf() < _crit_vs(target)
-	var cm := (Rules.CRIT_AUTO if auto else Rules.CRIT_ABILITY) if crit else 1.0
+	var cm := (Rules.CRIT_AUTO if auto else Rules.CRIT_ABILITY) * crit_dmg if crit else 1.0
 	var other: float = buff_mult("damage") * float(Rules.TIER_DAMAGE.get(tier, 1.0)) * extra * weapon_mult
 	var amount := Rules.damage(_hit_level(), power, attack * buff_mult("attack"), target.defense * target.buff_mult("defense"), affinity, cm, other, rng)
 	return {"amount": amount, "crit": crit}
@@ -375,7 +379,7 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		return                         # under the priest's Mind Control: his blows and spells pass it by
 	hp_before_hit = hp
 	# More damage taken from everything while a vulnerability lasts (Shadow Bolt: "dmg_taken").
-	var vul := buff_mult("dmg_taken")
+	var vul := buff_mult("dmg_taken") * taken_mult
 	if vul != 1.0 and amount > 0:
 		amount = maxi(1, roundi(amount * vul))
 	if buffs.has("inner_fire") and amount > 0 and not ticking and source:

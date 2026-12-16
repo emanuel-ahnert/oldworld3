@@ -208,8 +208,10 @@ static func harbor(parent: Node3D, terrain: Terrain, rng: RandomNumberGenerator)
 		var t1 := float(i + 1) / steps
 		var p0 := root.lerp(tip, t0)
 		var p1 := root.lerp(tip, t1)
-		var g0 := terrain.height_at(p0.x, p0.y) + 0.15
-		var g1 := terrain.height_at(p1.x, p1.y) + 0.15
+		# (on the sand the planks' tops lie flush with it, where the ramp starts: no lip to
+		# climb; a lip of 0.25 m had the hero jump onto the pier)
+		var g0 := terrain.height_at(p0.x, p0.y) + (0.15 if t0 > 0.1 else lerpf(-0.08, 0.15, t0 / 0.1))
+		var g1 := terrain.height_at(p1.x, p1.y) + (0.15 if t1 > 0.1 else lerpf(-0.08, 0.15, t1 / 0.1))
 		var y0 := maxf(deck_y, g0) if t0 > 0.1 else maxf(g0, lerpf(g0, deck_y, t0 / 0.1))
 		var y1 := maxf(deck_y, g1) if t1 > 0.1 else maxf(g1, lerpf(g1, deck_y, t1 / 0.1))
 		var a := Vector3(p0.x, y0, p0.y)

@@ -17,7 +17,7 @@ const NAME_MAX := 16
 const CLASS_IDS := ["warrior", "mage", "rogue", "priest", "paladin", "warlock", "hunter", "shaman", "druid"]
 ## The classes a new game can start with; the others are shown but not designed yet (Start does
 ## nothing for them). Test runs (--class) and old saves are not limited by this.
-const PLAYABLE := ["warrior", "rogue", "mage", "warlock", "priest"]
+const PLAYABLE := ["warrior", "rogue", "mage", "warlock", "priest", "hunter"]
 const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
 const FADED := Color(0.72, 0.68, 0.6)

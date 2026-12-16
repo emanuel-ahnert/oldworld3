@@ -955,6 +955,7 @@ func _apply_save(d: Dictionary) -> void:
 	var lo = d.get("loadout", [])
 	if lo is Array:
 		player.set_loadout(lo)
+		player.slot_new_abilities(d.get("known", null))
 	var pl = d.get("passives", null)
 	if pl is Array:
 		player.set_passive_loadout(pl)

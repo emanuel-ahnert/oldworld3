@@ -31,7 +31,26 @@ const ZOOM_MIN := 2.0
 const ZOOM_MAX := 15.0
 const MELEE_RANGE := 2.6            ## plus the target's radius
 const GCD := 1.5
+const RANGED_MIN := 5.0              ## m: the bow shots need at least this much room
 const OFF_GCD := ["battle_horn", "pet_attack"]      ## abilities outside the global cooldown: they neither wait for it nor start it
+## Hunter passives (level 10). Master Marksman: the bow shots reach MARKSMAN_RANGE m further,
+## start a MARKSMAN_GCD s global cooldown, and their arrows crit MARKSMAN_CRIT more often, for
+## MARKSMAN_CRIT_DMG times as much.
+const SHOTS := ["steady_shot", "venom_arrow", "multishot", "aimed_shot", "volley", "mark_prey"]
+const MARKSMAN_RANGE := 8.0
+const MARKSMAN_GCD := 1.0
+const MARKSMAN_CRIT := 0.2
+const MARKSMAN_CRIT_DMG := 1.3
+## Survivalist: Bear Trap and First Aid on a SURVIVAL_CD s cooldown, the trap's bite
+## SURVIVAL_TRAP times as strong, 1% of max health back every 3 s, melee hits SURVIVAL_MELEE
+## times as strong and SURVIVAL_CRIT more likely to crit.
+const SURVIVAL_CD := 10.0
+const SURVIVAL_TRAP := 2.0
+const SURVIVAL_MELEE := 1.3
+const SURVIVAL_CRIT := 0.2
+## Lone Wolf: with no beast out, LONE_WOLF_DAMAGE times the damage and LONE_WOLF_CRIT more crit.
+const LONE_WOLF_DAMAGE := 1.2
+const LONE_WOLF_CRIT := 0.15
 const SWING := 2.6                  ## two-handed sword swing time
 
 ## Warrior abilities (design/classes.md, section 2.2). key: action bar slot (1-based).
@@ -66,7 +85,7 @@ const ABILITIES_MAGE := [
 	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 60.0, "channel": 8.0, "tick": 1.0, "self": true, "glow": "Ice"},
 	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
 	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 12, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 30.0, "element": "Arcane", "range": 30.0},
-	{"id": "arcane_power", "name": "Arcane Power", "key": 13, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
+	{"id": "arcane_power", "name": "Arcane Power", "key": 19, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
 ]
 ## Arcane Missiles: a channel of 5 missiles, one a second; mana_pct: its cost, a share of the max
 ## mana. Arcane Power: ARCANE_POWER s of +30% damage (Arcane Domination: +5 s a killing blow).
@@ -102,8 +121,8 @@ const ABILITIES_ROGUE := [
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
 	{"id": "vanish", "name": "Vanish", "key": 12, "level": 5, "energy": 20, "cd": 60.0, "self": true},
 	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 15, "cd": 0.0, "power_per_cp": 27.0, "any_facing": true},
-	{"id": "evasion", "name": "Evasion", "key": 13, "level": 6, "energy": 0, "cd": 30.0, "self": true},
-	{"id": "smoke_screen", "name": "Smoke Screen", "key": 14, "level": 7, "energy": 20, "cd": 20.0, "self": true},
+	{"id": "evasion", "name": "Evasion", "key": 19, "level": 6, "energy": 0, "cd": 30.0, "self": true},
+	{"id": "smoke_screen", "name": "Smoke Screen", "key": 20, "level": 7, "energy": 20, "cd": 20.0, "self": true},
 ]
 
 ## Priest (Oldworld2's Priest in real time): Holy damage, heals, a shield, Dark damage over time.
@@ -146,20 +165,22 @@ const ABILITIES_WARLOCK := [
 
 ## Hunter: a bow (its arrows come from the abilities: no automatic shot), traps and a tamed beast.
 const ABILITIES_HUNTER := [
-	{"id": "steady_shot", "name": "Steady Shot", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "power": 50.0, "range": 30.0, "element": "Physical"},
-	{"id": "venom_arrow", "name": "Venom Arrow", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "range": 30.0, "element": "Nature"},
+	{"id": "steady_shot", "name": "Steady Shot", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "power": 50.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
+	{"id": "venom_arrow", "name": "Venom Arrow", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Nature"},
 	{"id": "mark_prey", "name": "Mark Prey", "key": 3, "level": 2, "mana": 20, "cd": 0.0, "range": 30.0},
-	{"id": "volley", "name": "Volley", "key": 4, "level": 6, "mana": 30, "cd": 10.0, "power": 45.0, "range": 30.0, "element": "Nature"},
+	{"id": "volley", "name": "Volley", "key": 4, "level": 6, "mana": 30, "cd": 10.0, "power": 45.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Nature"},
 	{"id": "first_aid", "name": "First Aid", "key": 5, "level": 8, "mana": 30, "cd": 30.0, "channel": 3.0, "tick": 1.0, "heal": 0.3, "self": true},
-	{"id": "multishot", "name": "Multishot", "key": 6, "level": 3, "mana": 25, "cd": 6.0, "power": 40.0, "range": 30.0, "element": "Physical"},
-	{"id": "bear_trap", "name": "Bear Trap", "key": 7, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "self": true},
-	{"id": "aimed_shot", "name": "Aimed Shot", "key": 8, "level": 6, "mana": 30, "cd": 12.0, "cast": 2.0, "power": 100.0, "range": 30.0, "element": "Physical"},
-	{"id": "tame_beast", "name": "Tame Beast", "key": 14, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "range": 30.0, "any_facing": true, "book": true},
-	{"id": "pet_attack", "name": "Pet Attack", "key": 9, "level": 6, "mana": 0, "cd": 0.0, "range": 30.0, "any_facing": true},
-	{"id": "call_beast", "name": "Call Beast", "key": 10, "level": 6, "mana": 0, "cd": 0.0, "self": true},
-	{"id": "dismiss_beast", "name": "Dismiss Beast", "key": 11, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
-	{"id": "revive_beast", "name": "Revive Beast", "key": 12, "level": 6, "mana": 0, "cd": 0.0, "cast": 2.0, "self": true},
-	{"id": "abandon_beast", "name": "Abandon Beast", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "self": true, "book": true},
+	{"id": "multishot", "name": "Multishot", "key": 6, "level": 3, "mana": 25, "cd": 6.0, "power": 40.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
+	{"id": "raptor_strike", "name": "Raptor Strike", "key": 7, "level": 2, "mana": 15, "cd": 6.0},
+	{"id": "mongoose_bite", "name": "Mongoose Bite", "key": 8, "level": 4, "mana": 20, "cd": 10.0},
+	{"id": "bear_trap", "name": "Bear Trap", "key": 9, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "self": true},
+	{"id": "aimed_shot", "name": "Aimed Shot", "key": 10, "level": 6, "mana": 30, "cd": 12.0, "cast": 2.0, "power": 100.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
+	{"id": "tame_beast", "name": "Tame Beast", "key": 20, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "range": 30.0, "any_facing": true, "book": true},
+	{"id": "pet_attack", "name": "Pet Attack", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "range": 30.0, "any_facing": true},
+	{"id": "call_beast", "name": "Call Beast", "key": 14, "level": 6, "mana": 0, "cd": 0.0, "self": true},
+	{"id": "dismiss_beast", "name": "Dismiss Beast", "key": 15, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
+	{"id": "revive_beast", "name": "Revive Beast", "key": 16, "level": 6, "mana": 0, "cd": 0.0, "cast": 2.0, "self": true},
+	{"id": "abandon_beast", "name": "Abandon Beast", "key": 19, "level": 6, "mana": 0, "cd": 0.0, "self": true, "book": true},
 ]
 
 ## Shaman: elemental shocks, chain lightning, healing; totems in combat (level 4).
@@ -248,6 +269,7 @@ var _combo_t := 0.0
 const OFFHAND := 0.5
 var _off_swing_at := 0.0
 var _off_damage := 0.0               ## the off-hand weapon's Damage (Items.weapon_damage)
+var _ranged_damage := 0.0            ## the ranged weapon's Damage (the bow's: its arrows hit with it)
 var stealthed := false             ## rogue: enemies barely notice the hero; the next hit +50%
 var horn_until := 0.0               ## Battle Horn: enemies notice the hero from further off until then
 const HORN_AGGRO := 1.5
@@ -990,10 +1012,11 @@ static func abilities_of(class_id: String) -> Array:
 
 
 ## The action bars: SLOTS slots, each an ability id or "" (abilities menu, saved). The first BAR
-## are the main bar (keys 1–6), the next BAR the second bar above it (F1–F6). Every ability's
-## "key" is its default slot (7 and up: the second bar).
+## are the main bar (keys 1–6), the next BAR the second bar above it (F1–F6), the last BAR the
+## third bar above that (Alt+1–6: the hunter's beast). Every ability's "key" is its default slot
+## (7 and up: the second bar, 13 and up the third; past SLOTS: the first free slot).
 const BAR := 6
-const SLOTS := 12
+const SLOTS := 18
 var loadout: Array = []
 
 
@@ -1009,18 +1032,28 @@ func reset_loadout() -> void:
 	for a in abilities():
 		if int(a.key) >= 1 and int(a.key) <= SLOTS:
 			loadout[int(a.key) - 1] = a.id
+	for a in abilities():
+		if int(a.key) > SLOTS and not a.get("book", false) and loadout.has(""):
+			loadout[loadout.find("")] = a.id          # (no default slot: the first free one)
 
 
-## Sets the loadout from a save (unknown ids are dropped). A save from before the second bar
-## (BAR ids) gets the second bar's defaults, those not on the first bar already.
+## Sets the loadout from a save (unknown ids are dropped). A save from before the second or third
+## bar gets the new bars' defaults; an ability whose default is on a new bar moves there (the
+## hunter's beast abilities from F3–F6 to the third bar).
 func set_loadout(ids: Array) -> void:
-	if ids.size() == BAR:
+	if ids.size() < SLOTS and ids.size() % BAR == 0:
 		ids = ids.duplicate()
-		for i in range(BAR, SLOTS):
+		var had := ids.size()
+		for i in range(had, SLOTS):
 			var d := ""
 			for a in abilities():
-				if int(a.key) == i + 1 and not a.id in ids:
+				if int(a.key) == i + 1:
 					d = a.id
+			var was := ids.find(d) if d != "" else -1
+			if was >= 0 and was < BAR:
+				d = ""                    # (put on the main bar by hand: it stays there)
+			elif was >= 0:
+				ids[was] = ""
 			ids.append(d)
 	if ids.size() != SLOTS:
 		return
@@ -1030,6 +1063,24 @@ func set_loadout(ids: Array) -> void:
 		var id := String(RENAMED.get(String(ids[i]), String(ids[i])))
 		loadout[i] = id if id in known else ""
 	loadout_changed.emit()
+
+
+## Abilities added to the game after a save was made: put on the bars once when it loads, if
+## already learned. `known`: the class's ability ids when it was saved (saves from before this
+## was kept: all but ADDED_LATER).
+const ADDED_LATER := ["raptor_strike", "mongoose_bite"]
+
+
+func slot_new_abilities(known: Variant) -> void:
+	for a in abilities():
+		var seen: bool = a.id in known if known is Array else not a.id in ADDED_LATER
+		if not seen and stats.level >= int(a.level):
+			_slot_ability(a)
+	loadout_changed.emit()
+
+
+func ability_ids() -> Array:
+	return abilities().map(func(a): return a.id)
 
 
 ## Passive slots: PASSIVE_SLOTS passive names or "" (abilities menu, saved). A passive works only
@@ -1166,6 +1217,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 			return "Mana is full"
 		if stats.hp <= _life_tap_cost() + 1:
 			return "Not enough health"
+	if a.id in SHOTS and a.id != "mark_prey" and not equipped.has("ranged"):
+		return "Needs a ranged weapon"
 	var pet_why := _pet_problem(a)
 	if pet_why != "":
 		return pet_why
@@ -1185,7 +1238,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Already yours" if target.controller == self else "Too strong to control"     # (champions and bosses)
 	var d := _target_distance()
 	if a.has("range") and float(a.range) > 0.0:
-		if d > float(a.range):
+		if d > ability_range(a):
 			return "Out of range"
 		if d < float(a.get("min_range", 0.0)):
 			return "Too close (at least %d m)" % roundi(float(a.min_range))
@@ -1209,6 +1262,26 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	if not a.get("any_facing", false) and not _facing_target(75.0 if _moving() else 60.0):
 		return "You must face the target"    # (any_facing: Rend and Rupture, pure bleeds)
 	return ""
+
+
+## How far `a` reaches (Master Marksman: the bow shots further).
+func ability_range(a: Dictionary) -> float:
+	var r := float(a.get("range", 0.0))
+	if r > 0.0 and a.get("id", "") in SHOTS and has_passive("Master Marksman"):
+		r += MARKSMAN_RANGE
+	return r
+
+
+## The global cooldown `a` starts (Master Marksman: the bow shots a shorter one).
+func gcd_of(a: Dictionary) -> float:
+	return MARKSMAN_GCD if a.get("id", "") in SHOTS and has_passive("Master Marksman") else GCD
+
+
+## `a`'s own cooldown (Survivalist: Bear Trap and First Aid shorter).
+func cooldown_of(a: Dictionary) -> float:
+	if a.get("id", "") in ["bear_trap", "first_aid"] and has_passive("Survivalist"):
+		return minf(float(a.cd), SURVIVAL_CD)
+	return float(a.cd)
 
 
 ## The spell queue: an ability pressed within QUEUE_WINDOW s of being usable is kept and used
@@ -1342,7 +1415,7 @@ func use_ability(key: int) -> void:
 	if float(a.get("cast", 0.0)) > 0.0:
 		# Cast time: the spell goes off at the end, if the hero didn't move (see _cast_process).
 		casting = {"a": a, "start": t, "end": t + float(a.cast), "target": target}
-		gcd_until = t + GCD
+		gcd_until = t + gcd_of(a)
 		return
 	_spend_and_cooldown(a, t)
 	var at := target
@@ -1400,11 +1473,11 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 		stats.last_cast = t
 	if float(a.cd) > 0.0 and not (a.id == "charge" and has_passive("Juggernaut")) and not (a.id == "stealth" and has_passive("Master of Subtlety")) \
 			and not (a.id == "blink" and has_passive("Improved Blink") and not stats.in_combat()):
-		cooldowns[a.id] = t + float(a.cd)
+		cooldowns[a.id] = t + cooldown_of(a)
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
 	if not a.id in OFF_GCD and float(a.get("cast", 0.0)) <= 0.0:
-		gcd_until = maxf(gcd_until, t + GCD)
+		gcd_until = maxf(gcd_until, t + gcd_of(a))
 
 
 ## Dark Domain (priest passive, level 14): in Shadow Form every enemy coming within
@@ -1530,13 +1603,27 @@ func _execute(a: Dictionary) -> void:
 			# rooted for BEAR_TRAP_TIME s and bleeds the while (BearTrap). One at a time.
 			if is_instance_valid(_bear_trap):
 				_bear_trap.queue_free()
-			_bear_trap = BearTrap.place(self, global_position, float(a.power))
+			_bear_trap = BearTrap.place(self, global_position, float(a.power) * (SURVIVAL_TRAP if has_passive("Survivalist") else 1.0))
 			model.anim.play_shot("strike")
 			Audio.sfx("chest", -8.0, 1.4)
 		"mark_prey":
 			model.anim.play_shot("release")
 			target.stats.add_buff("mark_prey", 30.0, {"defense": 0.75})
 			target.engage()
+		"raptor_strike":
+			# Raptor Strike (level 2): the main hand's blow, RAPTOR_DAMAGE times a swing, more
+			# likely to crit and harder when it does; the target rooted RAPTOR_ROOT s.
+			_melee_hit(Rules.swing_power(stats.swing_time), "strike", RAPTOR_DAMAGE, false, RAPTOR_CRIT, "Physical", _raptor_root, RAPTOR_CRIT_DMG)
+		"mongoose_bite":
+			# Mongoose Bite (level 4): both hands strike at once (the off hand's with its own
+			# Damage), then the melee swings are MONGOOSE_HASTE times as fast for MONGOOSE_TIME s.
+			_melee_hit(Rules.swing_power(stats.swing_time), "strike", 1.0)
+			if _dual_wield():
+				var off_mult := Rules.weapon_mult(_off_damage) / maxf(stats.weapon_mult, 0.01)
+				get_tree().create_timer(0.15, false).timeout.connect(func():
+					if target and not target.stats.dead and not stats.dead:
+						_melee_hit(Rules.swing_power(stats.swing_time) * OFFHAND, "offhand", off_mult))
+			stats.add_buff("mongoose_bite", MONGOOSE_TIME, {})
 		"multishot":
 			# Multishot (level 3): three arrows at once, at the target and the two enemies nearest
 			# it (within MULTISHOT_REACH of it, in range and sight of the hunter).
@@ -1546,7 +1633,7 @@ func _execute(a: Dictionary) -> void:
 				if e == target or e.stats.dead or not e.visible or e.controller != null or e.is_sheep():
 					continue
 				var d := e.global_position.distance_to(target.global_position)
-				if d < MULTISHOT_REACH and global_position.distance_to(e.global_position) <= float(a.range) \
+				if d < MULTISHOT_REACH and global_position.distance_to(e.global_position) <= ability_range(a) \
 						and in_sight(global_position, e) and (e.state == Enemy.State.CHASE or e.data.behavior != "defensive"):
 					others.append([d, e])
 			others.sort_custom(func(x, y): return x[0] < y[0])
@@ -2311,7 +2398,7 @@ func weapon_sound() -> String:
 ## A melee blow: the swing starts now, the blow lands (hit, miss or dodge, the damage, the sound
 ## and `on_hit`) at the clip's moment of impact (CharAnimator.impact), if the target is still
 ## alive and within reach then.
-func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extra_crit := 0.0, element := "Physical", on_hit := Callable()) -> void:
+func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extra_crit := 0.0, element := "Physical", on_hit := Callable(), crit_dmg := 1.0) -> void:
 	if anim == "offhand":
 		model.offhand_stab()              # the left arm thrusts (no clip of its own)
 	else:
@@ -2331,7 +2418,7 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 		# Gouge the moment it landed.)
 		if is_instance_valid(e) and not e.stats.dead and not stats.dead and not (auto and e.cc_at >= swung):
 			stats.auto_hit = auto
-			_melee_land(e, power, anim, extra, no_miss, extra_crit, element, on_hit)
+			_melee_land(e, power, anim, extra, no_miss, extra_crit, element, on_hit, crit_dmg)
 			stats.auto_hit = false)
 
 
@@ -2371,7 +2458,7 @@ func _melee_reach(e: Enemy) -> float:
 	return r
 
 
-func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bool, extra_crit: float, element: String, on_hit: Callable) -> void:
+func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bool, extra_crit: float, element: String, on_hit: Callable, crit_dmg := 1.0) -> void:
 	var to_me := global_position - e.global_position
 	if to_me.length() > _melee_reach(e) + 1.5:
 		Audio.sfx("miss", -4.0)              # it got away during the swing
@@ -2388,10 +2475,15 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		overwhelm_until = Combatant.now() + 5.0
 		_combat_spec(20.0)
 		return
+	if has_passive("Survivalist"):
+		extra_crit += SURVIVAL_CRIT                 # (hunter, level 10: his melee blows)
+		extra *= SURVIVAL_MELEE
 	stats.crit_chance += extra_crit
+	stats.crit_dmg = crit_dmg
 	var white := (anim.begins_with("attack") or anim == "offhand") and power < 40.0
 	var r := stats.roll_damage(e.stats, power, white, extra * _enrage()) if element == "Physical" else stats.roll_damage_elem(e.stats, power, element)
 	stats.crit_chance -= extra_crit
+	stats.crit_dmg = 1.0
 	# Glancing blow (a white swing on a monster of his level or above): weaker, never a crit.
 	var lv := e.stats.level - stats.level
 	if white and element == "Physical" and not helpless and randf() < Combatant.glance_chance(lv):
@@ -2417,10 +2509,20 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		on_hit.call(e)
 
 
+func _raptor_root(e: Enemy) -> void:
+	e.stats.root_until = maxf(e.stats.root_until, Combatant.now() + RAPTOR_ROOT)
+
+
 ## Rogue: the first hit out of stealth deals 50% more.
 const CONCUSSIVE_TIME := 4.0
 const CONCUSSIVE_STACKS := 3
 const BEAR_TRAP_TIME := 6.0
+const RAPTOR_DAMAGE := 1.2           ## Raptor Strike: a swing's damage times this
+const RAPTOR_CRIT := 0.1             ## ... + crit chance
+const RAPTOR_CRIT_DMG := 1.3         ## ... its crits times this
+const RAPTOR_ROOT := 2.0             ## s the target is rooted
+const MONGOOSE_HASTE := 1.2          ## Mongoose Bite: melee swings this much faster
+const MONGOOSE_TIME := 5.0           ## ... for so many s
 const MULTISHOT_TARGETS := 3         ## Multishot: the target and the 2 enemies nearest it
 const MULTISHOT_REACH := 10.0        ## m round the target it looks for the others
 
@@ -2433,6 +2535,7 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		return                           # (Smoke Screen between: no shot)
 	stats.mark_combat()
 	# The string drawn back first (Humanoid.bow_shot); the arrow leaves when it is let go.
+	_weapon_mode(false)                  # (the bow in hand before it is drawn)
 	var loose := model.bow_shot() if _drawing_until <= Combatant.now() else maxf(0.0, _drawing_until - Combatant.now())
 	_drawing_until = Combatant.now() + loose
 	if loose > 0.0:
@@ -2440,16 +2543,24 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 		if not is_instance_valid(e) or e.stats.dead or stats.dead:
 			return
 	Audio.sfx("bow_shot%d" % (randi() % 3 + 1), -3.0)
-	var en := String(equipped.get("main", {}).get("enchant", "")) if String(equipped.get("main", {}).get("kind", "")) == "bow" else ""
+	var en := String(equipped.get("ranged", {}).get("enchant", ""))
 	Projectile.arrow(global_position + Vector3(0, 1.4, 0) - global_transform.basis.z * 0.5, e, func():
 		if e.stats.dead or _smoke_miss(e):
 			return
+		var mm := has_passive("Master Marksman")          # (its arrows crit more often, and harder)
+		stats.crit_chance += MARKSMAN_CRIT if mm else 0.0
+		stats.crit_dmg = MARKSMAN_CRIT_DMG if mm else 1.0
+		var melee_mult := stats.weapon_mult           # (the arrow hits with the bow's Damage)
+		stats.weapon_mult = Rules.weapon_mult(_ranged_damage)
 		var r := stats.roll_damage_elem(e.stats, power, element) if element != "Physical" else stats.roll_damage(e.stats, power, kind == "auto")
+		stats.weapon_mult = melee_mult
+		stats.crit_chance -= MARKSMAN_CRIT if mm else 0.0
+		stats.crit_dmg = 1.0
 		stats.auto_hit = kind == "auto"
 		e.stats.take_damage(r.amount, r.crit, stats)
 		stats.auto_hit = false
 		Audio.hit("arrow", r.crit, 0.0, e.surface())
-		_enchant_hit(e)                   # the bow's enchantment
+		_enchant_hit(e, "ranged")         # the bow's enchantment
 		if kind == "venom_arrow":
 			e.stats.add_dot("poison", 15.0, 0.04, stats)
 		if has_passive("Concussive Shots"):
@@ -2460,6 +2571,29 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 				left = e.stats.slow_until - Combatant.now()
 			e.stats.slow(minf(left + CONCUSSIVE_TIME, CONCUSSIVE_TIME * CONCUSSIVE_STACKS), 0.4, "Concussed")
 		e.engage(), en)
+
+
+## A bow and melee weapons both worn: the bow in hand (the melee weapons put away, not shown)
+## unless the target is in melee reach, when the melee weapons are drawn and the bow goes on the
+## back. A shot
+## being drawn or cast keeps the bow out.
+func _weapon_mode_process() -> void:
+	if not equipped.has("ranged"):
+		_weapon_mode(true)
+		return
+	var shooting := _drawing_until > Combatant.now() or String(casting.get("a", {}).get("id", "")) in SHOTS
+	var close := target != null and is_instance_valid(target) and not target.stats.dead and _target_distance() <= _melee_reach(target) + 0.5
+	_weapon_mode(close and not shooting)
+	# A target come into melee reach in a fight: the melee weapons strike on their own.
+	if close and not shooting and not auto_attacking and stats.in_combat() and target.state == Enemy.State.CHASE:
+		auto_attacking = true
+
+
+func _weapon_mode(melee: bool) -> void:
+	var bow := equipped.has("ranged")
+	model.sling("bow", melee and bow)
+	model.hide_held("weapon", bow and not melee)      # (the melee weapons aren't shown on the back)
+	model.hide_held("offhand", bow and not melee)
 
 
 ## Shadow Form (priest, level 6): a stance, on until pressed again (a very long buff).
@@ -2598,7 +2732,7 @@ func _from_stealth() -> bool:
 ## The time between auto-attack swings: Combat Specialization (rogue, level 2) swings 15% faster
 ## (each blow as strong: more damage a second).
 func _swing() -> float:
-	return stats.swing_time / (1.15 if has_passive("Combat Specialization") else 1.0)
+	return stats.swing_time / (1.15 if has_passive("Combat Specialization") else 1.0) / (MONGOOSE_HASTE if stats.has_buff("mongoose_bite") else 1.0)
 
 
 func _break_stealth() -> void:
@@ -2673,6 +2807,9 @@ func _combat_process(t: float) -> void:
 	# Demon Armor (warlock, level 4): regenerates 1% max HP every 3 s, always (in combat or not).
 	if has_passive("Demon Armor") and not stats.dots.has("demon_armor"):
 		stats.add_dot("demon_armor", 9.0, 0.01, stats, true)
+	# Survivalist (hunter, level 10): the same, 1% of max health every 3 s.
+	if has_passive("Survivalist") and not stats.dots.has("survivalist"):
+		stats.add_dot("survivalist", 9.0, 0.01, stats, true)
 	_imp_process(t)
 	_apocalypse_process(t)
 	_domain_process()
@@ -3018,6 +3155,7 @@ func _pet_process() -> void:
 		# quietly, not as heals: no green number every second over its head).
 		if not _fight_on() and not pet.stats.in_combat() and pet.stats.hp < pet.stats.max_hp:
 			pet.stats.hp = mini(pet.stats.max_hp, pet.stats.hp + maxi(1, roundi(pet.stats.max_hp * PET_REGEN)))
+		pet.stats.taken_mult = Enemy.BEAST_GUARD if has_passive("Beast Master") else 1.0     # (level 10: slotted or not)
 		if stats.level != _pet_level or stats.gear != _pet_gear:
 			_pet_level = stats.level
 			_pet_gear = stats.gear.duplicate()
@@ -3273,6 +3411,8 @@ func on_kill(e: Enemy) -> void:
 		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	kills += 1
 	_combat_spec(40.0)
+	if has_passive("Master Marksman") and cooldowns.has("aimed_shot"):
+		cooldowns.erase("aimed_shot")                 # hunter (level 10): a killing blow, Aimed Shot ready again
 	if has_passive("Rampage"):
 		stats.rage = minf(100.0, stats.rage + 25.0)       # warrior (level 16): a kill fires him up
 		cooldowns.erase("charge")                          # ... Charge is ready again
@@ -3898,11 +4038,16 @@ func _process(dt: float) -> void:
 	_keep_zoom()
 	if cls == "hunter":
 		_pet_process()
+		# Lone Wolf (level 10): more damage and crit with no beast out (none, dismissed, dead).
+		var lone := has_passive("Lone Wolf") and pet_state != "out"
+		stats.damage_bonus = LONE_WOLF_DAMAGE if lone else 1.0
+		stats.crit_bonus = LONE_WOLF_CRIT if lone else 0.0
 	_cc_process()
 	_hover_process(dt)
 	_ground_tilt(dt)
 	model.anim.set_cast(not casting.is_empty(), dt)
 	_cast_fx_process()
+	_weapon_mode_process()
 	if cls == "hunter":
 		# The bow turns to its shooting hold in combat (and for any shot), slanted at rest.
 		model.set_bow_aim(auto_attacking or stats.in_combat() or not casting.is_empty(), dt)
@@ -4042,7 +4187,7 @@ func equip(i: int) -> void:
 ## earlier one is replaced), the orb is used up. The weapon keeps it, also when put away.
 func use_orb(i: int) -> void:
 	var it: Dictionary = bag[i]
-	var main: Dictionary = equipped.get("main", {})
+	var main: Dictionary = equipped.get("ranged" if cls == "hunter" and equipped.has("ranged") else "main", {})     # (a hunter's: the bow)
 	if main.is_empty():
 		message.emit("Equip a main-hand weapon to enchant first")
 		return
@@ -4065,8 +4210,8 @@ const CAST_PROC := 0.3           ## caster enchantments: chance on a spell cast 
 
 ## The main-hand weapon's enchantment on a hit (melee or arrow) that landed on e: fixed
 ## amounts by the enchantment's level (Items.enchant_amount), not the hero's stats.
-func _enchant_hit(e: Enemy) -> void:
-	var main: Dictionary = equipped.get("main", {})
+func _enchant_hit(e: Enemy, slot := "main") -> void:
+	var main: Dictionary = equipped.get(slot, {})
 	var en := String(main.get("enchant", ""))
 	if en == "" or e.stats.dead:
 		return
@@ -4275,7 +4420,7 @@ func teleport_to(cell: Vector2i) -> void:
 func extract_enchant(i: int) -> void:
 	if not near_wizard():
 		return
-	var it: Dictionary = equipped.get("main", {}) if i < 0 else (bag[i] if i < bag.size() else {})
+	var it: Dictionary = equipped.get("main" if i == -1 else "ranged", {}) if i < 0 else (bag[i] if i < bag.size() else {})
 	var en := String(it.get("enchant", ""))
 	if en == "":
 		return
@@ -4405,6 +4550,7 @@ func apply_gear() -> void:
 	stats.gear.erase("damage")                  # not a stat: the weapon's own (weapon_damage)
 	stats.weapon_damage = float(Items.weapon_damage(equipped.get("main", {})))
 	_off_damage = float(Items.weapon_damage(equipped.get("off", {})))
+	_ranged_damage = float(Items.weapon_damage(equipped.get("ranged", {})))
 	stats.recompute()
 	if bear:
 		stats.attack = stats.magic
@@ -4455,7 +4601,7 @@ func _show_weapons() -> void:
 	else:
 		model.equip_model("weapon", "")
 		model.set_two_handed(false)
-	model.equip_model("bow", "res://assets/weapons/bow.glb" if kind == "bow" else "")
+	model.equip_model("bow", "res://assets/weapons/bow.glb" if String(worn.get("ranged", {}).get("kind", "")) == "bow" else "")
 	model.set_enchant(String(main.get("enchant", "")))
 	var off_kind := String(worn.get("off", {}).get("kind", ""))
 	model.equip_model("shield", "res://assets/weapons/shield.glb" if off_kind == "shield" else "")

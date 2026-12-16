@@ -66,7 +66,7 @@ func _ready() -> void:
 	cols.add_theme_constant_override("separation", 30)
 	box.add_child(cols)
 	_left = VBoxContainer.new()
-	_left.custom_minimum_size = Vector2(500, 0)
+	_left.custom_minimum_size = Vector2(690, 0)        # (three action bars side by side)
 	cols.add_child(_left)
 	_right = VBoxContainer.new()
 	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -155,7 +155,8 @@ func _count(side: int) -> int:
 	return Player.SLOTS + Player.PASSIVE_SLOTS + _perks().size() if side == 0 else _entries().size()
 
 
-## Left rows: 0..11 action slots (two columns: the main bar 0..5, the second bar 6..11), then
+## Left rows: 0..17 action slots (three columns: the main bar 0..5, the second bar 6..11, the
+## third 12..17), then
 ## the passive slots, then the perks. Up/Down go along a bar's column; from its end on to the
 ## passives. While picking, only the matching group.
 func _move(step: int) -> void:
@@ -184,7 +185,7 @@ func _move(step: int) -> void:
 ## Left/Right: between the two bars' columns, else to the other side.
 func _sideways(right: bool) -> void:
 	if _side == 0 and _row[0] < Player.SLOTS:
-		if right and _row[0] < Player.BAR:
+		if right and _row[0] < Player.SLOTS - Player.BAR:
 			_row[0] += Player.BAR
 			return
 		if not right and _row[0] >= Player.BAR:
@@ -214,16 +215,16 @@ func _refresh() -> void:
 	bars.add_theme_constant_override("separation", 12)
 	_left.add_child(bars)
 	var cols: Array[VBoxContainer] = []
-	for c in 2:
+	for c in 3:
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(_label("Main bar" if c == 0 else "Upper bar", 14, FADED))
+		col.add_child(_label(["Main bar", "Upper bar", "Third bar"][c], 14, FADED))
 		bars.add_child(col)
 		cols.append(col)
 	for i in Player.SLOTS:
 		var a := player.slot_ability(i)
-		cols[0 if i < Player.BAR else 1].add_child(_entry_row(0, i, "%s   %s" % [Player.key_name(i), a.name if not a.is_empty() else "—"], "",
-			INK if not a.is_empty() else FADED, String(a.get("name", "")), 17))
+		cols[i / Player.BAR].add_child(_entry_row(0, i, "%s   %s" % [Player.key_name(i), a.name if not a.is_empty() else "—"], "",
+			INK if not a.is_empty() else FADED, String(a.get("name", "")), 15))
 	_left.add_child(_label("Passive slots" + ("  — choose a slot" if _pending_passive else ""), 18, GILT))
 	for j in Player.PASSIVE_SLOTS:
 		var nm: String = player.passive_loadout[j]
@@ -474,7 +475,7 @@ func _key_input(ke: InputEventKey) -> void:
 		if slot >= 0:
 			KeyBinds.clear(slot)
 			player.loadout_changed.emit()
-			_status.text = "Slot %d of the %s bar has no key now." % [slot % Player.BAR + 1, "main" if slot < Player.BAR else "upper"]
+			_status.text = "Slot %d of the %s bar has no key now." % [slot % Player.BAR + 1, ["main", "upper", "third"][slot / Player.BAR]]
 		else:
 			_set_keys(false)
 		_refresh()

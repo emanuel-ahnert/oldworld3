@@ -484,6 +484,7 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 	if _held.has(key):
 		(_held[key] as Node).queue_free()
 		_held.erase(key)
+	_slung.erase(key)
 	if key == "helmet":
 		var layer: Array = HEAD_LAYERS.get(path.get_file().get_basename(), ["", 0])
 		set_layer("head", layer[0], true)
@@ -521,6 +522,7 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 		am.transform.basis = am.transform.basis * Basis(Vector3.UP, PI)
 	if att:
 		_held[key] = att
+		att.set_meta("scale_f", scale_f)
 		if key == "weapon":
 			_grip = null
 			(att.get_child(0) as Node3D).set_meta("staff", path.get_file().begins_with("staff"))
@@ -529,7 +531,7 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 			var m := att.get_child(0) as Node3D
 			m.set_meta("rest", m.transform)
 			m.set_meta("aim", _hold_xf(_skel.find_bone(h[0]), offset, BOW_AIM, scale_f))
-		if stowed and key in STOWABLE:
+		if (stowed and key in STOWABLE) or bool(_hidden.get(key, false)):
 			att.visible = false
 	if key == "helmet":
 		helmet_worn = att != null
@@ -649,6 +651,65 @@ static func _guard_end(m: Node3D, ax: int, g0: float, g1: float, c: Vector3) -> 
 	return minf(end + 0.03, 0.55)
 
 
+## Carried on the back (a hunter's bow while he fights in melee): the attachment moved from the hand to the upper chest, the model laid across the back
+## (BACK: offset from the bone, rotation in degrees, in the body's space as HOLD); back in the
+## hand when off.
+const BACK := {
+	"bow": [Vector3(0.0, 0.08, -0.17), Vector3(0, 90, 35)],
+}
+var _slung := {}
+
+
+func slung(key: String) -> bool:
+	return bool(_slung.get(key, false))
+
+
+func sling(key: String, on: bool) -> void:
+	if not _held.has(key) or slung(key) == on or _skel == null:
+		return
+	var att := _held[key] as BoneAttachment3D
+	if att.get_child_count() == 0:
+		return
+	var back := ""
+	for b in ["UpperChest", "Chest", "Spine"]:
+		if _skel.find_bone(b) >= 0:
+			back = b
+			break
+	if back == "":
+		return
+	_slung[key] = on
+	var m := att.get_child(0) as Node3D
+	if on:
+		m.set_meta("hand_xf", m.transform)
+		att.bone_name = back
+		m.transform = _hold_xf(_skel.find_bone(back), BACK[key][0], BACK[key][1], float(att.get_meta("scale_f", 1.0)))
+	else:
+		att.bone_name = String(HOLD[key][0])
+		m.transform = m.get_meta("hand_xf")
+	if key == "weapon":
+		if _ik:
+			_ik.active = not on and two_handed and _stance > 0.0
+		if trail:
+			trail.visible = not on
+
+
+## A held item put away out of sight (a hunter's melee weapons while he shoots).
+var _hidden := {}
+
+
+func hide_held(key: String, on: bool) -> void:
+	if bool(_hidden.get(key, false)) == on:
+		return
+	_hidden[key] = on
+	if _held.has(key):
+		(_held[key] as Node3D).visible = not on and not stowed
+	if key == "weapon":
+		if trail:
+			trail.visible = not on
+		if _ik:
+			_ik.active = not on and two_handed and _stance > 0.0
+
+
 ## Weapons and shield put away (sitting at a camp fire): hidden until drawn again.
 const STOWABLE := ["weapon", "shield", "bow", "offhand"]
 var stowed := false
@@ -658,7 +719,7 @@ func stow(on: bool) -> void:
 	stowed = on
 	for key in STOWABLE:
 		if _held.has(key):
-			(_held[key] as Node3D).visible = not on
+			(_held[key] as Node3D).visible = not on and not bool(_hidden.get(key, false))
 
 
 func _fit_trail() -> void:
@@ -819,6 +880,7 @@ var _stance := 0.0
 func set_two_hand_stance(fighting: bool, dt: float) -> void:
 	if not two_handed:
 		return
+	fighting = fighting and not slung("weapon") and not bool(_hidden.get("weapon", false))
 	var want := 1.0 if fighting else 0.0
 	if is_equal_approx(_stance, want):
 		return
@@ -1000,7 +1062,7 @@ func _draw_update(dt: float) -> void:
 
 ## The bow from its rest hold (0) to its shooting hold (1), eased over about 0.2 s.
 func set_bow_aim(on: bool, dt: float) -> void:
-	if not _held.has("bow"):
+	if not _held.has("bow") or slung("bow"):
 		return
 	_draw_update(dt)
 	var m := (_held["bow"] as Node).get_child(0) as Node3D

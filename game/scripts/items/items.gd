@@ -6,11 +6,14 @@ extends RefCounted
 ##    count (potions only)}
 ## Gear changes the hero's numbers only; the look stays the class outfit for now.
 
-const SLOTS := ["head", "chest", "legs", "hands", "feet", "main", "off", "neck", "ring"]
+const SLOTS := ["head", "chest", "legs", "hands", "feet", "main", "off", "ranged", "neck", "ring"]
 const SLOT_NAMES := {"head": "Head", "chest": "Chest", "legs": "Legs", "hands": "Hands", "feet": "Feet",
-	"main": "Main hand", "off": "Off hand", "neck": "Neck", "ring": "Ring"}
+	"main": "Main hand", "off": "Off hand", "ranged": "Ranged", "neck": "Neck", "ring": "Ring"}
 const SLOT_MOD := {"chest": 1.0, "legs": 1.0, "main": 1.0, "head": 0.8, "hands": 0.6, "feet": 0.6,
-	"off": 0.6, "neck": 0.45, "ring": 0.45}
+	"off": 0.6, "ranged": 1.0, "neck": 0.45, "ring": 0.45}
+## Ranged weapons (WEAPONS kinds) go in the ranged slot, beside the melee weapons; for now only
+## the hunter's bow.
+const RANGED := ["bow"]
 const BAG_SIZE := 20
 
 const RARITY := {
@@ -59,7 +62,7 @@ const STARTER := {
 	"warlock": [["main", "staff", "Acolyte's Staff", "magic"], ["chest", "cloth", "Acolyte's Robe", "resistance"],
 		["legs", "cloth", "Acolyte's Trousers", "resistance"], ["hands", "cloth", "Acolyte's Handwraps", "resistance"],
 		["feet", "cloth", "Acolyte's Slippers", "resistance"]],
-	"hunter": [["main", "bow", "Hunting Bow", "damage"],
+	"hunter": [["main", "axe", "Woodsman's Hatchet", "damage"], ["ranged", "bow", "Hunting Bow", "damage"],
 		["chest", "leather", "Ranger's Jerkin", "defense"], ["legs", "leather", "Ranger's Breeches", "defense"],
 		["hands", "leather", "Ranger's Gloves", "defense"], ["feet", "leather", "Ranger's Boots", "defense"]],
 	"shaman": [["main", "mace", "Tribal Mace", "damage"], ["off", "shield", "Hide Shield", "defense"],
@@ -76,7 +79,7 @@ static func starter_kit(cls: String) -> Dictionary:
 	var out := {}
 	for e: Array in STARTER.get(cls, []):
 		var st := {e[3]: 1}
-		if e[0] == "main":
+		if e[0] == "main" or e[0] == "ranged":
 			st = {"damage": weapon_damage_for(1, "common", e[1])}
 		elif e[1] in OFF_WEAPONS:
 			st = {"damage": weapon_damage_for(1, "common", "dagger"), "attack": 1}
@@ -121,8 +124,8 @@ const MATERIALS := {
 ## WEAPON_*); caster weapons also Magic and some Mana. hands 2: two-handed (30% more damage, no
 ## off-hand). Off-hand kinds: shield (Defense), orb (Magic), dagger (Attack).
 const WEAPONS := {
-	"greatsword": {"classes": ["warrior", "paladin"], "stat": "attack", "noun": "Greatsword", "mat": "weapon", "hands": 2},
-	"greataxe": {"classes": ["warrior", "shaman"], "stat": "attack", "noun": "Greataxe", "mat": "weapon", "hands": 2},
+	"greatsword": {"classes": ["warrior", "paladin", "hunter"], "stat": "attack", "noun": "Greatsword", "mat": "weapon", "hands": 2},
+	"greataxe": {"classes": ["warrior", "shaman", "hunter"], "stat": "attack", "noun": "Greataxe", "mat": "weapon", "hands": 2},
 	"maul": {"classes": ["warrior", "paladin", "shaman"], "stat": "attack", "noun": "Maul", "mat": "weapon", "hands": 2},
 	"sword": {"classes": ["warrior", "paladin", "rogue", "hunter"], "stat": "attack", "noun": "Sword", "mat": "weapon"},
 	"axe": {"classes": ["warrior", "paladin", "hunter", "shaman"], "stat": "attack", "noun": "Axe", "mat": "weapon"},
@@ -134,7 +137,7 @@ const WEAPONS := {
 const OFFHANDS := {
 	"shield": {"classes": ["warrior", "paladin", "shaman"], "stat": "defense", "noun": "Shield", "mat": "weapon"},
 	"orb": {"classes": ["mage", "warlock", "priest", "druid"], "stat": "magic", "noun": "Orb", "mat": "jewel"},
-	"offdagger": {"classes": ["rogue"], "stat": "attack", "noun": "Parrying Dagger", "mat": "weapon"},
+	"offdagger": {"classes": ["rogue", "warrior", "hunter"], "stat": "attack", "noun": "Parrying Dagger", "mat": "weapon"},
 }
 ## Off-hand weapons (dual wield): Damage like a main-hand dagger of their level and rarity (the
 ## off hand's strikes), and half the usual off-hand Attack.
@@ -248,7 +251,8 @@ static func roll_rarity(source: String, rng: RandomNumberGenerator) -> String:
 
 ## A random piece of gear. cls: the class it should fit (null-string: any class).
 static func generate(ilvl: int, rarity: String, cls: String, rng: RandomNumberGenerator) -> Dictionary:
-	var slot: String = SLOTS[rng.randi() % SLOTS.size()]
+	var slots := SLOTS.filter(func(sl): return cls == "" or class_has_slot(cls, sl))
+	var slot: String = slots[rng.randi() % slots.size()]
 	return make(slot, ilvl, rarity, cls, rng)
 
 
@@ -494,10 +498,10 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 	var bonus_share := 0.0 if rarity == "common" else 0.45
 	var main_b := b * (1.0 - bonus_share)
 	match slot:
-		"main":
-			var kinds := WEAPONS.keys().filter(func(k): return cls in WEAPONS[k].classes)
+		"main", "ranged":
+			var kinds := WEAPONS.keys().filter(func(k): return cls in WEAPONS[k].classes and (k in RANGED) == (slot == "ranged"))
 			if cls == "" or kinds.is_empty():
-				kinds = WEAPONS.keys()
+				kinds = WEAPONS.keys().filter(func(k): return (k in RANGED) == (slot == "ranged"))
 			kind = kinds[rng.randi() % kinds.size()]
 			if WEAPONS.has(want_kind):
 				kind = want_kind                      # (a gamble: the base it was offered as)
@@ -610,7 +614,7 @@ static func problem(item: Dictionary, cls: String, level: int) -> String:
 		return "%s only" % String(item["class"]).capitalize()
 	if ARMOR_RANK.has(kind) and int(ARMOR_RANK[kind]) > int(ARMOR_RANK[CLASS_ARMOR[cls]]):
 		return "%s can't wear %s" % [cls.capitalize(), kind]
-	if item.slot == "main" and WEAPONS.has(kind) and not (cls in WEAPONS[kind].classes):
+	if (item.slot == "main" or item.slot == "ranged") and WEAPONS.has(kind) and not (cls in WEAPONS[kind].classes):
 		return "%s can't use a %s" % [cls.capitalize(), kind]
 	if item.slot == "off" and OFFHANDS.has(kind) and not (cls in OFFHANDS[kind].classes):
 		return "%s can't use that" % cls.capitalize()
@@ -656,7 +660,14 @@ static func extract_cost(item: Dictionary) -> int:
 ## and level sells for, whatever comes out.
 const GAMBLE_ODDS := [35, 40, 20, 5]
 const GAMBLE_PRICE := 12
-const GAMBLE_SLOTS := ["main", "off", "chest", "legs", "head", "hands", "feet", "neck", "ring"]
+const GAMBLE_SLOTS := ["main", "off", "ranged", "chest", "legs", "head", "hands", "feet", "neck", "ring"]
+
+
+## Whether the class can use anything in `slot` (no ranged weapon for most yet).
+static func class_has_slot(cls: String, slot: String) -> bool:
+	if slot == "ranged":
+		return RANGED.any(func(k): return cls in WEAPONS[k].classes)
+	return true
 
 
 ## A base item to gamble on: its plain name, slot, kind and level, nothing more known.
@@ -747,14 +758,14 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		return "\n".join(lines)
 	if item.slot == "orb":
 		lines.append("Enchantment  (item level %d)" % int(item.ilvl))
-		lines.append("Use: enchants your main-hand weapon (replacing its enchantment).")
+		lines.append("Use: enchants your main-hand weapon, or a hunter's bow (replacing its enchantment).")
 		lines.append(enchant_text(item.kind, int(item.ilvl)))
 		lines.append("Sells for %s" % money_text(sell_price(item)))
 		return "\n".join(lines)
 	lines.append("%s  %s%s  (item level %d)" % [SLOT_NAMES[item.slot], String(item.kind).replace("offdagger", "dagger").capitalize(), "  (two-handed)" if two_handed(item.kind) else "", int(item.ilvl)])
 	if item.has("class") and String(item["class"]) == cls:
 		lines.append("%s only" % cls.capitalize())     # (another class: problem() says so)
-	if not item.stats.has("damage") and (item.slot == "main" and WEAPONS.has(item.kind) or item.kind in OFF_WEAPONS):
+	if not item.stats.has("damage") and ((item.slot == "main" or item.slot == "ranged") and WEAPONS.has(item.kind) or item.kind in OFF_WEAPONS):
 		lines.append("%d Damage" % weapon_damage(item))
 	for k in STAT_NAMES:
 		if k == "damage" and item.stats.has(k):
