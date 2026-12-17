@@ -12,10 +12,10 @@ mkdir -p "$out" "$raw"
 
 # name | frame | game arguments (the caption lives in README.md)
 SHOTS=$(cat <<'EOF'
-warrior-whirlwind|220|--class warrior --level 12 --start mediterranean --beach --fight crab --near 2 --whirl --press-at 205 --time 0.4 --cam-yaw 0 --zoom 5.5
+warrior-whirlwind|222|--class warrior --level 12 --start mediterranean --beach --fight crab --near 2 --class-head --weapon greatsword --dye steel --plain --whirl --press-at 200 --whirl-move strafe_right --time 0.66 --cam-world-yaw 270 --zoom 7
 mage-arcane-blizzard|300|--class mage --level 14 --start desert --fight scorpion --hold 14 --nobot --casts arcane_power@140,blizzard@200 --cam-yaw 320 --zoom 9
 priest-shadowform|250|--class priest --level 8 --start undead --fight ghoul --hold 9 --nobot --casts shadowform@140,mind_flay@170 --cam-yaw 25 --zoom 5
-dragon|270|--class warrior --level 16 --gear epic --start grassland --rare-all --fight dragon --near 12 --cam-yaw 70 --zoom 14
+priest-cyclops|250|--class priest --level 12 --start mediterranean --fight cyclops --near 12 --nobot --weapon dagger --casts shadowform@140,mind_flay@165 --cam-yaw 30 --zoom 7
 coast-mediterranean|160|--class rogue --level 5 --start mediterranean --beach --no-enemies --time 0.4 --cam-yaw 300 --zoom 8
 warlock-hellfire|204|--class warlock --level 8 --start mediterranean --fight crab --hold 14 --nobot --casts hellfire_rain@150 --cam-yaw 15 --zoom 7
 mage-icetroll|172|--class mage --level 8 --start north --fight ice_troll --hold 10 --nobot --casts ice_bolt@150 --cam-yaw 30 --zoom 5 --time 0.45

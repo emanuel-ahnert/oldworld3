@@ -499,10 +499,15 @@ func _ready() -> void:
 		if not args.has("orbs"):
 			player.equip(player.bag.size() - 1)
 	if args.has("dye"):
-		# Test: the leather worn in this dye (Items.LEATHER_DYES).
-		for slot in Items.LEATHER_SLOTS:
-			if String(player.equipped.get(slot, {}).get("kind", "")) == "leather":
-				player.equipped[slot]["dye"] = String(args.dye)
+		# Test: the armour worn in this dye or finish, where its kind has it (Items.dyes_for:
+		# leather "black", plate "steel"); --plain: no patterns either.
+		for slot in Items.ARMOR_SLOTS:
+			var it: Dictionary = player.equipped.get(slot, {})
+			if not it.is_empty() and String(args.dye) in Items.dyes_for(Items.dye_kind(it)) \
+					and not (slot == "head" and Items.dye_kind(it) == "leather"):      # (a leather head keeps its two colours)
+				it["dye"] = String(args.dye)
+				if args.has("plain"):
+					it.erase("pattern")
 		player.apply_gear()
 	if args.has("bags"):
 		_bags.toggle()
@@ -1514,6 +1519,10 @@ func _process(_dt: float) -> void:
 		if _frame == int(args["strafe-at"]):
 			player._stop_whirl()
 		Input.action_press("strafe_left")
+	if args.has("cam-world-yaw") and player:
+		player.cam_yaw = deg_to_rad(float(args["cam-world-yaw"])) - player.rotation.y     # test: the camera looks one way in the world, whichever way he faces
+	if args.has("whirl-move") and player and _frame >= int(args.get("press-at", 100)):
+		Input.action_press(String(args["whirl-move"]))      # test: moving while Whirlwind spins (e.g. strafe_left)
 	if args.has("turn") and player:
 		player.rotation.y += 0.05                   # test: turning on the spot
 	if args.has("flee") and _frame == 200:
