@@ -442,6 +442,7 @@ func _build_water() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(l.center.x, float(l.level), l.center.y)
 		mi.name = "Lake"
+		_set_murk(mi, Vector3(l.center.x, 0, l.center.y))
 		if inflow.has(li):
 			mi.set_instance_shader_parameter("inflow", inflow[li][0])
 			mi.set_instance_shader_parameter("inflow2", inflow[li][1])
@@ -850,6 +851,7 @@ func _build_collision() -> void:
 
 # --- the zone's landscape ----------------------------------------------------------------
 
+static var water_debug := 0           ## test (--water-debug N): shaders/water debug_view
 static var force_feature := ""       ## test (--feature ridge|river|volcano|none): every zone gets it
 const INTRUDE := 200.0               ## m the rim reaches in at most (its spurs)
 const FEATURE_SAFE := 170.0          ## m round the settlement kept clear of ridges and rivers
@@ -1631,6 +1633,7 @@ func _build_rivers() -> void:
 		mi.mesh = st.commit()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.name = "River"
+		_set_murk(mi, Vector3.ZERO)
 		if frozen:
 			var ice := StandardMaterial3D.new()
 			ice.albedo_color = Color(0.85, 0.92, 1.0)
@@ -1640,6 +1643,13 @@ func _build_rivers() -> void:
 		else:
 			mi.material_override = water_material("river")
 		add_child(mi)
+
+
+## A lake's or river's murk (shaders/water): its own land's (one value: no corners to blend).
+func _set_murk(mi: MeshInstance3D, at: Vector3) -> void:
+	var m := _murk_at(at)
+	if m > 0.0:
+		mi.set_instance_shader_parameter("murk4", Vector4(m, m, m, m))
 
 
 ## The volcano's crater: a pool of glowing lava, its light, and smoke rising.
@@ -2104,6 +2114,8 @@ func _build_sea() -> void:
 			mi.set_instance_shader_parameter("chunk_at", Vector2(x0, z0))
 			mi.set_instance_shader_parameter("cold4", Vector4(_cold_at(Vector3(x0, 0, z0)), _cold_at(Vector3(x0 + w, 0, z0)),
 				_cold_at(Vector3(x0, 0, z0 + w)), _cold_at(Vector3(x0 + w, 0, z0 + w))))
+			mi.set_instance_shader_parameter("murk4", Vector4(_murk_at(Vector3(x0, 0, z0)), _murk_at(Vector3(x0 + w, 0, z0)),
+				_murk_at(Vector3(x0, 0, z0 + w)), _murk_at(Vector3(x0 + w, 0, z0 + w))))
 			mi.name = "Sea_%d_%d" % [ci, cj]
 			add_child(mi)
 
@@ -2167,14 +2179,22 @@ static func _sea_mesh() -> ArrayMesh:
 static var _water_mats := {}
 
 
-## How cold the sea is at a zone-local point (0..1, the vertex colour's red; shaders/water
-## mixes in its cold colours): the lands' "cold_sea" (the North) blended between the zone
-## centres around it, so it is the same on both sides of a zone's edge (no seam in the water).
-## A sea zone counts as the land it lies in.
-var _cold := {}
+## How cold the sea is at a zone-local point (0..1; shaders/water mixes in its cold colours):
+## the lands' "cold_sea" (the North) blended between the zone centres around it, so it is the
+## same on both sides of a zone's edge (no seam in the water). A sea zone counts as the land it
+## lies in. _murk_at the same for "murk" (the unholy and undead lands: near-black water).
+var _land_vals := {}
 
 
 func _cold_at(local: Vector3) -> float:
+	return _land_at(local, "cold_sea")
+
+
+func _murk_at(local: Vector3) -> float:
+	return _land_at(local, "murk")
+
+
+func _land_at(local: Vector3, what: String) -> float:
 	var c: Vector2i = zone.cell if zone else Vector2i.ZERO
 	var fx := c.x + local.x / SIZE
 	var fz := c.y + local.z / SIZE
@@ -2183,10 +2203,10 @@ func _cold_at(local: Vector3) -> float:
 	var tx := fx - i0
 	var tz := fz - j0
 	var v := func(i: int, j: int) -> float:
-		var key := Vector2i(i, j)
-		if not _cold.has(key):
-			_cold[key] = float(ZoneTypes.TYPES[ZoneTypes.land_type_at(key, Game.seed)].get("cold_sea", 0.0))
-		return _cold[key]
+		var key := [what, Vector2i(i, j)]
+		if not _land_vals.has(key):
+			_land_vals[key] = float(ZoneTypes.TYPES[ZoneTypes.land_type_at(Vector2i(i, j), Game.seed)].get(what, 0.0))
+		return _land_vals[key]
 	var a := lerpf(v.call(i0, j0), v.call(i0 + 1, j0), smoothstep(0.0, 1.0, tx))
 	var b := lerpf(v.call(i0, j0 + 1), v.call(i0 + 1, j0 + 1), smoothstep(0.0, 1.0, tx))
 	return lerpf(a, b, smoothstep(0.0, 1.0, tz))
@@ -2219,6 +2239,7 @@ static func water_material(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter("shore_foam", 0.07)
 			m.set_shader_parameter("lapping", true)
 		m.set_shader_parameter("river", kind == "river")
+		m.set_shader_parameter("debug_view", water_debug)
 		if kind == "river" or kind == "lake":
 			# Its flecks of foam (a lake's: where a river runs in): patches where this noise is high (shaders/water: flecks).
 			var ft := NoiseTexture2D.new()

@@ -10,6 +10,9 @@ const PALM := 0.07                 ## m from the wrist (the hand bone's origin) 
 ## How far drawn (0: the string hand at the bow, 1: at the cheek); past 1 the release, the hand
 ## flicking back off the string.
 var draw := 0.0
+## How far the bow hand comes down from its usual aim (m per m of reach): a held shot (Aimed
+## Shot) aims level; the quick shots' slight upward aim pointed it at the sky over a long cast.
+var aim_drop := 0.0
 
 var _bones := {}
 var _right := Vector3.LEFT         ## body directions in skeleton space (from the rest pose)
@@ -40,7 +43,7 @@ func _process_modification() -> void:
 	var rs := sk.get_bone_global_pose(_bones.RightUpperArm).origin
 	var reach := _len(sk, "Left")
 	# The bow hand: straight out ahead, a little across toward the middle, at shoulder height.
-	var bow := ls + (_fwd * 0.97 - _right * 0.12 + _up * 0.06).normalized() * reach * 0.97
+	var bow := ls + (_fwd * 0.97 - _right * 0.12 + _up * (0.06 - aim_drop)).normalized() * reach * 0.97
 	_arm(sk, "Left", bow, ls - _right * 0.25 - _up * 0.45 + _fwd * 0.1)
 	# The string hand: from the string at the bow to the cheek, then off it backward.
 	var head := sk.get_bone_global_pose(_bones.Head).origin

@@ -176,13 +176,14 @@ func _draw_map() -> void:
 	if here and not here.terrain.ocean:
 		_rim_arrow(v, Vector2(here.position.x, here.position.z), Color(0.95, 0.85, 0.6))
 	if quest_to != Vector2.INF:
-		_rim_arrow(v, quest_to, Color(1, 0.62, 0.15))
-	# A champion a quest wants: an arrow the same way, cyan like the quest targets' dots.
+		_rim_arrow(v, quest_to, LAIR_COLOR)
+	# A champion a quest wants: an arrow the same way, cyan like the quest targets' dots (and
+	# its quest's name in the tracker).
 	if not need.champions.is_empty():
 		for z: Zone in zones:
 			for e in z.enemies:
 				if e.champion != "" and need.champions.has(Quests.champion_key(e)) and e.is_inside_tree() and not e.stats.dead:
-					_rim_arrow(v, Vector2(e.global_position.x, e.global_position.z), Color(0.3, 0.95, 1.0))
+					_rim_arrow(v, Vector2(e.global_position.x, e.global_position.z), QUEST_COLOR)
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
 	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
@@ -307,6 +308,8 @@ static func _nearest_node(dg: Dungeon, q: Vector2) -> int:
 ## Quest targets (enemies a quest still needs) are cyan on the map, and seen from further off.
 const QUEST_SEEN := 180.0
 const QUEST_COLOR := Color(0.3, 0.92, 1.0)
+## The way to a lair quest's dungeon (the arrow at the rim; its quest's name in the tracker too).
+const LAIR_COLOR := Color(1, 0.62, 0.15)
 
 
 ## What the active quests still need: {kinds, champions, lair} (lair: its bosses count).

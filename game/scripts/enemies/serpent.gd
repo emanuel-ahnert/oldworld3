@@ -27,6 +27,7 @@ const HEAD_RINGS := 30
 const HEAD_SEGS := 14              ## per half (upper and jaw)
 
 var dead := false
+var _limp := 0.0          ## dying: 0 .. 1, the neck sinking until the head lies on the ground
 ## The look (set before it is added): the cobra's by default; the sand snake is pale and sandy
 ## with dark saddles (pattern 1) and slit pupils, without a hood, and rears only a little.
 var band := BAND
@@ -98,6 +99,7 @@ func animate(dt: float, speed: float, lunge: float, flinch: float) -> void:
 	var moving := speed > 0.1 and not dead
 	_slither = move_toward(_slither, 1.0 if moving else 0.0, dt * 3.0)
 	_rear = move_toward(_rear, 0.0 if dead else (0.35 if moving else 1.0), dt * 2.0)
+	_limp = move_toward(_limp, 1.0 if dead else 0.0, dt * 1.5)
 	_lunge = lunge
 	_phase += dt * (2.0 + speed * 2.4) if not dead else 0.0
 	_build_spine(flinch)
@@ -107,7 +109,7 @@ func animate(dt: float, speed: float, lunge: float, flinch: float) -> void:
 
 func _build_spine(flinch: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
-	var rise := 0.22 + rear_height * _rear            # the head's height
+	var rise := (0.22 + rear_height * _rear) * (1.0 - _limp)            # the head's height (dead: on the ground)
 	var neck := 0.24                           # the raised part (share of the length)
 	var strike := sin(_lunge * PI)
 	for i in N:
@@ -195,7 +197,7 @@ func _build_mesh() -> void:
 	var flap := _hood[0]
 	flap.position = _spine[3] + Vector3(0, 0.03, 0)
 	flap.basis = Basis.looking_at(-look.normalized(), Vector3.UP)
-	flap.scale = Vector3(0.2 + 0.14 * _rear, 0.26 + 0.12 * _rear, 0.05)
+	flap.scale = Vector3(0.2 + 0.14 * _rear, (0.26 + 0.12 * _rear) * (1.0 - 0.85 * _limp), 0.05)     # (dead: folded down)
 
 
 ## The jaw drops open on a strike (and a little in death); now and then, alive, the tongue

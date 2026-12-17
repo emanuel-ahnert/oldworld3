@@ -50,7 +50,7 @@ const TYPES := {
 		"bushes": false,
 		"enemies": {"sand_snake": 12, "scorpion": 12, "ember_spirit": 8, "nomad": 6},
 		"dungeons": ["sunken_palace"],  # design/dungeons.md
-		"inn": "res://assets/buildings/sandinn.glb", "houses": ["res://assets/buildings/domehouse.glb", "res://assets/buildings/sandhouse.glb", "res://assets/buildings/awninghouse.glb", "res://assets/buildings/adobe.glb", "res://assets/buildings/towerhouse.glb"],
+		"inn": "res://assets/buildings/sandinn.glb", "houses": ["res://assets/buildings/domehouse.glb", "res://assets/buildings/sandhouse.glb", "res://assets/buildings/awninghouse.glb", "res://assets/buildings/towerhouse.glb"],
 		"music": "desert", "village_music": "oasis", "names": "desert",
 		"fog": Color(0.92, 0.84, 0.7), "distance_fog": false, "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
 		"heat": 1.0, "weather": "sand",    # world/day_night.gd: the burning sun; world/weather.gd: sandstorms
@@ -104,6 +104,7 @@ const TYPES := {
 		"fog": Color(0.7, 0.8, 0.92), "sun": Color(1.0, 0.96, 0.86), "frozen_lakes": false,
 	},
 	"unholy": {
+		"murk": 1.0,      # its water (sea, lakes, rivers) near black, murky (shaders/water)
 		"wind": 0.8,      # (how windy: world/wind.gd)
 		"clouds": 0.75, "cloud_tint": Color(0.55, 0.55, 0.6),
 		"name": "Unholy lands",
@@ -131,6 +132,7 @@ const TYPES := {
 	# rotting grey-green trees and fungus, bone piles; a pale yellow-green haze. The walking dead
 	# (zombies, ghouls, skeletons), the necromancers raising them, death knights, abominations.
 	"undead": {
+		"murk": 1.0,      # its water (sea, lakes, rivers) near black, murky (shaders/water)
 		"wind": 0.65,      # (how windy: world/wind.gd)
 		"clouds": 0.8, "cloud_tint": Color(0.6, 0.62, 0.5),
 		"name": "Undead lands",

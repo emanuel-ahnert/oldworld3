@@ -600,7 +600,7 @@ func _build_action_bar() -> void:
 			slot.move_child(icon, 0)
 			nm.visible = false
 		var cost := _label(Vector2(42, 1), 12, slot)
-		var c := int(a.get("rage", 0)) + int(a.get("mana", 0)) + int(a.get("energy", 0))
+		var c := int(a.get("rage", 0)) + int(a.get("mana", 0)) + int(player.energy_cost(a))
 		cost.text = "%d" % c if c > 0 else ""
 		if a.has("mana_pct"):
 			cost.text = "%d%%" % roundi(float(a.mana_pct) * 100.0)       # (Arcane Missiles: a share of the max mana)
@@ -876,18 +876,18 @@ func _process(_dt: float) -> void:
 				own = 0.0                 # (one left: usable, no sweep for the next one)
 		var gcd := (player.gcd_until - t) if not a.id in Player.OFF_GCD else 0.0
 		var left := maxf(own, gcd)
-		var total := player.cooldown_of(a) if own >= gcd else Player.GCD
+		var total := player.cooldown_of(a) if own >= gcd else player.gcd_len
 		var learned := s.level >= int(a.level)
 		sl.sweep.frac = clampf(left / maxf(total, 0.01), 0.0, 1.0) if left > 0.0 and learned else 0.0
 		sl.cd.text = ("%d" % ceili(left)) if left > 1.5 else ""
 		# Under the global cooldown's sweep the slot still shows whether the ability could be used
-		# once it ends (Overwhelm without a dodge stays dark); the name is white only when it can
+		# once it ends (Overwhelm without a dodge, Victory Rush without a kill stay dark); the name is white only when it can
 		# be used right now.
 		var after_gcd := player.ability_problem(a, true) if why != "" else ""
 		sl.shade.visible = why != "" and (sl.sweep.frac == 0.0 or (own <= 0.0 and after_gcd != ""))
 		sl.shade.color = Color(0, 0, 0, 0.75) if not learned else Color(0, 0, 0, 0.45)
 		(sl.name as Label).add_theme_color_override("font_color", Color.WHITE if why == "" else Color(0.55, 0.53, 0.5))
-		sl.style.border_color = Color(1, 0.85, 0.3) if (a.id == "overwhelm" and after_gcd == "" and learned) else Color(0.55, 0.45, 0.3)
+		sl.style.border_color = Color(1, 0.85, 0.3) if (a.id in ["overwhelm", "victory_rush"] and after_gcd == "" and learned) else Color(0.55, 0.45, 0.3)
 		if t < float(_fresh.get(a.id, 0.0)):      # just learned: the border pulses
 			sl.style.border_color = Color(0.55, 0.45, 0.3).lerp(Color(0.5, 0.95, 1.0), 0.5 + 0.5 * sin(t * 6.0))
 	_combat.visible = s.in_combat() and not s.dead
@@ -909,9 +909,12 @@ func _update_quests() -> void:
 	for q in player.quests.active:
 		var title := String(q.title).replace("[", "[lb]")
 		if int(q.have) >= int(q.need):
-			lines.append("[color=#7fe06a]%s  — done, return to the inn[/color]" % title)
+			lines.append("[color=#7fe06a]%s  — done, ready to turn in[/color]" % title)
 		elif q.has("lair"):
-			lines.append("[color=#f0b060]%s[/color]  bosses %d/%d" % [title, int(q.have), int(q.need)])
+			# (in the colour of the minimap's arrow to it)
+			lines.append("[color=#%s]%s[/color]  bosses %d/%d" % [Minimap.LAIR_COLOR.to_html(false), title, int(q.have), int(q.need)])
+		elif q.has("champion"):
+			lines.append("[color=#%s]%s[/color]  %d/%d" % [Minimap.QUEST_COLOR.to_html(false), title, int(q.have), int(q.need)])
 		else:
 			lines.append("%s  %d/%d" % [title, int(q.have), int(q.need)])
 	_quests.text = ("Quests\n" + "\n".join(lines)) if not lines.is_empty() else ""

@@ -143,7 +143,18 @@ func _entries() -> Array:
 	for p: Array in AbilityText.PASSIVES.get(player.cls, []):
 		if lvl >= int(p[0]):
 			out.append(["passive", p])
-	return out
+	# The abilities, then the passives, each by the level they come at (the same level: as listed).
+	var keys := []
+	for i in out.size():
+		var e: Array = out[i]
+		keys.append([0 if e[0] == "active" else 1, int(e[1].level) if e[0] == "active" else int(e[1][0]), i])
+	keys.sort_custom(func(x: Array, y: Array) -> bool:
+		if x[0] != y[0]:
+			return x[0] < y[0]
+		if x[1] != y[1]:
+			return x[1] < y[1]
+		return x[2] < y[2])
+	return keys.map(func(k: Array) -> Array: return out[k[2]])
 
 
 ## The learned perks (left side, under the passive slots: always on, so always "selected").

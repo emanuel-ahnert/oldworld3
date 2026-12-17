@@ -1,7 +1,7 @@
 // The deserts' air over the whole screen (world/weather.gd: a quad on the camera): in a
 // sandstorm, streaks of sand blowing through the air (a field fixed in the world, marched
-// along the view ray up to what it hits), and on hot days a mirage, the far ground at the
-// horizon wavering pale like the sky. Blended over the scene (it doesn't read the screen: that copy is made before the
+// along the view ray up to what it hits), and on hot days a mirage, a pool of sky on the far
+// ground and the air shimmering over it. Blended over the scene (it doesn't read the screen: that copy is made before the
 // transparent pass, the water would have vanished under it).
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, blend_mix, fog_disabled, shadows_disabled;
@@ -64,12 +64,23 @@ void fragment() {
 		a = min(a, 0.8);
 	}
 	if (heat > 0.001) {
-		// The mirage: just under the horizon, far off, the ground wavers pale as the sky.
-		float band = 1.0 - smoothstep(0.0, 0.045, abs(dir.y + 0.012));
-		float far = smoothstep(70.0, 160.0, dist);
-		float w = texture(noise_tex, vec2(az * 6.0 + TIME * 0.05, dir.y * 60.0 - TIME * 0.6)).r;
-		float m = heat * band * far * smoothstep(0.35, 0.75, w) * 0.6;
-		c = mix(c, horizon * 1.08, m / max(a + m, 0.001));
+		// The mirage, far off on hot days. A pool of sky lies on the ground just under the
+		// horizon, its rim rising and falling slowly along it; over it and the hills' feet the
+		// air shimmers, thin pale streaks lying flat, wavering sideways and drifting up slowly.
+		float far = smoothstep(80.0, 220.0, dist);
+		float h = dir.y + 0.006;                              // the line the mirage hugs
+		float rim = (texture(noise_tex, vec2(az * 1.2 + TIME * 0.02, TIME * 0.04)).r - 0.5) * 0.03;
+		float pool = smoothstep(-0.024 + rim, -0.008, h) * (1.0 - smoothstep(-0.004, 0.008, h));
+		// (in pools along the horizon, not one stripe: they open and close slowly)
+		pool *= smoothstep(0.42, 0.62, texture(noise_tex, vec2(az * 0.7 + 0.21, TIME * 0.015)).r);
+		float ys = dir.y * 28.0 - TIME * 0.1;
+		float xs = az * 0.9 + sin(dir.y * 900.0 + TIME * 2.3) * 0.012;
+		float s = texture(noise_tex, vec2(xs, ys)).r * 0.65
+				+ texture(noise_tex, vec2(xs * 2.1 + 0.3, ys * 1.9 - TIME * 0.06)).r * 0.35;
+		float streak = smoothstep(0.5, 0.7, s) * (0.8 + 0.2 * sin(TIME * 5.0 + s * 20.0));
+		float band = 1.0 - smoothstep(0.0, 0.05, abs(h + 0.01));
+		float m = heat * far * max(pool * 0.4, band * streak * 0.25);
+		c = mix(c, horizon * 1.06, m / max(a + m, 0.001));
 		a = max(a, m);
 	}
 	ALBEDO = c;

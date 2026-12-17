@@ -181,8 +181,9 @@ func _process(dt: float) -> void:
 					if is_instance_valid(e) and not e.stats.dead and is_instance_valid(p):
 						p._spell_hit(e, BOLT_POWER, "Dark", false)
 						e.engage()
-						# Now and then the struck enemy turns on the imp instead.
-						if is_instance_valid(self) and not stats.dead and e.guard_foe == null and _foe == null and randf() < DRAW:
+						# Now and then the struck enemy turns on the imp instead (never a boss: it
+						# goes for the warlock himself).
+						if is_instance_valid(self) and not stats.dead and e.rank != "boss" and e.guard_foe == null and _foe == null and randf() < DRAW:
 							_foe = e
 							e.turn_on_guard(self), 0.6)
 				Audio.sfx("magic", -3.0, randf_range(1.3, 1.45)))   # (an imp's smaller, higher voice; at -10 it was lost under the fight)

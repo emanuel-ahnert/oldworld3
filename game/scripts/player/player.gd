@@ -31,6 +31,7 @@ const ZOOM_MIN := 2.0
 const ZOOM_MAX := 15.0
 const MELEE_RANGE := 2.6            ## plus the target's radius
 const GCD := 1.5
+const BLINK_GCD := 1.0              ## the global cooldown after Blink with Improved Blink
 const RANGED_MIN := 5.0              ## m: the bow shots need at least this much room
 const OFF_GCD := ["battle_horn", "pet_attack"]      ## abilities outside the global cooldown: they neither wait for it nor start it
 ## Hunter passives (level 10). Master Marksman: the bow shots reach MARKSMAN_RANGE m further,
@@ -62,6 +63,7 @@ const ABILITIES_WARRIOR := [
 	{"id": "charge", "name": "Charge", "key": 1, "level": 2, "rage": 0, "cd": 15.0, "gain": 15},
 	{"id": "rend", "name": "Rend", "key": 6, "level": 2, "rage": 10, "cd": 0.0, "any_facing": true},
 	{"id": "whirlwind", "name": "Whirlwind", "key": 7, "level": 12, "rage": 10, "cd": 60.0, "power": 40.0},
+	{"id": "victory_rush", "name": "Victory Rush", "key": 8, "level": 10, "rage": 0, "cd": 0.0, "power": 50.0, "heal_pct": 0.05},
 ]
 ## Whirlwind: spins while rage lasts (WHIRL_RAGE per second, the first second paid on use),
 ## hitting every enemy within WHIRL_RADIUS once a second; the model turns WHIRL_SPIN times a second.
@@ -154,7 +156,7 @@ const ABILITIES_PALADIN := [
 const ABILITIES_WARLOCK := [
 	{"id": "hex_bolt", "name": "Hex Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Dark", "range": 30.0},
 	{"id": "siphon_life", "name": "Siphon Life", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
-	{"id": "drain_life", "name": "Drain Life", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 18.0, "element": "Dark", "glow": "Nature", "range": 30.0},
+	{"id": "drain_life", "name": "Drain Life", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 12.0, "element": "Dark", "glow": "Nature", "range": 30.0},
 	{"id": "wither", "name": "Wither", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
 	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 8, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 105.0, "element": "Dark", "range": 30.0},
 	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 4, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
@@ -327,7 +329,9 @@ func _charges_process(t: float) -> void:
 			else:
 				charges.erase(id)
 var gcd_until := 0.0
+var gcd_len := GCD                  ## how long the global cooldown running now is (the bar's sweep)
 var overwhelm_until := 0.0          ## Overwhelm is usable until then (after a miss)
+var victory_ready := false          ## Victory Rush is usable (after a kill, until it is used)
 var camera: Camera3D
 var model: Humanoid
 
@@ -741,7 +745,7 @@ func _level_passives() -> void:
 	stats.master_of_arms = has_passive("Master of Arms")
 	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage perk (level 14)
 	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
-	var mm := 1.2 if has_passive("Student of the Arcane") else 1.0      # mage perk: 20% more mana
+	var mm := 1.5 if has_passive("Student of the Arcane") else 1.0      # mage perk: 50% more mana
 	if mm != stats.mana_mult:
 		stats.mana_mult = mm
 		stats.recompute()
@@ -1089,7 +1093,7 @@ func set_loadout(ids: Array) -> void:
 ## Abilities added to the game after a save was made: put on the bars once when it loads, if
 ## already learned. `known`: the class's ability ids when it was saved (saves from before this
 ## was kept: all but ADDED_LATER).
-const ADDED_LATER := ["raptor_strike", "mongoose_bite"]
+const ADDED_LATER := ["raptor_strike", "mongoose_bite", "victory_rush"]
 
 
 func slot_new_abilities(known: Variant) -> void:
@@ -1225,7 +1229,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Not enough rage"
 	if stats.mana < mana_cost(a):
 		return "Not enough mana"
-	if stats.energy < float(a.get("energy", 0)):
+	if stats.energy < energy_cost(a):
 		return "Not enough energy"
 	if (a.id == "sap" or a.id == "ambush") and not stealthed:
 		return "Only in stealth"
@@ -1251,6 +1255,9 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		"overwhelm":
 			if t > overwhelm_until:
 				return "Only after a miss or dodge"
+		"victory_rush":
+			if not victory_ready:
+				return "Only after a kill"
 	if a.get("self", false):
 		return ""
 	if target == null or target.stats.dead:
@@ -1295,6 +1302,8 @@ func ability_range(a: Dictionary) -> float:
 
 ## The global cooldown `a` starts (Master Marksman: the bow shots a shorter one).
 func gcd_of(a: Dictionary) -> float:
+	if a.get("id", "") == "blink" and has_passive("Improved Blink"):
+		return BLINK_GCD                 # Improved Blink (mage, level 10): a shorter global cooldown after it
 	return MARKSMAN_GCD if a.get("id", "") in SHOTS and has_passive("Master Marksman") else GCD
 
 
@@ -1438,6 +1447,7 @@ func use_ability(key: int) -> void:
 		# Cast time: the spell goes off at the end, if the hero didn't move (see _cast_process).
 		casting = {"a": a, "start": t, "end": t + float(a.cast), "target": target}
 		gcd_until = t + gcd_of(a)
+		gcd_len = gcd_of(a)
 		return
 	_spend_and_cooldown(a, t)
 	var at := target
@@ -1464,6 +1474,13 @@ func _base_mana(a: Dictionary) -> float:
 
 
 ## What it costs now: nothing with Clearcasting up.
+## An ability's energy (rogue): Sap free with Master of Subtlety.
+func energy_cost(a: Dictionary) -> float:
+	if a.get("id", "") == "sap" and has_passive("Master of Subtlety"):
+		return 0.0
+	return float(a.get("energy", 0))
+
+
 func mana_cost(a: Dictionary) -> float:
 	if stats.has_buff("clearcasting"):
 		return 0.0
@@ -1481,7 +1498,7 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 	elif paid > 0.0:
 		paid = mana_cost(a)                        # (Shadow Form: shadow spells at half)
 	stats.mana = maxf(0.0, stats.mana - paid)
-	stats.energy -= float(a.get("energy", 0))
+	stats.energy -= energy_cost(a)
 	if cls == "mage" and has_passive("Clearcasting") and randf() < CLEARCAST_CHANCE:
 		# Mage perk (level 4): any spell may make the next one free.
 		stats.add_buff("clearcasting", CLEARCAST_TIME, {})
@@ -1505,13 +1522,16 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
 	if not a.id in OFF_GCD and float(a.get("cast", 0.0)) <= 0.0:
-		gcd_until = maxf(gcd_until, t + gcd_of(a))
+		if t + gcd_of(a) > gcd_until:
+			gcd_until = t + gcd_of(a)
+			gcd_len = gcd_of(a)
 
 
 ## Dark Domain (priest passive, level 14): in Shadow Form every enemy coming within
-## DOMAIN_RADIUS m gets Mind Pain (free; again each time it comes back in); Mind Pain running
-## out on an enemy comes back on it, and every kill makes Mind Blast ready again. Neutral creatures minding their own business are left alone (not pulled
-## walking by), and those under his Mind Control.
+## DOMAIN_RADIUS m that is in combat with him gets Mind Pain (free; again each time it comes
+## back in, or when one inside joins the fight); Mind Pain running out on an enemy still fighting
+## him comes back on it, and every kill makes Mind Blast ready again. Enemies not fighting him
+## are left alone (it pulls none), and so are those under his Mind Control.
 const DOMAIN_RADIUS := 10.0
 var _domain_in := {}                  ## the enemies inside it last frame (instance ids)
 
@@ -1530,13 +1550,12 @@ func _domain_process() -> void:
 			continue
 		if e.global_position.distance_to(global_position) > DOMAIN_RADIUS:
 			continue
-		if e.data.behavior == "defensive" and e.state != Enemy.State.CHASE:
-			continue
+		if e.state != Enemy.State.CHASE:
+			continue                       # (only those fighting him: none pulled walking by)
 		var id := e.get_instance_id()
 		now_in[id] = true
 		if not _domain_in.has(id):
 			mind_pain(e)
-			e.engage()
 			SpellFx.impact(e.aim_point(), "Dark", 0.5)
 	_domain_in = now_in
 
@@ -1544,7 +1563,7 @@ func _domain_process() -> void:
 ## Dark Domain: Mind Pain ran out on `e` (Enemy._on_dot_ended): on it again, for free.
 func mind_pain_ended(e: Enemy) -> void:
 	if not has_passive("Dark Domain") or stats.dead or not is_instance_valid(e) or not e.visible \
-			or e.controller != null or e.is_sheep():
+			or e.controller != null or e.is_sheep() or e.state != Enemy.State.CHASE:
 		return
 	mind_pain(e)
 
@@ -1566,6 +1585,13 @@ func _execute(a: Dictionary) -> void:
 		"overwhelm":
 			overwhelm_until = 0.0
 			_melee_hit(float(a.power), "attack2", 1.0, true, 1.0)       # can't be dodged, always a critical hit
+		"victory_rush":
+			# Victory Rush: a blow, and 5% of max health back (usable again after the next kill).
+			victory_ready = false
+			_melee_hit(float(a.power), "attack2", 1.0)
+			var back := roundi(stats.max_hp * float(a.heal_pct))
+			stats.heal(back)
+			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % back, Color(0.4, 1, 0.4), 44, self)
 		"battle_horn":
 			# Battle Horn: a blast on the war horn, 20 rage (no damage bonus any more); for a few
 			# seconds enemies hear it from half again as far (Enemy._aggro_radius).
@@ -1650,10 +1676,12 @@ func _execute(a: Dictionary) -> void:
 			# Raptor Strike (level 2): the main hand's blow, RAPTOR_DAMAGE times a swing, more
 			# likely to crit and harder when it does; the target rooted RAPTOR_ROOT s.
 			_melee_hit(Rules.swing_power(stats.swing_time), "strike", RAPTOR_DAMAGE, false, RAPTOR_CRIT, "Physical", _raptor_root, RAPTOR_CRIT_DMG)
+			Audio.sfx("raptor_strike", -3.0, randf_range(0.96, 1.04))
 		"mongoose_bite":
 			# Mongoose Bite (level 4): both hands strike at once (the off hand's with its own
 			# Damage), then the melee swings are MONGOOSE_HASTE times as fast for MONGOOSE_TIME s.
 			_melee_hit(Rules.swing_power(stats.swing_time), "strike", 1.0)
+			Audio.sfx("mongoose_bite", -3.0, randf_range(0.96, 1.04))
 			if _dual_wield():
 				var off_mult := Rules.weapon_mult(_off_damage) / maxf(stats.weapon_mult, 0.01)
 				get_tree().create_timer(0.15, false).timeout.connect(func():
@@ -1747,11 +1775,7 @@ func _execute(a: Dictionary) -> void:
 			# Shadow Form (priest, level 6): until pressed again (or death), Dark damage +10%,
 			# damage taken -15%, and 25% of the Dark damage dealt heals him (_shadow_heal). The
 			# light leaves him: his Ward of Light and Renewal end (the bubble fades).
-			stats.add_buff("shadowform", SHADOWFORM_TIME, {"dark": 1.1, "dmg_taken": 1.0 - SHADOWFORM_GUARD})
-			stats.absorb = 0
-			stats.absorb_reflect = 0.0
-			stats.dots.erase("renewal")
-			SpellFx.ShadowForm.start(self, stats)
+			shadowform_on()
 			Audio.sfx("magic", -4.0, 0.6)
 		"mind_blast":
 			# Mind Blast: no missile, a blast of dark power in the target's head (dark rays).
@@ -1814,7 +1838,6 @@ func _execute(a: Dictionary) -> void:
 			var cp := combo
 			combo = 0
 			_melee_hit(float(a.power_per_cp) * cp, "strike", 1.0)
-			World.float_text(global_position + Vector3(0, 2.2, 0), "Eviscerate (%d)" % cp, Color(1, 0.8, 0.3), 34, self)
 		"rupture":
 			# Rupture: a finisher that bleeds: Eviscerate's hit with the same points (power_per_cp
 			# 27), rolled now, RUPTURE_MULT times over, dealt over RUPTURE_TICKS ticks.
@@ -2483,15 +2506,16 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 
 ## Sudden Death (warrior, level 12), on every hit that lands: 10% of the time a blow of 10% of
 ## the target's max health on top (30% on a common one); and a target that was already below 20% of its health when
-## the hit landed dies at once. (Judged by its health after the hit, a big blow from 35% down
+## the hit landed (a champion or boss: 10%) dies at once. (Judged by its health after the hit, a big blow from 35% down
 ## to 15% finished it too: a one-shot from well above 20%.)
 func _sudden_death(e: Enemy) -> void:
 	if not has_passive("Sudden Death") or e.stats.dead:
 		return
-	var low := e.stats.hp_before_hit < e.stats.max_hp * 0.2
 	# Against the common ones (no champion, no dungeon champion or boss) 30% of the hits, for 30%
-	# of their health; else 10% for 10%.
+	# of their health; else 10% for 10%. Champions and bosses die at once only below 10% (from
+	# 28% one proc and the next swing finished a boss).
 	var trash := e.rank == "" and e.champion == ""
+	var low := e.stats.hp_before_hit < e.stats.max_hp * (0.2 if trash else 0.1)
 	if randf() < (0.3 if trash else 0.1):
 		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * (0.3 if trash else 0.1))), false, stats)
 	if not e.stats.dead and low:
@@ -2640,8 +2664,8 @@ func _arrow(e: Enemy, power: float, element: String, kind: String) -> void:
 
 
 ## A bow and melee weapons both worn: the last used stays in hand. A melee blow draws the melee
-## weapons (the bow on the back), a shot (or a shot being cast) the bow (the melee weapons put
-## away, not shown). At first: the bow.
+## weapons (the bow put away, not shown: on the back it looked odd), a shot (or a shot being
+## cast) the bow (the melee weapons put away, not shown). At first: the bow.
 var _melee_out := false
 
 
@@ -2661,13 +2685,23 @@ func _weapon_mode_process() -> void:
 func _weapon_mode(melee: bool) -> void:
 	_melee_out = melee
 	var bow := equipped.has("ranged")
-	model.sling("bow", melee and bow)
-	model.hide_held("weapon", bow and not melee)      # (the melee weapons aren't shown on the back)
+	model.hide_held("bow", melee and bow)             # (neither is shown on the back)
+	model.hide_held("weapon", bow and not melee)
 	model.hide_held("offhand", bow and not melee)
 
 
 ## Shadow Form (priest, level 6): a stance, on until pressed again (a very long buff).
 const SHADOWFORM_TIME := 1.0e7
+
+
+## Into Shadow Form (cast, or a save made in it: Game, main): its buff, the light's shields off,
+## the darkness over him.
+func shadowform_on() -> void:
+	stats.add_buff("shadowform", SHADOWFORM_TIME, {"dark": 1.1, "dmg_taken": 1.0 - SHADOWFORM_GUARD})
+	stats.absorb = 0
+	stats.absorb_reflect = 0.0
+	stats.dots.erase("renewal")
+	SpellFx.ShadowForm.start(self, stats)
 const SHADOWFORM_HEAL := 0.25
 const SHADOWFORM_GUARD := 0.15        ## less damage taken in Shadow Form
 const HOLY_FIRE_SHARE := 0.5          ## Holy Fire: of a Holy spell hit, burning on after it
@@ -3211,7 +3245,22 @@ func _pet_process() -> void:
 				set_target(idle)
 				use_ability(slot_of("pet_attack") + 1)      # test: Pet Attack on a bystander
 				print("PET ATTACK sent at %s (state %d, %.1f m)" % [idle.kind, idle.state, idle.global_position.distance_to(global_position)])
-		print("PET %s level %d hp %d/%d atk %.0f def %.0f swing %.2f dist %.1f foe %s state %d" % [pet_kind, pet.stats.level, pet.stats.hp, pet.stats.max_hp, pet.stats.attack, pet.stats.defense, pet.stats.swing_time, pet.global_position.distance_to(global_position), pet._foe.kind if is_instance_valid(pet._foe) else "-", pet.state])     # test
+		if OS.get_cmdline_user_args().has("--pet-switch") and Engine.get_physics_frames() > 240 and not has_meta("pet_switched") and is_instance_valid(pet._foe):
+			# Test: the hero targets another enemy in the fight, the one farthest from the beast.
+			var far: Enemy = null
+			for e: Enemy in World.enemies:
+				if e != pet and e != pet._foe and e.controller == null and not e.stats.dead and e.visible and e.global_position.distance_to(global_position) < 60.0 \
+						and (far == null or e.global_position.distance_to(pet.global_position) > far.global_position.distance_to(pet.global_position)):
+					far = e
+			if far:
+				set_meta("pet_switched", true)
+				var away := (far.global_position - pet.global_position)
+				away.y = 0.0
+				far.global_position = pet.global_position + (away.normalized() if away.length() > 0.1 else Vector3.RIGHT) * 25.0     # (test: well out of its reach)
+				far.engage()
+				set_target(far)
+				print("PET SWITCH hero targets %s#%d, %.1f m from the beast (its foe %s#%d)" % [far.kind, far.get_instance_id() % 1000, far.global_position.distance_to(pet.global_position), pet._foe.kind, pet._foe.get_instance_id() % 1000])
+		print("PET %s level %d hp %d/%d atk %.0f def %.0f swing %.2f dist %.1f foe %s#%d state %d" % [pet_kind, pet.stats.level, pet.stats.hp, pet.stats.max_hp, pet.stats.attack, pet.stats.defense, pet.stats.swing_time, pet.global_position.distance_to(global_position), pet._foe.kind if is_instance_valid(pet._foe) else "-", pet._foe.get_instance_id() % 1000 if is_instance_valid(pet._foe) else 0, pet.state])     # test
 		var chasing := World.enemies.filter(func(e): return e.state == Enemy.State.CHASE and not e.stats.dead and e.controller == null).map(func(e): return "%s@%.0fm" % [e.kind, e.global_position.distance_to(global_position)])
 		print("PET COMBAT hero %s (%.1f s) pet %s chasing %s" % [stats.in_combat(), Combatant.now() - stats.last_combat, pet.stats.in_combat(), chasing])     # test
 	var off := pet.global_position - global_position
@@ -3286,8 +3335,8 @@ func _fel_stamina() -> void:
 ## lands (a share of the target's max health made big enemies melt as fast as small ones).
 ## Damage tuned per spell, on the whole roll (a change of power alone moved little: the damage
 ## formula's flat part outweighs a small power's). Tooltips: the {spell:P:Element:M} tokens.
-const SPELL_DAMAGE := {"mind_blast": 1.3, "mind_flay": 1.3, "mind_pain": 1.3}
-const WARLOCK_DOTS := {"wither": [10, 14.0, false], "siphon_life": [5, 18.0, true]}
+const SPELL_DAMAGE := {"mind_blast": 0.975, "mind_flay": 0.975, "mind_pain": 1.3}
+const WARLOCK_DOTS := {"wither": [10, 14.0, false], "siphon_life": [5, 12.0, true]}
 const PLAGUE_REACH := 10.0         ## m: Plaguebringer spreads to enemies this near the one that died
 const PLAGUE_TARGETS := 2
 
@@ -3484,6 +3533,8 @@ func on_kill(e: Enemy) -> void:
 		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	kills += 1
 	_combat_spec(40.0)
+	if cls == "warrior" and stats.level >= 10:
+		victory_ready = true                          # warrior (level 10): a kill, Victory Rush usable
 	if has_passive("Master Marksman") and cooldowns.has("aimed_shot"):
 		cooldowns.erase("aimed_shot")                 # hunter (level 10): a killing blow, Aimed Shot ready again
 	if has_passive("Survivalist"):
@@ -3524,11 +3575,11 @@ func on_kill(e: Enemy) -> void:
 	_loot(e)
 	if e.rank == "boss" and World.dungeon:
 		for q in World.dungeon.boss_killed(e):
-			message.emit("%s: complete! Return to the inn." % q.title)
+			message.emit("%s: complete! Ready to turn in." % q.title)
 			Audio.sfx("stat_up")
 	var champ := e.champion if e.rank == "" else ""
 	for q in quests.on_kill(e.kind, champ, Quests.champion_key(e).get_slice("|", 0) if champ != "" else ""):
-		message.emit("%s: complete! Return to the inn." % q.title)
+		message.emit("%s: complete! Ready to turn in." % q.title)
 		Audio.sfx("stat_up")
 	if not quests.active.is_empty():
 		quests_changed.emit()
@@ -5165,7 +5216,7 @@ func _hover_process(dt: float) -> void:
 
 const BEHAVIOR_TEXT := {
 	"aggressive": "Attacks on sight, from far off.",
-	"normal": "Attacks when you come close.",
+	# ("normal": nothing said, the usual)
 	"passive": "Attacks only when you come very close.",
 	"defensive": "Leaves you alone unless attacked.",
 }
@@ -5197,7 +5248,8 @@ func _enemy_tip(e: Enemy) -> String:
 	var rank: String = {"elite": "Elite", "champion": "Champion", "boss": "Boss"}.get(e.stats.tier, "")
 	var small := "Level %d%s · %d / %d health" % [e.stats.level, ("  " + rank) if rank != "" else "", e.stats.hp, e.stats.max_hp]
 	var lines: Array[String] = [e.plate_name(), small]
-	lines.append(", ".join(e.stats.types) + " · " + String(BEHAVIOR_TEXT.get(e.data.behavior, "")))
+	var how := String(BEHAVIOR_TEXT.get(e.data.behavior, ""))
+	lines.append(", ".join(e.stats.types) + (" · " + how if how != "" else ""))
 	if e.modifier != "":
 		lines.append("Champion: %s." % e.modifier)
 	if e.is_sheep():

@@ -8,10 +8,20 @@ const float SHORE_PERIOD = 7.5;          // s between breakers
 const float SHORE_LEN = 15.0;            // m between them coming in
 const float WASH_UP = 0.22;              // of a cycle the wash takes to run up (then drains)
 
+// A random 0..1 for a point of the noise's lattice (whole numbers), in integers: exact on every
+// GPU. (It was fract(p * 123.34) of world coordinates: about a million there, where a fused
+// multiply-add rounds differently, and NVIDIA's compiler worked a lattice point out one way
+// from one cell and another from the next. The noise jumped at each cell's edge: the shore's
+// edge and its foam cut along straight lines, the breakers' foam stepped every 60 m.)
 float wv_hash(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	uvec2 q = uvec2(ivec2(floor(p + 0.5)) + 1048576);
+	uint h = (q.x * 2376446787u) ^ (q.y * 3625334849u);
+	h ^= h >> 16u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	h *= 3266489917u;
+	h ^= h >> 16u;
+	return float(h >> 8u) / 16777216.0;
 }
 
 // Smooth value noise, 0..1.

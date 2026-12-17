@@ -8,6 +8,7 @@ thunder_clap | a heavy iron hammer hitting the ground with a ring of crackling t
 charge | a warrior's round shield and sword bursting forward with dust clouds and speed lines, warm amber background
 rend | three deep bleeding claw-like gashes in red flesh with blood dripping down, dark crimson background
 whirlwind | two crossed swords spinning in a fierce whirlwind of steel streaks, grey-blue background
+victory_rush | a raised bloodied sword above a fallen enemy's helmet with a green glow of renewed life, dark green background
 # --- Mage
 fire_bolt | a single spear-shaped bolt of bright fire flying diagonally, a burning arrowhead of flame, dark red background
 ice_bolt | a single long sharp icicle shard flying forward with a frosty trail, deep blue background

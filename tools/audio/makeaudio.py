@@ -696,6 +696,33 @@ def sfx():
     n = int(0.22 * SR)
     sl = sweep_filter(noise(0.22, rng), np.linspace(2000, 9000, n // 1024 + 1)) * np.sin(np.linspace(0, np.pi, n)) ** 2
     S["slash"] = mix((0, sl * 0.9), (0.08, bell(2600, 0.25, 0.08) * 0.4))
+    # Raptor Strike (hunter): a lunge: a rushing whoosh, a short shrill cry like a raptor's
+    # (a falling, rasping screech) and a heavy thump as the blow goes in.
+    hr = np.random.default_rng(211)
+    n = int(0.32 * SR)
+    rush = sweep_filter(noise(0.32, hr), np.linspace(700, 5000, n // 1024 + 1)) * np.sin(np.linspace(0, np.pi, n)) ** 1.5
+    n = int(0.26 * SR)
+    t = np.arange(n) / SR
+    cf = 2300 + 900 * np.exp(-t / 0.04) - 700 * t / 0.26
+    rasp = 1 + 0.6 * np.sin(phase(np.full(n, 190.0), n))
+    cry = np.sin(phase(cf, n) + 2.2 * np.sin(phase(cf * 0.5, n))) * rasp * env(n, 0.01, 0.08, 0.5, 0.12)
+    cry = fft_filter(cry, low=6000, high=900)
+    n = int(0.3 * SR)
+    t = np.arange(n) / SR
+    thud = np.sin(phase(160 * np.exp(-t / 0.05) + 55, n)) * np.exp(-t / 0.09)
+    S["raptor_strike"] = reverb(mix((0, rush * 0.8), (0.04, cry * 0.42), (0.16, thud * 1.1),
+                                    (0.16, fft_filter(noise(0.06, hr), low=3500) * decay(int(0.06 * SR), 0.015) * 0.5)), 0.6, 0.15)
+    # Mongoose Bite (hunter): both hands at once: two quick swishes of the blades and a sharp
+    # snap, like jaws closing.
+    def swish(dur, lo, hi, seed):
+        m = int(dur * SR)
+        return sweep_filter(noise(dur, np.random.default_rng(seed)), np.linspace(lo, hi, m // 1024 + 1)) * np.sin(np.linspace(0, np.pi, m)) ** 2
+    n = int(0.05 * SR)
+    t = np.arange(n) / SR
+    snap = (fft_filter(noise(0.05, hr), low=7000, high=1500) * np.exp(-t / 0.008) * 1.4
+            + np.sin(phase(np.full(n, 620.0), n)) * np.exp(-t / 0.012) * 0.6)
+    S["mongoose_bite"] = reverb(mix((0, swish(0.16, 1500, 8000, 223) * 0.85), (0.09, swish(0.15, 1800, 9000, 227) * 0.85),
+                                    (0.19, snap), (0.2, thump(200, 70, 0.18, 0.05) * 0.7)), 0.5, 0.12)
     # Impacts by weapon (Audio.hit: hit_<kind>1..3, three takes so repeats don't drone). Each is a
     # body thump plus what the weapon adds: a blade's bright slice and ring, an axe's chop and
     # splinter, a mace's deep crunch and dull clank, a club's or staff's wooden knock, a

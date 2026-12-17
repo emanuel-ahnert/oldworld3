@@ -2278,10 +2278,14 @@ func _champion_process(t: float, dist: float) -> void:
 				var r := stats.roll_spell(World.player.stats, 20.0, "Fire")
 				World.player.stats.take_damage(r.amount, r.crit, stats)
 		"Shielded":
-			# A shield absorbing a quarter of the health, renewed every 30 s.
-			if t >= _shield_at:
+			# A shield absorbing a quarter of the health, back 30 s after it breaks (it came back
+			# full every 30 s, broken or not). A boss's a tenth: its health is far greater, and a
+			# quarter of it every 30 s outlasted what a hero of its level could deal.
+			if stats.absorb > 0:
 				_shield_at = t + 30.0
-				stats.absorb = roundi(stats.max_hp * 0.25)
+			elif t >= _shield_at:
+				_shield_at = t + 30.0
+				stats.absorb = roundi(stats.max_hp * (0.1 if rank == "boss" else 0.25))
 
 
 ## Winged champions and flying creatures dodge half of all melee hits.
@@ -2587,6 +2591,13 @@ func _mc_pick_foe() -> Enemy:
 	if pet_of and not pet_of.stats.in_combat() and not stats.in_combat():
 		return null                                # (a pet out of a fight looks for none: only Pet Attack sends it)
 	var tg = controller.target
+	if pet_of and _mc_valid(_foe) and _foe.state == State.CHASE:
+		# A pet keeps at its foe when the hunter targets another (it ran back and forth with
+		# every new target); it turns on his new one only when that is within its reach, or on
+		# Pet Attack.
+		if tg is Enemy and tg != _foe and _mc_valid(tg) and tg.state == State.CHASE and _in_pet_reach(tg):
+			return tg
+		return _foe
 	if tg is Enemy and _mc_valid(tg) and (pet_of == null or tg.state == State.CHASE):
 		return tg                                  # (a pet: only one in the fight, not any he looks at)
 	if _mc_valid(_foe) and _foe.state == State.CHASE:
@@ -2601,6 +2612,16 @@ func _mc_pick_foe() -> Enemy:
 			best_d = d
 			best = o
 	return best
+
+
+## Whether e is within this one's attack reach (as _mc_move strikes; a ranged one: its range).
+func _in_pet_reach(e: Enemy) -> bool:
+	var reach := float(data.reach) + 0.45 + float(e.data.get("radius", 0.5))
+	if data.has("ranged"):
+		reach = float(data.ranged)
+	var d := e.global_position - global_position
+	d.y = 0.0
+	return d.length() <= reach + 0.5
 
 
 ## The way it goes and how fast, under Mind Control: [direction, speed].

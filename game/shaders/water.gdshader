@@ -36,6 +36,7 @@ uniform float shore_foam = 0.12;   // m of water at the edge that foams
 uniform bool lapping = false;      // the sea: waves, breakers and the wash
 uniform bool river = false;
 uniform float swell = 1.0;         // the sea's swell and breakers, times
+uniform int debug_view = 0;        // test (--water-debug): 1 chunk, 2 depth, 3 foam, 4 shore, 5 bed
 
 // The sea's zone (Terrain._build_sea): its floor and shore distance per sample, and where its
 // chunk lies in it (each chunk the same 64 m grid, moved there).
@@ -56,12 +57,19 @@ instance uniform vec4 inflow2 = vec4(0.0);
 
 uniform vec4 cold_shallow : source_color = vec4(0.17, 0.27, 0.29, 1.0);
 uniform vec4 cold_deep : source_color = vec4(0.03, 0.07, 0.11, 1.0);
+// The unholy and undead lands' water (ZoneTypes "murk"): near black, a little green, murky (less
+// of the ground under it shows through); the sea's per corner as cold4, a lake's or river's one value.
+instance uniform vec4 murk4 = vec4(0.0);
+uniform vec4 murk_shallow : source_color = vec4(0.05, 0.065, 0.055, 1.0);
+uniform vec4 murk_deep : source_color = vec4(0.008, 0.012, 0.014, 1.0);
 
 varying vec3 wpos;
 varying float cold;
+varying float murk;
 varying vec2 slope;        // the big waves' rise per m along x and z
 varying vec2 lake_rel;     // lakes: m from the lake's centre
 varying vec3 rc;           // rivers: m along it, m across it, its flecks (0 where it ends in a lake)
+varying vec2 dbg_chunk;
 varying vec2 shore_at;     // the sea: m of water at rest, m from the shore (the breakers' foam, per pixel)
 
 // The swell: four long waves from the open sea, their speed from their length (deep water).
@@ -101,9 +109,12 @@ void vertex() {
 	slope = vec2(0.0);
 	shore_at = vec2(0.0, -1e4);
 	cold = 0.0;
+	murk = 0.0;
 	rc = river ? CUSTOM0.xyz : vec3(0.0, 0.0, 1.0);
 	lake_rel = VERTEX.xz;
+	dbg_chunk = vec2(0.0);
 	if (lapping) {
+		dbg_chunk = chunk_at;
 		vec2 loc = chunk_at + VERTEX.xz;
 		vec2 tuv = ((loc + zone_half) / zone_step + 0.5) / zone_n;
 		float e = 1.0 / zone_n;
@@ -118,6 +129,9 @@ void vertex() {
 		slope = h.yz;
 		vec2 f = clamp(VERTEX.xz / 64.0, 0.0, 1.0);
 		cold = mix(mix(cold4.x, cold4.y, f.x), mix(cold4.z, cold4.w, f.x), f.y);
+		murk = mix(mix(murk4.x, murk4.y, f.x), mix(murk4.z, murk4.w, f.x), f.y);
+	} else {
+		murk = murk4.x;
 	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -261,8 +275,9 @@ void fragment() {
 	float shore = smoothstep(0.0, 0.45, vd);
 
 	// Its own colour comes in with the depth of water, the scene under it goes.
-	float sees = mix(1.0, exp(-thick / clarity), shore);
+	float sees = mix(1.0, exp(-thick / (clarity * mix(1.0, 0.35, murk))), shore);
 	vec3 body = mix(mix(shallow.rgb, cold_shallow.rgb, cold), mix(deep.rgb, cold_deep.rgb, cold), smoothstep(0.0, deep_at, thick));
+	body = mix(body, mix(murk_shallow.rgb, murk_deep.rgb, smoothstep(0.0, deep_at * 0.5, thick)), murk);
 
 	// Foam: a band at the shore, broken up by the waves; on the sea it laps in and out.
 	float edge = shore_foam;
@@ -314,12 +329,31 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0) * shore;
 	vec3 through = under * sees * (1.0 - fres * 0.7);
 	float lum = max(dot(under, vec3(0.3, 0.5, 0.2)), 0.05);
-	ALBEDO = body * (1.0 - sees) * (1.0 - foam) + vec3(0.25) * foam;
-	EMISSION = mix(through, vec3(lum * 1.15), foam);
+	// (murky water's foam a dirty grey scum, not white)
+	ALBEDO = body * (1.0 - sees) * (1.0 - foam) + mix(vec3(0.25), vec3(0.09, 0.09, 0.075), murk) * foam;
+	EMISSION = mix(through, vec3(lum * mix(1.15, 0.55, murk)), foam);
 	ROUGHNESS = mix(mix(0.5, 0.04, shore), 0.6, foam);
 	METALLIC = 0.0;
 	// (on lakes and rivers a third: the sun's glint was a bright patch that went along the water
 	// with the camera as the hero walked; broader, rougher, only made it bigger)
-	SPECULAR = mix(0.25 * shore * (lapping ? 1.0 : 0.3), 0.1, foam);         // (water reflects 2% straight down: 0.25; at a slant more, fresnel)
+	SPECULAR = mix(0.25 * shore * (lapping ? 1.0 : 0.3) * mix(1.0, 0.3, murk), 0.1, foam);       // (murky water: the sky's sheen paled it)         // (water reflects 2% straight down: 0.25; at a slant more, fresnel)
 	ALPHA = 1.0;
+	if (debug_view > 0) {
+		ALBEDO = vec3(0.0);
+		SPECULAR = 0.0;
+		ROUGHNESS = 1.0;
+		vec3 dv = vec3(0.0);
+		if (debug_view == 1) {
+			dv = vec3(fract(dbg_chunk.x / 192.0) * 1.5, fract(dbg_chunk.y / 192.0) * 1.5, 0.3);
+		} else if (debug_view == 2) {
+			dv = vec3(clamp(vd, 0.0, 1.0), clamp(shore_at.x / 5.0, 0.0, 1.0), clamp(thick / 10.0, 0.0, 1.0));
+		} else if (debug_view == 3) {
+			dv = vec3(foam);
+		} else if (debug_view == 4) {
+			dv = vec3(fract(shore_at.y / 20.0), clamp(-shore_at.y / 200.0, 0.0, 1.0), 0.0);
+		} else {
+			dv = vec3(fract(wb.y * 20.0), fract(behind * 2.0), 0.0);     // (5 cm bands of the bed, 0.5 m of distance)
+		}
+		EMISSION = dv;
+	}
 }

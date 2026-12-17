@@ -1003,6 +1003,7 @@ var _bow_aim := 0.0
 ## Shooting (BowDraw): the string drawn back to the cheek over DRAW_TIME s, let go, and the
 ## arms back to the animation's. Held fully drawn while `bow_hold` (a cast: Aimed Shot).
 const DRAW_TIME := 0.3
+const HOLD_DROP := 0.3               ## BowDraw.aim_drop while held drawn (Aimed Shot: aimed level, not up)
 const LOOSE_TIME := 0.08
 const DRAW_FADE := 0.3
 var _draw: BowDraw
@@ -1048,6 +1049,7 @@ func _draw_update(dt: float) -> void:
 		_draw_t = minf(_draw_t, DRAW_TIME)
 	var t := _draw_t
 	_draw.active = true
+	_draw.aim_drop = move_toward(_draw.aim_drop, HOLD_DROP if _draw_hold else 0.0, dt * 1.5)
 	if t <= DRAW_TIME:
 		_draw.draw = t / DRAW_TIME
 		_draw.influence = minf(1.0, t / 0.1)

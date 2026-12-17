@@ -72,11 +72,13 @@ extends Node3D
 ##   --no-hero         test: the hero unseen (screenshots of a place)
 ##   --grass M         test: dense short grass out to M m (0: none; default by the quality)
 ##   --no-ssao         test: no contact shade (before/after shots)
+##   --water-debug N   test: the water drawn as a diagnostic (shaders/water debug_view: 1 chunk, 2 depth, 3 foam, 4 shore, 5 bed)
 ##   --storm [L]       test: the zone's weather at once (sandstorm, rain; level L, default 1), and it stays
 ##   --no-storm        test: no weather (no sandstorms, no rain)
 ##   --pet-log         test (hunter): the beast's level, health, stats, distance and foe every 2 s;
 ##                     --pet-die: it falls once, after about 12 s; --pet-attack: Pet Attack on the nearest
-##                     bystander, once, after about 7 s
+##                     bystander, once, after about 7 s; --pet-switch: the hero targets the enemy in the
+##                     fight farthest from the beast (moved 25 m off it), once the beast fights (the beast stays on its foe)
 ##   --no-quests       test: drop every quest after 3 s (the minimap's dots in their own colours)
 ##   --house-view FILE test: a camera on a plank panel of the first house of that model in the
 ##                     zone (Placement.add_planks); --panel N which one, --house-dist M how far
@@ -162,6 +164,8 @@ func _ready() -> void:
 			z.free()
 		get_tree().quit()
 		return
+	if args.has("water-debug"):
+		Terrain.water_debug = int(str(args["water-debug"]))
 	if args.has("feature"):
 		Terrain.force_feature = str(args.feature)       # test: this landscape feature in every zone
 	var seed := int(args.get("seed", Game.seed))
@@ -796,6 +800,7 @@ func _serpents() -> void:
 		sn.global_position = Vector3(p.x, World.height_at(p.x, p.z), p.z)
 		sn.scale = Vector3.ONE * (1.4 if i == 0 else 1.1)
 		sn.look_at(sn.global_position + fwd, Vector3.UP)         # (+Z, its head, toward the camera)
+		sn.dead = str(args.serpents) == "dead"                    # (test: --serpents dead, lying dead)
 		var lunge := 0.5 if str(args.serpents) == "strike" else 0.0
 		get_tree().process_frame.connect(func(): sn.animate(get_process_delta_time(), 0.0, lunge, 0.0))
 	player.visible = false
@@ -935,7 +940,7 @@ func _on_entered_zone(z: Zone) -> void:
 		player.quests_changed.emit()
 	player.quests.sync_champion(z)
 	for q in player.quests.sync_lairs(z):
-		player.message.emit("%s: complete! Return to the inn." % q.title)
+		player.message.emit("%s: complete! Ready to turn in." % q.title)
 	player.quests_changed.emit()
 	if Combatant.now() - player.respawned_at > 3.0:          # (not when waking at a checkpoint after a death)
 		hud.show_zone(z.zone_name, "%s — difficulty %d" % [z.info.name, z.difficulty])
@@ -992,6 +997,8 @@ func _apply_save(d: Dictionary) -> void:
 	var pl = d.get("passives", null)
 	if pl is Array:
 		player.set_passive_loadout(pl)
+	if d.get("shadowform", false) and player.ability_by_id("shadowform").size() > 0 and player.stats.level >= 6:
+		player.shadowform_on.call_deferred()      # (saved in Shadow Form: back in it, once he is in the world)
 	player.xp = int(d.get("xp", 0))
 	player.money = int(d.get("money", 0))
 	player.stats.hp = clampi(int(d.get("hp", player.stats.max_hp)), 1, player.stats.max_hp)
@@ -2164,7 +2171,7 @@ func _process(_dt: float) -> void:
 			if at.size() == 2 and _frame == int(at[1]):
 				player.loadout[0] = at[0]
 				player.use_ability(1)
-				print("CAST %s at f%d: '%s'" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0]))])
+				print("CAST %s at f%d: '%s' energy %d gcd %.2f" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0])), player.stats.energy, player.gcd_until - Combatant.now()])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
@@ -2197,7 +2204,7 @@ func _process(_dt: float) -> void:
 		var right := player.global_transform.basis.x
 		for i in kinds.size():
 			var e := Enemy.new()
-			var at := player.global_position + fwd * 4.5 + right * (i - (kinds.size() - 1) / 2.0) * 1.6
+			var at := player.global_position + fwd * float(args.get("lineup-dist", 4.5)) + right * (i - (kinds.size() - 1) / 2.0) * 1.6     # (--lineup-dist M: test)
 			at.y = World.height_at(at.x, at.z)
 			var kd: Dictionary = EnemyData.get_kind(kinds[i])
 			if kd.get("dragon", false):
@@ -2223,6 +2230,29 @@ func _process(_dt: float) -> void:
 			player.global_position += -player.global_transform.basis.z * float(args["lineup-near"])
 			if args.has("lineup-side"):
 				player.global_position += player.global_transform.basis.x * float(args["lineup-side"])     # test: off to the side (a breath seen side-on)
+	if args.has("sea-probe") and _frame == 150:
+		# Test: "x,z0,z1" -> along x from z0 to z1 every 2 m: the ground, the shore distance, and
+		# which sea chunk (if any) covers it.
+		var f := String(args["sea-probe"]).split(",")
+		var x := float(f[0])
+		var z := float(f[1])
+		while z <= float(f[2]):
+			var cell := World.zones.cell_of(Vector3(x, 0, z))
+			var zn: Zone = World.zones.zones.get(cell)
+			var line := "SEAPROBE x %.0f z %.0f ground %.2f" % [x, z, World.height_at(x, z)]
+			if zn:
+				var lx := x - zn.position.x
+				var lz := z - zn.position.z
+				line += " coast %.1f" % zn.terrain.sea_distance(lx, lz)
+				var hit := "-"
+				for c in zn.terrain.get_children():
+					if c is MeshInstance3D and c.name.begins_with("Sea_"):
+						var o: Vector3 = (c as Node3D).position
+						if lx >= o.x and lx <= o.x + 64.0 and lz >= o.z and lz <= o.z + 64.0:
+							hit = c.name
+				line += " chunk " + hit
+			print(line)
+			z += 2.0
 	if args.has("stealth-on") and player and _frame == 40:
 		player._set_stealth(true)                     # test: see-through (the ears, the mouth)
 	if args.has("stealth-test") and player:

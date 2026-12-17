@@ -1651,7 +1651,7 @@ func _enter() -> void:
 	if _maze:
 		p.message.emit("You tie a red thread to the doorpost and let it run out behind you.")
 	for q in p.quests.sync_lair(zone, index, plan.bosses.size()):
-		p.message.emit("%s: complete! Return to the inn." % q.title)
+		p.message.emit("%s: complete! Ready to turn in." % q.title)
 	p.quests_changed.emit()
 	p.saved_point.emit()
 	await _unfade(fade)

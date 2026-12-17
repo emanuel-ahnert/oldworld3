@@ -707,10 +707,12 @@ def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55, wt=(0.0, 1
     return ob
 
 
-def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.55, join=None):
+def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.55, join=None, walls=False):
     """The body's faces that `pick` (by dominant bone), cut clean along `cuts` (planes), pushed
     out along the normals by off (+ extra(p) m), skinned like the body; skirt = (top_z,
-    bottom_z, flare) adds a skirt round both legs (a tunic, a hauberk). -> <name>.glb"""
+    bottom_z, flare) adds a skirt round both legs (a tunic, a hauberk); walls: its open edges
+    closed down into the body (a shell standing high off it, the mohawk's crest: seen from the
+    side there was a gap under it). -> <name>.glb"""
     ob = body.copy()
     ob.data = body.data.copy()
     ob.name = name
@@ -749,11 +751,42 @@ def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.5
         for _ in range(n):
             bmesh.ops.smooth_vert(bm, verts=vs, factor=0.8, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.normal_update()
+    base = {v.index: (v.co.copy(), v.normal.copy()) for v in bm.verts}
     for v in bm.verts:
         o = off + (extra(np.array(v.co)) if extra else 0.0)
         v.co = v.co + v.normal * o
         if v.co.z < 0.0:
             v.co.z = 0.0
+    if walls:
+        # Each open edge down to a little under the body's surface: a wall of hair round the
+        # shell's foot (the new points skinned and mapped like the ones above them).
+        dl = bm.verts.layers.deform.verify()
+        uvl = bm.loops.layers.uv.active
+        bnd = [e for e in bm.edges if e.is_boundary]
+        low, uv_of = {}, {}
+        for e in bnd:
+            for v in e.verts:
+                if v not in low:
+                    co, n_ = base[v.index]
+                    nv = bm.verts.new(co - n_ * 0.003)
+                    for k, w in v[dl].items():
+                        nv[dl][k] = w
+                    low[v] = nv
+                    if uvl is not None and v.link_loops:
+                        uv_of[v] = v.link_loops[0][uvl].uv.copy()
+        for e in bnd:
+            a_, b_ = e.verts
+            # (wound like the face beside it, so the wall faces out)
+            lp = e.link_loops[0]
+            if lp.vert is not a_:
+                a_, b_ = b_, a_
+            f = bm.faces.new((b_, a_, low[a_], low[b_]))
+            if uvl is not None:
+                for l in f.loops:
+                    src = l.vert if l.vert in uv_of else next((k for k, nv in low.items() if nv is l.vert), None)
+                    if src in uv_of:
+                        l[uvl].uv = uv_of[src]
+        bm.normal_update()
     bm.to_mesh(ob.data)
     bm.free()
     ob.data.materials.clear()
@@ -1785,8 +1818,12 @@ if SEX == "male":
 
     shell(H + "knot", scalp, [plane(fr, hn)], 0.007, add(crown(0.012), back(0.006), lambda p: clumps(p, 0.004)), join=bun)
     # Mohawk: a crest from the forehead over the crown to the nape, the sides bare.
+    # Its height falls off toward the sides (a crest, not a raised band) and its foot is walled
+    # down to the scalp (it stood off the head as a floating sheet).
+    def crest(f):
+        return lambda p: f(p) * max(0.0, 1.0 - (p[0] / 0.034) ** 2) ** 0.6
     shell(H + "mohawk", lambda i: scalp(i) and abs(V[i][0]) < 0.04, [plane(fr, hn), plane((0.034, 0, 0), (1, 0, 0)), plane((-0.034, 0, 0), (-1, 0, 0))],
-          0.01, add(crown(0.022, 0.2), back(0.014), lambda p: clumps(p, 0.006)))
+          0.003, crest(add(lambda p: 0.01, crown(0.026, 0.2), back(0.016), lambda p: clumps(p, 0.006))), walls=True)
 
     # Beards (Player.HEADS): full (jaw, chin, moustache) and a chin beard with a moustache.
     LIPS_V = V[list(FLAGS["lips"])] if FLAGS["lips"] else np.array([[0.0, EYE_Y - 0.01, EYE_Z - 0.08]])
