@@ -278,7 +278,7 @@ const HORN_AGGRO := 1.5
 const HORN_TIME := 5.0
 var bear := false                  ## druid in Bear Form
 var _bear_model: Node3D
-var _bear_phase := 0.0
+var _bear_anim: CreatureAnim            ## the bear's clips (walk, run, idle, swipes, a flinch)
 var _totems: Array[Node3D] = []
 var _totem_until := 0.0
 var xp := 0
@@ -2481,7 +2481,9 @@ func weapon_sound() -> String:
 ## alive and within reach then.
 func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extra_crit := 0.0, element := "Physical", on_hit := Callable(), crit_dmg := 1.0) -> void:
 	_weapon_mode(true)                    # (a hunter: the melee weapons drawn, and kept out)
-	if anim == "offhand":
+	if bear and _bear_anim:
+		_bear_anim.shot("attack")          # a swipe or a bite
+	elif anim == "offhand":
 		model.offhand_stab()              # the left arm thrusts (no clip of its own)
 	else:
 		model.anim.play_shot(anim)
@@ -2786,10 +2788,18 @@ func _set_bear(on: bool) -> void:
 	model.visible = not on
 	if on:
 		if _bear_model == null:
-			_bear_model = load("res://assets/creatures/bear.glb").instantiate() if ResourceLoader.exists("res://assets/creatures/bear.glb") else load("res://assets/creatures/boar.glb").instantiate()
+			# The rigged bear with its clips (tools/build_creatures.sh), played like a bear
+			# enemy's (CreatureAnim): it stood stiff, only bobbing up and down.
+			var path := "res://assets/creatures/bear_rig.glb"
+			if not ResourceLoader.exists(path):
+				path = "res://assets/creatures/bear.glb"
+			_bear_model = load(path).instantiate()
 			_bear_model.rotation.y = PI
 			add_child(_bear_model)
+			_bear_anim = CreatureAnim.attach(_bear_model, path)
 		_bear_model.visible = true
+		if _bear_anim:
+			_bear_anim.reset()                # (back on its feet after a death in it)
 		stats.add_buff("bear_form", 3600.0, {"defense": 2.0})
 		stats.attack = stats.magic
 		stats.weapon_mult = Rules.weapon_mult(Rules.weapon_ref(stats.level))   # claws: like a same-level weapon
@@ -3050,6 +3060,8 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		cooldowns.erase("blink")          # Improved Blink (mage, level 10): a hit may make Blink ready
 	if not stats.ticking:
 		break_camp()              # direct hits only: poison, bleeding etc. don't end the rest
+		if bear and _bear_anim and amount > 0:
+			_bear_anim.shot("hit")        # the bear flinches
 	# Thorns (druid, level 4): a melee hit hurts the attacker for 7% of the druid's max HP.
 	if has_passive("Thorns") and source and source.body is Enemy and not source.dead:
 		var e := source.body as Enemy
@@ -3432,6 +3444,8 @@ func _on_died(killer: Combatant) -> void:
 	_end_channel()
 	_stop_whirl()
 	model.anim.set_move("death")
+	if bear and _bear_anim:
+		_bear_anim.die()                  # (the bear falls; he wakes as himself: _respawn)
 	Audio.sfx("defeat")
 	died_falling = slain_by == "" and Combatant.now() - _fell_at < 1.0
 	var how := ("You have been slain by %s." % slain_by) if slain_by != "" else ("You fell to your death." if died_falling else "You died.")
@@ -3460,6 +3474,8 @@ const DEAD_TIME := 9.0               ## s the hero lies where he fell before wak
 ## After DEAD_TIME lying where he fell (the death banner and its losses shown there, _on_died).
 func _respawn() -> void:
 	stats.revive()
+	if bear:
+		_set_bear(false)
 	if World.dungeon:
 		World.dungeon.leave_now()          # out of the dungeon: he wakes at his checkpoint
 	if World.zones:
@@ -4084,9 +4100,10 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 		st = "ready"            # combat stance: sword up, knees bent (not borne up: levitating, he floats calmly)
 	model.anim.set_move(st, rate)
 	if bear and _bear_model:
-		_bear_phase += dt * speed * local.length() * 2.0
-		_bear_model.position.y = absf(sin(_bear_phase)) * 0.08 if moving else 0.0
 		_bear_model.rotation.y = PI + model.rotation.y
+		if _bear_anim:
+			_bear_anim.move(speed * local.length() if moving else (0.6 if _yaw_rate > 0.6 else 0.0))
+			_bear_anim.tick(dt, global_position)
 
 
 ## What holds the hero (a stun, a root, a slow): its icon and name over his head, with the
