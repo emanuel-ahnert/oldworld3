@@ -7,7 +7,7 @@ class_name Icons
 const DIR := "res://assets/ui/icons/%s.png"
 const ALIASES := {"shadow_vulnerability": "shadow_bolt", "dazed": "slowed", "chilled": "slowed", "frozen": "slowed", "slow": "slowed",
 	"stun": "stunned", "root": "rooted", "terrified": "fear", "dazzled": "stunned",
-	"shadow_form": "shadowform"}     # (Shadow Form: its id and buff are "shadowform", the name gives "shadow_form")
+	"shadow_form": "shadowform", "concussed": "concussive_shots", "crippled": "poisoned_blade"}     # (Shadow Form: its id and buff are "shadowform", the name gives "shadow_form")
 
 static var _cache := {}
 

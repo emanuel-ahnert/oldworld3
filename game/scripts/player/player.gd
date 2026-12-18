@@ -1610,6 +1610,7 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("battle_cry")
 		"thunder_clap":
 			model.anim.play_shot("strike")
+			Audio.sfx("thunder_clap", -2.0)
 			for e in World.enemies:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					var r := stats.roll_damage(e.stats, float(a.power))
@@ -1632,12 +1633,13 @@ func _execute(a: Dictionary) -> void:
 		"rend":
 			model.anim.play_shot("attack1")
 			target.stats.add_dot("rend", 30.0, 0.05, stats)
+			Audio.sfx("rend", -3.0)
 			target.engage()
 		"hamstring":
 			# Hamstring (warrior, level 6): a cut at the legs, the target 60% slower for 15 s.
 			model.anim.play_shot("attack2")
 			target.stats.slow(HAMSTRING_TIME, 1.0 - HAMSTRING_SLOW, "Hamstring")
-			Audio.sfx("hit", -6.0)
+			Audio.sfx("hamstring", -3.0)
 			target.engage()
 		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "shadow_bolt", "storm_bolt", "thorn_lash", "moonbeam":
 			_bolt(a)
@@ -3575,8 +3577,8 @@ func on_kill(e: Enemy) -> void:
 		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
 	kills += 1
 	_combat_spec(40.0)
-	if cls == "warrior" and stats.level >= 10:
-		victory_ready = true                          # warrior (level 10): a kill, Victory Rush usable
+	if cls == "warrior" and stats.level >= int(ability_by_id("victory_rush").get("level", 5)):
+		victory_ready = true                          # warrior (Victory Rush's level): a kill, Victory Rush usable
 	if has_passive("Master Marksman") and cooldowns.has("aimed_shot"):
 		cooldowns.erase("aimed_shot")                 # hunter (level 10): a killing blow, Aimed Shot ready again
 	if has_passive("Survivalist"):

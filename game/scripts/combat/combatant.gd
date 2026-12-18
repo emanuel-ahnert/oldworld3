@@ -207,7 +207,10 @@ func auras() -> Array:
 	if t < root_until:
 		out.append({"name": root_name, "id": "rooted", "left": root_until - t, "debuff": true})
 	if t < slow_until:
-		out.append({"name": slow_name, "id": "slowed", "left": slow_until - t, "debuff": true})
+		# A snare shows the icon of what put it on (Hamstring, Mind Flay, Concussive Shots...);
+		# a plain slow or a daze the generic one.
+		var sid := Icons.id_of(slow_name)
+		out.append({"name": slow_name, "id": sid if Icons.get_icon(sid) != null else "slowed", "left": slow_until - t, "debuff": true})
 	if t < immune_until:
 		out.append({"name": "Immune", "id": "immune", "left": immune_until - t, "debuff": false})
 	if absorb > 0:

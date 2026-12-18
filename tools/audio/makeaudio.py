@@ -723,6 +723,52 @@ def sfx():
             + np.sin(phase(np.full(n, 620.0), n)) * np.exp(-t / 0.012) * 0.6)
     S["mongoose_bite"] = reverb(mix((0, swish(0.16, 1500, 8000, 223) * 0.85), (0.09, swish(0.15, 1800, 9000, 227) * 0.85),
                                     (0.19, snap), (0.2, thump(200, 70, 0.18, 0.05) * 0.7)), 0.5, 0.12)
+    # Rend (warrior): the blade drawn through flesh: a short whip of the edge, a ragged tearing
+    # cut (band noise broken into grains) and a wet squelch under it.
+    rr = np.random.default_rng(241)
+    edge = swish(0.11, 2200, 8000, 243) * 0.6
+    n = int(0.17 * SR)
+    t = np.arange(n) / SR
+    grains = np.repeat(rr.uniform(0.25, 1.0, n // 220 + 1), 220)[:n]
+    tear = fft_filter(noise(0.17, rr), low=3200, high=500) * grains * env(n, 0.004, 0.05, 0.55, 0.07)
+    n = int(0.22 * SR)
+    t = np.arange(n) / SR
+    squelch = (fft_filter(noise(0.22, rr), low=1100, high=150) * env(n, 0.01, 0.06, 0.4, 0.1)
+               * (1 + 0.8 * np.sin(2 * np.pi * (38 + 60 * t) * t)))
+    S["rend"] = reverb(mix((0, edge), (0.05, tear * 0.9), (0.07, squelch * 0.9), (0.07, thump(150, 60, 0.18, 0.05) * 0.5)), 0.45, 0.1)
+    # Hamstring (warrior): a low, fast sweep of the blade at the legs, a crisp slice and the
+    # tendon giving way: a taut, twanging snap whose pitch drops as it goes slack, over a dull
+    # knock of the knee buckling.
+    hr2 = np.random.default_rng(261)
+    sweep = swish(0.13, 4500, 1300, 263) * 0.7
+    n = int(0.05 * SR)
+    t = np.arange(n) / SR
+    slice_ = fft_filter(noise(0.05, hr2), low=9000, high=2500) * np.exp(-t / 0.01)
+    n = int(0.35 * SR)
+    t = np.arange(n) / SR
+    f = 95 + 120 * np.exp(-t / 0.05)
+    tendon = sum((1 / k) * np.sin(phase(f * k, n) + k) * np.exp(-t / (0.09 / k ** 0.5)) for k in range(1, 7))
+    tendon = fft_filter(tendon * np.clip(t / 0.002, 0, 1), low=2500) * 0.8
+    S["hamstring"] = reverb(mix((0, sweep), (0.08, slice_ * 0.8), (0.09, tendon), (0.09, thump(140, 55, 0.2, 0.05) * 0.55)), 0.4, 0.1)
+    # Thunder Clap (warrior): a slam that bursts out as thunder: a sharp split-air crack with
+    # electric crackles, a deep body-blow boom, a shockwave sweeping outward (filter falling)
+    # and a short rolling rumble.
+    tr = np.random.default_rng(251)
+    dur = 1.5
+    n = int(dur * SR)
+    t = t_of(dur)
+    crack = fft_filter(tr.uniform(-1, 1, n), low=9000, high=400) * np.exp(-t / 0.035)
+    zaps = np.zeros(n)
+    for k in range(14):
+        at = 0.004 + tr.uniform(0, 0.22) * (k / 14) ** 0.7
+        m = int(tr.uniform(0.004, 0.012) * SR)
+        place(zaps, at, fft_filter(tr.uniform(-1, 1, m), high=2500) * np.exp(-np.arange(m) / SR / 0.003), 0.6 * (1 - k / 18))
+    boom = thump(120, 30, dur, 0.3)
+    wave_n = int(0.6 * SR)
+    wave = sweep_filter(noise(0.6, tr), np.linspace(3500, 400, wave_n // 1024 + 1)) * env(wave_n, 0.02, 0.15, 0.4, 0.3)
+    roll = np.exp(-t / 0.55) * np.clip(t / 0.05, 0, 1) * (1 + 0.35 * np.sin(2 * np.pi * 7 * t))
+    rumble = fft_filter(tr.uniform(-1, 1, n), low=170, high=25) * roll
+    S["thunder_clap"] = reverb(mix((0, crack * 0.7), (0, zaps), (0, boom * 1.0), (0.02, wave * 0.55), (0, rumble * 1.3)), 1.6, 0.25, seed=43)
     # Impacts by weapon (Audio.hit: hit_<kind>1..3, three takes so repeats don't drone). Each is a
     # body thump plus what the weapon adds: a blade's bright slice and ring, an axe's chop and
     # splinter, a mace's deep crunch and dull clank, a club's or staff's wooden knock, a

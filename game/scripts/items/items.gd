@@ -74,6 +74,10 @@ const STARTER := {
 }
 
 
+## A starting main-hand weapon's Damage set by hand (else the common item-level-1 value).
+const STARTER_DAMAGE := {"warrior": 8}
+
+
 ## The class's starting items: slot -> item.
 static func starter_kit(cls: String) -> Dictionary:
 	var out := {}
@@ -81,6 +85,8 @@ static func starter_kit(cls: String) -> Dictionary:
 		var st := {e[3]: 1}
 		if e[0] == "main" or e[0] == "ranged":
 			st = {"damage": weapon_damage_for(1, "common", e[1])}
+			if e[0] == "main" and STARTER_DAMAGE.has(cls):
+				st.damage = STARTER_DAMAGE[cls]
 		elif e[1] in OFF_WEAPONS:
 			st = {"damage": weapon_damage_for(1, "common", "dagger"), "attack": 1}
 			if e[3] == "magic":

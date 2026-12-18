@@ -265,6 +265,7 @@ func prepare() -> void:
 	nameplate.add_child(_debuff_row)
 	nameplate.visible = false
 	add_child(nameplate)
+	_plate_y0 = nameplate.position.y
 	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
 		(gi as GeometryInstance3D).visibility_range_end = 140.0
 	_wander_at = Combatant.now() + randf_range(3, 12)
@@ -969,7 +970,8 @@ func _physics_process(dt: float) -> void:
 	if not data.get("float", 0.0) and World.player and global_position.distance_squared_to(World.player.global_position) < 3600.0:
 		Wake.stir(self, Vector2(velocity.x, velocity.z).length())     # wading through a lake
 	_animate(dt, speed)
-	nameplate.visible = state == State.CHASE or (p != null and p.target == self)
+	nameplate.visible = state == State.CHASE or (p != null and p.target == self) \
+			or (plates_all and p != null and global_position.distance_to(p.global_position) < 30.0)
 	if nameplate.visible:
 		_plate_bar.set_instance_shader_parameter("fill", float(stats.hp) / stats.max_hp)
 		_debuff_t -= dt
@@ -985,6 +987,88 @@ func _physics_process(dt: float) -> void:
 		if cam:
 			var d := cam.global_position.distance_to(nameplate.global_position)
 			nameplate.scale = Vector3.ONE * clampf(d * 0.13, 0.45, 4.0) / maxf(scale.x, 0.01)
+		if not _plates_shown.has(self):
+			_plates_shown.append(self)
+	elif _plate_lift != 0.0:
+		_plate_lift = 0.0
+		nameplate.position.y = _plate_y0
+	if Engine.get_process_frames() != _plates_frame:
+		_plates_frame = Engine.get_process_frames()
+		_layout_plates(dt)
+
+
+## Nameplates kept apart on screen: once a frame the shown ones are laid out, the nearest first
+## where they are; one that would overlap a plate already placed rises just above it (eased in,
+## so they don't jump about), its combat numbers and cast name with it.
+var _plate_y0 := 0.0                 ## the nameplate's own height (local, before any lift)
+var _plate_lift := 0.0               ## m it is raised by now (world)
+static var _plates_shown: Array[Enemy] = []
+static var _plates_frame := -1
+static var plates_all := false       ## test (--plates-all): every nameplate within 30 m shown
+const PLATE_H := 0.34                ## the bar and the name on it, with a little gap (m at plate scale 1)
+const PLATE_GAP_PX := 3.0
+
+
+static func _layout_plates(dt: float) -> void:
+	var list := _plates_shown.filter(func(e): return is_instance_valid(e) and e.nameplate.visible)
+	_plates_shown.clear()
+	if list.size() < 2:
+		for e: Enemy in list:
+			e._ease_plate(0.0, dt)
+		return
+	var cam: Camera3D = (list[0] as Enemy).get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var vh := float((list[0] as Enemy).get_viewport().get_visible_rect().size.y)
+	var k := 2.0 * tan(deg_to_rad(cam.fov) * 0.5)
+	var items := []
+	for e: Enemy in list:
+		var base := e.to_global(Vector3(0, e._plate_y0, 0))
+		if cam.is_position_behind(base):
+			e._ease_plate(0.0, dt)
+			continue
+		var d := maxf(cam.global_position.distance_to(base), 0.1)
+		var px_m := vh / (d * k)                         # pixels per metre at its distance
+		var sc := e.nameplate.global_basis.get_scale().x
+		var at: Vector2 = cam.unproject_position(base)
+		items.append({"e": e, "d": d, "x": at.x, "y": at.y, "w": e._plate_w * sc * px_m, "h": PLATE_H * sc * px_m, "px_m": px_m})
+	items.sort_custom(func(a, b): return a.d < b.d)
+	# Each plate's span on screen: from its bar's bottom up to its top, and over it the row of
+	# debuff icons when it has one.
+	var placed := []
+	for it in items:
+		var e: Enemy = it.e
+		var up: float = it.h * (1.0 + e._row_above() / PLATE_H)
+		var bottom: float = it.y + it.h * 0.5
+		for _i in 12:
+			var moved := false
+			for p in placed:
+				if absf(it.x - p.x) < (it.w + p.w) * 0.5 and bottom > p.top and bottom - up < p.bottom:
+					bottom = p.top - PLATE_GAP_PX
+					moved = true
+			if not moved:
+				break
+		placed.append({"x": it.x, "w": it.w, "bottom": bottom, "top": bottom - up})
+		if OS.get_cmdline_user_args().has("--plate-log") and Engine.get_process_frames() % 30 == 0:
+			print("LAYOUT %s d %.1f at %.0f,%.0f w %.0f up %.0f -> %.0f" % [e.kind, it.d, it.x, it.y, it.w, up, bottom - it.h * 0.5])     # test
+		e._ease_plate((it.y + it.h * 0.5 - bottom) / it.px_m, dt)
+
+
+## How far the debuff icons shown reach above the plate's own span (m at plate scale 1).
+func _row_above() -> float:
+	var top := 0.0
+	if _row_cc and _row_cc.get_children().any(func(c): return c.visible):
+		top = _debuff_row.position.y + _row_cc.position.y + DEBUFF_SIZE
+	elif _row_small and _row_small.get_children().any(func(c): return c.visible):
+		top = _debuff_row.position.y + DEBUFF_SIZE * 0.5
+	return maxf(top - PLATE_H * 0.5, 0.0)
+
+
+func _ease_plate(lift: float, dt: float) -> void:
+	_plate_lift = lerpf(_plate_lift, lift, 1.0 - exp(-12.0 * dt))
+	if absf(_plate_lift - lift) < 0.005:
+		_plate_lift = lift
+	nameplate.position.y = _plate_y0 + _plate_lift / maxf(scale.y, 0.01)
 
 
 ## Going around obstacles (tree trunks, houses, crates, cliffs): probes ahead along `want`;
@@ -2174,7 +2258,7 @@ func mouth() -> Vector3:
 		if _head_len == 0.0:
 			_head_len = 0.08 * _model_length()
 		return gp.origin + gp.basis.y.normalized() * _head_len
-	return global_position + Vector3(0, maxf(1.0, nameplate.position.y * 0.7), 0) - global_basis.z * float(data.radius)
+	return global_position + Vector3(0, maxf(1.0, _plate_y0 * 0.7), 0) - global_basis.z * float(data.radius)
 
 
 ## The model's length front to back (m, as shown).
@@ -2392,6 +2476,7 @@ func _on_died(killer: Combatant) -> void:
 		humanoid.set_panic(false)
 		humanoid.anim.tree.active = true       # (a living statue frozen mid-step)
 	_swarm_count()
+	_rage_fx_off(true)                    # (an enraged beast falls at its own size)
 	_base_scale = _model.scale
 	_died_at = Combatant.now()
 	nameplate.visible = false
@@ -2494,7 +2579,176 @@ func _pet_hit() -> void:
 	if pet_of and is_instance_valid(pet_of) and pet_of.has_passive("Beast Master") and randf() < BEAST_RAGE_CHANCE:
 		if not stats.has_buff("beast_enrage"):
 			World.float_text(World.text_point(self), "Enraged", Color(1.0, 0.45, 0.3), 30, self)
+			_rage_fx_on()
 		stats.add_buff("beast_enrage", BEAST_RAGE_TIME, {"damage": 2.0, "attack_speed": 1.5})
+
+
+## The enrage, seen: the beast flushes red and swells RAGE_GROW bigger (springing up) for as long
+## as it lasts, and a grim mask, black and red, bursts up over its head with a shake the moment
+## it flares. Back to itself when the enrage runs out (or at once when it dies).
+const RAGE_GROW := 1.15
+const RAGE_TINT_SHADER := """shader_type spatial;
+render_mode blend_mul, unshaded, depth_draw_never;
+uniform float amount = 0.0;
+void fragment() {
+	ALBEDO = mix(vec3(1.0), vec3(0.95, 0.2, 0.14), amount);
+}
+"""
+const RAGE_RIM_SHADER := """shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never;
+uniform float amount = 0.0;
+void fragment() {
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
+	ALBEDO = vec3(0.6, 0.04, 0.01) * f * amount * (0.7 + 0.3 * sin(TIME * 8.0));
+}
+"""
+## The mask: drawn in the shader on a camera-facing quad (tilt: its shake, fade: its alpha).
+const RAGE_MASK_SHADER := """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_test_disabled, blend_mix;
+uniform float tilt = 0.0;
+uniform float fade = 1.0;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	float k = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(k, 0, 0, 0), vec4(0, k, 0, 0), vec4(0, 0, k, 0), vec4(0, 0, 0, 1));
+}
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.2;
+	p.y = -p.y;
+	p = mat2(vec2(cos(tilt), sin(tilt)), vec2(-sin(tilt), cos(tilt))) * p;
+	// The face: broad at the brow, narrowing to a pointed chin.
+	float rx = mix(0.5, 0.8, smoothstep(-0.95, 0.35, p.y));
+	float d = length(vec2(p.x / rx, (p.y - 0.05) / 0.9)) - 1.0;
+	// Horns, curling up and out from the brow.
+	vec2 h = vec2(abs(p.x) - 0.5, p.y - 0.55);
+	float hy = clamp(h.y / 0.45, 0.0, 1.0);
+	float horn = step(0.0, h.y) * step(h.y, 0.45) * step(abs(h.x - 0.25 * hy * hy - 0.05) , 0.13 * (1.0 - hy));
+	float face = step(d, 0.0);
+	float rim = face * smoothstep(-0.1, -0.03, d);
+	// Slit eyes slanting down to the nose: an angry glare.
+	vec2 e = vec2(abs(p.x) - 0.3, p.y - 0.12);
+	float a = -0.5;
+	e = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * e;
+	float eye = length(vec2(e.x / 0.2, e.y / 0.06));
+	// A heavy brow over each eye.
+	float brow = step(abs(e.y - 0.11), 0.035) * step(abs(e.x), 0.24);
+	// A wide grimace with jagged teeth.
+	float my = p.y + 0.48 - 0.25 * p.x * p.x;
+	float teeth = abs(fract(p.x * 5.0 + 0.5) - 0.5) * 0.3;
+	float mouth = step(abs(p.x), 0.4) * step(abs(my), 0.085) * step(teeth - 0.06, my) * step(my, 0.06 - teeth);
+	// A red war-stripe down the brow.
+	float stripe = step(abs(p.x), 0.035) * step(0.3, p.y) * step(p.y, 0.8);
+	vec3 col = mix(vec3(0.015, 0.008, 0.01), vec3(0.06, 0.012, 0.012), smoothstep(-0.9, 0.8, p.y));
+	col = mix(col, vec3(0.85, 0.05, 0.03), max(rim, stripe));
+	col = mix(col, vec3(0.0), brow);
+	col = mix(col, vec3(1.0, 0.25, 0.08), smoothstep(1.0, 0.6, eye));
+	col = mix(col, vec3(1.0, 0.85, 0.5), smoothstep(0.45, 0.1, eye));
+	col = mix(col, vec3(0.75, 0.04, 0.02), mouth);
+	float hornc = horn * (1.0 - face);
+	col = mix(col, mix(vec3(0.05, 0.01, 0.01), vec3(0.8, 0.06, 0.03), smoothstep(0.2, 1.0, hy)), hornc);
+	float body = max(face, hornc);
+	float glow = (1.0 - body) * exp(-max(d, 0.0) * 9.0) * 0.6;
+	ALBEDO = mix(vec3(0.9, 0.05, 0.02), col, body);
+	ALPHA = max(body, glow) * fade;
+}
+"""
+static var _rage_shaders: Array[Shader] = []
+var _raging := false
+var _rage_base := Vector3.ZERO         ## _model's scale before the enrage (ZERO: none)
+var _rage_tw: Tween
+var _rage_mats: Array[ShaderMaterial] = []
+
+
+func _rage_fx_on() -> void:
+	if _model == null or stats.dead or _raging:
+		return
+	_raging = true
+	if _rage_shaders.is_empty():
+		for code in [RAGE_TINT_SHADER, RAGE_RIM_SHADER, RAGE_MASK_SHADER]:
+			var sh := Shader.new()
+			sh.code = code
+			_rage_shaders.append(sh)
+	if _rage_mats.is_empty():
+		for i in 2:
+			var m := ShaderMaterial.new()
+			m.shader = _rage_shaders[i]
+			_rage_mats.append(m)
+		_rage_mats[0].next_pass = _rage_mats[1]
+		_rage_amount(0.0)
+	if _rage_base == Vector3.ZERO:
+		_rage_base = _model.scale
+	for gi: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+		gi.material_overlay = _rage_mats[0]
+	if _rage_tw:
+		_rage_tw.kill()
+	_rage_tw = create_tween().set_parallel()
+	_rage_tw.tween_property(_model, "scale", _rage_base * RAGE_GROW, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_rage_tw.tween_method(_rage_amount, float(_rage_mats[0].get_shader_parameter("amount")), 1.0, 0.3)
+	if _canim:
+		_canim.shot("attack")              # (a snarl)
+	_rage_mask()
+
+
+func _rage_amount(v: float) -> void:
+	for m in _rage_mats:
+		m.set_shader_parameter("amount", v)
+
+
+## The enrage over: shrinks back and the red fades (now: at once, as it dies).
+func _rage_fx_off(now := false) -> void:
+	if not _raging:
+		return
+	_raging = false
+	if _rage_tw:
+		_rage_tw.kill()
+	if now:
+		_rage_done()
+		return
+	_rage_tw = create_tween().set_parallel()
+	_rage_tw.tween_property(_model, "scale", _rage_base, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_rage_tw.tween_method(_rage_amount, 1.0, 0.0, 0.5)
+	_rage_tw.chain().tween_callback(_rage_done)
+
+
+func _rage_done() -> void:
+	if _raging:
+		return
+	if _rage_base != Vector3.ZERO and _model:
+		_model.scale = _rage_base
+	_rage_base = Vector3.ZERO
+	_rage_amount(0.0)
+	if _model:
+		for gi: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+			if gi.material_overlay == _rage_mats[0]:
+				gi.material_overlay = null
+
+
+## The grim mask over its head: pops up big, shakes, holds, then rises and fades.
+func _rage_mask() -> void:
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.0, 1.0)
+	q.mesh = qm
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new()
+	m.shader = _rage_shaders[2]
+	q.material_override = m
+	q.sorting_offset = 1.0
+	add_child(q)
+	var top := World.text_point(self) - global_position
+	q.position = Vector3(0, top.y + 0.35, 0)
+	q.scale = Vector3.ONE * 0.2
+	var tw := q.create_tween()
+	tw.tween_property(q, "scale", Vector3.ONE * 1.3, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(q, "scale", Vector3.ONE, 0.12)
+	for t in [0.22, -0.2, 0.15, -0.1, 0.0]:
+		tw.tween_callback(m.set_shader_parameter.bind("tilt", t))
+		tw.tween_interval(0.05)
+	tw.tween_interval(0.6)
+	tw.set_parallel()
+	tw.tween_property(q, "position:y", q.position.y + 0.4, 0.45)
+	tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, 0.45)
+	tw.chain().tween_callback(q.queue_free)
 
 
 ## Back on its feet at `at` with `frac` of its health (Revive Beast).
@@ -2655,6 +2909,8 @@ func _mc_move(dt: float, t: float) -> Array:
 			pet_order = null
 			_foe = null
 			_pet_foe_was = null
+	if _raging and not stats.has_buff("beast_enrage"):
+		_rage_fx_off()
 	var run: float = data.speed * stats.move_factor() * (PET_SPEED if pet_of else 1.0)
 	if pet_of and _foe == null:
 		return _pet_heel(run)
@@ -2691,6 +2947,11 @@ const PET_HEEL_SIDE := 1.8
 const PET_HEEL_BACK := 0.7
 var _pet_side := 1.0
 var _pet_fought := false
+## When he sets off, a beast at rest beside him follows after a moment, a different one each
+## time (PET_HEEL_DELAY s): not in step with him like a shadow.
+const PET_HEEL_DELAY := Vector2(0.15, 0.6)
+var _heel_going := false
+var _heel_wait := 0.0
 
 
 func _pet_heel(run: float) -> Array:
@@ -2703,6 +2964,15 @@ func _pet_heel(run: float) -> Array:
 	to.y = 0.0
 	var d := to.length()
 	var hv := Vector3(controller.velocity.x, 0.0, controller.velocity.z)
+	var now := Combatant.now()
+	if hv.length() < 0.3:
+		_heel_going = false
+	elif not _heel_going:
+		_heel_going = true
+		if d < 1.5:                                 # (at rest beside him: a moment before it follows)
+			_heel_wait = now + randf_range(PET_HEEL_DELAY.x, PET_HEEL_DELAY.y)
+	if now < _heel_wait:
+		return [Vector3.ZERO, 0.0]
 	if hv.length() < 0.3 and d < 0.6:
 		return [Vector3.ZERO, 0.0]                  # (there, and he stands still)
 	_steer_goal = spot

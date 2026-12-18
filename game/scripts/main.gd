@@ -438,6 +438,7 @@ func _ready() -> void:
 		player.pet_state = "out"
 		player.pet_hp = 1.0
 	player.auto_forward = args.has("autowalk")
+	Enemy.plates_all = args.has("plates-all")
 	player.auto_sprint = args.has("sprint")
 	if args.has("cam-yaw"):
 		player.cam_yaw = deg_to_rad(float(args["cam-yaw"]))
@@ -2137,6 +2138,20 @@ func _process(_dt: float) -> void:
 			sh.rotation.y = player.rotation.y + PI * (0.65 + 0.5 * i)
 			sh.walking = i == 1
 		player.model.visible = false
+	if args.has("plate-log") and _frame % 30 == 0:
+		# Test: the nameplates shown and how far each is raised to keep clear of the others.
+		var pl := []
+		for e in World.enemies:
+			if e.nameplate and e.nameplate.visible:
+				pl.append("%s %.2f" % [e.kind, e._plate_lift])
+		print("PLATES f%d %s" % [_frame, pl])
+	if args.has("walk-at") and player and _frame == int(args["walk-at"]):
+		player.auto_forward = true                   # test: he sets off from standing (the beast's delay)
+	if args.has("pet-rage") and player and is_instance_valid(player.pet) and _frame == int(args["pet-rage"]):
+		# Test: the beast's enrage at this frame (Beast Master's proc), its look.
+		player.pet._rage_fx_on()
+		player.pet.stats.add_buff("beast_enrage", float(args.get("rage-time", 12.0)), {"damage": 2.0, "attack_speed": 1.5})
+		print("PET RAGE f%d scale %s" % [_frame, player.pet._model.scale])
 	if args.has("heel-log") and player and is_instance_valid(player.pet) and _frame % 15 == 0:
 		# Test: the beast at heel: how far from him, its speed and his, which side.
 		var pv: Vector3 = player.pet.velocity
