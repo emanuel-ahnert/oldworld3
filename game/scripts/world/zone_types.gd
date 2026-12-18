@@ -144,7 +144,7 @@ const TYPES := {
 		"bushes": true, "bush_kind": {"fungus": 0.4, "sickbush": 0.3, "bonepile": 0.18, "cadaver": 0.12}, "bush_density": 1.6, "eyes": false,
 		"graveyards": 6,
 		"farms": 1, "enemies": {"necromancer": 8, "zombie": 12, "ghoul": 10, "skeleton": 12, "death_knight": 4, "abomination": 3},
-		"dungeons": ["mausoleum"],
+		"dungeons": ["necropolis"],     # design/dungeons.md: the vampires' Mausoleum is the Unholy lands' alone
 		"inn": "res://assets/buildings/necrotower.glb", "inn_size": 11.0,     # (a tower: narrow and tall)
 		"houses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/ruinhouse.glb", "res://assets/buildings/bonehut.glb",
 			"res://assets/buildings/plaguechapel.glb", "res://assets/buildings/bonehouse.glb", "res://assets/buildings/gothichouse.glb"],

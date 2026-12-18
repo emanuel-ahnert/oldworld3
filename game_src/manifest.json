@@ -2160,6 +2160,44 @@
           "args": "raw/med/crab2.glb game/assets/creatures/crab.glb 1.6"
         }
       ]
+    },
+    "raw/undead/necropolis3.glb": {
+      "batch": "batch24.sh",
+      "steps": [
+        {
+          "gen3d": "image",
+          "prompt": "3D render of a massive square tomb building of dark grey basalt blocks, symmetrical front view, a solid windowless block with thick sloping walls and a flat stepped roof, a deep doorway in the centre of the front wall closed by heavy green-tarnished bronze doors, a row of carved stone skulls along the lintel above the doors, two squat stone towers at the front corners each topped with a big stone skull, broad stone steps up to the doors, solid weathered stone, game asset, soft studio light",
+          "negative": "flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, landscape, trees, grass, people, cropped, ruined, broken, open doorway, arch, archway, gate, columns, windows, sandstone, yellow, gothic spires",
+          "seed": 2404,
+          "object": true
+        },
+        {
+          "gen3d": "model",
+          "image": "raw/undead/necropolis_2404.image.png",
+          "seed": 11,
+          "faces": 16000,
+          "texture": 2048,
+          "job": "b938f94c73",
+          "server_dir": "2026-12-18/024554-b938f94c73-necropolis3"
+        }
+      ],
+      "post": "tools/pipeline/matte.py to game/assets/buildings/necropolis.glb (necropolis.glb: an open sandstone archway; necropolis2.glb: the same image, seed 7, texture near black)"
+    },
+    "raw/undead/king_skull.glb": {
+      "batch": "batch24.sh",
+      "steps": [
+        {
+          "gen3d": "model",
+          "prompt": "3D render of a human skull with a lower jaw wearing a tall jagged crown of tarnished gold with sharp spikes, yellowed old bone, dark empty eye sockets with a faint green glow, only the crowned skull, side three-quarter view, game asset, soft studio light",
+          "negative": "body, shoulders, torso, base, flat, 2D, multiple, pedestal, cushion",
+          "seed": 2402,
+          "faces": 6000,
+          "texture": 1024,
+          "job": "edaae725ac",
+          "server_dir": "2026-12-18/022404-edaae725ac-3d-render-of-a-human-skull-with-a-lower"
+        }
+      ],
+      "post": "copied to game/assets/characters/skeleton/king_skull.glb"
     }
   }
 }

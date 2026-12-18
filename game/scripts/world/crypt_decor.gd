@@ -32,6 +32,8 @@ var dg: Dungeon
 var _rng: RandomNumberGenerator
 var _stone := SurfaceTool.new()
 var _props := SurfaceTool.new()
+var _glow := SurfaceTool.new()   ## the Necropolis's ritual circles (glowing, unshaded)
+var _glow_used := false
 var _skulls: Array[Transform3D] = []
 var _bones: Array[Transform3D] = []
 var _body := StaticBody3D.new()
@@ -50,12 +52,24 @@ func build(p_dg: Dungeon, rng: RandomNumberGenerator) -> void:
 			_taken.append([Vector2(t.position.x, t.position.z), 0.55])
 	var hub: Vector2 = dg.plan.caves[0].c
 	_taken.append([hub, 1.6])                       # the brazier
-	# The boss chambers: the chest at the far side, the vampire's coffin on its dais beside it.
+	# The boss chambers: the chest at the far side, the vampire's coffin on its dais beside it
+	# (the Necropolis: a necromancer's ritual circle on the floor, the Undead King's throne).
+	var necro := dg.kind == "necropolis"
+	var king_at := dg.king_index()
 	for bi in dg.plan.bosses.size():
 		var c: Dictionary = dg.plan.bosses[bi]
 		var dir: Vector2 = c.dir
 		var side := Vector2(-dir.y, dir.x) * (1.0 if _rng.randf() < 0.5 else -1.0)
 		_taken.append([c.c + dir * (Dungeon.BOSS_R - 2.3), 1.3])
+		if necro:
+			if bi == king_at:
+				var tc: Vector2 = c.c + dir * 2.4 + side * 2.6
+				_king_throne(tc, (c.c - tc).normalized())
+				spots.append(["throne", Vector3(c.c.x, 0, c.c.y), atan2(tc.x - c.c.x, tc.y - c.c.y)])
+			else:
+				_ritual_circle(c.c)
+				spots.append(["circle", Vector3(c.c.x - dir.x * 4.0, 0, c.c.y - dir.y * 4.0), atan2(dir.x, dir.y)])
+			continue
 		var vc: Vector2 = c.c + dir * 2.3 + side * 2.9
 		_vampire_coffin(vc, (dir * 0.6 + side).normalized())
 		var back: Vector2 = (c.c - vc).normalized()
@@ -351,6 +365,67 @@ func _vampire_coffin(c: Vector2, along: Vector2) -> void:
 	_taken.append([c, 1.7])
 
 
+## The Undead King's throne (the Necropolis): dark stone on a dais of two steps, a high back,
+## gold along its top, a cushion of faded purple, skulls on the arms and the back. It faces
+## `face` (the chamber's middle).
+const KING_PURPLE := Color(0.2, 0.08, 0.22)
+const KING_GOLD := Color(0.6, 0.46, 0.16)
+
+
+func _king_throne(c: Vector2, face: Vector2) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, atan2(face.x, face.y)), Vector3(c.x, 0, c.y))
+	box(_stone, xf, Vector3(0, 0.12, 0), Vector3(2.8, 0.24, 2.6))
+	box(_stone, xf, Vector3(0, 0.32, -0.2), Vector3(2.1, 0.16, 2.0))
+	box(_stone, xf, Vector3(0, 0.68, -0.25), Vector3(1.3, 0.56, 1.05))        # the seat
+	box(_stone, xf, Vector3(0, 1.85, -0.7), Vector3(1.45, 2.5, 0.28))         # the back
+	box(_stone, xf, Vector3(0, 3.25, -0.7), Vector3(0.55, 0.3, 0.28))
+	for sx: float in [-1.0, 1.0]:
+		box(_stone, xf, Vector3(sx * 0.66, 1.04, -0.2), Vector3(0.2, 0.18, 1.05))   # the arms
+		box(_stone, xf, Vector3(sx * 0.66, 0.88, 0.25), Vector3(0.16, 0.2, 0.16))
+		box(_stone, xf, Vector3(sx * 0.62, 3.2, -0.7), Vector3(0.22, 0.2, 0.3))     # the back's corners
+		_skull_at(xf, Vector3(sx * 0.66, 1.13, 0.22), 1.0)
+		_skull_at(xf, Vector3(sx * 0.62, 3.3, -0.62), 1.1)
+	_skull_at(xf, Vector3(0, 3.4, -0.62), 1.3)
+	box(_props, xf, Vector3(0, 3.12, -0.55), Vector3(1.5, 0.07, 0.04), KING_GOLD)
+	box(_props, xf, Vector3(0, 0.98, -0.2), Vector3(1.05, 0.05, 0.9), KING_PURPLE)       # the cushion
+	box(_props, xf, Vector3(0, 1.75, -0.555), Vector3(1.0, 1.4, 0.03), KING_PURPLE)
+	_collide_box(c, atan2(face.x, face.y), Vector3(2.8, 1.3, 2.6))
+	_taken.append([c, 2.0])
+
+
+## A necromancer's ritual circle round his spot (the Necropolis): a ring and a five-pointed star
+## glowing green on the floor, a skull at each point, a cold green light over it.
+func _ritual_circle(c: Vector2) -> void:
+	if not _glow_used:
+		_glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_glow_used = true
+	var y: float = dg._floor_y(c, dg.sdf(c)) + 0.015
+	var r := 2.3
+	var n := 40
+	var col := Color(0.55, 1.0, 0.35)
+	for k in n:
+		var a := TAU * (k + 0.5) / n
+		box(_glow, Transform3D(Basis(Vector3.UP, -a), Vector3(c.x + cos(a) * r, y, c.y + sin(a) * r)), Vector3.ZERO, Vector3(0.07, 0.01, TAU * r / n + 0.02), col)
+	var pts: Array[Vector2] = []
+	for k in 5:
+		var a := TAU * k / 5.0 - PI * 0.5
+		pts.append(c + Vector2(cos(a), sin(a)) * (r - 0.05))
+	for k in 5:
+		var a: Vector2 = pts[k]
+		var b: Vector2 = pts[(k + 2) % 5]
+		var m := (a + b) * 0.5
+		var d := b - a
+		box(_glow, Transform3D(Basis(Vector3.UP, atan2(d.x, d.y)), Vector3(m.x, y, m.y)), Vector3.ZERO, Vector3(0.05, 0.01, d.length()), col)
+		var q: Vector2 = c + (a - c) * 1.12
+		_skulls.append(Transform3D(Basis(Vector3.UP, atan2(c.x - q.x, c.y - q.y)), Vector3(q.x, y - 0.015, q.y)))
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 1.4
+	light.omni_range = 6.0
+	light.position = Vector3(c.x, y + 1.2, c.y)
+	add_child(light)
+
+
 func _skull_heap(c: Vector2, n: int) -> void:
 	var y: float = dg._floor_y(c, dg.sdf(c))
 	var layers := [[0.0, 0.32, 6], [0.13, 0.17, 4], [0.26, 0.0, 1]]
@@ -380,6 +455,16 @@ func _finish() -> void:
 	var pm := MeshInstance3D.new()
 	pm.mesh = _props.commit()
 	add_child(pm)
+	if _glow_used:
+		var gm := _glow.commit()
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.vertex_color_use_as_albedo = true
+		var gi := MeshInstance3D.new()
+		gi.mesh = gm
+		gi.material_override = glow
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(gi)
 	for pair in [[_skulls, skull_mesh()], [_bones, bone_mesh()]]:
 		var xs: Array[Transform3D] = pair[0]
 		if xs.is_empty():

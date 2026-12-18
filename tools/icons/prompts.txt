@@ -6,6 +6,7 @@ battle_horn | a curved bronze war horn instrument, its open bell blasting red so
 overwhelm | a battle axe smashing through a cracked round shield, orange background
 thunder_clap | a heavy iron hammer hitting the ground with a ring of crackling thunder and dust, stormy blue-grey background
 charge | a warrior's round shield and sword bursting forward with dust clouds and speed lines, warm amber background
+hamstring | close-up of the back of a muscular lower leg from behind, calf and the tendons behind the knee, a steel blade slicing across them, a fresh red cut, the leg buckling, dark red-brown background
 rend | three deep bleeding claw-like gashes in red flesh with blood dripping down, dark crimson background
 whirlwind | two crossed swords spinning in a fierce whirlwind of steel streaks, grey-blue background
 victory_rush | a raised bloodied sword above a fallen enemy's helmet with a green glow of renewed life, dark green background
@@ -167,6 +168,7 @@ spirit_tap | a single greenish glowing ghostly translucent spectral hand with fa
 calm_mind | a serene closed-eyed meditating face in profile with a soft glowing blue lotus of mana above the head, calm deep blue background
 dark_domain | a ring of swirling violet shadow tendrils spreading outward around a dark hooded silhouette, eerie purple glow, black background
 mass_psychosis | several dark purple skulls screaming in a spreading ring of violet shadow ripples, dark violet background
+aspect_cheetah | a big fierce cheetah face looking straight ahead, golden fur with black spots and black tear lines from the eyes, speed streaks behind it, warm orange-gold background
 bear_trap | a heavy iron bear trap with jagged teeth snapped shut, blood drops, dark brown background
 aimed_shot | a single arrow with a glowing crosshair over its tip, drawn bow, focused, deep blue background
 thrill_of_the_hunt | a hunter sprinting away with wind streaks, a wolf snapping behind, adrenaline, orange-green background

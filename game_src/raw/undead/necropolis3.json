@@ -1,0 +1,15 @@
+{
+  "job": "b938f94c73",
+  "files": [
+    "undead/necropolis3.glb",
+    "undead/necropolis3.preview.png"
+  ],
+  "seed": 11,
+  "timings": {
+    "image-to-3d": 141.5,
+    "preview": 2.2,
+    "export-glb": 14.7,
+    "total": 158.4
+  },
+  "server_dir": "2026-12-18/024554-b938f94c73-necropolis3"
+}

@@ -32,12 +32,12 @@ static func build(parent: Node3D, terrain: Terrain, p_zone: Zone, i: int) -> Dun
 func _make(terrain: Terrain, center: Vector3, yaw: float, seed: int) -> void:
 	position = center
 	rotation.y = yaw
-	if String(zone.dungeons[index].kind) == "mausoleum":
-		# The mausoleum in its big graveyard (Graveyard.build_big, built by the settlement):
-		# the way in is its door.
+	if Dungeon.in_graveyard(String(zone.dungeons[index].kind)):
+		# The mausoleum (the Necropolis's tomb-gate) in its big graveyard (Graveyard.build_big,
+		# built by the settlement): the way in is its door.
 		mouth = Vector3(0, 0, Graveyard.DOOR_Z)
 		# Tall torches with the crypt's green fire left and right of the steps.
-		var kd: Dictionary = Dungeon.KINDS.mausoleum
+		var kd: Dictionary = Dungeon.KINDS[String(zone.dungeons[index].kind)]
 		var basis0 := Basis(Vector3.UP, yaw)
 		for x in [-Graveyard.TORCH_X, Graveyard.TORCH_X]:
 			var lp := Vector3(x, 0, Graveyard.DOOR_Z + 0.3)

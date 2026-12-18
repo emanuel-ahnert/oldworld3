@@ -2,8 +2,8 @@
 
 > The next big feature after 0.14. Implemented so far: the Grassland's **Goblin Lair**, the
 > Unholy lands' **Mausoleum**, the Ancient Desert's **Pyramid Tomb**, the North's **Frozen
-> Halls**, the Desert's **Sunken Palace** and the Mediterranean's **Labyrinth** (one per zone
-> type)
+> Halls**, the Desert's **Sunken Palace**, the Mediterranean's **Labyrinth** and the Undead
+> lands' **Necropolis** (one per zone type)
 > (`game/scripts/world/dungeon.gd`, the entrance in `dungeon_entrance.gd`, the quest in
 > `items/quests.gd`).
 
@@ -96,6 +96,8 @@
   every 10–13 m along the tunnels, the first about 10 m in. The bosses are goblins or brutes.
 
 ## 6. The Mausoleum (Unholy lands)
+
+- The Unholy lands' alone (the Undead lands have the Necropolis, 10b).
 
 - **Outside: a big graveyard** far out (230–380 m from the settlement, on open ground away from
   roads and lakes): 40 × 40 m behind an iron fence (the small graveyards are 20 m), its gate
@@ -260,6 +262,32 @@
   all grey: tools/build_characters.sh), storage jar, horns of consecration, two fresco images.
   Columns, altars, the shafts and the grass are built in code; the crash's sound is synthesized
   (stone_crash).
+
+## 10b. The Necropolis (Undead lands)
+
+- The Undead lands' own: the **vampires and the Mausoleum belong to the Unholy lands alone**;
+  the Undead lands are the necromancers' country (no vampires there, no vampire lords below).
+- **Outside: a city of the dead**, the Mausoleum's big graveyard laid out the same way (far out,
+  its fence and gate, rows of graves, dead trees), with a **great tomb-gate of dark stone** at the
+  back as the entrance (`assets/buildings/necropolis.glb`, game_src/batch24.sh; bronze doors,
+  skulls along the lintel, two towers), small mausoleums and a crypt round it, a yellow-green
+  glow. Skeletons and zombies walk between the graves.
+- **Inside:** the Mausoleum's crypt (cut stone, the dead in the walls), lit by sickly
+  yellow-green flames. Monsters: skeleton warriors, zombies and ghouls, all of champion strength.
+- **Sub-bosses: necromancers**, one in every tomb chamber but the furthest, each standing in a
+  **ritual circle** glowing green on the floor (a ring and a five-pointed star, a skull at
+  each point); they drain life and raise skeletons round the hero.
+- **The end boss: the Undead King**, in the chamber furthest from the hall, before his **throne**
+  (dark stone on a dais, gold along its top, a faded purple cushion, skulls). A giant dead king
+  in old plate edged with gilt, a gold belt and a faded purple mantle, a crowned skull for a
+  head, a sword (cleave, a ground smash, Dark Pact).
+- **His ward:** while any of his necromancers lives he takes no harm, a pale green shell round
+  him (`Dungeon._ward_king`); each necromancer slain weakens it ("…'s ward weakens: 1
+  necromancer still binds it."), and it breaks when the last falls. So the way is: the
+  necromancers first, then the king.
+- The quest: "Clear the Necropolis", every boss (the king too) counted.
+- Test: `--start undead --dungeon` (`--dungeon-boss N`), `--ward-test` strikes the king, kills
+  the necromancers one by one and strikes him again.
 
 ## 11. Technical notes
 

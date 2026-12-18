@@ -355,6 +355,11 @@ func _build_stealth() -> void:
 	_stealth = _top_icon("stealth", Color(0.62, 0.45, 0.9), 12)     # where the crossed swords show in a fight (never both)
 
 
+## Aspect of the Cheetah (hunter): its icon (a cheetah's face) large at the top while it is on:
+## where the crossed swords show, under them in a fight.
+var _cheetah: Control
+
+
 ## Clearcasting (mage): its icon under the crossed swords while the free spell waits, the
 ## seconds left on it; it pops in when it procs.
 var _clearcast: Control
@@ -799,6 +804,8 @@ func _process(_dt: float) -> void:
 		_build_stealth()
 		if player.cls == "mage":
 			_build_clearcast()
+		if player.cls == "hunter":
+			_cheetah = _top_icon("aspect_cheetah", Color(1.0, 0.72, 0.2), 12)
 		_update_quests()
 		if player.cls == "rogue":
 			_build_combo()
@@ -829,6 +836,17 @@ func _process(_dt: float) -> void:
 		_stealth.visible = player.stealthed
 		if _stealth.visible:
 			_stealth.modulate.a = 0.8 + 0.2 * sin(t * 2.5)     # a slow breath
+	if _cheetah:
+		var on := s.has_buff("aspect_cheetah")
+		if on and not _cheetah.visible:
+			_cheetah.pivot_offset = Vector2(42, 42)
+			_cheetah.scale = Vector2(1.4, 1.4)           # switched on: it pops in
+			create_tween().tween_property(_cheetah, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_cheetah.visible = on
+		if on:
+			var top := 74.0 if s.in_combat() else 12.0
+			_cheetah.offset_top = top
+			_cheetah.offset_bottom = top + 84.0
 	if _clearcast:
 		var up := s.has_buff("clearcasting") and float(s.buffs.clearcasting.until) > t
 		if up and not _clearcast.visible:
@@ -862,6 +880,8 @@ func _process(_dt: float) -> void:
 		var qs := player.quests_for(e)
 		_target_quest.text = "\n".join(qs.map(func(q): return Player.quest_line(q)))
 		_target_quest.visible = not qs.is_empty()
+		var all_done := qs.all(func(q): return q[1] >= q[2])
+		_target_quest.add_theme_color_override("font_color", Color(0.44, 0.89, 0.44) if all_done else Color(1.0, 0.82, 0.0))     # (done: green, as in the tooltip)
 	for sl in _slots:
 		var a: Dictionary = sl.a
 		if a.is_empty():

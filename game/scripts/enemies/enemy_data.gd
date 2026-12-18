@@ -304,6 +304,24 @@ const UNDEAD := {
 			"gear/plate_feet": Color(0.22, 0.2, 0.18), "gear/belt_plate": Color(0.2, 0.28, 0.08), "gear/cloth_mantle": Color(0.14, 0.2, 0.07),
 			"gear/plate_head_visor": Color(0.27, 0.25, 0.22), "trousers": Color(0.05, 0.05, 0.05)}},
 	},
+	# The Necropolis's lord (design/dungeons.md): a giant dead king in old plate, a crowned skull
+	# for a head, a sword. Warded while his necromancers live (Dungeon._ward_king).
+	"undead_king": {
+		"name": "Undead King", "types": ["Physical", "Dark"], "resistance": 14, "tier": "elite", "hp": 500, "attack": 16, "magic": 12,
+		"defense": 15, "behavior": "normal", "speed": 6.0, "swing": 2.4, "reach": 1.8, "radius": 0.55, "dodge": 0.0,
+		"model": "humanoid:deathknight", "scale": 1.35, "group": Vector2i(1, 1),
+		"weapon": "sword",
+		"head_model": ["res://assets/characters/skeleton/king_skull.glb", Vector3(0, 0.05, 0.01), Vector3.ZERO, 0.34],
+		"abilities": ["cleave", "troll_smash", "dark_pact"],
+		# Old tarnished plate trimmed with gold, a faded royal purple mantle and sash; the
+		# skin bone-pale where it shows, the crowned skull over the head.
+		"mh_look": {"mh": "male", "mh_skin": Color(0.74, 0.7, 0.6), "mh_eyes": Color(0.5, 1.0, 0.4), "dress": {"shirt": Color(0.05, 0.05, 0.05),
+			"gear/plate_chest": [Color(0.34, 0.33, 0.31), 1, Color(0.62, 0.48, 0.18)], "gear/plate_shoulders": [Color(0.34, 0.33, 0.31), 1, Color(0.62, 0.48, 0.18)],
+			"gear/plate_arms": Color(0.34, 0.33, 0.31), "gear/plate_legs": Color(0.34, 0.33, 0.31),
+			"gear/plate_skirt": [Color(0.34, 0.33, 0.31), 1, Color(0.62, 0.48, 0.18)], "gear/plate_hands": Color(0.28, 0.27, 0.25),
+			"gear/plate_feet": Color(0.28, 0.27, 0.25), "gear/belt_plate": Color(0.55, 0.42, 0.16), "gear/cloth_mantle": Color(0.22, 0.07, 0.24),
+			"gear/sash": Color(0.26, 0.08, 0.28), "trousers": Color(0.05, 0.05, 0.05)}},
+	},
 	# Stitched together from the dead: huge, slow, a smash and a rotting bite.
 	"abomination": {
 		"name": "Abomination", "types": ["Physical", "Dark"], "resistance": 7, "tier": "elite", "hp": 480, "attack": 16, "defense": 12,

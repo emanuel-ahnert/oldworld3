@@ -77,17 +77,23 @@ const TORCH_X := 2.9                 ## the entrance torches, left and right of 
 const DOOR_Z := MAUSOLEUM_Z + MAUSOLEUM_SIZE * 0.5 + 0.6    ## in front of its door, local
 
 
-static func build_big(parent: Node3D, terrain: Terrain, center: Vector3, seed: int) -> Graveyard:
+## The Necropolis's (the Undead lands): the same yard round its great tomb-gate, a city of the
+## dead: small mausoleums and crypts round it instead of crypts alone, a yellow-green glow.
+const NECROPOLIS := "res://assets/buildings/necropolis.glb"
+
+
+static func build_big(parent: Node3D, terrain: Terrain, center: Vector3, seed: int, kind := "mausoleum") -> Graveyard:
 	var g := Graveyard.new()
 	g.name = "BigGraveyard"
 	g._w = BIG
 	g._d = BIG
 	parent.add_child(g)
-	g._make_big(terrain, center, seed)
+	g._make_big(terrain, center, seed, kind)
 	return g
 
 
-func _make_big(terrain: Terrain, center: Vector3, seed: int) -> void:
+func _make_big(terrain: Terrain, center: Vector3, seed: int, kind := "mausoleum") -> void:
+	var necro := kind == "necropolis"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var yaw := atan2(-center.x, -center.z)
@@ -95,12 +101,18 @@ func _make_big(terrain: Terrain, center: Vector3, seed: int) -> void:
 	var at := func(lx: float, lz: float) -> Vector3:
 		return center + basis * Vector3(lx, 0, lz)
 	var mpath := MAUSOLEUM if ResourceLoader.exists(MAUSOLEUM) else CRYPT
-	_put(mpath, terrain, at.call(0.0, MAUSOLEUM_Z), MAUSOLEUM_SIZE, yaw, false, true)
+	var myaw := yaw
+	if necro and ResourceLoader.exists(NECROPOLIS):
+		mpath = NECROPOLIS
+	_put(mpath, terrain, at.call(0.0, MAUSOLEUM_Z), MAUSOLEUM_SIZE, myaw, false, true)
+	var k := 0
 	for c: Vector2 in [Vector2(-13.5, -11.0), Vector2(13.5, -11.0), Vector2(-13.5, 7.0)]:
-		_put(CRYPT, terrain, at.call(c.x, c.y), 7.5, yaw + (PI / 2 if c.x < 0 else -PI / 2) * (0.0 if c.y < 0 else 1.0), false, true)
+		var small := CRYPT if not necro or k == 1 else MAUSOLEUM      # (the Necropolis: small mausoleums too)
+		_put(small, terrain, at.call(c.x, c.y), 7.5, yaw + (PI / 2 if c.x < 0 else -PI / 2) * (0.0 if c.y < 0 else 1.0), false, true)
+		k += 1
 	for gl in [Vector2(0.0, DOOR_Z + 1.0), Vector2(-10.0, 4.0), Vector2(10.0, -2.0)]:
 		var glow := OmniLight3D.new()
-		glow.light_color = Color(0.45, 1.0, 0.55)
+		glow.light_color = Color(0.75, 1.0, 0.4) if necro else Color(0.45, 1.0, 0.55)
 		glow.light_energy = 0.7
 		glow.omni_range = 10.0
 		add_child(glow)

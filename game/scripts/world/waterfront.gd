@@ -6,9 +6,15 @@ extends RefCounted
 const STONE_LANDS := ["mediterranean", "desert", "ancient"]
 const WOOD := Color(0.66, 0.6, 0.53)        # (tints over the grey boards: old, sun-bleached)
 const WOOD_DARK := Color(0.42, 0.36, 0.3)
+const BARK := Color(0.9, 0.86, 0.8)         # (over the oak bark, already dark)
 const STONE := Color(0.96, 0.9, 0.8)
 
 static var _mats := {}
+## Timber mapped along its grain (the bridges): set before _quad/_box, their faces get UVs with
+## the texture's grain (planks.png: along u; bark: along v) along this; ZERO: no UVs (triplanar).
+static var _grain := Vector3.ZERO
+static var _grain_v := false
+const GRAIN_TILE := Vector2(2.4, 3.7)       # (m a tile: along the grain, across it; planks ~22 cm)
 
 
 static func _mat(kind: String) -> StandardMaterial3D:
@@ -29,6 +35,10 @@ static func _mat(kind: String) -> StandardMaterial3D:
 			m.albedo_texture = load("res://assets/wood/planks.png")
 			m.uv1_triplanar = true
 			m.uv1_scale = Vector3(0.42, 0.42, 0.42)
+		elif kind == "planks_uv":
+			m.albedo_texture = load("res://assets/wood/planks.png")       # (UVs along the grain: _grain)
+		elif kind == "bark":
+			m.albedo_texture = load("res://assets/wood/oak.png")          # (whole trunks: the piles)
 		elif kind == "sail":
 			m.roughness = 1.0
 		_mats[kind] = m
@@ -40,9 +50,21 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 	var n := (b - a).cross(d - a).normalized()
 	if out != Vector3.ZERO and n.dot(out) < 0.0:
 		n = -n
+	var g := Vector3.ZERO
+	var t := Vector3.ZERO
+	if _grain != Vector3.ZERO:
+		g = _grain - n * _grain.dot(n)            # (the grain in the face's plane; end grain: across)
+		if g.length() < 0.2:
+			g = n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT)
+		g = g.normalized()
+		t = n.cross(g)
 	for v in [a, b, c, a, c, d]:
 		st.set_color(col)
 		st.set_normal(n)
+		if g != Vector3.ZERO:
+			var along: float = v.dot(g) / GRAIN_TILE.x
+			var across: float = v.dot(t) / GRAIN_TILE.y
+			st.set_uv(Vector2(across, along) if _grain_v else Vector2(along, across))
 		st.add_vertex(v)
 
 
@@ -52,6 +74,21 @@ static func _box(st: SurfaceTool, c: Vector3, u: Vector3, v: Vector3, w: Vector3
 		_quad(st, c + u * s - v - w, c + u * s + v - w, c + u * s + v + w, c + u * s - v + w, col, u * s)
 		_quad(st, c + v * s - u - w, c + v * s + u - w, c + v * s + u + w, c + v * s - u + w, col, v * s)
 		_quad(st, c + w * s - u - v, c + w * s + u - v, c + w * s + u + v, c + w * s - u + v, col, w * s)
+
+
+## A log standing from `bottom` to `top` (a trunk cut to length), `sides` faces round, the bark's
+## grain up it.
+static func _log(st: SurfaceTool, bottom: Vector3, top: Vector3, r: float, col: Color, sides := 8) -> void:
+	_grain = Vector3.UP
+	_grain_v = true
+	for k in sides:
+		var a0 := TAU * k / sides
+		var a1 := TAU * (k + 1) / sides
+		var o0 := Vector3(cos(a0), 0, sin(a0)) * r
+		var o1 := Vector3(cos(a1), 0, sin(a1)) * r
+		_quad(st, bottom + o0, bottom + o1, top + o1, top + o0, col, (o0 + o1).normalized())
+		_quad(st, top + o0, top + o1, top, top, col.lightened(0.15), Vector3.UP)        # (the sawn top, paler)
+	_grain_v = false
 
 
 static func _add(parent: Node3D, st: SurfaceTool, kind: String, collide: bool, name: String) -> MeshInstance3D:
@@ -141,10 +178,18 @@ static func bridge(parent: Node3D, b: Dictionary, land: String) -> void:
 		var up_a := Vector3(0, ya, 0)
 		var up_b := Vector3(0, yb, 0)
 		var plank := WOOD.lightened(0.1 * float(i % 3) / 2.0) if not stone else STONE.lightened(0.04)
+		if not stone:
+			_grain = va                            # (the deck's planks lie across it)
 		_quad(st, pa - va * hw + up_a, pb - vb * hw + up_b, pb + vb * hw + up_b, pa + va * hw + up_a, plank, Vector3.UP)
+		if not stone:
+			_grain = pb - pa                       # (the stringers along its sides)
 		for sg: float in [-1.0, 1.0]:
 			_quad(st, pa + va * hw * sg + up_a, pb + vb * hw * sg + up_b, pb + vb * hw * sg + Vector3(0, ub, 0), pa + va * hw * sg + Vector3(0, ua, 0), col, va * sg)
+		if not stone:
+			_grain = va
 		_quad(st, pa - va * hw + Vector3(0, ua, 0), pb - vb * hw + Vector3(0, ub, 0), pb + vb * hw + Vector3(0, ub, 0), pa + va * hw + Vector3(0, ua, 0), col.darkened(0.25), Vector3.DOWN)
+		if not stone:
+			_grain = pb - pa                       # (the rails along it)
 		# Parapets (stone) or a top rail (timber), along each side.
 		for sg: float in [-1.0, 1.0]:
 			var ea := pa + va * (hw - 0.15) * sg
@@ -158,7 +203,10 @@ static func bridge(parent: Node3D, b: Dictionary, land: String) -> void:
 	if not stone:
 		# Rail posts every ~2 m; at every joint between pieces a pair of piles down into the bed
 		# and a beam across under the deck.
+		var logs := SurfaceTool.new()
+		logs.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var posts := maxi(2, roundi(total / 2.0))
+		_grain = Vector3.UP                        # (the posts: grain up them)
 		for k in posts + 1:
 			var d := total * k / posts
 			var P: Array = at.call(d)
@@ -172,8 +220,12 @@ static func bridge(parent: Node3D, b: Dictionary, land: String) -> void:
 			var g := terrain.height_at(p3.x, p3.z) if terrain else level - 1.0
 			var bottom := minf(g, level) - 1.2
 			for sg: float in [-1.0, 1.0]:
-				_box(st, p3 + (P[2] as Vector3) * (hw - 0.25) * sg + Vector3(0, (y - 0.3 + bottom) * 0.5, 0), (P[1] as Vector3) * 0.16, (P[2] as Vector3) * 0.16, Vector3(0, (y - 0.3 - bottom) * 0.5, 0), WOOD_DARK)
+				# The piles: whole trunks, cut off under the beam.
+				var foot := p3 + (P[2] as Vector3) * (hw - 0.25) * sg
+				_log(logs, foot + Vector3(0, bottom, 0), foot + Vector3(0, y - 0.3, 0), 0.19, BARK)
+			_grain = P[2]                          # (the cross-beam: grain across the bridge)
 			_box(st, p3 + Vector3(0, y - 0.42, 0), (P[1] as Vector3) * 0.14, (P[2] as Vector3) * (hw + 0.1), Vector3(0, 0.12, 0), WOOD_DARK)
+		_add(parent, logs, "bark", true, "BridgePiles")
 	else:
 		# The piers between the arches, from the riverbed up into the deck, cutwaters to the flow.
 		for j in range(1, joints.size() - 1):
@@ -183,7 +235,8 @@ static func bridge(parent: Node3D, b: Dictionary, land: String) -> void:
 			var bottom := minf(g, level) - 1.0
 			var y: float = deck.call(joints[j]) - thick
 			_box(st, p3 + Vector3(0, (y + bottom) * 0.5, 0), (P[1] as Vector3) * 0.6, (P[2] as Vector3) * (hw + 0.1), Vector3(0, (y - bottom) * 0.5, 0), STONE.darkened(0.05))
-	_add(parent, st, "stone" if stone else "wood", true, "Bridge")
+	_grain = Vector3.ZERO
+	_add(parent, st, "stone" if stone else "planks_uv", true, "Bridge")
 
 
 ## A harbour town's pier (terrain.harbor): planks on posts from the beach out into the sea, a

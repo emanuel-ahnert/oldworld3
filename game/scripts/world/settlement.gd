@@ -306,8 +306,8 @@ func build(zone: Zone, seed: int) -> void:
 		Graveyard.build(self, terrain, zone.graveyards[i], seed + 300 + i)
 	for i in zone.dungeons.size():
 		Zone.breathe()
-		if zone.dungeons[i].kind == "mausoleum":
-			Graveyard.build_big(self, terrain, zone.dungeons[i].pos, seed + 360 + i)
+		if Dungeon.in_graveyard(zone.dungeons[i].kind):
+			Graveyard.build_big(self, terrain, zone.dungeons[i].pos, seed + 360 + i, zone.dungeons[i].kind)
 		DungeonEntrance.build(self, terrain, zone, i)
 	for i in zone.farms.size():
 		Zone.breathe()

@@ -46,6 +46,24 @@ const KINDS := {
 		"ambient": Color(0.42, 0.48, 0.58), "fog": Color(0.015, 0.025, 0.03),
 		"front": Graveyard.DOOR_Z + 4.0,
 	},
+	# The Undead lands' (design/dungeons.md): under the great tomb-gate of a city of the dead, a
+	# built crypt like the Mausoleum's lit by sickly yellow-green flames; skeletons and the walking
+	# dead; a necromancer at a ritual circle in every tomb chamber but the furthest, where the
+	# Undead King sits on his throne, warded while his necromancers live.
+	"necropolis": {
+		"name": "Necropolis", "type": "undead",
+		"mobs": {"skeleton": 0.4, "zombie": 0.3, "ghoul": 0.3},
+		"bosses": ["necromancer"],
+		"boss_names": ["Morthis", "Velgar", "Xaroth", "Sepulchrus", "Ombrecht", "Kadavar", "Nethrel", "Mordaunt", "Vosk", "Ilgrim"],
+		"boss_titles": ["the Gravecaller", "Bonebinder", "of the Black Rites", "the Embalmer", "Deathspeaker", "the Pale Hand", "Corpsewright", "the Withered"],
+		"king": "undead_king",
+		"king_names": ["Aldric", "Ostrogar", "Haldane", "Vorthamund", "Ceolric", "Baldemar", "Theodemir", "Gundahar"],
+		"king_titles": ["the Undying King", "King under the Earth", "the Crowned Dead", "Lord of the Necropolis", "the Hollow King", "King of Bones"],
+		"straight": true, "stone": true,
+		"flame": [Color(0.86, 1.0, 0.45), Color(0.4, 0.55, 0.1)], "light": Color(0.82, 0.9, 0.62),
+		"ambient": Color(0.46, 0.48, 0.4), "fog": Color(0.025, 0.03, 0.015),
+		"front": Graveyard.DOOR_Z + 4.0,
+	},
 	# The Ancient Desert's (design/dungeons.md): inside the great pyramid of the zone's first
 	# pyramid group, a tomb of painted sandstone: straight corridors with flat ceilings, walls of
 	# big blocks with a band of painted hieroglyphs, a blue ceiling with golden stars; mummies,
@@ -181,8 +199,8 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 				var c: Vector3 = landmarks[0]
 				out.append({"kind": k, "pos": c, "yaw": atan2(-c.x, -c.z)})
 			continue
-		# The Mausoleum's big graveyard (40 m) further out, on more open ground.
-		var big := k == "mausoleum"
+		# The Mausoleum's and the Necropolis's big graveyard (40 m) further out, on more open ground.
+		var big := in_graveyard(k)
 		for tries in 1500:
 			var a := rng.randf() * TAU
 			var d := (rng.randf_range(230.0, 380.0) if big else rng.randf_range(150.0, 350.0)) * Terrain.SIZE / 1024.0      # (spread with the zone: set for 1024 m)
@@ -545,6 +563,25 @@ func setup(p_zone: Zone, p_index: int) -> void:
 ## The name shown on entering and in the quest.
 static func title(p_kind: String) -> String:
 	return String(KINDS.get(p_kind, KINDS.goblin_lair).name)
+
+
+## Whether a kind's entrance stands in a big graveyard (Graveyard.build_big): the Mausoleum's
+## and the Necropolis's.
+static func in_graveyard(p_kind: String) -> bool:
+	return p_kind in ["mausoleum", "necropolis"]
+
+
+## The boss chamber of a kind with a king (the Necropolis): the one furthest from the hall;
+## -1 for the others.
+func king_index() -> int:
+	if not KINDS.get(kind, {}).has("king") or plan.bosses.is_empty():
+		return -1
+	var hub: Vector2 = plan.caves[0].c
+	var best := 0
+	for bi in plan.bosses.size():
+		if (plan.bosses[bi].c as Vector2).distance_to(hub) > (plan.bosses[best].c as Vector2).distance_to(hub):
+			best = bi
+	return best
 
 
 # --- building -----------------------------------------------------------------------------
@@ -1509,12 +1546,16 @@ func _build_monsters() -> void:
 	# Names and titles drawn without repeats (a lair had two bosses "the Fat").
 	var names: Array = info.boss_names.duplicate()
 	var titles: Array = info.boss_titles.duplicate()
+	var king_at := king_index()
 	for bi in plan.bosses.size():
 		var c: Dictionary = plan.bosses[bi]
 		var dir: Vector2 = c.dir
 		var name := "%s %s" % [names.pop_at(rng.randi() % names.size()), titles.pop_at(rng.randi() % titles.size())]
 		var mod: String = MODIFIERS[rng.randi() % MODIFIERS.size()]
 		var bk: String = info.bosses[rng.randi() % info.bosses.size()]
+		if bi == king_at:
+			bk = info.king
+			name = "%s %s" % [info.king_names[rng.randi() % info.king_names.size()], info.king_titles[rng.randi() % info.king_titles.size()]]
 		if OS.get_cmdline_user_args().has("--dungeon"):
 			print("BOSS %d: %s (%s, %s)" % [bi, name, mod, bk])      # test (--dungeon)
 		var boss: Enemy = null
@@ -1535,6 +1576,8 @@ func _build_monsters() -> void:
 		ch.rotation.y = atan2(-dir.x, -dir.y)            # its front (+Z) toward the tunnel
 		add_child(ch)
 		chests.append(ch)
+	if king_at >= 0 and bosses[king_at] != null:
+		_ward_king(bosses[king_at])
 	# Now and then a chest at the back of a dead-end grotto (not locked: its group guards it).
 	var sides: Array = plan.get("sides", [])
 	for si in sides.size():
@@ -1549,6 +1592,68 @@ func _build_monsters() -> void:
 		ch.rotation.y = atan2(-dir.x, -dir.y)
 		add_child(ch)
 		chests.append(ch)
+
+
+## The Undead King's ward: while any of his necromancers (the other bosses) lives he takes no
+## harm, a pale green shell round him; it breaks when the last of them falls.
+const WARD_COLOR := Color(0.55, 1.0, 0.45)
+
+
+func _ward_king(king: Enemy) -> void:
+	var guards := bosses.filter(func(b): return b != null and b != king and not b.stats.dead)
+	if guards.is_empty():
+		return
+	king.stats.immune_until = 1e12
+	var shell := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.9
+	sm.height = 4.2
+	shell.mesh = sm
+	shell.position.y = 1.9
+	shell.material_override = _ward_material()
+	shell.name = "Ward"
+	king.add_child(shell)
+	king.set_meta("ward", shell)
+	for g: Enemy in guards:
+		g.stats.died.connect(func(_k): _ward_check(king), CONNECT_ONE_SHOT)
+
+
+static var _ward_mat: ShaderMaterial
+
+
+## The ward's shell: clear in the middle, glowing at its rim, slowly rippling.
+static func _ward_material() -> ShaderMaterial:
+	if _ward_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+uniform vec3 color : source_color;
+void fragment() {
+	float rim = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float ripple = 0.75 + 0.25 * sin(UV.y * 40.0 - TIME * 2.0 + sin(UV.x * 25.0 + TIME) * 1.5);
+	ALBEDO = color;
+	ALPHA = clamp(pow(rim, 2.5) * 0.9 * ripple + 0.03, 0.0, 1.0);
+}
+"""
+		_ward_mat = ShaderMaterial.new()
+		_ward_mat.shader = sh
+		_ward_mat.set_shader_parameter("color", WARD_COLOR)
+	return _ward_mat
+
+
+func _ward_check(king: Enemy) -> void:
+	if not is_instance_valid(king) or king.stats.dead:
+		return
+	var left := bosses.filter(func(b): return b != null and b != king and not b.stats.dead).size()
+	if World.player == null:
+		return
+	if left > 0:
+		World.player.message.emit("%s's ward weakens: %d necromancer%s still bind%s it." % [king.stats.display_name, left, "s" if left > 1 else "", "" if left > 1 else "s"])
+		return
+	king.stats.immune_until = 0.0
+	if king.has_meta("ward"):
+		(king.get_meta("ward") as Node).queue_free()
+	World.player.message.emit("The ward round %s breaks!" % king.stats.display_name)
 
 
 ## A group near a boss chamber (within its radius + PATROL_NEAR) patrols out of it: back and

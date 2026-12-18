@@ -689,6 +689,10 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 		var wp := _weapon_path(String(data.get("weapon", "")))
 		if data.has("weapon") and ResourceLoader.exists(wp):
 			ml["weapon"] = wp
+		if data.get("shield", false):
+			ml["shield"] = "res://assets/weapons/shield.glb"
+		if data.has("head_model"):
+			ml["head_model"] = data.head_model
 		return ml
 	var dir := "res://assets/characters/%s/" % outfit
 	var cfg := {"pick": [1, 1, 1, 1, 1], "outfit": dir + outfit}
@@ -701,7 +705,7 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 		cfg.weapon = w
 	if data.get("shield", false):
 		cfg.shield = "res://assets/weapons/shield.glb"
-	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint", "head_model", "bones"]:
+	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint", "head_model", "head_metal", "bones"]:
 		if data.has(k):
 			cfg[k] = data[k]
 	if data.has("head_tint"):
@@ -2306,8 +2310,8 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		print("DMG %d %s t=%.2f" % [amount, "white" if stats.last_hit_auto else "yellow", Combatant.now()])      # test
 	_last_hurt = Combatant.now()
 	if modifier == "Thorned" and source and source.body is Player and source.body.global_position.distance_to(global_position) < 4.0:
-		# Thorns: 15% of melee damage goes back to the attacker.
-		source.take_damage(maxi(1, amount * 15 / 100), false, stats)
+		# Thorns: 6% of melee damage goes back to the attacker.
+		source.take_damage(maxi(1, amount * 6 / 100), false, stats)
 	_flinch = 1.0
 	World.float_text(text_point(), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
 	if state == State.IDLE:
@@ -2443,7 +2447,7 @@ var pet_order: Enemy                ## a pet: the foe Pet Attack sent it at (til
 const PET_ATTACK_SPEED := 1.5
 ## A beast's damage, always (Combatant.damage_bonus: a base factor; buffs such as Beast Master's
 ## enrage multiply on top of it, never added to it).
-const PET_DAMAGE := 1.5
+const PET_DAMAGE := 1.05               ## (1.5, then -30%)
 ## Beast Master (hunter passive, level 10): each of the beast's hits has BEAST_RAGE_CHANCE to
 ## enrage it for BEAST_RAGE_TIME s (another +50% attack speed, double damage); it takes
 ## BEAST_GUARD times the damage, always.
@@ -2652,6 +2656,9 @@ func _mc_move(dt: float, t: float) -> Array:
 			_foe = null
 			_pet_foe_was = null
 	var run: float = data.speed * stats.move_factor() * (PET_SPEED if pet_of else 1.0)
+	if pet_of and _foe == null:
+		return _pet_heel(run)
+	_pet_fought = _foe != null
 	if _foe == null:
 		var to := controller.global_position - global_position
 		to.y = 0.0
@@ -2675,6 +2682,36 @@ func _mc_move(dt: float, t: float) -> Array:
 		_swing_at = t + stats.swing_time / stats.buff_mult("attack_speed")
 		_mc_attack(_foe)
 	return [Vector3.ZERO, 0.0]
+
+
+## A beast at heel: it keeps to a spot beside the hunter, a little behind him (PET_HEEL_SIDE m to
+## his left or right: a new side, at random, after every fight), at his own speed plus what
+## closes the gap, so it walks along with him instead of running up, stopping and running again.
+const PET_HEEL_SIDE := 1.8
+const PET_HEEL_BACK := 0.7
+var _pet_side := 1.0
+var _pet_fought := false
+
+
+func _pet_heel(run: float) -> Array:
+	if _pet_fought:
+		_pet_fought = false
+		_pet_side = -1.0 if randf() < 0.5 else 1.0
+	var hb := controller.global_basis
+	var spot := controller.global_position + hb.x * _pet_side * PET_HEEL_SIDE + hb.z * PET_HEEL_BACK
+	var to := spot - global_position
+	to.y = 0.0
+	var d := to.length()
+	var hv := Vector3(controller.velocity.x, 0.0, controller.velocity.z)
+	if hv.length() < 0.3 and d < 0.6:
+		return [Vector3.ZERO, 0.0]                  # (there, and he stands still)
+	_steer_goal = spot
+	# His velocity and a pull toward the spot: a little ahead of it, it slows (not turning back).
+	var v := hv + to / maxf(d, 0.001) * maxf(d - 0.2, 0.0) * 2.5
+	var speed := minf(v.length(), run * (1.3 if d > 10.0 else 1.0))
+	if speed < 0.2:
+		return [Vector3.ZERO, 0.0]
+	return [v.normalized(), speed]
 
 
 func _mc_attack(foe: Enemy) -> void:

@@ -113,8 +113,8 @@ func build(cfg: Dictionary) -> void:
 		var att := _attach("Head", String(hm[0]), hm[1], hm[2], float(hm[3]))
 		if att:
 			_held["head_model"] = att
-			if cfg.get("bones", false):
-				_matte_bone(att)
+			if cfg.get("bones", false) and not cfg.get("head_metal", false):
+				_matte_bone(att)          # (head_metal: the Undead King's crown keeps its gold's shine)
 			if _layers.has("hair"):
 				(_layers["hair"] as MeshInstance3D).visible = false
 	if cfg.has("weapon"):
@@ -237,6 +237,13 @@ func _build_mh(cfg: Dictionary) -> void:
 	_mesh.sorting_use_aabb_center = false       # (see-through: drawn before the parts, set_dress)
 	_skel.skeleton_updated.connect(_staff_update)     # (the staff's hold every frame: it never ran on these bodies)
 	set_dress(cfg.get("dress", {}))
+	if cfg.has("head_model"):
+		# A head of its own worn over the body's (the Undead King's crowned skull), like the
+		# base body's (build).
+		var hm: Array = cfg.head_model
+		var att := _attach("Head", String(hm[0]), hm[1], hm[2], float(hm[3]))
+		if att:
+			_held["head_model"] = att
 	if cfg.has("weapon"):
 		equip_model("weapon", cfg.weapon, cfg.get("weapon_rot", Vector3(90, 0, 0)))
 	for key in ["shield", "bow", "offhand"]:

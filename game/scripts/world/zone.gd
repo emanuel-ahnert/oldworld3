@@ -93,7 +93,7 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 		clearings.append_array(Farm.clearings(f))
 	for dg in dungeons:
 		clearings.append(dg.pos)
-		if dg.kind == "mausoleum":
+		if Dungeon.in_graveyard(dg.kind):
 			# The big graveyard: four more clearings round the middle (each Graveyard.CLEARING m).
 			for k in 4:
 				var a := TAU * (k + 0.5) / 4.0

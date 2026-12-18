@@ -337,13 +337,38 @@ func _ready() -> void:
 		# Test: beside the Mausoleum's big graveyard, outside its fence (the zombies inside must
 		# go out by the gate); --gy-side x,z local (+Z the gate).
 		for dg: Dictionary in first.dungeons:
-			if dg.kind == "mausoleum":
+			if Dungeon.in_graveyard(dg.kind):
 				var gs: PackedStringArray = String(args.get("gy-side", "27,4")).split(",")
 				var at: Vector3 = Vector3(dg.pos) + Basis(Vector3.UP, float(dg.yaw)) * Vector3(float(gs[0]), 0, float(gs[1]))
 				start = Vector3(at.x + first.position.x, 0, at.z + first.position.z)
 				face = float(dg.yaw) - PI / 2
 				print("GRAVEYARD at %s" % Vector3(dg.pos).snapped(Vector3.ONE))
 				break
+	if args.has("at-bridge"):
+		# Test: on the road short of the nearest timber bridge (the start zone's, else a zone
+		# round it: built now), looking along it.
+		var bz: Zone = null
+		var c0 := zones.cell_of(start)
+		for r in 3:
+			for dx in range(-r, r + 1):
+				for dz in range(-r, r + 1):
+					if bz == null and maxi(absi(dx), absi(dz)) == r:
+						var zz := zones.ensure(c0 + Vector2i(dx, dz))
+						if not zz.terrain.bridges.is_empty() and zz.type not in Waterfront.STONE_LANDS:
+							bz = zz
+		if bz == null:
+			print("AT-BRIDGE: none near")
+		else:
+			first = bz
+			var bd: Dictionary = first.terrain.bridges[0]
+			var bpath: PackedVector2Array = bd.path
+			var bp: Vector2 = bd.pos
+			var dir := (bpath[bpath.size() - 1] - bpath[0]).normalized()
+			var off := float(str(args["at-bridge"])) if str(args["at-bridge"]).is_valid_float() else 4.0
+			var s0 := bpath[0] - dir * off        # (on the road, short of its first end)
+			start = Vector3(s0.x + first.position.x, 0, s0.y + first.position.z)
+			face = atan2(-dir.x, -dir.y)          # (units face -Z)
+			print("BRIDGE at %s, %d bridges" % [bp, first.terrain.bridges.size()])
 	if args.has("to-north"):
 		# Test: 40 m in front of the start zone's north crossing, running north through it.
 		for c in first.terrain.crossings:
@@ -408,6 +433,10 @@ func _ready() -> void:
 	player.leveled_up.connect(func(_l): Game.write_save(player))
 	player.saved_point.connect(func(): Game.write_save(player))
 	print("enemies: %d" % World.enemies.size())
+	if args.has("pet") and EnemyData.KINDS.has(String(args.pet)):
+		player.pet_kind = String(args.pet)           # test: a hunter's beast of this kind, out
+		player.pet_state = "out"
+		player.pet_hp = 1.0
 	player.auto_forward = args.has("autowalk")
 	player.auto_sprint = args.has("sprint")
 	if args.has("cam-yaw"):
@@ -2108,6 +2137,25 @@ func _process(_dt: float) -> void:
 			sh.rotation.y = player.rotation.y + PI * (0.65 + 0.5 * i)
 			sh.walking = i == 1
 		player.model.visible = false
+	if args.has("heel-log") and player and is_instance_valid(player.pet) and _frame % 15 == 0:
+		# Test: the beast at heel: how far from him, its speed and his, which side.
+		var pv: Vector3 = player.pet.velocity
+		var rel := player.global_basis.inverse() * (player.pet.global_position - player.global_position)
+		print("HEEL f%d dist %.2f side %.2f back %.2f pet %.2f hero %.2f" % [_frame, rel.length(), rel.x, rel.z, Vector2(pv.x, pv.z).length(), Vector2(player.velocity.x, player.velocity.z).length()])
+	if args.has("ward-test") and World.dungeon and player and _frame in [150, 170, 190, 210]:
+		# Test: the Necropolis's bosses struck one by one (the king last); the king's ward and health.
+		var ki: int = World.dungeon.king_index()
+		var order: Array = range(World.dungeon.bosses.size()).filter(func(i): return i != ki) + [ki]
+		var step: int = [150, 170, 190, 210].find(_frame)
+		if step < order.size() and World.dungeon.bosses[order[step]] != null:
+			var b: Enemy = World.dungeon.bosses[order[step]]
+			var king: Enemy = World.dungeon.bosses[ki]
+			var before := king.stats.hp
+			king.stats.take_damage(100, false, player.stats)
+			print("WARD f%d king immune %s, hit for 100: hp %d -> %d" % [_frame, king.stats.immune_until > Combatant.now(), before, king.stats.hp])
+			if b != king:
+				b.stats.take_damage(b.stats.hp + 1000, false, player.stats)
+				print("WARD killed %s" % b.stats.display_name)
 	if args.has("swarm-test") and player and _frame == 60:
 		# Test: a bat swarm 4 m in front of the hero; at frame 150 half of the bats drop.
 		var sw := BatSwarm.new()
@@ -2179,8 +2227,16 @@ func _process(_dt: float) -> void:
 			var at := c.split("@")
 			if at.size() == 2 and _frame == int(at[1]):
 				player.loadout[0] = at[0]
+				if args.has("rage"):
+					player.stats.rage = float(args.rage)     # test: rage for the cast
+				if player.target:
+					var tdir: Vector3 = player.target.global_position - player.global_position
+					player.rotation.y = atan2(-tdir.x, -tdir.z)   # test: turn to the target first
 				player.use_ability(1)
 				print("CAST %s at f%d: '%s' energy %d gcd %.2f" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0])), player.stats.energy, player.gcd_until - Combatant.now()])
+				if player.target:
+					var ts: Combatant = player.target.stats
+					print("CAST target %s: slow %s x%.2f for %.1f s" % [player.target.name, ts.slow_name, ts.slow_factor, ts.slow_until - Combatant.now()])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \

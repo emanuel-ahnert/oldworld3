@@ -120,15 +120,17 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 		for e in pigs:
 			e.group = pigs
 		groups.append({"kind": "pig", "pos": pc, "members": pigs})
-	# Zombies and ghouls among the graves of the Mausoleum's big graveyard.
+	# Zombies and ghouls among the graves of the Mausoleum's big graveyard (the Necropolis's:
+	# skeletons and zombies).
 	for dg in zone.dungeons:
-		if dg.kind != "mausoleum":
+		if not Dungeon.in_graveyard(dg.kind):
 			continue
+		var necro: bool = dg.kind == "necropolis"
 		var gb := Basis(Vector3.UP, float(dg.yaw))
 		for h: Vector2 in Graveyard.big_haunts():
 			var hp: Vector3 = Vector3(dg.pos) + gb * Vector3(h.x, 0, h.y)
 			hp.y = terrain.height_at(hp.x, hp.z)
-			_spawn_group("ghoul" if rng.randf() < 0.4 else "zombie", hp, Vector2(hp.x, hp.z).length(), rng, terrain)
+			_spawn_group(("skeleton" if rng.randf() < 0.5 else "zombie") if necro else ("ghoul" if rng.randf() < 0.4 else "zombie"), hp, Vector2(hp.x, hp.z).length(), rng, terrain)
 	if OS.get_cmdline_user_args().has("--spawn-report"):
 		var near := 0
 		var elite_d := 1e9
@@ -530,7 +532,7 @@ func _member_kind(kind: String, i: int, rng: RandomNumberGenerator) -> String:
 func _near_dungeon(x: float, z: float) -> bool:
 	if zone.farms.any(func(f): return Vector2(x - f.pos.x, z - f.pos.z).length() < Farm.CLEAR):
 		return true                       # (and no camps on a farm)
-	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < (45.0 if dg.kind == "mausoleum" else 35.0))
+	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < (45.0 if Dungeon.in_graveyard(dg.kind) else 35.0))
 
 
 ## A small camp: a fire ring, and for bandits a tent and crates.

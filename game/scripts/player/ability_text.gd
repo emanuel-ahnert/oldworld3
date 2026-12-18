@@ -20,9 +20,10 @@ const TEXT := {
 	"hunter:Multishot": "Instant, 5–30 m, 3 charges (one back every 6 s): three arrows at once, at the target and the two enemies nearest it, Physical damage (power 40{phys:40}) each",
 	"hunter:Raptor Strike": "Instant, melee: a blow with your main-hand weapon, 20% stronger than a swing, with +10% critical hit chance and critical hits 30% harder. The target is rooted for 2 s",
 	"hunter:Mongoose Bite": "Instant, melee: strike with your main-hand and off-hand weapons at once (the main hand only without an off-hand weapon). Then your melee attacks are 20% faster for 5 s",
+	"hunter:Aspect of the Cheetah": "Instant, no mana: until you use it again, you move 40% faster and sprinting uses only 10% of the stamina. But every hit you take dazes you (half speed for 4 s)",
 	"hunter:Bear Trap": "Instant, 30 s cooldown: set steel jaws on the ground at your feet. The first enemy to step in is held in place for 6 s while it bleeds Physical damage (power 60{phys:60} every 3 s, twice). The trap waits 60 s; one at a time",
 	"hunter:Aimed Shot": "Cast 2 s, 5–30 m, 12 s cooldown: a carefully aimed arrow, Physical damage (power 100{phys:100}), twice a Steady Shot's",
-	"hunter:Tame Beast": "Cast 5 s, 30 m: tame a wild beast (a wolf, boar, bear, spider, scorpion, scarab, snake, crab or gryphon of your level or below) to fight at your side. It follows you everywhere, attacks the enemies fighting you (your target first, else the one nearest you), hitting 50% harder and attacking and running 50% faster than in the wild, and grows with your level and the stats of your gear. Out of combat it heals 10% of its health a second. You can have one beast at a time",
+	"hunter:Tame Beast": "Cast 5 s, 30 m: tame a wild beast (a wolf, boar, bear, spider, scorpion, scarab, snake, crab or gryphon of your level or below) to fight at your side. It follows you everywhere, attacks the enemies fighting you (your target first, else the one nearest you), hitting 5% harder and attacking and running 50% faster than in the wild, and grows with your level and the stats of your gear. Out of combat it heals 10% of its health a second. You can have one beast at a time",
 	"hunter:Pet Attack": "Instant, off the global cooldown, 30 m: sends your beast at the target, even one not yet fighting you. It keeps at it until the target dies or gets away",
 	"hunter:Call Beast": "Instant: calls your dismissed beast back to your side",
 	"hunter:Dismiss Beast": "Cast 5 s: sends your beast away until you call it again",
@@ -92,6 +93,7 @@ const TEXT := {
 	"warrior:Charge": "Rush to the target from 8–25 m, stun 1.5 s, +15 rage; out of combat only (Juggernaut: also in combat, no rage there, no cooldown)",
 	"warrior:Heavy Strike": "Instant strong hit (power 50{phys:50})",
 	"warrior:Overwhelm": "Usable for 5 s after the target dodges: a blow that always crits and can't be dodged (power 100{phys:100})",
+	"warrior:Hamstring": "Melee, no cooldown: a cut at the target's legs. It moves 60% slower for 15 s",
 	"warrior:Rend": "Bleed: 5% of the target's max health every 3 s for 30 s (50% in all)",
 	"warrior:Thunder Clap": "Instant: power 25{phys:25} to every enemy within 8 m, and their attacks 20% slower for 10 s. The answer to packs",
 	"warrior:Victory Rush": "Usable after a kill: an instant blow (power 50{phys:50}) that restores 5% of your max health. No rage, no cooldown; ready again with the next kill",
@@ -100,7 +102,7 @@ const TEXT := {
 
 ## class -> [[level, name, text]]
 const PASSIVES := {
-	"warrior": [[4, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting"], [9, "Master of Arms", "+15% critical strike chance, and another 2% for each level the enemy is below you. Each of your auto-attacks has a 10% chance of an extra attack right after it."], [12, "Sudden Death", "Any hit on a target already below 20% of its health kills it at once (champions and bosses: below 10%); your hits also have a chance to deal a share of the target's max health on top: against ordinary enemies 30% of your hits deal 30%, against elites, champions and bosses 10% deal 10%."], [16, "Rampage", "Each of your attacks has a 35% chance to strike another enemy nearby as well; every kill gives you 25 rage, makes Charge ready again and strikes the nearest other enemy at once; critical strikes give twice as much rage."]],
+	"warrior": [[4, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting"], [9, "Master of Arms", "+15% critical strike chance, and another 2% for each level the enemy is below you. Each of your auto-attacks has a 10% chance of an extra attack right after it."], [12, "Sudden Death", "Any hit on a target already below 20% of its health kills it at once (champions and bosses: below 10%); your hits also have a chance to deal a share of the target's max health on top: against ordinary enemies 30% of your hits deal 30%, against elites, champions and bosses 10% deal 10%."], [16, "Rampage", "Each of your attacks has a 35% chance to strike another enemy nearby as well; every kill gives you 15 rage, makes Charge ready again and strikes the nearest other enemy at once; critical strikes give twice as much rage."]],
 	"mage": [[6, "Frostbite", "When an Ice spell slows its target (Ice Bolt, Blizzard), a 30% chance to root it in place for 3 s too."],
 		[10, "Improved Blink", "Every attack that hits you has a 20% chance to make Blink ready again; out of combat Blink has no cooldown. After Blink the global cooldown is only 1 s."],
 		[12, "Firestarter", "Every enemy a fire spell hits is set alight (Ignite's burn)."]],
@@ -179,6 +181,7 @@ const EFFECTS := {
 	"vampiric_touch": ["Vampiric Touch", "Loses health every 3 s for 9 s to the caster, who is healed for as much."],
 	"killing_spree": ["Killing Spree", "+50% speed and +30% damage."],
 	"mongoose_bite": ["Mongoose Bite", "Melee attacks 20% faster."],
+	"aspect_cheetah": ["Aspect of the Cheetah", "+40% movement speed; sprinting uses 10% of the stamina. Every hit taken dazes."],
 	"thrill_of_the_hunt": ["Thrill of the Hunt", "+40% movement speed; sprinting uses 20% of the stamina."],
 	"cheat_death": ["Cheat Death", "Dodging every attack."],
 	"disease": ["Disease", "Rotting from a zombie's bite: takes damage every 3 s, and all healing and health regeneration do half."],

@@ -1,0 +1,19 @@
+{
+  "job": "edaae725ac",
+  "files": [
+    "undead/king_skull.glb",
+    "undead/king_skull.preview.png",
+    "undead/king_skull.image.png"
+  ],
+  "seed": 2402,
+  "timings": {
+    "text-to-image": 167.0,
+    "check-image": 11.1,
+    "image-to-3d": 141.1,
+    "preview": 2.1,
+    "export-glb": 10.8,
+    "total": 332.1
+  },
+  "server_dir": "2026-12-18/022404-edaae725ac-3d-render-of-a-human-skull-with-a-lower",
+  "used_seed": 2404
+}

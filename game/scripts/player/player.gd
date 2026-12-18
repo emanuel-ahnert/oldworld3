@@ -62,11 +62,14 @@ const ABILITIES_WARRIOR := [
 	{"id": "thunder_clap", "name": "Thunder Clap", "key": 4, "level": 4, "rage": 20, "cd": 6.0, "power": 25.0},
 	{"id": "charge", "name": "Charge", "key": 1, "level": 2, "rage": 0, "cd": 15.0, "gain": 15},
 	{"id": "rend", "name": "Rend", "key": 6, "level": 2, "rage": 10, "cd": 0.0, "any_facing": true},
+	{"id": "hamstring", "name": "Hamstring", "key": 9, "level": 6, "rage": 10, "cd": 0.0},
 	{"id": "whirlwind", "name": "Whirlwind", "key": 7, "level": 12, "rage": 10, "cd": 60.0, "power": 40.0},
-	{"id": "victory_rush", "name": "Victory Rush", "key": 8, "level": 10, "rage": 0, "cd": 0.0, "power": 50.0, "heal_pct": 0.05},
+	{"id": "victory_rush", "name": "Victory Rush", "key": 8, "level": 5, "rage": 0, "cd": 0.0, "power": 50.0, "heal_pct": 0.05},
 ]
 ## Whirlwind: spins while rage lasts (WHIRL_RAGE per second, the first second paid on use),
 ## hitting every enemy within WHIRL_RADIUS once a second; the model turns WHIRL_SPIN times a second.
+const HAMSTRING_TIME := 15.0       ## s the target is slowed
+const HAMSTRING_SLOW := 0.6         ## by this much
 const WHIRL_RAGE := 10.0
 const WHIRL_RADIUS := 4.0
 const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill
@@ -176,6 +179,7 @@ const ABILITIES_HUNTER := [
 	{"id": "raptor_strike", "name": "Raptor Strike", "key": 7, "level": 2, "mana": 15, "cd": 6.0},
 	{"id": "mongoose_bite", "name": "Mongoose Bite", "key": 8, "level": 4, "mana": 20, "cd": 10.0},
 	{"id": "bear_trap", "name": "Bear Trap", "key": 9, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "self": true},
+	{"id": "aspect_cheetah", "name": "Aspect of the Cheetah", "key": 11, "level": 6, "mana": 0, "cd": 1.0, "self": true},
 	{"id": "aimed_shot", "name": "Aimed Shot", "key": 10, "level": 6, "mana": 30, "cd": 12.0, "cast": 2.0, "power": 100.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
 	{"id": "tame_beast", "name": "Tame Beast", "key": 20, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "range": 30.0, "any_facing": true, "book": true},
 	{"id": "pet_attack", "name": "Pet Attack", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "range": 30.0, "any_facing": true},
@@ -535,7 +539,10 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 		"leather":
 			d["gear/leather_feet"] = Items.leather_color(feet, class_id).darkened(0.3)
 		"mail":
-			d["gear/mail_feet"] = MH_LEATHER.darkened(0.35)
+			# Leather-brown boots, until dyed at the Tanner (or found so): then in the finish
+			# (the lacquers' colour, else the rings'): the dye did nothing to them.
+			var fd := String(feet.get("dye", ""))
+			d["gear/mail_feet"] = Items.dye_color("mail", fd) if Items.MAIL_FINISHES.has(fd) else MH_LEATHER.darkened(0.35)
 		"plate":
 			d["gear/plate_feet"] = _plate_of(feet)
 		_:
@@ -1093,7 +1100,7 @@ func set_loadout(ids: Array) -> void:
 ## Abilities added to the game after a save was made: put on the bars once when it loads, if
 ## already learned. `known`: the class's ability ids when it was saved (saves from before this
 ## was kept: all but ADDED_LATER).
-const ADDED_LATER := ["raptor_strike", "mongoose_bite", "victory_rush"]
+const ADDED_LATER := ["raptor_strike", "mongoose_bite", "victory_rush", "aspect_cheetah", "hamstring"]
 
 
 func slot_new_abilities(known: Variant) -> void:
@@ -1378,6 +1385,9 @@ func use_ability(key: int) -> void:
 	if a.id == "shadowform" and stats.has_buff("shadowform"):
 		stats.buffs.erase("shadowform")          # pressed again: back out of it (free; SpellFx.ShadowForm fades)
 		return
+	if a.id == "aspect_cheetah" and stats.has_buff("aspect_cheetah"):
+		stats.buffs.erase("aspect_cheetah")      # pressed again: off
+		return
 	if a.id == "whirlwind" and whirling:
 		# Pressed again: stop spinning, but not in the first WHIRL_LOCK s (no tap-cancel).
 		if Combatant.now() - _whirl_started >= WHIRL_LOCK:
@@ -1623,6 +1633,12 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("attack1")
 			target.stats.add_dot("rend", 30.0, 0.05, stats)
 			target.engage()
+		"hamstring":
+			# Hamstring (warrior, level 6): a cut at the legs, the target 60% slower for 15 s.
+			model.anim.play_shot("attack2")
+			target.stats.slow(HAMSTRING_TIME, 1.0 - HAMSTRING_SLOW, "Hamstring")
+			Audio.sfx("hit", -6.0)
+			target.engage()
 		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "shadow_bolt", "storm_bolt", "thorn_lash", "moonbeam":
 			_bolt(a)
 		"steady_shot", "venom_arrow", "aimed_shot":
@@ -1771,6 +1787,12 @@ func _execute(a: Dictionary) -> void:
 		"renewal":
 			stats.add_dot_amount("renewal", 8, stats.scaled(float(a.heal_power)), stats, false, true)
 			Audio.sfx("heal", -4.0)
+		"aspect_cheetah":
+			# Aspect of the Cheetah (hunter, level 6): until pressed again (or death), +40%
+			# movement speed and sprinting at a tenth of the stamina; but every direct hit
+			# dazes him (_on_damaged). Its big icon at the top of the screen (Hud).
+			stats.add_buff("aspect_cheetah", SHADOWFORM_TIME, {"speed": CHEETAH_SPEED})
+			Audio.sfx("magic", -6.0, 1.3)
 		"shadowform":
 			# Shadow Form (priest, level 6): until pressed again (or death), Dark damage +10%,
 			# damage taken -15%, and 25% of the Dark damage dealt heals him (_shadow_heal). The
@@ -2694,6 +2716,8 @@ func _weapon_mode(melee: bool) -> void:
 
 ## Shadow Form (priest, level 6): a stance, on until pressed again (a very long buff).
 const SHADOWFORM_TIME := 1.0e7
+const CHEETAH_SPEED := 1.4            ## Aspect of the Cheetah: movement speed
+const CHEETAH_STAMINA := 0.1          ## and the sprint stamina it costs
 
 
 ## Into Shadow Form (cast, or a save made in it: Game, main): its buff, the light's shields off,
@@ -3085,7 +3109,9 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	# enemy below the hero's level dazes less often: 10% less of that chance a level (none at 10).
 	# Never while Whirlwinding (spinning, there is no behind).
 	var below := maxi(0, stats.level - source.level) if source else 0
-	if not stats.ticking and not whirling and source and source.body is Enemy and randf() < 0.3 * maxf(0.0, 1.0 - 0.1 * below):
+	if stats.has_buff("aspect_cheetah") and not stats.ticking and amount > 0 and source and source.body is Enemy:
+		stats.slow(DAZE_TIME, 0.5, "Dazed")       # Aspect of the Cheetah: any direct hit dazes
+	elif not stats.ticking and not whirling and source and source.body is Enemy and randf() < 0.3 * maxf(0.0, 1.0 - 0.1 * below):
 		var from := source.body.global_position - global_position
 		if from.dot(-global_transform.basis.z) < 0.0:
 			stats.slow(DAZE_TIME, 0.5, "Dazed")
@@ -3557,7 +3583,7 @@ func on_kill(e: Enemy) -> void:
 		cooldowns.erase("raptor_strike")              # hunter (level 10): a kill, Raptor Strike and Mongoose Bite ready again
 		cooldowns.erase("mongoose_bite")
 	if has_passive("Rampage"):
-		stats.rage = minf(100.0, stats.rage + 25.0)       # warrior (level 16): a kill fires him up
+		stats.rage = minf(100.0, stats.rage + 15.0)       # warrior (level 16): a kill fires him up
 		cooldowns.erase("charge")                          # ... Charge is ready again
 		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
 		# is done with: a kill by it strikes on in turn).
@@ -3934,6 +3960,8 @@ func _physics_process(dt: float) -> void:
 			drain *= 0.2                # warrior perk (level 4): sprinting tires a fifth as fast
 		if stats.has_buff("thrill_of_the_hunt"):
 			drain *= 0.2                # hunter perk (level 5): Thrill of the Hunt, a fifth of the stamina
+		if stats.has_buff("aspect_cheetah"):
+			drain *= CHEETAH_STAMINA    # Aspect of the Cheetah: a tenth
 		if levitate():
 			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
 		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)

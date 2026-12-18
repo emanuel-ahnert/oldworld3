@@ -75,12 +75,13 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 	l.pixel_size = 0.0012               # (= the old 0.0072 at the default 6 m camera distance)
 	root.add_child(l)
 	var start := pos + Vector3(randf_range(-0.1, 0.1), 0, randf_range(-0.1, 0.1))
-	l.offset = _free_spot(start, text, size, follow == player and player != null)
+	var hold := 0.7 if sticky else 0.0
+	l.offset = _free_spot(start, text, size, follow == player and player != null, hold)
+	l.set_meta("hold", hold)
 	_live.append(l)
 	var offset := start - follow.global_position if follow else Vector3.ZERO
 	l.global_position = start
 	l.set_meta("born", Time.get_ticks_msec() / 1000.0)
-	var hold := 0.7 if sticky else 0.0
 	var tw := l.create_tween()
 	tw.set_parallel(true)
 	if sticky:
@@ -91,17 +92,27 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 		var base := start
 		if is_instance_valid(follow) and follow.is_inside_tree():
 			base = follow.global_position + offset
-		var rise := clampf((k * (1.1 + hold) - hold) / 1.1, 0.0, 1.0)
-		l.global_position = base + Vector3(0, 1.4 * rise, 0), 0.0, 1.0, 1.1 + hold)
+		l.global_position = base + Vector3(0, _rise(k * (1.1 + hold), hold), 0), 0.0, 1.0, 1.1 + hold)
 	tw.tween_property(l, "modulate:a", 0.0, 1.1).set_delay(0.4 + hold)
 	tw.chain().tween_callback(l.queue_free)
 
 
+## How high (m) a combat text has risen `age` s after it appeared (a crit holds `hold` s first).
+static func _rise(age: float, hold: float) -> float:
+	return 1.4 * clampf((age - hold) / 1.1, 0.0, 1.0)
+
+
 ## Where a new combat text goes (its Label3D offset, label pixels, y up): the first spot on
-## the screen not taken by the texts of the last STACK_TIME s where they are now (risen), going
-## up and to alternate sides. Hits on different units overlapped as much as on one (the camera
-## behind the hero, his target ahead): the hero's own get a lane to his left.
-static func _free_spot(at: Vector3, text: String, size: int, own: bool) -> Vector2:
+## the screen not taken by the texts of the last STACK_TIME s, going up and to alternate sides,
+## further out each time. Checked over the whole flight, not just now: the texts rise, a crit
+## only after holding still (they used to rise into each other), so each is checked where it
+## will be at a few moments ahead against where the new one will be then. Hits on different
+## units overlapped as much as on one (the camera behind the hero, his target ahead): the
+## hero's own get a lane to his left.
+const FLOAT_LOOK := [0.0, 0.3, 0.6, 0.9, 1.2]     ## s ahead the spots are compared
+
+
+static func _free_spot(at: Vector3, text: String, size: int, own: bool, hold := 0.0) -> Vector2:
 	var cam := root.get_viewport().get_camera_3d() if root.is_inside_tree() else null
 	_live = _live.filter(func(x): return is_instance_valid(x) and x.is_inside_tree())
 	var lane := Vector2(-size * 2.2, 0.0) if own else Vector2.ZERO
@@ -110,23 +121,46 @@ static func _free_spot(at: Vector3, text: String, size: int, own: bool) -> Vecto
 	var vh := root.get_viewport().get_visible_rect().size.y
 	var k := 0.0012 * vh / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))      # screen px per label px
 	var now := Time.get_ticks_msec() / 1000.0
-	var taken: Array = []                                                   # [center, half size] on screen
+	var up := Vector3.UP
+	# The others, at each look-ahead moment: [[centre, half size] per moment].
+	var taken: Array = []
 	for o: Label3D in _live:
-		if now - float(o.get_meta("born", 0.0)) > STACK_TIME or cam.is_position_behind(o.global_position):
+		var age := now - float(o.get_meta("born", 0.0))
+		if age > STACK_TIME + 0.7 or cam.is_position_behind(o.global_position):
 			continue
-		var c := cam.unproject_position(o.global_position) + Vector2(o.offset.x, -o.offset.y) * k
-		taken.append([c, Vector2(o.text.length() * o.font_size * 0.33 + 8.0, o.font_size * 0.47) * k * o.scale.x])
-	var base := cam.unproject_position(at)
-	var half := Vector2(text.length() * size * 0.33 + 8.0, size * 0.47) * k
+		var oh := float(o.get_meta("hold", 0.0))
+		var ground := o.global_position - up * _rise(age, oh)
+		var ohalf := Vector2(o.text.length() * o.font_size * 0.36 + 12.0, o.font_size * 0.55) * k
+		var at_t: Array = []
+		for dt: float in FLOAT_LOOK:
+			if age + dt > 1.1 + oh + 0.2:
+				at_t.append(null)                  # (gone by then: faded out)
+				continue
+			var c := cam.unproject_position(ground + up * _rise(age + dt, oh)) + Vector2(o.offset.x, -o.offset.y) * k
+			at_t.append([c, ohalf * (o.scale.x if dt == 0.0 else 1.0)])
+		taken.append(at_t)
+	var half := Vector2(text.length() * size * 0.36 + 12.0, size * 0.55) * k
+	var mine: Array = []
+	for dt: float in FLOAT_LOOK:
+		mine.append(cam.unproject_position(at + up * _rise(dt, hold)))
 	var pick := lane
-	for j in 13:
-		var off := lane + Vector2(0.0 if j == 0 else (size * 0.8 if j % 2 == 1 else -size * 0.8), ceili(j / 2.0) * size * 0.95)
-		var c := base + Vector2(off.x, -off.y) * k
+	for j in 25:
+		# 0, then up a row each pair, left and right of the middle; past the first rows further out.
+		var row := ceili(j / 2.0)
+		var side := 0.0 if j == 0 else (1.0 if j % 2 == 1 else -1.0)
+		var wide := 0.8 if row <= 4 else 1.7
+		var off := lane + Vector2(side * size * wide, (row if row <= 4 else row - 4) * size * 1.0)
 		var free := true
-		for t: Array in taken:
-			var d: Vector2 = (c - t[0]).abs()
-			if d.x < half.x + (t[1] as Vector2).x and d.y < half.y + (t[1] as Vector2).y:
-				free = false
+		for i in FLOAT_LOOK.size():
+			var c: Vector2 = mine[i] + Vector2(off.x, -off.y) * k
+			for t: Array in taken:
+				if t[i] == null:
+					continue
+				var d: Vector2 = (c - t[i][0]).abs()
+				if d.x < half.x + (t[i][1] as Vector2).x and d.y < half.y + (t[i][1] as Vector2).y:
+					free = false
+					break
+			if not free:
 				break
 		if free:
 			pick = off

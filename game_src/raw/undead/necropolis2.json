@@ -1,0 +1,15 @@
+{
+  "job": "569350ad34",
+  "files": [
+    "undead/necropolis2.glb",
+    "undead/necropolis2.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 239.2,
+    "preview": 4.4,
+    "export-glb": 17.9,
+    "total": 261.5
+  },
+  "server_dir": "2026-12-18/023655-569350ad34-necropolis2"
+}

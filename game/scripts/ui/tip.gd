@@ -142,7 +142,7 @@ static func _paint(line: String) -> String:
 	if BLOCKED.any(func(b): return line.contains(b)):
 		return "[color=%s]%s[/color]" % [COLORS.neg, line.replace("[", "[lb]")]
 	if line.begins_with("Quest: "):
-		return "[color=%s]%s[/color]" % [COLORS.quest, line.replace("[", "[lb]")]
+		return "[color=%s]%s[/color]" % [COLORS.pos if line.ends_with(": done") else COLORS.quest, line.replace("[", "[lb]")]     # (done: green)
 	if _re == null:
 		_re = RegEx.create_from_string(TOKENS)
 	var out := ""
