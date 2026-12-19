@@ -1,0 +1,15 @@
+{
+  "job": "4c89c6daae",
+  "files": [
+    "undead/banner.glb",
+    "undead/banner.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 89.0,
+    "preview": 1.8,
+    "export-glb": 6.3,
+    "total": 97.1
+  },
+  "server_dir": "2026-12-19/000724-4c89c6daae-banner"
+}

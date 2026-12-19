@@ -98,6 +98,10 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 			for k in 4:
 				var a := TAU * (k + 0.5) / 4.0
 				clearings.append(Vector3(dg.pos) + Vector3(cos(a), 0, sin(a)) * 15.0)
+			if dg.kind == "necropolis":
+				# The palace reaches out behind the city's back wall (Graveyard.NECRO_BACK_Z).
+				for lz in [-30.0, -44.0]:
+					clearings.append(Vector3(dg.pos) + Basis(Vector3.UP, float(dg.yaw)) * Vector3(0, 0, lz))
 	scatter.compute(terrain, seed, Settlement.shrine_spots(terrain), info, landmarks, clearings)
 
 

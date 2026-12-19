@@ -1,0 +1,15 @@
+{
+  "job": "4e4468b423",
+  "files": [
+    "undead/urn.glb",
+    "undead/urn.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 87.8,
+    "preview": 1.7,
+    "export-glb": 7.2,
+    "total": 96.7
+  },
+  "server_dir": "2026-12-18/235817-4e4468b423-urn"
+}

@@ -12,6 +12,8 @@ uniform bool tomb = false;            // the pyramid's tomb: sandstone blocks, s
 uniform bool painted = true;          // (tomb) the walls' painted band of hieroglyphs (not outside)
 uniform sampler2D frieze_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool has_frieze = false;
+uniform bool necro = false;           // the Necropolis: black basalt in big blocks, runes glowing faintly
+                                      // green cut in some, bone dust on the flagstones
 uniform bool ice = false;             // the Frozen Halls: glacier ice, snow on the floor
 uniform bool palace = false;          // the Sunken Palace: zellige tiles, carved plaster, marble
 uniform sampler2D tiles_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -201,6 +203,88 @@ void fragment() {
 	float rough = 0.93;
 	float spec = 0.25;
 	vec3 glow = vec3(0.0);
+	if (necro) {
+		// The Undead King's residence: dressed black basalt, polished. The floor in big slabs with
+		// pale inlaid borders and a ring in each; the walls on a pale plinth, big drafted blocks,
+		// a frieze of carved skulls (their eyes glowing faintly green) at 4 m and a bigger one at
+		// 11 m; a coffered ceiling.
+		float grain = tri(dirt_tex, p * 2.4, w).r;
+		vec3 basalt = vec3(0.07, 0.075, 0.075) * (0.8 + 0.35 * lr + 0.15 * grain);
+		vec3 pale = vec3(0.36, 0.35, 0.31) * (0.85 + 0.25 * grain);
+		float hy = w_pos.y - floor_y;
+		rough = 0.85;
+		spec = 0.3;
+		if (part == 0) {
+			vec2 q = w_pos.xz;
+			const float S = 2.4;
+			vec2 cell = mod(floor(q / S), 89.0);
+			vec2 f = fract(q / S) * S - 0.5 * S;            // m from the slab's middle
+			float e = 0.5 * S - max(abs(f.x), abs(f.y));    // m to its edge
+			float fw = max(fwidth(e), 0.002);
+			float band = 1.0 - smoothstep(0.16 - fw, 0.16 + fw, e);           // the pale border
+			float seam = 1.0 - smoothstep(0.0, fw * 1.5 + 0.008, abs(e - 0.16));
+			float ring = 1.0 - smoothstep(0.035 - fw, 0.035 + fw, abs(length(f) - 0.62));
+			float dot_ = 1.0 - smoothstep(0.1 - fw, 0.1 + fw, length(f));
+			c = basalt * (0.85 + 0.3 * hash2(cell));
+			c = mix(c, pale * 0.6, max(band, ring * 0.55));
+			c = mix(c, vec3(0.32, 0.25, 0.1), dot_ * 0.8);                   // bronze in the middle
+			c *= 1.0 - 0.6 * seam;
+			// A little bone dust in the corners of the halls (patches), the slabs otherwise polished.
+			float dust = smoothstep(0.62, 0.85, patch) * (0.6 + 0.4 * grain);
+			c = mix(c, vec3(0.4, 0.38, 0.32), dust * 0.35);
+			rough = mix(0.32, 0.7, max(band, dust));
+			spec = 0.6;
+		} else if (part == 1) {
+			float side = w.x / max(w.x + w.z, 0.001);
+			float along = mix(w_pos.x, w_pos.z, side);
+			if (hy < 0.62) {
+				// The plinth: pale, a moulding along its top.
+				c = pale * (hy > 0.5 ? 1.15 : 0.9);
+				c *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.02, abs(hy - 0.5)));
+			} else if ((hy > 4.05 && hy < 4.85) || (hy > 10.1 && hy < 11.7)) {
+				// The friezes: skulls carved in relief every 0.9 m on a pale band, a fillet
+				// above and below; their eyes glowing. A second, twice as big, under the cornice.
+				float k = hy > 8.0 ? 2.0 : 1.0;
+				float base = hy > 8.0 ? 10.9 : 4.45;
+				vec2 f = vec2((fract(along / (0.9 * k)) - 0.5) * 0.9, (hy - base) / k);
+				float d = length(f - vec2(0.0, 0.05)) - 0.19;
+				d = min(d, max(abs(f.x) - 0.11, abs(f.y + 0.16) - 0.08));     // the jaw
+				float eyes = length(vec2(abs(f.x) - 0.08, f.y - 0.01)) - 0.05;
+				float fw = max(fwidth(d), 0.002);
+				float skull = 1.0 - smoothstep(-fw, fw, d);
+				float eye = 1.0 - smoothstep(-fw, fw, eyes);
+				c = pale * 0.55;
+				c = mix(c, pale * 0.95, skull);
+				c = mix(c, vec3(0.02), eye);
+				vec3 g = vec3(0.55, 1.0, 0.3);
+				glow = g * eye * 0.22 * (0.75 + 0.25 * sin(TIME * 1.1 + floor(along / (0.9 * k)) * 1.7));
+				float fil = 1.0 - smoothstep(0.0, 0.03, min(abs(f.y + 0.37), abs(f.y - 0.37)));
+				c = mix(c, pale * 1.25, fil);
+			} else {
+				// Big drafted blocks: a darker margin round each face.
+				float h = 1.0;
+				float l = 2.0;
+				float row = floor((hy - 0.62) / h);
+				float bx = along / l + 0.5 * mod(row, 2.0);
+				vec2 bc = mod(vec2(floor(bx), row), 89.0);
+				vec2 f = vec2(fract(bx) * l, fract((hy - 0.62) / h) * h);
+				float e = min(min(f.x, l - f.x), min(f.y, h - f.y));
+				float joint = smoothstep(0.008, 0.025, e);
+				float draft = smoothstep(0.06, 0.1, e);
+				c = basalt * (0.8 + 0.3 * hash2(bc)) * mix(0.72, 1.0, draft) * mix(0.3, 1.0, joint);
+			}
+			rough = 0.6;
+			spec = 0.45;
+		} else {
+			// Coffers 2.4 m square: pale ribs, the panels sunk dark.
+			vec2 f = fract(w_pos.xz / 2.4) * 2.4;
+			float e = min(min(f.x, 2.4 - f.x), min(f.y, 2.4 - f.y));
+			float rib = 1.0 - smoothstep(0.14, 0.2, e);
+			float lip = 1.0 - smoothstep(0.0, 0.03, abs(e - 0.34));
+			c = mix(basalt * 0.55, pale * 0.55, rib);
+			c = mix(c, pale * 0.4, lip);
+		}
+	}
 	if (ice) {
 		// Glacier ice: deep blue where it is thick, pale where the light catches it, white
 		// cracks; glossy, a faint cold glow of its own (the light inside the ice). Snow below.

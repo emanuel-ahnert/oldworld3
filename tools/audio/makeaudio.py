@@ -768,7 +768,46 @@ def sfx():
     wave = sweep_filter(noise(0.6, tr), np.linspace(3500, 400, wave_n // 1024 + 1)) * env(wave_n, 0.02, 0.15, 0.4, 0.3)
     roll = np.exp(-t / 0.55) * np.clip(t / 0.05, 0, 1) * (1 + 0.35 * np.sin(2 * np.pi * 7 * t))
     rumble = fft_filter(tr.uniform(-1, 1, n), low=170, high=25) * roll
-    S["thunder_clap"] = reverb(mix((0, crack * 0.7), (0, zaps), (0, boom * 1.0), (0.02, wave * 0.55), (0, rumble * 1.3)), 1.6, 0.25, seed=43)
+    # (the punch in the low mids, where small speakers still carry it: the boom alone is too deep)
+    body = fft_filter(tr.uniform(-1, 1, n), low=900, high=180) * np.exp(-t / 0.18) * np.clip(t / 0.004, 0, 1)
+    S["thunder_clap"] = reverb(mix((0, crack * 1.0), (0, zaps), (0, boom * 0.7), (0, body * 1.1), (0.02, wave * 0.8), (0, rumble * 1.0)), 1.6, 0.25, seed=43)
+    # Mind Flay (priest), one pulse of the channel a second (they run into each other): a low,
+    # beating dissonant drone that warbles, whispers (noise through moving formants, broken into
+    # syllables) and a lash scraping down through it as the mind is raked.
+    mr = np.random.default_rng(271)
+    dur = 1.1
+    n = int(dur * SR)
+    t = t_of(dur)
+    wob = 1 + 0.03 * np.sin(2 * np.pi * 5.5 * t)
+    drone = sum(g * np.sin(phase(f * wob, n) + 1.7 * np.sin(phase(f * 1.5 * wob, n))) for f, g in ((98.0, 1.0), (103.5, 0.9), (147.0, 0.5), (155.6, 0.35)))
+    drone = fft_filter(drone, low=1600, high=70)
+    syl = np.repeat(mr.uniform(0.0, 1.0, n // 3500 + 1) ** 2, 3500)[:n]
+    syl = np.convolve(syl, np.ones(600) / 600, mode="same")
+    whisper = sweep_filter(noise(dur, mr), np.clip(1500 + 900 * np.sin(np.linspace(0, 9, n // 1024 + 1)), 600, 3200)) * syl
+    whisper = fft_filter(whisper, high=500)
+    lash = np.sin(phase(900 * np.exp(-t / 0.35) + 250, n)) * np.exp(-((t - 0.25) / 0.18) ** 2)
+    lash += fft_filter(noise(dur, mr), low=4000, high=1200) * np.exp(-((t - 0.25) / 0.1) ** 2) * 0.5
+    swell = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.7
+    S["mind_flay"] = reverb((drone * 0.5 + whisper * 0.9 + lash * 0.35) * swell, 1.2, 0.3, seed=47)
+    # Mind Blast (priest): the air drawn in (a reversed rush), then a psychic shock: a deep
+    # detuned boom, a glassy shriek of clashing high tones and a crackle like a mind cracking,
+    # echoing away.
+    dur = 1.6
+    n = int(dur * SR)
+    t = t_of(dur)
+    pre = int(0.28 * SR)
+    suck = sweep_filter(noise(0.28, mr), np.linspace(400, 5000, pre // 1024 + 1)) * np.linspace(0, 1, pre) ** 3
+    tb = np.maximum(t - 0.28, 0)
+    on = (t >= 0.28).astype(float)
+    boom = (np.sin(phase(70 + 120 * np.exp(-tb / 0.06), n)) + 0.7 * np.sin(phase(73.5 + 124 * np.exp(-tb / 0.06), n))) * np.exp(-tb / 0.35) * on
+    shriek = sum(g * np.sin(phase(np.full(n, f), n)) for f, g in ((1318.0, 1.0), (1396.0, 0.8), (1975.0, 0.5), (2093.0, 0.4))) * np.exp(-tb / 0.25) * on
+    shriek *= 1 + 0.5 * np.sin(2 * np.pi * 13 * t)
+    crackle = np.zeros(n)
+    for k in range(22):
+        at = 0.28 + mr.uniform(0, 0.35) * (k / 22) ** 0.6
+        m = int(mr.uniform(0.003, 0.01) * SR)
+        place(crackle, at, fft_filter(mr.uniform(-1, 1, m), high=1800) * np.exp(-np.arange(m) / SR / 0.003), 0.7 * (1 - k / 26))
+    S["mind_blast"] = reverb(mix((0, suck * 0.7), (0, boom * 0.9), (0, fft_filter(shriek, low=6000) * 0.22), (0, crackle * 0.8)), 1.8, 0.32, seed=53)
     # Impacts by weapon (Audio.hit: hit_<kind>1..3, three takes so repeats don't drone). Each is a
     # body thump plus what the weapon adds: a blade's bright slice and ring, an axe's chop and
     # splinter, a mace's deep crunch and dull clank, a club's or staff's wooden knock, a

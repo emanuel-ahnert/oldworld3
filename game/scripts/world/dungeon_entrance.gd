@@ -35,12 +35,19 @@ func _make(terrain: Terrain, center: Vector3, yaw: float, seed: int) -> void:
 	if Dungeon.in_graveyard(String(zone.dungeons[index].kind)):
 		# The mausoleum (the Necropolis's tomb-gate) in its big graveyard (Graveyard.build_big,
 		# built by the settlement): the way in is its door.
-		mouth = Vector3(0, 0, Graveyard.DOOR_Z)
-		# Tall torches with the crypt's green fire left and right of the steps.
-		var kd: Dictionary = Dungeon.KINDS[String(zone.dungeons[index].kind)]
+		var gk := String(zone.dungeons[index].kind)
 		var basis0 := Basis(Vector3.UP, yaw)
-		for x in [-Graveyard.TORCH_X, Graveyard.TORCH_X]:
-			var lp := Vector3(x, 0, Graveyard.DOOR_Z + 0.3)
+		var dz := Graveyard.door_z(gk)
+		var dw := center + basis0 * Vector3(0, 0, dz)
+		mouth = Vector3(0, terrain.height_at(dw.x, dw.z) - center.y + Graveyard.door_lift(gk), dz)
+		# Tall torches with the crypt's green fire left and right of the steps (the
+		# Necropolis's palace: of the foot of its broad steps).
+		var kd: Dictionary = Dungeon.KINDS[gk]
+		var palace := Graveyard.door_lift(gk) > 0.0
+		var tx := Graveyard.STEPS_W * 0.5 + 1.3 if palace else Graveyard.TORCH_X
+		var tz := Graveyard.NECRO_OUT_Z - 2.2 if palace else Graveyard.DOOR_Z + 0.3
+		for x in [-tx, tx]:
+			var lp := Vector3(x, 0, tz)
 			var w := center + basis0 * lp
 			var t := torch_post(2.6, kd.flame, kd.light)
 			t.position = lp + Vector3(0, terrain.height_at(w.x, w.z) - center.y - 0.25, 0)

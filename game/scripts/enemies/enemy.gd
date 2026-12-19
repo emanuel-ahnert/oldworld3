@@ -683,6 +683,12 @@ static func _weapon_path(w: String) -> String:
 	return "res://assets/characters/warrior/sword.glb" if w == "sword" else "res://assets/weapons/%s.glb" % w
 
 
+## The shield's model: `shield` true for the round one, or a model's path.
+func _shield_path() -> String:
+	var sh: Variant = data.get("shield", false)
+	return String(sh) if sh is String and ResourceLoader.exists(String(sh)) else "res://assets/weapons/shield.glb"
+
+
 func _humanoid_cfg(outfit: String) -> Dictionary:
 	if data.has("mh_look"):
 		# Dressed on the MakeHuman body like the heroes (the baked outfit's head came out smeared).
@@ -691,7 +697,7 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 		if data.has("weapon") and ResourceLoader.exists(wp):
 			ml["weapon"] = wp
 		if data.get("shield", false):
-			ml["shield"] = "res://assets/weapons/shield.glb"
+			ml["shield"] = _shield_path()
 		if data.has("head_model"):
 			ml["head_model"] = data.head_model
 		return ml
@@ -705,7 +711,7 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 	if data.has("weapon") and ResourceLoader.exists(w):
 		cfg.weapon = w
 	if data.get("shield", false):
-		cfg.shield = "res://assets/weapons/shield.glb"
+		cfg.shield = _shield_path()
 	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint", "head_model", "head_metal", "bones"]:
 		if data.has(k):
 			cfg[k] = data[k]
@@ -1446,7 +1452,7 @@ func _smoke_cut() -> bool:
 func _use_abilities(t: float, dist: float) -> void:
 	if t < silenced_until or t < _breath_until:
 		return                               # (silenced; or breathing: nothing else meanwhile)
-	for a in data.abilities:
+	for a in data.abilities + (data.get("boss_abilities", []) as Array if rank == "boss" else []):
 		if t < _breath_until:
 			break                            # (a breath began: nothing else with it)
 		if t < float(_cooldowns.get(a, 0.0)):
@@ -1702,6 +1708,18 @@ func _use_abilities(t: float, dist: float) -> void:
 					_cooldowns[a] = t + 17.0
 					FireRing.spawn(self, World.player.global_position)
 					callout("Ring of Fire", Color(1.0, 0.55, 0.2))
+					if humanoid:
+						humanoid.anim.play_shot("cast")
+			"death_and_decay":
+				# Death knight bosses: the ground round the hero rots, a red pentagram burning on
+				# it; standing in it hurts (out of it, and draw him out after).
+				if dist < 16.0:
+					if not _cooldowns.has(a):
+						_cooldowns[a] = t + 3.0          # (not at the first blow)
+						continue
+					_cooldowns[a] = t + 13.0
+					DeathAndDecay.spawn(self, World.player.global_position)
+					callout("Death and Decay", Color(1.0, 0.25, 0.15))
 					if humanoid:
 						humanoid.anim.play_shot("cast")
 			"raise_dead":
@@ -2723,21 +2741,28 @@ func _rage_done() -> void:
 				gi.material_overlay = null
 
 
-## The grim mask over its head: pops up big, shakes, holds, then rises and fades.
+## The grim mask right over its head (following the head as it moves): pops up big, shakes,
+## holds, then rises and fades.
 func _rage_mask() -> void:
 	var q := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(1.0, 1.0)
+	qm.size = Vector2(0.8, 0.8)
 	q.mesh = qm
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m := ShaderMaterial.new()
 	m.shader = _rage_shaders[2]
 	q.material_override = m
 	q.sorting_offset = 1.0
+	q.top_level = true                     # (placed by hand: on its head as it moves)
 	add_child(q)
-	var top := World.text_point(self) - global_position
-	q.position = Vector3(0, top.y + 0.35, 0)
+	var follow := func(rise: float):
+		if is_instance_valid(q) and not stats.dead:
+			q.global_position = head_point() + Vector3(0, 0.45 * _model.scale.y + rise, 0)
+	follow.call(0.0)
 	q.scale = Vector3.ONE * 0.2
+	var ride := q.create_tween()
+	ride.tween_method(follow, 0.0, 0.0, 1.13)
+	ride.tween_method(follow, 0.0, 0.4, 0.45)
 	var tw := q.create_tween()
 	tw.tween_property(q, "scale", Vector3.ONE * 1.3, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(q, "scale", Vector3.ONE, 0.12)
@@ -2746,7 +2771,6 @@ func _rage_mask() -> void:
 		tw.tween_interval(0.05)
 	tw.tween_interval(0.6)
 	tw.set_parallel()
-	tw.tween_property(q, "position:y", q.position.y + 0.4, 0.45)
 	tw.tween_method(func(v: float): m.set_shader_parameter("fade", v), 1.0, 0.0, 0.45)
 	tw.chain().tween_callback(q.queue_free)
 

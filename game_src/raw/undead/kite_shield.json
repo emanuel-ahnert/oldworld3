@@ -1,0 +1,15 @@
+{
+  "job": "b513eac0a3",
+  "files": [
+    "undead/kite_shield.glb",
+    "undead/kite_shield.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 177.8,
+    "preview": 5.8,
+    "export-glb": 5.5,
+    "total": 189.7
+  },
+  "server_dir": "2026-12-19/141144-b513eac0a3-kite-shield"
+}

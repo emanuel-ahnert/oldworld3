@@ -229,6 +229,13 @@ func _cave_mark(v: Control, m: Vector2, quest: bool) -> void:
 	v.draw_colored_polygon(PackedVector2Array([m + Vector2(-2.5, 3), m + Vector2(-2.5, -0.5), m + Vector2(0, -3), m + Vector2(2.5, -0.5), m + Vector2(2.5, 3)]), Color(0.03, 0.03, 0.03))
 
 
+## A rectangle from a to b down its middle, `half` wide either side (dungeon-local metres; `w`
+## maps them onto the map).
+func _box(v: Control, w: Callable, a: Vector2, b: Vector2, half: float, col: Color) -> void:
+	var n := (b - a).normalized().orthogonal() * half
+	v.draw_colored_polygon(PackedVector2Array([w.call(a + n), w.call(b + n), w.call(b - n), w.call(a - n)]), col)
+
+
 ## Inside a dungeon: its tunnels and caves (north up, the hero in the middle), the daylight at
 ## the start, unopened chests, monsters and bosses.
 func _draw_dungeon(v: Control) -> void:
@@ -250,6 +257,13 @@ func _draw_dungeon(v: Control) -> void:
 			if not (sa and sb):
 				var a: Vector2 = tp[0] if sa else tp[1]
 				tp = [a, a.lerp(tp[1] if sa else tp[0], 0.5)]
+		if t.get("box", false):
+			# The Necropolis's galleries: square, each leg past its corners by its half-width.
+			for i in tp.size() - 1:
+				var u: Vector2 = ((tp[i + 1] as Vector2) - tp[i]).normalized()
+				var br := minf(float(t.r[i]), float(t.r[i + 1]))
+				_box(v, w, (tp[i] as Vector2) - u * br, (tp[i + 1] as Vector2) + u * br, br, rock)
+			continue
 		var pts := PackedVector2Array()
 		for q: Vector2 in tp:
 			pts.append(w.call(q))
@@ -258,6 +272,10 @@ func _draw_dungeon(v: Control) -> void:
 			v.draw_circle(q, tr * k, rock)
 	for c in dg.plan.caves:
 		if fog and not dg.seen.has(int(c.node)):
+			continue
+		if c.has("half"):
+			var along: Vector2 = (c.dir as Vector2) * float(c.half.y)
+			_box(v, w, (c.c as Vector2) - along, (c.c as Vector2) + along, float(c.half.x), rock)
 			continue
 		v.draw_circle(w.call(c.c), float(c.r) * k, rock)
 	if dg.thread and dg.thread.points.size() > 1:

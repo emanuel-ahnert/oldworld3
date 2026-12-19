@@ -1,0 +1,15 @@
+{
+  "job": "c44da6e293",
+  "files": [
+    "undead/sarcophagus.glb",
+    "undead/sarcophagus.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 95.8,
+    "preview": 2.8,
+    "export-glb": 11.3,
+    "total": 109.9
+  },
+  "server_dir": "2026-12-18/155348-c44da6e293-sarcophagus"
+}

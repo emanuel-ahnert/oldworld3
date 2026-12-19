@@ -292,12 +292,15 @@ const UNDEAD := {
 		"head_model": ["res://assets/characters/skeleton/skull_head.glb", Vector3(0, 0.02, 0.01), Vector3.ZERO, 0.27],
 		"abilities": ["cleave"],
 	},
-	# A fallen knight in black rusted plate, a tattered cape; grey as the grave.
+	# A fallen knight in black rusted plate, a tattered cape; grey as the grave; a black kite
+	# shield with a skull on it.
 	"death_knight": {
 		"name": "Death Knight", "types": ["Physical", "Dark"], "resistance": 12, "tier": "elite", "hp": 420, "attack": 15, "magic": 10,
 		"defense": 15, "behavior": "normal", "speed": 6.2, "swing": 2.3, "reach": 1.5, "radius": 0.45, "dodge": 0.0,
 		"model": "humanoid:deathknight", "scale": 1.08, "group": Vector2i(1, 1), "weapon": "sword",
+		"shield": "res://assets/weapons/kite_shield_skull.glb",
 		"abilities": ["cleave", "dark_pact", "infected_bite"],
+		"boss_abilities": ["death_and_decay"],          # (the Necropolis's death knight bosses)
 		"mh_look": {"mh": "male", "mh_skin": Color(0.55, 0.57, 0.54), "mh_eyes": Color(0.5, 1.0, 0.45), "dress": {"shirt": Color(0.05, 0.05, 0.05),
 			"gear/plate_chest": Color(0.3, 0.27, 0.24), "gear/plate_shoulders": Color(0.27, 0.25, 0.22), "gear/plate_arms": Color(0.27, 0.25, 0.22),
 			"gear/plate_legs": Color(0.27, 0.25, 0.22), "gear/plate_skirt": Color(0.27, 0.25, 0.22), "gear/plate_hands": Color(0.22, 0.2, 0.18),

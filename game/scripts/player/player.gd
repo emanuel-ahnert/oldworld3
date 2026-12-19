@@ -1446,6 +1446,7 @@ func use_ability(key: int) -> void:
 			_flay_head = SpellFx.MindHead.of(target)
 			_flay_head.flaying = true
 			target.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")
+			Audio.sfx("mind_flay", -4.0)
 		elif a.id == "evocation":
 			casting.next = t + float(a.tick)
 			casting.n = 0
@@ -1610,13 +1611,13 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("battle_cry")
 		"thunder_clap":
 			model.anim.play_shot("strike")
-			Audio.sfx("thunder_clap", -2.0)
+			Audio.sfx("thunder_clap", 4.0)
 			for e in World.enemies:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					var r := stats.roll_damage(e.stats, float(a.power))
 					e.stats.take_damage(r.amount, r.crit, stats)
 					e.stats.add_buff("thunder_clap", 10.0, {"attack_speed": 0.8})
-					Audio.hit(weapon_sound(), r.crit, -3.0, e.surface())
+					Audio.hit(weapon_sound(), r.crit, -12.0, e.surface())     # (under the clap)
 					e.engage()
 		"charge":
 			_charge_target = target
@@ -1809,7 +1810,7 @@ func _execute(a: Dictionary) -> void:
 			_spell_hit(target, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast)
 			if not target.stats.dead:
 				_stun(target, MIND_BLAST_STUN)       # (reeling from it)
-			Audio.sfx("magic", -2.0, 0.7)
+			Audio.sfx("mind_blast", -2.0)
 			target.engage()
 		"mind_pain":
 			model.anim.play_shot("release")
@@ -2263,6 +2264,7 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			if _drain_holds(e):
 				_spell_hit(e, float(a.power), "Dark", false, SPELL_DAMAGE.mind_flay)
 				e.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")     # 70% slower while it lasts (renewed each tick)
+				Audio.sfx("mind_flay", -4.0)
 				e.engage()
 		"arcane_missiles":
 			# One missile a second at the target, each a spell hit of its own.

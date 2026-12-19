@@ -6,6 +6,8 @@ extends Node3D
 ##   --shot <png>      save a screenshot after --frame frames (default 120), then quit
 ##   --frame N
 ##   --autowalk        the hero runs forward (test runs)
+##   --pos-log         test: the hero's position every 30 frames (stuck on steps?)
+##   --dnd-test        test (Necropolis, --dungeon): a death knight boss's Death and Decay under the hero
 ##   --river-swim      test: in the start zone's river where it's deepest
 ##   --swim-log        test: every second how far out to sea he is and the water's drag on him
 ##   --sprint          ... and sprints (test runs)
@@ -2171,6 +2173,14 @@ func _process(_dt: float) -> void:
 			if b != king:
 				b.stats.take_damage(b.stats.hp + 1000, false, player.stats)
 				print("WARD killed %s" % b.stats.display_name)
+	if args.has("dnd-test") and World.dungeon and player and _frame in [120, 200, 260, 320]:
+		# Test: a death knight boss's Death and Decay under the hero; his health after it.
+		if _frame == 120:
+			for b: Enemy in World.dungeon.bosses:
+				if b and b.data.name == "Death Knight":
+					DeathAndDecay.spawn(b, player.global_position)
+					break
+		print("DND f%d hero hp %d" % [_frame, player.stats.hp])
 	if args.has("swarm-test") and player and _frame == 60:
 		# Test: a bat swarm 4 m in front of the hero; at frame 150 half of the bats drop.
 		var sw := BatSwarm.new()
@@ -2231,6 +2241,8 @@ func _process(_dt: float) -> void:
 			World.zones.water_level(player.global_position.x, player.global_position.z), World.zones.height_at(player.global_position.x, player.global_position.z),
 			player.swimming, -zn.terrain.sea_distance(lp.x, lp.z),
 			zn.terrain.river_current(lp.x, lp.z), World.zones.water_current(player.global_position.x, player.global_position.z, 2.0)])
+	if args.has("pos-log") and player and _frame % 30 == 0:
+		print("POS f%d %s floor %s dungeon %s" % [_frame, player.global_position, player.is_on_floor(), World.dungeon != null])      # test
 	if args.has("stop-at") and player and _frame == int(args["stop-at"]):
 		player.auto_forward = false                  # test: stop running (over the water: he drops in)
 		player.auto_sprint = false

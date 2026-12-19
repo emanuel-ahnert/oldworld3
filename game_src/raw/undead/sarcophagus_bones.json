@@ -1,0 +1,15 @@
+{
+  "job": "36cd564b0c",
+  "files": [
+    "undead/sarcophagus_bones.glb",
+    "undead/sarcophagus_bones.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 74.5,
+    "preview": 1.2,
+    "export-glb": 10.3,
+    "total": 86.0
+  },
+  "server_dir": "2026-12-18/155539-36cd564b0c-sarcophagus-bones"
+}

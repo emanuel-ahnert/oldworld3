@@ -1,0 +1,15 @@
+{
+  "job": "898a39e3c0",
+  "files": [
+    "undead/brazier.glb",
+    "undead/brazier.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 56.3,
+    "preview": 1.2,
+    "export-glb": 6.1,
+    "total": 63.6
+  },
+  "server_dir": "2026-12-19/000538-898a39e3c0-brazier"
+}

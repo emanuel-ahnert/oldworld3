@@ -46,23 +46,27 @@ const KINDS := {
 		"ambient": Color(0.42, 0.48, 0.58), "fog": Color(0.015, 0.025, 0.03),
 		"front": Graveyard.DOOR_Z + 4.0,
 	},
-	# The Undead lands' (design/dungeons.md): under the great tomb-gate of a city of the dead, a
-	# built crypt like the Mausoleum's lit by sickly yellow-green flames; skeletons and the walking
-	# dead; a necromancer at a ritual circle in every tomb chamber but the furthest, where the
-	# Undead King sits on his throne, warded while his necromancers live.
+	# The Undead lands' (design/dungeons.md): under the Undead King's palace-tomb in a city of
+	# the dead, his residence: wide galleries turning square corners and high rectangular halls
+	# of black basalt (_necro_plan, NecroDecor), colonnades, his statues and banners, lit by
+	# sickly yellow-green flames; skeletons and the walking dead; in every hall but the throne
+	# hall at the end of the king's way, in turn, a necromancer at a ritual circle or a death
+	# knight by his open tomb; the Undead King sits among his treasure, warded while they live.
 	"necropolis": {
 		"name": "Necropolis", "type": "undead",
 		"mobs": {"skeleton": 0.4, "zombie": 0.3, "ghoul": 0.3},
-		"bosses": ["necromancer"],
+		"bosses": ["necromancer", "death_knight"], "boss_cycle": true,      # (in turn: both in every Necropolis)
+		"boss_titles_of": {"death_knight": ["the Oathbroken", "Blackshield", "the Fallen Champion", "Doomblade", "of the Last Watch",
+			"the Rotting Knight", "Gravewarden", "the Faithless"]},
 		"boss_names": ["Morthis", "Velgar", "Xaroth", "Sepulchrus", "Ombrecht", "Kadavar", "Nethrel", "Mordaunt", "Vosk", "Ilgrim"],
 		"boss_titles": ["the Gravecaller", "Bonebinder", "of the Black Rites", "the Embalmer", "Deathspeaker", "the Pale Hand", "Corpsewright", "the Withered"],
 		"king": "undead_king",
 		"king_names": ["Aldric", "Ostrogar", "Haldane", "Vorthamund", "Ceolric", "Baldemar", "Theodemir", "Gundahar"],
 		"king_titles": ["the Undying King", "King under the Earth", "the Crowned Dead", "Lord of the Necropolis", "the Hollow King", "King of Bones"],
-		"straight": true, "stone": true,
-		"flame": [Color(0.86, 1.0, 0.45), Color(0.4, 0.55, 0.1)], "light": Color(0.82, 0.9, 0.62),
-		"ambient": Color(0.46, 0.48, 0.4), "fog": Color(0.025, 0.03, 0.015),
-		"front": Graveyard.DOOR_Z + 4.0,
+		"straight": true, "stone": true, "halls": true,
+		"flame": [Color(0.86, 1.0, 0.45), Color(0.4, 0.55, 0.1)], "light": Color(0.9, 0.92, 0.76),
+		"ambient": Color(0.5, 0.5, 0.48), "ambient_energy": 0.22, "fog": Color(0.02, 0.022, 0.018),
+		"front": Graveyard.NECRO_OUT_Z,       # (before the palace's steps: Graveyard._palace)
 	},
 	# The Ancient Desert's (design/dungeons.md): inside the great pyramid of the zone's first
 	# pyramid group, a tomb of painted sandstone: straight corridors with flat ceilings, walls of
@@ -136,6 +140,15 @@ const MAZE_HALL_R := 8.5       ## the Minotaurs' chambers (room to charge)
 const COURT_R := 3.3           ## the light wells
 const MAZE_CEIL := 3.9         ## the corridors' flat ceiling (just under the walls' top)
 const COURT_SKY := 13.0        ## m up to the light wells' opening
+## The Necropolis's layout (_necro_plan): galleries and halls as rectangles (box prims).
+const NECRO_R := 3.2                       ## m: half a gallery's width (the crypt's tunnels: 2.4)
+const NECRO_HUB := Vector2(11.0, 10.0)     ## the great hall's half-size (across, along its way)
+const NECRO_HALL := Vector2(8.0, 7.0)      ## a necromancer's hall's
+const NECRO_THRONE := Vector2(9.0, 12.5)   ## the throne hall's
+const NECRO_SIDE := Vector2(6.0, 5.5)      ## a side hall a gallery runs through
+const NECRO_VAULT := Vector2(4.5, 4.0)     ## a dead-end burial vault
+const NECRO_WALL_H := 12.0                 ## m: the walls' height (the crypt's: WALL_H; high and roomy)
+const NECRO_GAP := 3.0                     ## m of rock at least between two pieces
 const FRIEZE := "res://assets/props/tomb/frieze.png"     ## the tomb walls' painted band
 const TILES := "res://assets/props/palace/tiles.png"     ## the palace walls' zellige
 const FRESCO := ["res://assets/props/maze/fresco.png", "res://assets/props/maze/fresco2.png"]   ## the Labyrinth's
@@ -165,7 +178,8 @@ var outside := Vector3.ZERO    ## where the hero stands outside when he leaves (
 var outside_yaw := 0.0
 var _outdoor_enemies: Array[Enemy] = []
 var _env: Environment
-var _prims := PackedFloat32Array()    ## [ax, az, bx, bz, ra, rb] per tunnel segment / cave (a == b)
+var _prims := PackedFloat32Array()    ## [ax, az, bx, bz, ra, rb] per tunnel segment / cave (a == b);
+                                       ## rb < 0: a box, a to b down its middle, ra its half-width
 var _noise: FastNoiseLite
 var _bumps: FastNoiseLite
 var _leaving := false
@@ -177,6 +191,9 @@ var _maze := false               ## the Labyrinth: plastered, painted corridors 
 var _buckets := {}               ## Vector2i (BUCKET m squares) -> PackedInt32Array: the prims near it
 const BUCKET := 6.0
 const BUCKET_REACH := 4.5        ## m: past this from every prim, sdf() is only "rock" (not exact)
+var _halls := false              ## the Necropolis: rectangular halls and galleries (box prims), upright walls
+var _wall_h := WALL_H            ## m: the walls' height (the vault or ceiling starts over it)
+var _smooth_k := 1.6             ## m: how softly the field's pieces run into each other
 var _style := ""                 ## the rock's material: "" (a dug cave), "crypt", "tomb", "ice", "palace", "maze"
 var _lean := LEAN
 var _wall_noise := 0.5
@@ -237,6 +254,8 @@ static func plan_of(seed: int, p_kind := "goblin_lair", diff := 1) -> Dictionary
 	rng.seed = seed
 	if bool(KINDS.get(p_kind, {}).get("maze", false)):
 		return _maze_plan(rng)
+	if bool(KINDS.get(p_kind, {}).get("halls", false)):
+		return _necro_plan(rng, size_of(diff), diff)
 	var r := rng.randf()
 	var n := 2 if r < 0.35 else (3 if r < 0.8 else 4)
 	if diff >= 4 and n < 4 and rng.randf() < 0.5:
@@ -522,6 +541,185 @@ static func _maze_plan(rng: RandomNumberGenerator) -> Dictionary:
 		"dead_ends": dead_ends, "start": start}
 
 
+## The Necropolis (the Undead King's residence; design/dungeons.md): a palace built under the
+## earth, not the Mausoleum's crypt. A wide straight gallery from the daylight to the great hall
+## (NECRO_HUB); from its sides galleries (NECRO_R) turning square corners to the necromancers'
+## halls, from its back the king's way, the longest, to his throne hall. A long leg of a way
+## runs through a side hall now and then, and from that a short gallery may lead off to a
+## dead-end burial vault. Everything at right angles (the field's boxes, Dungeon._box_tunnel).
+## Caves carry "half" (across, along "dir") and "chest" (where the boss's chest stands); the
+## plan "king" (the throne hall's boss index).
+static func _necro_plan(rng: RandomNumberGenerator, size: float, diff: int) -> Dictionary:
+	for attempt in 80:
+		var p := _try_necro(rng, size, diff, attempt >= 50, false)
+		if not p.is_empty():
+			return p
+	return _try_necro(rng, size, diff, true, true)
+
+
+static func _turn(d: Vector2, sgn: int) -> Vector2:
+	return Vector2(-d.y, d.x) * sgn
+
+
+## The rectangle a box cave (`half` across and along `dir`) covers.
+static func _hall_rect(c: Vector2, half: Vector2, dir: Vector2) -> Rect2:
+	var e := Vector2(half.x, half.y) if absf(dir.x) < 0.5 else Vector2(half.y, half.x)
+	return Rect2(c - e, e * 2.0)
+
+
+## The rectangle a straight gallery from a to b covers (r its half-width, its ends too).
+static func _leg_rect(a: Vector2, b: Vector2, r: float) -> Rect2:
+	return Rect2(a.min(b) - Vector2(r, r), (a.max(b) - a.min(b)) + Vector2(r, r) * 2.0)
+
+
+## Whether `r` keeps NECRO_GAP of rock from every taken rectangle but those of `skip` (ids).
+static func _rect_free(r: Rect2, taken: Array, skip: Array) -> bool:
+	var g := r.grow(NECRO_GAP - 0.01)
+	for t in taken:
+		if int(t[1]) in skip:
+			continue
+		if g.intersects(t[0]):
+			return false
+	return true
+
+
+static func _box_hall(c: Vector2, half: Vector2, dir: Vector2) -> Dictionary:
+	return {"c": c, "r": minf(half.x, half.y), "half": half, "dir": dir, "box": true}
+
+
+## One way: from `start` (just inside its hall's wall) heading `dir`, straight legs turning square
+## corners (zigzag, never back on itself), ending in a hall of `half`. Taken rectangles are
+## checked (but those of `parent`) and the way's own added. {} when it doesn't fit.
+static func _necro_way(start: Vector2, dir: Vector2, legs: Array, first_turn: int, half: Vector2, taken: Array, parent: int, force: bool) -> Dictionary:
+	var pts: Array[Vector2] = [start]
+	var d := dir
+	var sgn := first_turn
+	var mine: Array = []
+	var id := taken.size() + 1000          # (this way's own pieces)
+	for li in legs.size():
+		var b: Vector2 = pts.back() + d * float(legs[li])
+		var lr := _leg_rect(pts.back(), b, NECRO_R)
+		if not force and not _rect_free(lr, taken, [parent]):
+			return {}
+		mine.append([lr, id])
+		pts.append(b)
+		if li < legs.size() - 1:
+			d = _turn(d, sgn)
+			sgn = -sgn
+	var c: Vector2 = pts.back() + d * (half.y - 0.6)
+	var hr := _hall_rect(c, half, d)
+	if not force and not _rect_free(hr, taken, [parent]):
+		return {}
+	var hid := id + 1
+	mine.append([hr, hid])
+	taken.append_array(mine)
+	var rs: Array = []
+	for q in pts:
+		rs.append(NECRO_R)
+	return {"tunnel": {"pts": pts, "r": rs, "box": true}, "hall": _box_hall(c, half, d), "id": hid, "way": id, "legs": legs, "dirs": _leg_dirs(pts)}
+
+
+static func _leg_dirs(pts: Array[Vector2]) -> Array:
+	var out: Array = []
+	for i in pts.size() - 1:
+		out.append((pts[i + 1] - pts[i]).normalized())
+	return out
+
+
+static func _try_necro(rng: RandomNumberGenerator, size: float, diff: int, fewer: bool, force: bool) -> Dictionary:
+	var taken: Array = []                  # [Rect2, id]: the entry 0, the great hall 1
+	var entry := {"pts": [Vector2(0, 2.0), Vector2(0, -1.0), Vector2(0, -ENTRY)], "r": [ENTRY_R, ENTRY_WIDE_R, ENTRY_WIDE_R], "box": true}
+	taken.append([_leg_rect(Vector2(0, 2.0), Vector2(0, -ENTRY), ENTRY_WIDE_R), 0])
+	var hub_c := Vector2(0, -ENTRY + 0.6 - NECRO_HUB.y)
+	var hub := _box_hall(hub_c, NECRO_HUB, Vector2(0, -1))
+	taken.append([_hall_rect(hub_c, NECRO_HUB, Vector2(0, -1)), 1])
+	var tunnels: Array = [entry]
+	var bosses: Array = []
+	var sides: Array = []
+	var branches: Array = []
+	var ways: Array = []
+	# The king's way first (out of the great hall's back), the longest: two or three legs, the
+	# last a long straight processional into the throne hall.
+	var kl: Array = [rng.randf_range(9.0, 14.0) * size]
+	if rng.randf() < 0.6:
+		kl.append(rng.randf_range(10.0, 16.0) * size)
+	kl.append(rng.randf_range(16.0, 22.0) * size)
+	var king := _necro_way(hub_c + Vector2(0, -NECRO_HUB.y + 0.6), Vector2(0, -1), kl, 1 if rng.randf() < 0.5 else -1, NECRO_THRONE, taken, 1, force)
+	if king.is_empty():
+		return {}
+	ways.append(king)
+	# The necromancers' ways out of the great hall's sides: one or both sides, and at diff 3+
+	# sometimes a second out of one side (the front one turning toward the way in, the back
+	# one away).
+	var r := rng.randf()
+	var n := 2 if r < 0.3 else 3
+	if diff >= 3 and rng.randf() < 0.5:
+		n = 4
+	if fewer:
+		n = 2
+	var exits: Array = []                  # [start, dir, first turn]
+	var sides_x := [-1.0, 1.0]
+	if n == 2:
+		sides_x = [-1.0 if rng.randf() < 0.5 else 1.0]
+	for sx: float in sides_x:
+		exits.append([hub_c + Vector2(sx * (NECRO_HUB.x - 0.6), rng.randf_range(-3.0, 3.0)), Vector2(sx, 0), 0])
+	if n == 4:
+		var sx: float = -1.0 if rng.randf() < 0.5 else 1.0
+		for e in exits:
+			if float(e[1].x) == sx:
+				e[0] = hub_c + Vector2(sx * (NECRO_HUB.x - 0.6), 4.8)
+				e[2] = 1 if sx < 0.0 else -1           # (turning toward the way in: +z)
+		exits.append([hub_c + Vector2(sx * (NECRO_HUB.x - 0.6), -4.8), Vector2(sx, 0), -1 if sx < 0.0 else 1])
+	for e in exits:
+		var legs: Array = [rng.randf_range(8.0, 13.0) * size]
+		if rng.randf() < 0.7:
+			legs.append(rng.randf_range(10.0, 18.0) * size)
+		var ft: int = int(e[2]) if int(e[2]) != 0 else (1 if rng.randf() < 0.5 else -1)
+		var w := _necro_way(e[0], e[1], legs, ft, NECRO_HALL, taken, 1, force)
+		if w.is_empty():
+			if force:
+				continue
+			return {}
+		ways.append(w)
+	# Side halls on long legs (the gallery runs through), a burial vault off some.
+	var side_chance := clampf(0.3 + 0.15 * diff, 0.0, 0.85)
+	for w in ways:
+		var pts: Array = w.tunnel.pts
+		for li in pts.size() - 1:
+			var a: Vector2 = pts[li]
+			var b: Vector2 = pts[li + 1]
+			if a.distance_to(b) < 15.0 or rng.randf() > side_chance:
+				continue
+			var d: Vector2 = (b - a).normalized()
+			var sc: Vector2 = a.lerp(b, rng.randf_range(0.45, 0.6))
+			var sr := _hall_rect(sc, NECRO_SIDE, d)
+			if not _rect_free(sr, taken, [int(w.way), int(w.id), 1]):
+				continue
+			var sid := taken.size() + 5000
+			taken.append([sr, sid])
+			sides.append(_box_hall(sc, NECRO_SIDE, d).merged({"side": true}))
+			if rng.randf() < side_chance:
+				var sg := 1 if rng.randf() < 0.5 else -1
+				var vd := _turn(d, sg)
+				var v0: Vector2 = sc + vd * (NECRO_SIDE.x - 0.6)
+				var vw := _necro_way(v0, vd, [rng.randf_range(6.0, 10.0) * size], 1, NECRO_VAULT, taken, sid, false)
+				if not vw.is_empty():
+					branches.append(vw.tunnel)
+					sides.append((vw.hall as Dictionary).merged({"side": true, "grotto": true}))
+			break                          # (one to a way)
+	for w in ways:
+		tunnels.append(w.tunnel)
+		bosses.append(w.hall)
+	for bi in bosses.size():
+		var c: Dictionary = bosses[bi]
+		var dir: Vector2 = c.dir
+		var across := Vector2(-dir.y, dir.x)
+		# The chest: behind the necromancer's circle; in the throne hall beside the throne.
+		c.chest = c.c + dir * (float(c.half.y) - 2.3) if bi > 0 else c.c + dir * (float(c.half.y) - 3.2) + across * 4.6
+	return {"tunnels": tunnels + branches, "caves": [hub] + bosses + sides, "bosses": bosses, "sides": sides, "king": 0, "box": true,
+		"cycle": rng.randi() % 2}
+
+
 static func _densify(pts: Array) -> Array:
 	var out: Array = []
 	for i in pts.size() - 1:
@@ -547,11 +745,18 @@ func setup(p_zone: Zone, p_index: int) -> void:
 	_ice = bool(k.get("ice", false))
 	_palace = bool(k.get("palace", false))
 	_maze = bool(k.get("maze", false))
-	_style = "tomb" if _tomb else ("palace" if _palace else ("maze" if _maze else ("ice" if _ice else ("crypt" if _stone else ""))))
+	_halls = bool(k.get("halls", false))
+	_style = "tomb" if _tomb else ("palace" if _palace else ("maze" if _maze else ("ice" if _ice else ("necro" if kind == "necropolis" else ("crypt" if _stone else "")))))
 	var upright := _tomb or _palace or _maze
 	_lean = 0.0 if upright else (0.35 if _stone else LEAN)
 	_wall_noise = 0.05 if upright else (0.16 if _stone else (0.4 if _ice else 0.5))
 	_bump_amp = 0.02 if upright else (0.1 if _stone else (0.3 if _ice else 0.55))
+	if _halls:
+		_lean = 0.0                  # (built upright, dressed stone)
+		_wall_noise = 0.015
+		_bump_amp = 0.0
+		_wall_h = NECRO_WALL_H
+		_smooth_k = 0.3              # (square corners where a gallery meets a hall)
 	level = 5 * zone.difficulty
 	var basis := Basis(Vector3.UP, float(spot.yaw))
 	var front: Vector3 = zone.position + Vector3(spot.pos) + basis * Vector3(0, 0, float(KINDS.get(kind, KINDS.goblin_lair).front))
@@ -573,9 +778,26 @@ static func in_graveyard(p_kind: String) -> bool:
 
 ## The boss chamber of a kind with a king (the Necropolis): the one furthest from the hall;
 ## -1 for the others.
+## Which kind boss bi is: the king's; in the Necropolis the others in turn (boss_cycle: both
+## kinds in every one); elsewhere drawn by `rng`.
+func boss_kind(bi: int, rng: RandomNumberGenerator = null) -> String:
+	var info: Dictionary = KINDS[kind]
+	if bi == king_index():
+		return info.king
+	if info.get("boss_cycle", false):
+		var j := 0
+		for k in bi:
+			if k != king_index():
+				j += 1
+		return info.bosses[(j + int(plan.get("cycle", 0))) % info.bosses.size()]
+	return info.bosses[rng.randi() % info.bosses.size()] if rng else info.bosses[0]
+
+
 func king_index() -> int:
 	if not KINDS.get(kind, {}).has("king") or plan.bosses.is_empty():
 		return -1
+	if plan.has("king"):
+		return int(plan.king)        # (the Necropolis: the throne hall at the end of the king's way)
 	var hub: Vector2 = plan.caves[0].c
 	var best := 0
 	for bi in plan.bosses.size():
@@ -597,9 +819,16 @@ func build() -> void:
 	_bumps.frequency = 0.45
 	_bumps.fractal_octaves = 3
 	for t in plan.tunnels:
+		if t.get("box", false):
+			_box_tunnel(t)
+			continue
 		for i in t.pts.size() - 1:
 			_prims.append_array([t.pts[i].x, t.pts[i].y, t.pts[i + 1].x, t.pts[i + 1].y, float(t.r[i]), float(t.r[i + 1])])
 	for c in plan.caves:
+		if c.has("half"):
+			var along: Vector2 = (c.dir as Vector2) * float(c.half.y)
+			_prims.append_array([c.c.x - along.x, c.c.y - along.y, c.c.x + along.x, c.c.y + along.y, float(c.half.x), -1.0])
+			continue
 		_prims.append_array([c.c.x, c.c.y, c.c.x, c.c.y, float(c.r), float(c.r)])
 	_bucket_prims()
 	if _maze:
@@ -627,7 +856,34 @@ func build() -> void:
 		print("TORCHES %d, %d away from the walls" % [torches.size(), floating])      # test
 		if _maze:
 			print("MAZE courts %s, halls %s, dead ends %d, mobs %s" % [plan.courts.map(func(c): return c.c), plan.bosses.map(func(b): return [b.c, b.dir]), plan.dead_ends.size(), plan.mob_spots.slice(0, 4)])      # test
+	if _halls and OS.get_cmdline_user_args().has("--dungeon"):
+		print("HALLS %s" % [plan.caves.map(func(c): return [c.c, c.half, c.dir])])      # test
 	print("DUNGEON %s round %d: %d tunnels, %d monsters, %d torches, built in %d ms" % [kind, round, plan.bosses.size(), enemies.size(), torches.size(), Time.get_ticks_msec() - t0])
+
+
+## A gallery of the Necropolis as boxes, one a leg, each reaching past a corner by its
+## half-width (so the corner is square) and past the way's two ends the same (into its halls;
+## the way in: to behind the daylight).
+func _box_tunnel(t: Dictionary) -> void:
+	var pts: Array = t.pts
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var r := minf(float(t.r[i]), float(t.r[i + 1]))
+		var u := (b - a).normalized()
+		var ea := r
+		var eb := r
+		# Straight on (no corner): no wider at the joint, but still into the next piece when that
+		# is as wide or wider (two boxes only touching left the field at nought across the way
+		# there, as if rock: the hero could not walk out of the Necropolis past the entry's
+		# narrowing).
+		if i > 0 and absf((a - pts[i - 1]).normalized().dot(u)) > 0.99:
+			ea = r if minf(float(t.r[i - 1]), float(t.r[i])) >= r - 0.01 else 0.0
+		if i < pts.size() - 2 and absf(((pts[i + 2] as Vector2) - b).normalized().dot(u)) > 0.99:
+			eb = r if minf(float(t.r[i + 1]), float(t.r[i + 2])) >= r - 0.01 else 0.0
+		var a2 := a - u * ea
+		var b2 := b + u * eb
+		_prims.append_array([a2.x, a2.y, b2.x, b2.y, r, -1.0])
 
 
 ## Which prims are near each BUCKET m square (within BUCKET_REACH of it): sdf() looks at only
@@ -656,7 +912,7 @@ func _bucket_prims() -> void:
 ## "rock", BUCKET_REACH m.
 func sdf(q: Vector2) -> float:
 	var d := 1e9
-	var k := 1.6
+	var k := _smooth_k
 	var near: PackedInt32Array = _buckets.get(Vector2i(floori(q.x / BUCKET), floori(q.y / BUCKET)), PackedInt32Array())
 	if near.is_empty():
 		return BUCKET_REACH
@@ -670,11 +926,23 @@ func sdf(q: Vector2) -> float:
 		var ex := bx - ax
 		var ez := bz - az
 		var ll := ex * ex + ez * ez
-		var h := clampf((px * ex + pz * ez) / ll, 0.0, 1.0) if ll > 1e-6 else 0.0
-		var dx := px - ex * h
-		var dz := pz - ez * h
-		var r := lerpf(_prims[i + 4], _prims[i + 5], h)
-		var di := sqrt(dx * dx + dz * dz) - r
+		var di: float
+		if _prims[i + 5] < 0.0:
+			# A box: |along| and |across| from its middle against its half-sizes.
+			var l := sqrt(ll)
+			var ux := ex / l
+			var uz := ez / l
+			var mx := px - ex * 0.5
+			var mz := pz - ez * 0.5
+			var t := absf(mx * ux + mz * uz) - l * 0.5
+			var s := absf(mz * ux - mx * uz) - _prims[i + 4]
+			di = Vector2(maxf(t, 0.0), maxf(s, 0.0)).length() + minf(maxf(t, s), 0.0)
+		else:
+			var h := clampf((px * ex + pz * ez) / ll, 0.0, 1.0) if ll > 1e-6 else 0.0
+			var dx := px - ex * h
+			var dz := pz - ez * h
+			var r := lerpf(_prims[i + 4], _prims[i + 5], h)
+			di = sqrt(dx * dx + dz * dz) - r
 		# Smooth minimum (polynomial): the tunnels open into the caves without a sharp edge.
 		var m := maxf(k - absf(d - di), 0.0) / k
 		d = minf(d, di) - m * m * k * 0.25
@@ -711,7 +979,7 @@ func _grad(q: Vector2) -> Vector2:
 ## A point of the wall over contour point p at height y: leaning in toward the vault, lumpy in
 ## between (nothing at the floor and the top, where it meets the floor and the vault).
 func _wall_point(p: Vector2, g: Vector2, y: float) -> Vector3:
-	var t := clampf(y / WALL_H, 0.0, 1.0)
+	var t := clampf(y / _wall_h, 0.0, 1.0)
 	var bump := _bumps.get_noise_3d(p.x, y * 0.8, p.y) * _bump_amp * sin(PI * t)
 	var q := p + g * (-_lean * t * t + bump)
 	return Vector3(q.x, y, q.y)
@@ -1005,6 +1273,8 @@ func floor_at(x: float, z: float) -> float:
 
 
 func _floor_y(q: Vector2, d: float) -> float:
+	if _halls:
+		return 0.0                   # (laid flat: polished slabs to the walls)
 	return _bumps.get_noise_2d(q.x * 0.7, q.y * 0.7) * 0.07 + 0.3 * smoothstep(-0.9, 0.2, d)
 
 
@@ -1014,6 +1284,10 @@ func _floor_y(q: Vector2, d: float) -> float:
 ## hall and the burial chambers.
 func _ceil_y(q: Vector2, d: float) -> float:
 	var x := maxf(0.0, -d - _lean)
+	if _halls:
+		# Flat and high, a cornice along the walls; over the halls coffered, stepped up twice
+		# (the galleries, NECRO_R wide, stay under the first step).
+		return _wall_h + 0.9 * smoothstep(0.0, 0.6, x) + 4.0 * smoothstep(3.9, 4.6, x) + 3.6 * smoothstep(7.0, 7.7, x)
 	if _tomb:
 		return WALL_H + 0.6 + 1.1 * smoothstep(2.5, 2.9, x) + 1.1 * smoothstep(3.7, 4.1, x)
 	if _maze:
@@ -1098,7 +1372,7 @@ func _build_rock() -> void:
 		var gr := _grad(p)
 		var out := PackedVector3Array()
 		for row in ROWS + 1:
-			var y := -0.3 + (WALL_H + 0.65) * float(row) / ROWS
+			var y := -0.3 + (_wall_h + 0.65) * float(row) / ROWS
 			out.append(_wall_point(p, gr, y))
 		columns[key] = out
 		return out
@@ -1177,7 +1451,7 @@ func _finish(st: SurfaceTool, part: String) -> ArrayMesh:
 	return st.commit()
 
 
-## style: "" a dug cave, "crypt" (the Mausoleum's cut stone), "tomb" (the pyramid's painted
+## style: "" a dug cave, "crypt" (the Mausoleum's cut stone), "necro" (the Necropolis's basalt), "tomb" (the pyramid's painted
 ## sandstone), "tomb_out" (the same outside, at the entrance: no painted bands).
 static func _material(part: String, style := "") -> ShaderMaterial:
 	var key := part + "_" + style
@@ -1191,6 +1465,7 @@ static func _material(part: String, style := "") -> ShaderMaterial:
 	m.set_shader_parameter("crypt", style == "crypt")
 	m.set_shader_parameter("tomb", style.begins_with("tomb"))
 	m.set_shader_parameter("ice", style == "ice")
+	m.set_shader_parameter("necro", style == "necro")
 	m.set_shader_parameter("palace", style.begins_with("palace"))
 	m.set_shader_parameter("maze", style.begins_with("maze"))
 	if style == "maze":
@@ -1218,7 +1493,7 @@ func _build_light() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	var kd: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
 	_env.ambient_light_color = kd.get("ambient", Color(0.5, 0.42, 0.36))
-	_env.ambient_light_energy = 0.1
+	_env.ambient_light_energy = float(kd.get("ambient_energy", 0.1))
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.fog_enabled = true
@@ -1236,8 +1511,8 @@ func _build_light() -> void:
 	for L in plan.get("lights", []):
 		_wall_torch(L[0], L[1], MAZE_C * 0.5 + 0.5)
 	for ti in plan.tunnels.size():
-		if _maze and ti > 0:
-			break
+		if _maze and ti > 0 or _halls:
+			break                        # (the Necropolis: NecroDecor lights its bays)
 		var pts: Array = _densify(plan.tunnels[ti].pts)
 		var gap := 7.0 if ti == 0 else 8.0
 		var at := 4.0 if ti == 0 else 6.0       # (3 m in was still in the cave: a torch hung in the air)
@@ -1249,8 +1524,8 @@ func _build_light() -> void:
 			at += gap
 	for ci in plan.caves.size():
 		var c: Dictionary = plan.caves[ci]
-		if c.get("court", false):
-			continue                     # lit by the sky
+		if c.get("court", false) or c.has("half"):
+			continue                     # lit by the sky; the Necropolis's halls: NecroDecor's braziers
 		var n := 4 if ci == 0 else 3
 		for k in n:
 			var a := TAU * (k + 0.5) / n + (0.3 if ci == 0 else 0.0)
@@ -1389,11 +1664,19 @@ func _build_props() -> void:
 func _build_crypt_props(rng: RandomNumberGenerator) -> void:
 	var kd: Dictionary = KINDS[kind]
 	var hub: Vector2 = plan.caves[0].c
+	if _halls:
+		var nd := NecroDecor.new()       # (its own braziers, colonnades, statues, the throne)
+		add_child(nd)
+		nd.build(self, rng)
+		decor = nd
+		if OS.get_cmdline_user_args().has("--dungeon"):
+			print("NECRO %d pieces, %d skulls, %d bones" % [nd.facades, nd._skulls.size(), nd._bones.size()])      # test
+		return
 	var block := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(1.2, 0.7, 1.2)
 	block.mesh = bm
-	block.material_override = _material("wall", "crypt")
+	block.material_override = _material("wall", _style)
 	block.position = Vector3(hub.x, 0.35, hub.y)
 	add_child(block)
 	var f := DungeonEntrance.flames(1.1, kd.flame)
@@ -1415,7 +1698,7 @@ func _build_crypt_props(rng: RandomNumberGenerator) -> void:
 	body.position = block.position
 	add_child(body)
 	# The dead in the walls: niches with coffins and skulls, crosses, gravestones (CryptDecor).
-	var deco := CryptDecor.new()
+	var deco: CryptDecor = NecroDecor.new() if kind == "necropolis" else CryptDecor.new()
 	add_child(deco)
 	deco.build(self, rng)
 	decor = deco
@@ -1552,9 +1835,11 @@ func _build_monsters() -> void:
 		var dir: Vector2 = c.dir
 		var name := "%s %s" % [names.pop_at(rng.randi() % names.size()), titles.pop_at(rng.randi() % titles.size())]
 		var mod: String = MODIFIERS[rng.randi() % MODIFIERS.size()]
-		var bk: String = info.bosses[rng.randi() % info.bosses.size()]
+		var bk := boss_kind(bi, rng)
+		var own: Array = info.get("boss_titles_of", {}).get(bk, [])
+		if not own.is_empty():
+			name = "%s %s" % [name.get_slice(" ", 0), own[rng.randi() % own.size()]]
 		if bi == king_at:
-			bk = info.king
 			name = "%s %s" % [info.king_names[rng.randi() % info.king_names.size()], info.king_titles[rng.randi() % info.king_titles.size()]]
 		if OS.get_cmdline_user_args().has("--dungeon"):
 			print("BOSS %d: %s (%s, %s)" % [bi, name, mod, bk])      # test (--dungeon)
@@ -1571,7 +1856,7 @@ func _build_monsters() -> void:
 		ch.rich = true
 		if boss:
 			ch.locked_by = boss
-		var cp: Vector2 = c.c + dir * (float(c.r) - 2.3)
+		var cp: Vector2 = c.get("chest", c.c + dir * (float(c.r) - 2.3))
 		ch.position = Vector3(cp.x, 0, cp.y)
 		ch.rotation.y = atan2(-dir.x, -dir.y)            # its front (+Z) toward the tunnel
 		add_child(ch)
@@ -1594,7 +1879,7 @@ func _build_monsters() -> void:
 		chests.append(ch)
 
 
-## The Undead King's ward: while any of his necromancers (the other bosses) lives he takes no
+## The Undead King's ward: while any of his servants (the other bosses) lives he takes no
 ## harm, a pale green shell round him; it breaks when the last of them falls.
 const WARD_COLOR := Color(0.55, 1.0, 0.45)
 
@@ -1648,7 +1933,7 @@ func _ward_check(king: Enemy) -> void:
 	if World.player == null:
 		return
 	if left > 0:
-		World.player.message.emit("%s's ward weakens: %d necromancer%s still bind%s it." % [king.stats.display_name, left, "s" if left > 1 else "", "" if left > 1 else "s"])
+		World.player.message.emit("%s's ward weakens: %d of his servants still bind%s it." % [king.stats.display_name, left, "" if left > 1 else "s"])
 		return
 	king.stats.immune_until = 0.0
 	if king.has_meta("ward"):

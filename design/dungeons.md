@@ -267,33 +267,98 @@
 
 - The Undead lands' own: the **vampires and the Mausoleum belong to the Unholy lands alone**;
   the Undead lands are the necromancers' country (no vampires there, no vampire lords below).
-- **Outside: a city of the dead**, the Mausoleum's big graveyard laid out the same way (far out,
-  its fence and gate, rows of graves, dead trees), with a **great tomb-gate of dark stone** at the
-  back as the entrance (`assets/buildings/necropolis.glb`, game_src/batch24.sh; bronze doors,
-  skulls along the lintel, two towers), small mausoleums and a crypt round it, a yellow-green
-  glow. Skeletons and zombies walk between the graves.
-- **Inside:** the Mausoleum's crypt (cut stone, the dead in the walls), lit by sickly
-  yellow-green flames. Monsters: skeleton warriors, zombies and ghouls, all of champion strength.
-- **Sub-bosses: necromancers**, one in every tomb chamber but the furthest, each standing in a
-  **ritual circle** glowing green on the floor (a ring and a five-pointed star, a skull at
-  each point); they drain life and raise skeletons round the hero.
-- **The end boss: the Undead King**, in the chamber furthest from the hall, before his **throne**
-  (dark stone on a dais, gold along its top, a faded purple cushion, skulls). A giant dead king
+- **Its own look, apart from the Mausoleum's churchyard** (no iron fence, gravestones, gothic
+  mausoleums or crosses; inside no wooden coffins): older, pagan, black basalt and bone.
+- **Outside: a city of the dead** (`Graveyard._make_necropolis`), as big as the Mausoleum's
+  graveyard and as far out, with the **palace of the Undead King** at the back as the entrance
+  (`assets/buildings/necro_palace.glb`, game_src/batch26c.sh, image 2605; made matte, then
+  finished by tools/pipeline/palace_fix.py: image-to-3D had guessed its back and sides, torn and
+  hanging in the air, and left a skull floating before its steps, so its front half is
+  mirrored as its back and everything before its facade dropped, and three such stand one
+  behind the other, `palace_fix.py … -0.22 3`): a 32 m wide, 38 m deep palace of dark stone
+  in three bays of spiked crowns and skull reliefs (at a third of that depth it read as a
+  gateway with nothing behind it), its portal black (`_portal_dark`, unlit, the opening's
+  pointed shape set back in it: the core showed through as a stone wall shaped like a door;
+  the back's mirrored portal likewise), built into the city's back wall (opened for its
+  podium) and reaching out behind it to `NECRO_BACK_Z` (clearings there kept free of trees,
+  no camps within 60 m; its podium as deep as the ground under it falls). It stands on a **podium of basalt**
+  (`PODIUM_H` 1.6 m, a landing before the portal) built in the game with a dark core inside the
+  model (its portal and the gaps between its towers showed through it), and **broad steps**
+  (12 m wide, 0.2 m risers, cheek walls; as many as reach the ground) up to it, walkable (a
+  slope collider over the steps' noses, flush with the podium: a lip either way stopped the
+  hero). Either side of the steps' foot a **colossal statue of the king** (5.6 m) on a
+  pedestal. The door at `NECRO_DOOR_Z` on the landing (`Graveyard.door_lift`/`door_z` place the
+  entrance's mouth there; leaving puts the hero at `NECRO_OUT_Z` before the steps). Round it a
+  **low wall of dark basalt** with a skull on every pillar, the gate a wide opening between two
+  tall pillars; from it an **avenue of obelisks** 7–8 m high (runes glowing green) and **bronze
+  braziers of yellow-green fire** to the palace, two torches at the foot of its steps;
+  **stepped tombs** of black stone beside the palace (x ±17) and one at the side; **rows of
+  stone sarcophagi** instead of gravestones, some heaped with skulls; skulls and bones in the
+  grass, dead trees.
+  Skeletons and zombies walk between the sarcophagi. Models: game_src/batch25.sh
+  (`necro_tomb`, `props/necropolis/`: obelisk, sarcophagus, sarcophagus_bones; made matte).
+  (The first tomb-gate, `necropolis.glb` of batch24, is no longer used.)
+- **Inside: the king's residence, not a crypt.** Its own plan (`Dungeon._necro_plan`, KINDS
+  "halls"): **straight galleries 6.4 m wide** (box prims, `_box_tunnel`) that turn at right
+  angles, **rectangular halls**, a flat floor and **12 m walls** (`NECRO_WALL_H`) under a
+  stepped coffered vault (up to 20 m over the halls), no lean, no bumps, a soft light high in
+  every hall for the vault; brighter and less green than the catacombs (ambient
+  energy 0.22). From the entry a **great hall** (22×20 m: two colonnades, braziers, banners)
+  opens, a brazier either side of every way out of it (marking the ways, the floor between
+  them free); the **king's way** leaves it first (2–3 legs, the last 16–22 m long) to the **throne
+  hall** (18×25 m); two to four side ways lead to the **halls of his servants** (16×14 m), with
+  side halls and small treasure vaults on the long legs. A purple carpet edged with gold runs
+  from the great hall along the king's way to the dais.
+  - Shader style "necro" (cave.gdshader): **polished 2.4 m floor slabs** with pale borders, a
+    ring and a bronze dot in each; walls with a pale plinth, **a frieze of skulls** at 4–4.9 m
+    whose eyes glow faintly green and one twice as big at 10–11.7 m, drafted 2×1 m blocks; a
+    coffered ceiling.
+  - Decorations (`NecroDecor`, game_src/batch26.sh/26b.sh, `props/necropolis/`): **statues of
+    the king** (stone, crowned, a sword, 4.2 m, the great hall's guardians 6.4 m; along the
+    galleries and the king's way), **columns with a skull capital** (10 m on a 2.9 m pedestal
+    of basalt with a skull on each face), **bronze cauldron braziers** of green fire (each a light),
+    **purple banners** with a gold skull, **heaps of treasure** (gold left shiny, not matte),
+    **urns**; pilasters with a skull between the bays; in the galleries the bays cycle torch /
+    banner / statue. Monsters: skeleton warriors, zombies and ghouls, all of champion strength.
+- **Sub-bosses, in turn** (`Dungeon.boss_kind`, KINDS "boss_cycle": both kinds in every
+  Necropolis):
+  - **necromancers**, each standing in a **ritual circle** glowing green on the floor (a ring
+    and a five-pointed star, a skull at each point); they drain life and raise skeletons round
+    the hero;
+  - **death knights** (their own titles: "the Oathbroken", "Blackshield"...), each before his
+    **open tomb** on a low plinth (where he rose from), his companions' sarcophagi along the
+    walls; a sword and a **black kite shield with a bone-pale skull** (`weapons/
+    kite_shield_skull.glb`, game_src/batch27.sh, image 2711; blackened, the skull made pale by
+    tools/pipeline/relief_tint.py; every death knight carries it). As bosses they cast **Death
+    and Decay** (enemy_data "boss_abilities"; `DeathAndDecay`): the ground round where the hero
+    stands rots, a red pentagram in a ring of runes burning on it, dark red mist and faint
+    skulls rising; after 1 s, 9 s long, the hero standing in it takes Dark damage every 0.5 s.
+    Every 13 s (not at the first blow): step out of it and draw the knight after you.
+- **The end boss: the Undead King**, in the throne hall at the end of the king's way, before his
+  **throne** (dark stone on a three-step dais, enlarged, nine gold spikes along its top, a
+  faded purple cushion, skulls) between columns and braziers. His crowned skull has **long
+  crown spikes** (`king_skull.glb`, stretched by tools/pipeline/crown_spikes.py `0.14 2.8
+  0.74`: only the crown's oval ring above the brow, not the skull). A giant dead king
   in old plate edged with gilt, a gold belt and a faded purple mantle, a crowned skull for a
   head, a sword (cleave, a ground smash, Dark Pact).
-- **His ward:** while any of his necromancers lives he takes no harm, a pale green shell round
-  him (`Dungeon._ward_king`); each necromancer slain weakens it ("…'s ward weakens: 1
-  necromancer still binds it."), and it breaks when the last falls. So the way is: the
-  necromancers first, then the king.
+- **His ward:** while any of his servants (the necromancers and death knights) lives he takes
+  no harm, a pale green shell round him (`Dungeon._ward_king`); each servant slain weakens it
+  ("…'s ward weakens: 1 of his servants still binds it."), and it breaks when the last falls.
+  So the way is: his servants first, then the king.
 - The quest: "Clear the Necropolis", every boss (the king too) counted.
 - Test: `--start undead --dungeon` (`--dungeon-boss N`), `--ward-test` strikes the king, kills
-  the necromancers one by one and strikes him again.
+  the other bosses one by one and strikes him again; `--dnd-test` lays a death knight boss's
+  Death and Decay under the hero. Views (`--crypt-view K`): great_hall, throne, dais, circle,
+  knight, side_hall, vault, statue. `--pos-log` prints the hero's position, floor
+  and dungeon every 30 frames (to check the palace steps).
 
 ## 11. Technical notes
 
 - Layout: a plan (Dungeon.plan: tunnels as polylines, caves as circles), deterministic from the
   zone's seed (world seed and cell), the dungeon's index and the quest round. The open space is a 2D distance field (capsules
-  round the tunnels' segments, circles for the caves, noise on the walls); the walls come from
+  round the tunnels' segments, circles for the caves, noise on the walls; the Necropolis uses
+  boxes instead, `[ax,az,bx,bz,hw,-1]`, a negative radius marking a box from a to b of half
+  width hw, and its halls carry "half" and "dir"); the walls come from
   its zero contour (marching squares), extruded upward with a lumpy displacement and leaning in
   toward the top; floor and ceiling are height fields over the same grid (the ceiling vaulted
   by the distance to the walls). Walls and ceiling have trimesh colliders (they also stop the
@@ -318,3 +383,9 @@
   frames, `--cam-yaw` turns the camera inside too), `--crypt-view K` in front of a
   niche of kind K (or the chest, the throne, a lamp...), `--no-hero`,
   `--lair-quest` gives the quest.
+- Model tools for the Necropolis (tools/pipeline): `crown_spikes.py` (stretches a crown's
+  spikes), `stone_tint.py IN OUT R G B [contrast]` (desaturates a model's texture and tints it,
+  for stone statues), `drop_floaters.py` (drops loose fragments above the main part),
+  `palace_fix.py IN OUT CUT [REPEAT]` (a building made from one front view: its front half mirrored as
+  its back, what stands before its facade dropped and the cut capped), `relief_tint.py IN OUT [RAISE DARK BONE]`
+  (a plate's relief bone-pale, the rest blackened: the shield's skull).

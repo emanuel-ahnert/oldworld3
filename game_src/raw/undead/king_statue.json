@@ -1,0 +1,15 @@
+{
+  "job": "9963f7113d",
+  "files": [
+    "undead/king_statue.glb",
+    "undead/king_statue.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 158.5,
+    "preview": 4.0,
+    "export-glb": 6.1,
+    "total": 168.5
+  },
+  "server_dir": "2026-12-18/235808-9963f7113d-king-statue"
+}

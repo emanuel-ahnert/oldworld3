@@ -1,0 +1,15 @@
+{
+  "job": "eabe2cc05c",
+  "files": [
+    "undead/necro_tomb.glb",
+    "undead/necro_tomb.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 176.4,
+    "preview": 5.7,
+    "export-glb": 11.0,
+    "total": 193.7
+  },
+  "server_dir": "2026-12-18/154903-eabe2cc05c-necro-tomb"
+}

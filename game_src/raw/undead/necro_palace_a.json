@@ -1,0 +1,15 @@
+{
+  "job": "01e361eef6",
+  "files": [
+    "undead/necro_palace_a.glb",
+    "undead/necro_palace_a.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 106.2,
+    "preview": 1.9,
+    "export-glb": 12.1,
+    "total": 120.3
+  },
+  "server_dir": "2026-12-19/000812-01e361eef6-necro-palace-a"
+}

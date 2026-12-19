@@ -1,0 +1,15 @@
+{
+  "job": "83e9ed197c",
+  "files": [
+    "undead/skull_column.glb",
+    "undead/skull_column.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 74.1,
+    "preview": 1.8,
+    "export-glb": 5.4,
+    "total": 81.3
+  },
+  "server_dir": "2026-12-19/000148-83e9ed197c-skull-column"
+}

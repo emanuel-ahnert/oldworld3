@@ -1,0 +1,15 @@
+{
+  "job": "018c2ef65a",
+  "files": [
+    "undead/treasure.glb",
+    "undead/treasure.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 144.2,
+    "preview": 2.3,
+    "export-glb": 13.2,
+    "total": 159.7
+  },
+  "server_dir": "2026-12-19/000937-018c2ef65a-treasure"
+}
