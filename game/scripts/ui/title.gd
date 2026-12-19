@@ -58,7 +58,7 @@ func _ready() -> void:
 	# Test runs (any other arguments): straight into the game, world seed 1. The diagnostics a
 	# player may be asked to start with don't count (they made a hero's world seed 1).
 	var test := Array(args).filter(func(a): return a not in ["--hitch-log", "--zone-timing"])
-	if not test.is_empty() and _shot == "":
+	if not test.is_empty() and _shot == "" and not Engine.has_meta("title_test"):
 		Game.test_run = true
 		Game.seed = 1
 		for i in args.size():

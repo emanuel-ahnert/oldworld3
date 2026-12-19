@@ -738,6 +738,19 @@ func _fit_trail() -> void:
 		trail.fit(att.get_child(0) as Node3D)
 
 
+## A node made in code (a king's Crown) worn on `bone`, placed like _attach's models.
+func attach_node(bone: String, node: Node3D, offset: Vector3, rot_deg := Vector3.ZERO, scale_f := 1.0) -> BoneAttachment3D:
+	var idx := _skel.find_bone(bone)
+	if idx < 0:
+		return null
+	var att := BoneAttachment3D.new()
+	att.bone_name = bone
+	_skel.add_child(att)
+	node.transform = _hold_xf(idx, offset, rot_deg, scale_f)
+	att.add_child(node)
+	return att
+
+
 func _attach(bone: String, path: String, offset: Vector3, rot_deg: Vector3, scale_f: float) -> BoneAttachment3D:
 	var idx := _skel.find_bone(bone)
 	if idx < 0 or not ResourceLoader.exists(path):
@@ -848,7 +861,7 @@ static func _ear_mesh(length: float) -> ArrayMesh:
 ## Two-handed weapons: the left hand holds the grip below the right one (TwoHandGrip on the
 ## skeleton, its target on the weapon GRIP2 m toward the pommel), so every swing is two-handed:
 ## the right arm leads, the left follows the hilt.
-const GRIP2 := 0.14
+const GRIP2 := 0.10
 var two_handed := false
 var _ik: TwoHandGrip
 var _grip: Node3D

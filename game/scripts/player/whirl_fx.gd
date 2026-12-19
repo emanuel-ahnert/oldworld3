@@ -26,6 +26,7 @@ var turn := 0.0               ## the hero's spin in turns (negative: clockwise f
 ## opacity), all of them `alpha` as opaque. Set before it is added to the tree.
 var tint := Color(0, 0, 0, 0)
 var alpha := 1.0
+var tall := 1.0               ## its bands this much taller and higher up (Evocation's reaches over the head)
 var _mats: Array[ShaderMaterial] = []
 var _follow: Array[float] = []    ## each band's base share of the spin
 var _pace: Array[float] = []      ## its current pace factor (drifts toward _goal)
@@ -58,7 +59,7 @@ func _add_band(shader: Shader, k: Array, scale: float, opacity: float, tip: floa
 	var cyl := CylinderMesh.new()
 	cyl.bottom_radius = r
 	cyl.top_radius = r * randf_range(FLARE.x, FLARE.y)
-	cyl.height = randf_range(k[2], k[3])
+	cyl.height = randf_range(k[2], k[3]) * tall
 	cyl.cap_top = false
 	cyl.cap_bottom = false
 	cyl.radial_segments = 40
@@ -76,7 +77,7 @@ func _add_band(shader: Shader, k: Array, scale: float, opacity: float, tip: floa
 	cyl.material = m
 	var mi := MeshInstance3D.new()
 	mi.mesh = cyl
-	mi.position.y = randf_range(k[4], k[5]) * randf_range(0.9, 1.1)
+	mi.position.y = randf_range(k[4], k[5]) * randf_range(0.9, 1.1) * tall
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_mats.append(m)

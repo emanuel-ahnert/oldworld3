@@ -97,11 +97,18 @@
   the player shouldn't run into it. Should he ever be in the water past it, he is put back where
   he last stood ("Too far out", `Player._deep_water`).
 - **Rivers** start on a land side and run into the sea (a zone with a coast) or into a lake
-  (32–44 m) inside the zone (`_plan_river`, `_mouth_lake`). The river's water runs on to where
-  the lake's begins; where the lake lies lower than the river can go (just over its bed), its
-  last stretch runs down into it as **white water** over a dug-out bed (`rapids`; the water
-  shader's `river` mode). The water level the game uses (wading, ripples) follows the river's
-  final levels, and in the lake the lake's.
+  (32–44 m) inside the zone (`_plan_river`, `_mouth_lake`). The lake's water is at the river's
+  level, or 0.4 m under the lowest ground round it where that is lower (the river's own channel
+  through its rim not counted: the lake came out 1.3 m under the river, whose last metres of
+  water hung over it). The river's strip of water runs on over the lake's (a disc of 1.45 radii,
+  `LAKE_WATER`, its top a centimetre under the lake's level) to the first point where it lies in
+  that disc edge to edge; there the lake takes its flow on. (Ended where its middle first reached
+  the lake, a river coming in at a slant left a wedge of bare ground under the water between its
+  end and the disc's edge: a hole in the water.) From where its strip first reaches the disc it
+  is at the lake's level; where the lake lies lower, its last 60 m before that come down to it,
+  its bed dug down with them (as deep under its water as before), steep stretches white water.
+  The water level the game uses (wading, ripples) follows the river's final levels, and in the
+  lake the lake's.
   Its course meanders (`_meander`: the wander smoothed, then swung side to side up to ~30 m,
   a swing every 100–150 m; not at its ends, not near the settlement or a road). Its width
   varies along it (±30%, slow noise, `wids`) and its banks are ragged (bank noise, up to 28%

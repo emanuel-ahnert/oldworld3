@@ -11,6 +11,8 @@ const CHUNK := 32            ## quads per chunk side (64 m)
 const COLL_TILES := 8        ## the ground's collision in 8 x 8 heightmaps (84 quads, 168 m each)
 const PLAZA_RADIUS := 22.0        ## flat settlement area (the bare-earth plaza is smaller)
 const ROAD_WIDTH := 4.0
+const RIBBON := 1.35 * 1.28       ## a river's strip of water, each side, in its half widths (over its banks, ragged up to 28% out)
+const LAKE_WATER := 1.45          ## a lake's water: a disc of this times its radius, at its level
 
 var heights := PackedFloat32Array()
 var dirt := PackedFloat32Array()     ## 0..1 per sample: roads and plaza
@@ -101,6 +103,8 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 	_intrude.frequency = 1.0 / 170.0
 	_intrude.fractal_octaves = 2
 	_plan_features(frng, zone.type if zone else "grassland")
+	if mouths_only and (rivers.is_empty() or not rivers[0].get("lake", false)):
+		return                              # (test: --mouth-survey)
 	_river_field()
 	if OS.get_cmdline_user_args().has("--feature-log"):
 		print("FEATURES %s ridges %d rivers %d volcano %s" % [cell, ridges.size(), rivers.size(), volcano])
@@ -246,55 +250,75 @@ func _mouth_lake() -> void:
 	var lr := RandomNumberGenerator.new()
 	lr.seed = hash([c.x, c.y])
 	var r := lr.randf_range(32.0, 44.0)
+	# The lowest ground round it, not counting the river's own channel where it comes in (its bed
+	# lies 1.25 m under its water: the lake was put under that, and the river came in 1.3 m over
+	# its lake, the end of its water hanging in the air over the lake: you looked under it).
 	var lo_h := INF
 	for k in 24:
 		var a := TAU * k / 24.0
 		var q := c + Vector2(cos(a), sin(a)) * r * 1.5
+		var sk := _sample(q.x, q.y)
+		if _rdist[sk] < _rwl[sk] * 1.2:
+			continue
 		lo_h = minf(lo_h, height_at(q.x, q.y))
 	var level := minf(levels[levels.size() - 1], lo_h - 0.4)
 	_carve_lake(c, r, level, Vector3(lr.randf() * TAU, lr.randf() * TAU, lr.randf() * TAU))
 	rv["lake_i"] = lakes.size() - 1
-	# Its water runs on to where the lake's begins: the first point along it where the ground lies
-	# under the lake's level (the lake's nominal shore left a strip of sand between them), and no
-	# further (two clear surfaces over each other showed as a darker band). Its last 60 m down
-	# toward the lake's level, but no lower than just over its bed; where that leaves it higher
-	# than the lake, its last stretch runs down into it as white water (`rapids`: from that
-	# point). (A waterfall's sheet read as a grey wall.)
+	# Its water runs on into the lake's (a disc, _build_water), drawn over it, to the first point
+	# where its strip lies in the disc all the way across: there the lake's takes it on. (Ended
+	# where the ground first lay under the lake's level, a river coming in at a slant left a wedge
+	# of bare ground below the water between its end and the disc's edge, a hole in the water: you
+	# looked under it.) From where its strip first reaches the disc it is at the lake's level (any
+	# higher, its edges stood up out of the lake).
 	var l: Dictionary = lakes[lakes.size() - 1]
+	var rw := r * LAKE_WATER
+	var wids: PackedFloat32Array = rv.wids
+	var it := -1
 	var iw := -1
 	for i in range(maxi(2, pts.size() - 40), pts.size()):
-		if height_at(pts[i].x, pts[i].y) < level and pts[i].distance_to(c) < r * 1.5:
+		var w := wids[i] * RIBBON
+		var across := (pts[mini(i + 1, pts.size() - 1)] - pts[i - 1]).orthogonal().normalized() * w
+		if it < 0 and Geometry2D.get_closest_point_to_segment(c, pts[i] - across, pts[i] + across).distance_to(c) < rw + 1.0:
+			it = i
+		var end := (pts[i] - pts[i - 1]).orthogonal().normalized() * w        # (its end: square to its last stretch)
+		if maxf((pts[i] + end).distance_to(c), (pts[i] - end).distance_to(c)) < rw - 1.0:
 			iw = i
 			break
 	if iw < 0:
 		iw = pts.size() - 1
-		while iw > 2 and pts[iw - 1].distance_to(c) < r * _shape(l, pts[iw - 1] - c):
-			iw -= 1
+	if it < 0 or it > iw:
+		it = iw
 	var e := pts[iw - 1]
 	var d0 := (e - pts[iw - 2]).normalized()
-	var target := maxf(level, height_at(e.x, e.y) + 0.3)
 	var keep := iw + 1
 	pts.resize(keep)
 	levels.resize(keep)
-	var wids: PackedFloat32Array = rv.wids
 	wids.resize(keep)
 	rv["wids"] = wids
-	var n := mini(15, iw)
-	var from := levels[iw - n]
-	for i in n:
-		var k := iw - n + i
-		# (never under its bed: where the lake lay metres lower, the straight line down to it ran
-		# under the ground for 30 m, a dry channel between river and lake; now it keeps over the
-		# bed and falls where that falls, white water there by its steepness)
-		var over_bed := minf(levels[k], height_at(pts[k].x, pts[k].y) + 1.1)
-		levels[k] = maxf(minf(levels[k], lerpf(from, target, float(i + 1) / n)), over_bed)
-		if k > 0:
-			levels[k] = minf(levels[k], levels[k - 1])
-	levels[iw] = level
+	# Where the lake lies lower (its rim lower than the river), its last 60 m before that come down
+	# to the lake's level, and its bed is dug down with them, as deep under its water as before.
+	# (Kept over its old bed, the river came in a metre and more over its lake and fell into it at
+	# its last point, white water, the end of its water hanging over the lake: you looked under it.
+	# Led straight down without digging, it ran under the ground: a dry channel.)
+	var n := mini(15, it)
+	var from := levels[it - n]
+	for i in range(1, n + 1):
+		var k := it - n + i
+		levels[k] = minf(minf(levels[k], lerpf(from, level, float(i) / n)), levels[k - 1])
+	for k in range(it, keep):
+		levels[k] = level
 	rv["pts"] = pts
 	rv["levels"] = levels
-	if target > level + 0.1:
-		rv["rapids"] = iw - 1
+	for k: int in _river_touched:
+		var sg := _rseg[k]
+		if sg < it - n or sg >= iw:
+			continue
+		var drop := _rlevel[k] - lerpf(levels[sg], levels[sg + 1], _rt[k])
+		if drop > 0.01:
+			# (in its bed all of it, its banks less toward their top: they still hide its water's
+			# edge; never deeper than its deepest under its water)
+			var f := 1.0 - smoothstep(0.0, _rwl[k] * 0.3, _rdist[k])
+			heights[k] = minf(heights[k], maxf(heights[k] - drop * f, _rlevel[k] - drop - 1.4))
 	# Its channel on into the lake's bed for a few metres: the lake's water is only a hand deep at
 	# its shore, and where the river came in that rim showed as a strip of sand between them.
 	var ca := pts[iw - 1]
@@ -375,7 +399,7 @@ func water_level(x: float, z: float) -> float:
 	if frozen:
 		return NAN
 	for l in lakes:
-		if Vector2(x, z).distance_to(l.center) < float(l.radius) * 1.45 and float(l.level) > height_at(x, z):
+		if Vector2(x, z).distance_to(l.center) < float(l.radius) * LAKE_WATER and float(l.level) > height_at(x, z):
 			return float(l.level)
 	return NAN
 
@@ -426,21 +450,24 @@ func _build_water() -> void:
 			var lk: Dictionary = lakes[int(rv.lake_i)]
 			var mouth := rp[n] - Vector2(lk.center)
 			inflow[int(rv.lake_i)] = [Vector4(mouth.x, mouth.y, fl.normalized().x, fl.normalized().y),
-				Vector4(float(rf.alongs[n]), fl.length(), wids[n] * 1.35 * 1.28,
-					1.0 + maxf(0.3 if rv.has("rapids") else 0.0, float(rf.steep[n])))]
+				Vector4(float(rf.alongs[n]), fl.length(), wids[n] * RIBBON,
+					1.0 + float(rf.steep[n]))]
 	for li in lakes.size():
 		var l: Dictionary = lakes[li]
 		var mi := MeshInstance3D.new()
 		var disc := CylinderMesh.new()
-		disc.top_radius = float(l.radius) * 1.45
-		disc.bottom_radius = float(l.radius) * 1.45
+		disc.top_radius = float(l.radius) * LAKE_WATER
+		disc.bottom_radius = float(l.radius) * LAKE_WATER
 		disc.height = 0.02
 		disc.radial_segments = 48
 		disc.cap_bottom = false
 		mi.mesh = disc
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(l.center.x, float(l.level), l.center.y)
+		# (its top a centimetre under its level: a river runs on over it at that level to where the
+		# lake's water takes its flow on, the river's drawn there; over it, the lake's still water
+		# cut the river's off at the disc's edge)
+		mi.position = Vector3(l.center.x, float(l.level) - 0.02, l.center.y)
 		mi.name = "Lake"
 		_set_murk(mi, Vector3(l.center.x, 0, l.center.y))
 		if inflow.has(li):
@@ -852,6 +879,7 @@ func _build_collision() -> void:
 # --- the zone's landscape ----------------------------------------------------------------
 
 static var water_debug := 0           ## test (--water-debug N): shaders/water debug_view
+static var mouths_only := false        ## test (--mouth-survey): compute stops early in zones whose river ends in no lake
 static var force_feature := ""       ## test (--feature ridge|river|volcano|none): every zone gets it
 const INTRUDE := 200.0               ## m the rim reaches in at most (its spurs)
 const FEATURE_SAFE := 170.0          ## m round the settlement kept clear of ridges and rivers
@@ -1534,37 +1562,46 @@ func _river_flow(rv: Dictionary) -> Dictionary:
 
 ## The rivers' water: a strip along each, at its level, a little wider than the bed (the banks
 ## hide its edge); ice in frozen lands.
+## A river's strip of water: each point's edges, out to its half width each side (over its banks,
+## ragged up to 28% out); on the inside of a tight bend no further than the bend's radius (they
+## crossed over: the strip folded, and the fold showed as a line across the water, drawn twice).
+## [lefts, rights].
+func river_edges(rv: Dictionary) -> Array:
+	var pts: PackedVector2Array = rv.pts
+	var wids: PackedFloat32Array = rv.wids
+	var lefts := PackedVector2Array()
+	var rights := PackedVector2Array()
+	for i in pts.size():
+		var p := pts[i]
+		var prev := pts[maxi(i - 1, 0)]
+		var next := pts[mini(i + 1, pts.size() - 1)]
+		var nrm := (next - prev).orthogonal().normalized()
+		var w := wids[i] * RIBBON
+		var wl := w
+		var wr := w
+		if i > 0 and i < pts.size() - 1:
+			var turn := (p - prev).angle_to(next - p)
+			if absf(turn) > 0.01:
+				# (an edge point further in than seg / sin(turn / 2) lies behind its neighbours)
+				var seg := minf(p.distance_to(prev), p.distance_to(next))
+				var lim := minf(w, 0.8 * seg / maxf(sin(absf(turn) * 0.5), 0.01))
+				if (next - p - (p - prev)).dot(nrm) > 0.0:
+					wl = lim                 # (turning to the +normal side: that's the inside)
+				else:
+					wr = lim
+		lefts.append(p + nrm * wl)
+		rights.append(p - nrm * wr)
+	return [lefts, rights]
+
+
 func _build_rivers() -> void:
 	for rv in rivers:
 		var pts: PackedVector2Array = rv.pts
 		var levels: PackedFloat32Array = rv.levels
 		var wids: PackedFloat32Array = rv.wids
-		var rapids := int(rv.get("rapids", 1 << 30))
-		# Each point's edges, out to w each side; on the inside of a tight bend no further than
-		# the bend's radius (they crossed over: the strip folded, and the fold showed as a line
-		# across the water, drawn twice).
-		var lefts := PackedVector2Array()
-		var rights := PackedVector2Array()
-		for i in pts.size():
-			var p := pts[i]
-			var prev := pts[maxi(i - 1, 0)]
-			var next := pts[mini(i + 1, pts.size() - 1)]
-			var nrm := (next - prev).orthogonal().normalized()
-			var w := wids[i] * 1.35 * 1.28              # (over its banks, ragged up to 28% out)
-			var wl := w
-			var wr := w
-			if i > 0 and i < pts.size() - 1:
-				var turn := (p - prev).angle_to(next - p)
-				if absf(turn) > 0.01:
-					# (an edge point further in than seg / sin(turn / 2) lies behind its neighbours)
-					var seg := minf(p.distance_to(prev), p.distance_to(next))
-					var lim := minf(w, 0.8 * seg / maxf(sin(absf(turn) * 0.5), 0.01))
-					if (next - p - (p - prev)).dot(nrm) > 0.0:
-						wl = lim                 # (turning to the +normal side: that's the inside)
-					else:
-						wr = lim
-			lefts.append(p + nrm * wl)
-			rights.append(p - nrm * wr)
+		var edges := river_edges(rv)
+		var lefts: PackedVector2Array = edges[0]
+		var rights: PackedVector2Array = edges[1]
 		# Where it runs steeply down (from its spring in the mountains: a drop of a metre in a
 		# metre), white water, and faster (a smooth sheet on a slope looked like glass).
 		var rf := _river_flow(rv)
@@ -1574,10 +1611,10 @@ func _build_rivers() -> void:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-		# White water (the shader: UV.x), most where it starts down, less into the lake.
+		# White water (the shader: UV.x) where it runs steeply down.
 		var white := PackedFloat32Array()
 		for i in pts.size():
-			white.append(maxf((1.0 if i < pts.size() - 1 else 0.3) if i >= rapids else 0.0, steep[i]))
+			white.append(steep[i])
 		# Each edge point's level, white water, flow and place along and across the river: those
 		# of where it lies (its nearest point on the river's line), not of the point it was made
 		# for. (On the inside of a tight bend the edges of several points come down on one spot,
@@ -1601,7 +1638,7 @@ func _build_rivers() -> void:
 				var fl: Vector2 = flows[bj].lerp(flows[bj + 1], bt)
 				var ft := fl.normalized()
 				var across := (e - on).dot(Vector2(-ft.y, ft.x))
-				var wfull := lerpf(wids[bj], wids[bj + 1], bt) * 1.35 * 1.28
+				var wfull := lerpf(wids[bj], wids[bj + 1], bt) * RIBBON
 				verts.append({
 					"pos": Vector3(e.x, lerpf(levels[bj], levels[bj + 1], bt), e.y),
 					"uv": Vector2(lerpf(white[bj], white[bj + 1], bt), clampf(0.5 + 0.5 * across / wfull, 0.0, 1.0)),

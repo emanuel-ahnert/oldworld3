@@ -71,7 +71,7 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 | Right mouse drag | Orbit the camera and turn the hero with it |
 | Left + right mouse | Run forward |
 | Mouse wheel | Zoom (2–15 m) |
-| Tab | Target the nearest enemy: those fighting you first (up to 40 m, any direction), then others in front within 25 m (12.5 m while you are in combat); repeat to cycle |
+| Tab | Target the nearest enemy: those fighting you first (up to 40 m, any direction), then others in front within 37.5 m (25 m until 0.59; 12.5 m while you are in combat); repeat to cycle |
 | Left click on enemy | Target it |
 | 1–9 | Action bar |
 | F | Toggle auto-attack on the target |

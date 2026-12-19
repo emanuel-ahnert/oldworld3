@@ -11,6 +11,8 @@ signal entered_town(town: String, zone: String)    ## walked in through the pali
 signal leveled_up(level: int)
 signal level_banner(level: int, learned: Array)   ## new abilities and passives as text lines
 signal message(text: String)
+## Loot picked up (the HUD's LootLog): an item's name and colour, or money (bronze, no text).
+signal looted(text: String, color: Color, money: int)
 signal speech(text: String)          ## an NPC speaking to him (on screen 2 s longer than a message)
 signal death_banner(lines: Array)   ## after waking up: what the death cost
 signal saved_point                  ## something worth an autosave happened (checkpoint, death)
@@ -91,12 +93,14 @@ const ABILITIES_MAGE := [
 	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
 	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 12, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 45.0, "element": "Arcane", "range": 30.0},
 	{"id": "arcane_power", "name": "Arcane Power", "key": 19, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
+	{"id": "town_teleport", "name": "Town Teleport", "key": 20, "level": 7, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Arcane"},
 ]
 ## Arcane Missiles: a channel of 5 missiles, one a second; mana_pct: its cost, a share of the max
 ## mana. Arcane Power: ARCANE_POWER s of +30% damage (Arcane Domination: +5 s a killing blow).
 const ARCANE_POWER := 20.0
 ## Clearcasting (mage perk): CLEARCAST_CHANCE on any spell to make the next one free, kept for
-## CLEARCAST_TIME s.
+## CLEARCAST_TIME s. Rolled when a spell is paid for: a channel's (Blizzard, Arcane Missiles) as
+## it begins, never on its ticks.
 const CLEARCAST_CHANCE := 0.1
 const CLEARCAST_TIME := 15.0
 ## Evocation: EVOCATION of the max mana back over its 8 ticks, tick k weighted k (slow at first,
@@ -120,7 +124,7 @@ const ABILITIES_ROGUE := [
 	{"id": "knife_throw", "name": "Knife Throw", "key": 7, "level": 4, "energy": 30, "cd": 4.0, "power": 45.0, "range": 25.0, "min_range": 5.0, "element": "Physical"},
 	{"id": "poisoned_blade", "name": "Poisoned Blade", "key": 2, "level": 3, "energy": 30, "cd": 0.0, "power": 20.0},
 	{"id": "cheap_shot", "name": "Cheap Shot", "key": 3, "level": 10, "energy": 25, "cd": 20.0, "power": 10.0},
-	{"id": "gut_slash", "name": "Gut Slash", "key": 6, "level": 8, "energy": 30, "cd": 0.0, "power": 75.0},
+	{"id": "gut_slash", "name": "Gut Slash", "key": 6, "level": 8, "energy": 30, "cd": 0.0, "power": 60.0},
 	{"id": "gouge", "name": "Gouge", "key": 8, "level": 5, "energy": 15, "cd": 10.0},
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
@@ -164,9 +168,15 @@ const ABILITIES_WARLOCK := [
 	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 8, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 105.0, "element": "Dark", "range": 30.0},
 	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 4, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
 	{"id": "life_tap", "name": "Life Tap", "key": 5, "level": 3, "mana": 0, "cd": 0.0, "self": true},
-	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 7, "level": 4, "mana": 20, "cd": 0.0, "cast": 0.0, "range": 30.0},
+	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 7, "level": 4, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
 	{"id": "fear", "name": "Fear", "key": 6, "level": 6, "mana": 25, "cd": 20.0, "cast": 2.0, "range": 30.0},
+	{"id": "curse_of_exhaustion", "name": "Curse of Exhaustion", "key": 10, "level": 10, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
 ]
+## The warlock's curses: one of his on a target at a time, a new one taking the other's place
+## (_curse). Curse of Weakness: Attack −25% for 30 s. Curse of Exhaustion: EXHAUSTION_SLOW of
+## its speed for EXHAUSTION_TIME s (a slow under its own name, Combatant.slow).
+const EXHAUSTION_TIME := 8.0
+const EXHAUSTION_SLOW := 0.5
 
 ## Hunter: a bow (its arrows come from the abilities: no automatic shot), traps and a tamed beast.
 const ABILITIES_HUNTER := [
@@ -609,10 +619,19 @@ static func _dye_color_of(item: Dictionary) -> Variant:
 ## A cloth piece's [cloth, trim, belt]: its dye, else the class's robe.
 static func _cloth_of(item: Dictionary, robe: Array) -> Array:
 	var dy := String(item.get("dye", ""))
+	var out: Array
 	if Items.CLOTH_DYES.has(dy):
 		var cd: Array = Items.CLOTH_DYES[dy]
-		return [cd[0], cd[1], (cd[1] as Color).darkened(0.3)]
-	return [robe[0], robe[1], (robe[2] as Color).lerp(robe[1], 0.6)]
+		out = [cd[0], cd[1], (cd[1] as Color).darkened(0.3)]
+	else:
+		out = [robe[0], robe[1], (robe[2] as Color).lerp(robe[1], 0.6)]
+	var c2: Variant = Items.part_color(item, "dye2")
+	if c2 != null:
+		out[1] = c2                    # (its second part dyed on its own at the Tanner)
+	var c3: Variant = Items.part_color(item, "dye3")
+	if c3 != null:
+		out[2] = c3                    # (and its belt)
+	return out
 
 
 ## A mail piece's [rings, scales] (its finish).
@@ -750,7 +769,7 @@ func _level_passives() -> void:
 	stats.poison_resist = has_passive("Poison Resistance")
 	stats.deep_wounds = has_passive("Deep Wounds")
 	stats.master_of_arms = has_passive("Master of Arms")
-	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage perk (level 14)
+	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage passive (level 14)
 	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
 	var mm := 1.5 if has_passive("Student of the Arcane") else 1.0      # mage perk: 50% more mana
 	if mm != stats.mana_mult:
@@ -959,12 +978,13 @@ func enemy_at(screen_pos: Vector2) -> Enemy:
 
 
 ## Tab: the nearest enemy in the fight first, then the nearest in front; repeated presses cycle.
-const TAB_IDLE := 25.0
+const TAB_IDLE := 37.5               ## m out of combat (25 until 0.59)
+const TAB_IDLE_COMBAT := 12.5        ## m in combat
 func _tab_target() -> void:
 	# Enemies fighting the hero first (nearest first, any direction within 40 m, so far casters
-	# stay reachable); the rest only when nearer than TAB_IDLE m (half that while the hero is in
-	# combat, so Tab doesn't wander off to bystanders) and in front.
-	var idle_range := TAB_IDLE * (0.5 if stats.in_combat() else 1.0)
+	# stay reachable); the rest only when nearer than TAB_IDLE m (TAB_IDLE_COMBAT while the hero
+	# is in combat, so Tab doesn't wander off to bystanders) and in front.
+	var idle_range := TAB_IDLE_COMBAT if stats.in_combat() else TAB_IDLE
 	var fwd := -global_transform.basis.z
 	var cands: Array = []
 	for e in World.enemies:
@@ -1257,7 +1277,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	match a.id:
 		"battle_horn", "thunder_clap", "frost_ring", "mana_shield", "blink", "whirlwind", "blastwave":
 			return ""
-		"stealth":
+		"stealth", "town_teleport":
 			return "Not while in combat" if stats.in_combat() else ""
 		"overwhelm":
 			if t > overwhelm_until:
@@ -1310,7 +1330,7 @@ func ability_range(a: Dictionary) -> float:
 ## The global cooldown `a` starts (Master Marksman: the bow shots a shorter one).
 func gcd_of(a: Dictionary) -> float:
 	if a.get("id", "") == "blink" and has_passive("Improved Blink"):
-		return BLINK_GCD                 # Improved Blink (mage, level 10): a shorter global cooldown after it
+		return BLINK_GCD                 # Improved Blink (mage perk, level 8): a shorter global cooldown after it
 	return MARKSMAN_GCD if a.get("id", "") in SHOTS and has_passive("Master Marksman") else GCD
 
 
@@ -1446,7 +1466,7 @@ func use_ability(key: int) -> void:
 			_flay_head = SpellFx.MindHead.of(target)
 			_flay_head.flaying = true
 			target.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")
-			Audio.sfx("mind_flay", -4.0)
+			Audio.sfx("mind_flay", -21.0)
 		elif a.id == "evocation":
 			casting.next = t + float(a.tick)
 			casting.n = 0
@@ -1807,7 +1827,7 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("release")
 			SpellFx.light_rays(target.aim_point(), target.foot_size(), SpellFx.SHADOW)
 			SpellFx.MindBurst.at(target.head_point(), target.foot_size())
-			_spell_hit(target, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast)
+			_spell_hit(target, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast, false)
 			if not target.stats.dead:
 				_stun(target, MIND_BLAST_STUN)       # (reeling from it)
 			Audio.sfx("mind_blast", -2.0)
@@ -1836,9 +1856,9 @@ func _execute(a: Dictionary) -> void:
 			World.float_text(global_position + Vector3(0, 2.0, 0), "-%d" % cost, Color(1, 0.3, 0.25), 40, self)
 			World.float_text(global_position + Vector3(0, 2.5, 0), "+%d mana" % cost, Color(0.45, 0.6, 1.0), 40, self)
 			Audio.sfx("dark", -6.0)
-		"curse_of_weakness":
+		"curse_of_weakness", "curse_of_exhaustion":
 			model.anim.play_shot("release")
-			target.stats.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
+			_curse(target.stats, a.id)
 			target.engage()
 		"fear":
 			# Fear (like WoW's): the target runs about in panic for FEAR_TIME s, no attacks.
@@ -1971,6 +1991,8 @@ func _execute(a: Dictionary) -> void:
 			target.polymorph(POLYMORPH_TIME)
 			_sheeped = target
 			Audio.sfx("magic")
+		"town_teleport":
+			_town_teleport()
 		"arcane_power":
 			# +30% damage for ARCANE_POWER s (a running one, lengthened by kills, isn't cut short).
 			var left := ARCANE_POWER
@@ -2110,7 +2132,9 @@ func _smoke_miss(e: Enemy) -> bool:
 	return false
 
 
-func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 1.0) -> void:
+## `hit_sound` false: a spell with a sound of its own (Mind Blast) without the hit's or crit's
+## (its bell rang over it).
+func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 1.0, hit_sound := true) -> void:
 	if aimed and _smoke_miss(e):
 		return
 	var r := stats.roll_spell(e.stats, power, element, mult)
@@ -2123,7 +2147,8 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 
 		# Holy Fire (priest, level 5): half the hit again, burning over the next 6 s. Every hit a
 		# burn of its own (as Deep Wounds): nothing of an earlier one is lost to a new cast.
 		e.stats.add_wound(roundi(r.amount * HOLY_FIRE_SHARE), stats, "holy_fire", HOLY_FIRE_TICKS)
-	Audio.sfx("crit" if r.crit else "hit", -6.0)
+	if hit_sound:
+		Audio.sfx("crit" if r.crit else "hit", -6.0)
 	if element == "Fire" and has_passive("Firestarter") and not e.stats.dead and not e.stats.dots.has("ignite"):
 		# Firestarter (mage, level 12): whatever a fire spell hits burns (Ignite's burn).
 		e.stats.add_dot("ignite", 24.0, 0.05, stats)
@@ -2195,7 +2220,8 @@ func _cast_process(t: float, moving: bool) -> void:
 		return
 	var e: Enemy = casting.target
 	var needs_target: bool = not casting.a.get("self", false)
-	if moving or stats.stunned() or (needs_target and (e == null or e.stats.dead)):
+	if moving or stats.stunned() or (needs_target and (e == null or e.stats.dead)) \
+			or (casting.a.id == "town_teleport" and stats.in_combat()):        # (attacked while he casts it)
 		casting = {}
 		message.emit("Interrupted")
 		return
@@ -2264,7 +2290,7 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			if _drain_holds(e):
 				_spell_hit(e, float(a.power), "Dark", false, SPELL_DAMAGE.mind_flay)
 				e.stats.slow(1.5, MIND_FLAY_SLOW, "Mind Flay")     # 70% slower while it lasts (renewed each tick)
-				Audio.sfx("mind_flay", -4.0)
+				Audio.sfx("mind_flay", -21.0)
 				e.engage()
 		"arcane_missiles":
 			# One missile a second at the target, each a spell hit of its own.
@@ -2387,6 +2413,45 @@ func _apocalypse_process(t: float) -> void:
 	_hellfire_at(Vector3(c.x, World.height_at(c.x, c.z), c.z), hf)
 	if first:
 		World.float_text(global_position + Vector3(0, 2.4, 0), "Apocalypse", Color(1.0, 0.45, 0.15), 30, self)
+
+
+## Arcane Domination (mage, level 14), besides its +10% damage and Arcane Power's +5 s a kill:
+## once a second in a fight, a DOMINATION_CHANCE of a bolt of arcane lightning leaping from the
+## mage into an enemy fighting him within DOMINATION_RANGE m (one of them at random, in sight;
+## never a sheep): DOMINATION_POWER Arcane, free (no mana, no cast, no global cooldown).
+const DOMINATION_CHANCE := 0.1
+const DOMINATION_RANGE := 15.0
+const DOMINATION_POWER := 60.0
+var _domination_next := 0.0          ## when the next roll comes
+
+
+func _domination_process(t: float) -> void:
+	if t < _domination_next or not has_passive("Arcane Domination") or stats.dead:
+		return
+	_domination_next = t + 1.0
+	if not _fight_on() or randf() >= DOMINATION_CHANCE:
+		return
+	var near: Array[Enemy] = []
+	for e: Enemy in World.enemies:
+		if is_instance_valid(e) and not e.stats.dead and e.visible and e.state == Enemy.State.CHASE \
+				and e.controller == null and not e.is_sheep() \
+				and e.global_position.distance_to(global_position) <= DOMINATION_RANGE + float(e.data.radius) \
+				and in_sight(global_position, e):
+			near.append(e)
+	if near.is_empty():
+		return
+	var e: Enemy = near.pick_random()
+	var to := e.aim_point()
+	var from := global_position + Vector3(0, 0.75 if stats.sitting else 1.3, 0)     # (his chest; seated in Evocation, lower)
+	var d := Vector3(to.x - from.x, 0, to.z - from.z)
+	if d.length() > 0.01:
+		from += d.normalized() * 0.35        # (off his body, where Arcane Power's arcs run)
+	SpellFx.arcane_strike(from, to)
+	Audio.sfx("arcane_zap", -8.0, randf_range(0.95, 1.08))
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("DOMINATION bolt at %s, %.1f m, frame %d" % [e.data.name, from.distance_to(to), Engine.get_process_frames()])      # test
+	_spell_hit(e, DOMINATION_POWER, "Arcane", false, 1.0, false)
+	e.engage()
 
 
 ## Soulreaper (warlock, level 16): a kill gives back 5% of health and +15% damage for
@@ -2955,6 +3020,7 @@ func _combat_process(t: float) -> void:
 		stats.add_dot("survivalist", 9.0, 0.01, stats, true)
 	_imp_process(t)
 	_apocalypse_process(t)
+	_domination_process(t)
 	_domain_process()
 	_wings_process()
 	if target and (target.stats.dead or not target.visible):
@@ -3085,7 +3151,7 @@ func _on_attacked(source: Combatant) -> void:
 func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	_break_stealth()
 	if has_passive("Improved Blink") and not stats.ticking and source and source.body is Enemy and randf() < 0.2:
-		cooldowns.erase("blink")          # Improved Blink (mage, level 10): a hit may make Blink ready
+		cooldowns.erase("blink")          # Improved Blink (mage perk, level 8): a hit may make Blink ready
 	if not stats.ticking:
 		break_camp()              # direct hits only: poison, bleeding etc. don't end the rest
 		if bear and _bear_anim and amount > 0:
@@ -3121,11 +3187,28 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 			stats.slow(DAZE_TIME, 0.5, "Dazed")
 	if randf() < 0.25:
 		model.anim.play_shot("hit")
-	# Dark Ward (warlock, level 10): a melee attacker that hits is cursed (Curse of Weakness).
+	# Dark Ward (warlock, level 10): a melee attacker that hits is cursed (Curse of Weakness),
+	# unless it carries his Curse of Exhaustion (one curse at a time: his own choice stays).
 	if has_passive("Dark Ward") and amount > 0 and source and source.body is Enemy and not source.dead:
 		var de := source.body as Enemy
-		if not de.data.has("ranged") and de.global_position.distance_to(global_position) < 5.0:
-			source.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
+		if not de.data.has("ranged") and de.global_position.distance_to(global_position) < 5.0 and not _exhausted(source):
+			_curse(source, "curse_of_weakness")
+
+
+## A curse of the warlock's on `st` (curse_of_weakness, curse_of_exhaustion), the other one of
+## his on it ending: one at a time on a target.
+func _curse(st: Combatant, id: String) -> void:
+	if id == "curse_of_exhaustion":
+		st.buffs.erase("curse_of_weakness")
+		st.slow(EXHAUSTION_TIME, EXHAUSTION_SLOW, "Curse of Exhaustion")
+	else:
+		if _exhausted(st):
+			st.slow_until = 0.0
+		st.add_buff("curse_of_weakness", 30.0, {"attack": 0.75})
+
+
+static func _exhausted(st: Combatant) -> bool:
+	return st.slow_name == "Curse of Exhaustion" and Combatant.now() < st.slow_until
 
 
 ## The hunter's beast (level 6: Tame Beast, Call, Dismiss, Revive, Abandon Beast): one at a time,
@@ -3355,10 +3438,18 @@ func _fight_on() -> bool:
 
 ## Fel Stamina (warlock perk, level 3): sprinting with the stamina run out, health is spent for
 ## more: 2% of max health for 5% stamina, a step at a time, never below FEL_FLOOR of max health
-## (sprinting doesn't kill him). Not damage: no fight starts from it.
+## (sprinting doesn't kill him). Not damage: no fight starts from it. And the stamina bar holds
+## FEL_POOL as much (stamina_pool): a full sprint lasts 20% longer.
 const FEL_HP := 0.02
 const FEL_STAMINA := 0.05
 const FEL_FLOOR := 0.1
+const FEL_POOL := 1.2
+
+
+## How much the stamina bar (0..1) holds, a plain one 1: it empties over STAMINA_TIME times this
+## and fills at the same pace a second as a plain one (so a bigger one never has less in it).
+func stamina_pool() -> float:
+	return FEL_POOL if has_passive("Fel Stamina") else 1.0
 
 
 func _fel_stamina() -> void:
@@ -3523,6 +3614,26 @@ var kills := 0
 var respawned_at := -100.0          ## when the hero last woke at a checkpoint
 
 
+## Town Teleport (mage, level 7; a 10 s cast, out of combat): a column of arcane light where he
+## stands, the screen dark for a moment, and he steps out of another at his checkpoint (the inn
+## of the last town he came into), out of a dungeon too.
+func _town_teleport() -> void:
+	SpellFx.beam(global_position, "Arcane")
+	Audio.sfx("magic", 0.0, 0.8)
+	var fade: CanvasLayer = await Dungeon._fade(true)
+	if World.dungeon:
+		World.dungeon.leave_now()
+	if World.zones:
+		World.zones.ensure(World.zones.cell_of(checkpoint))   # (its zone may be unloaded)
+	global_position = checkpoint
+	velocity = Vector3.ZERO
+	set_target(null)
+	saved_point.emit()
+	SpellFx.beam(checkpoint, "Arcane")
+	Audio.sfx("magic", -4.0, 0.9)
+	await Dungeon._unfade(fade)
+
+
 const KILLING_SPREE_TIME := 5.0
 var flurries := 0                    ## Blade Flurry's extra hits (counted for the tests)
 const BLADE_FLURRY := 0.5            ## chance a melee hit also strikes another enemy nearby
@@ -3586,9 +3697,10 @@ func on_kill(e: Enemy) -> void:
 	if has_passive("Survivalist"):
 		cooldowns.erase("raptor_strike")              # hunter (level 10): a kill, Raptor Strike and Mongoose Bite ready again
 		cooldowns.erase("mongoose_bite")
+	if has_passive("Juggernaut"):
+		stats.rage = minf(100.0, stats.rage + 15.0)       # warrior (level 4): a kill fires him up (Rampage's until 0.59)
 	if has_passive("Rampage"):
-		stats.rage = minf(100.0, stats.rage + 15.0)       # warrior (level 16): a kill fires him up
-		cooldowns.erase("charge")                          # ... Charge is ready again
+		cooldowns.erase("charge")                          # warrior (level 16): a kill, Charge ready again
 		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
 		# is done with: a kill by it strikes on in turn).
 		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
@@ -3601,7 +3713,7 @@ func on_kill(e: Enemy) -> void:
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
 		cooldowns.erase("blink")
 	if has_passive("Arcane Domination") and stats.buffs.has("arcane_power"):
-		# Mage perk (level 14): a killing blow lengthens Arcane Power by 5 s.
+		# Mage passive (level 14): a killing blow lengthens Arcane Power by 5 s.
 		stats.buffs.arcane_power.until = float(stats.buffs.arcane_power.until) + 5.0
 		World.float_text(global_position + Vector3(0, 2.6, 0), "+5 s", Color(0.8, 0.6, 1.0), 32, self)
 	_soulreaper()
@@ -3617,7 +3729,9 @@ func on_kill(e: Enemy) -> void:
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % hp, Color(0.4, 1, 0.4), 32, self)
 		stats.add_buff("killing_spree", KILLING_SPREE_TIME, {"damage": 1.3, "speed": 1.5})
 	var gained := Rules.enemy_xp(e.stats.level, stats.level, e.stats.tier)
-	money += e.stats.level * ({"elite": 8, "champion": 40 if e.champion != "" else 12, "boss": 60}.get(e.stats.tier, 3) as int)
+	var coins := e.stats.level * ({"elite": 8, "champion": 40 if e.champion != "" else 12, "boss": 60}.get(e.stats.tier, 3) as int)
+	money += coins
+	looted.emit("", Color.WHITE, coins)
 	_loot(e)
 	if e.rank == "boss" and World.dungeon:
 		for q in World.dungeon.boss_killed(e):
@@ -3950,7 +4064,8 @@ func _physics_process(dt: float) -> void:
 	var moving := local.length() > 0.01 and fwd >= 0.0
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
 	# refilled a sliver each frame and the sprint went on in flickers).
-	var can_sprint := stamina > 0.0 if sprinting else stamina >= SPRINT_MIN
+	var pool := stamina_pool()           # (Fel Stamina: 20% more of it)
+	var can_sprint := stamina > 0.0 if sprinting else stamina >= SPRINT_MIN / pool
 	# In the air (a jump, on his wings over the water) the sprint goes on only while he keeps
 	# moving with the key held: over the water there is no floor, and stopped there he went on
 	# hovering on his wings till the stamina ran out instead of dropping into the water.
@@ -3968,10 +4083,10 @@ func _physics_process(dt: float) -> void:
 			drain *= CHEETAH_STAMINA    # Aspect of the Cheetah: a tenth
 		if levitate():
 			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
-		stamina = maxf(0.0, stamina - dt / STAMINA_TIME * drain)
+		stamina = maxf(0.0, stamina - dt / (STAMINA_TIME * pool) * drain)
 		_fel_stamina()
 	else:
-		var refill := dt / STAMINA_REFILL * (2.0 if local.length() < 0.01 else 1.0)
+		var refill := dt / (STAMINA_REFILL * pool) * (2.0 if local.length() < 0.01 else 1.0)
 		stamina = minf(1.0, stamina + refill)
 	if fwd < 0.0:
 		speed *= BACK_FACTOR
@@ -4273,11 +4388,10 @@ func _loot(e: Enemy) -> void:
 		var rarity := Items.roll_rarity(("champion" if champ else "elite") if elite else "trash", rng)
 		var item := Items.generate(e.stats.level, rarity, cls if randf() < 0.6 else "", rng)
 		if add_item(item):
-			message.emit("You receive: %s" % item.name)
-			World.float_text(global_position + Vector3(0, 2.8, 0), item.name, Items.color(item), 36, self)
+			looted.emit(String(item.name), Items.color(item), 0)
 	if randf() < (0.3 if elite else 0.12) * Items.POTION_DROP:
 		if add_item(Items.POTION.duplicate(true)):
-			message.emit("You receive: Healing Potion")
+			looted.emit(String(Items.POTION.name), Items.color(Items.POTION), 0)
 
 
 func add_item(item: Dictionary) -> bool:
@@ -4382,7 +4496,7 @@ func use_orb(i: int) -> void:
 	saved_point.emit()
 
 
-const MELEE_PROC := 0.5          ## melee (and bow) enchantments: chance on a hit
+const MELEE_PROC := 0.2          ## melee (and bow) enchantments: chance on a hit
 const CAST_PROC := 0.3           ## caster enchantments: chance on a spell cast at a target
 
 
@@ -4514,18 +4628,33 @@ func near_vendor() -> bool:
 
 ## At a town's tanner: the armour piece `it` (worn or in the bags) dyed `dye` (or given that
 ## finish), for Items.dye_cost.
-func dye_item(it: Dictionary, dye: String) -> void:
-	if not near_tanner() or not Items.dyeable(it) or not dye in Items.dyes_for(Items.dye_kind(it), true):
+## `part`: one of its parts (Items.dye_parts): "dye" all of it (or its main part), "dye2" its
+## second part, "dye3" a robe's belt, these two in a cloth dye.
+func dye_item(it: Dictionary, dye: String, part := "dye") -> void:
+	if not near_tanner() or not Items.dyeable(it):
 		return
-	if String(it.get("dye", "")) == dye:
+	var label := ""
+	for p: Array in Items.dye_parts(it):
+		if p[0] == part:
+			label = p[1]
+	if part != "dye":
+		if label == "" or not Items.CLOTH_DYES.has(dye):
+			return
+	elif not dye in Items.dyes_for(Items.dye_kind(it), true):
+		return
+	if String(it.get(part, "")) == dye:
 		return
 	var cost := Items.dye_cost(it)
 	if money < cost:
 		speech.emit("%s: that's %s, and you have %s" % [tanner_name, Items.money_text(cost), Items.money_text(money)])
 		return
 	money -= cost
-	Items.dye(it, dye)
-	speech.emit("%s: your %s, %s (%s)" % [tanner_name, it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
+	if part != "dye":
+		it[part] = dye
+		speech.emit("%s: your %s, the %s %s (%s)" % [tanner_name, it.name, label.to_lower(), Items.dye_text("cloth", dye).to_lower(), Items.money_text(cost)])
+	else:
+		Items.dye(it, dye)
+		speech.emit("%s: your %s, %s (%s)" % [tanner_name, it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
 	Audio.sfx("coins", -4.0)
 	apply_gear()
 	inventory_changed.emit()
@@ -4919,7 +5048,8 @@ func levitate() -> bool:
 ## nothing moved him any more. On a single slope his feet are never under it, so: trying to
 ## move, getting nowhere for UNSINK_TIME s, and the feet SUNK m or more under the ground (not
 ## deeper than 1 m: the way under a cave mouth's overhang) or boxed in on every side, he is put
-## back where he last stood cleanly on the ground (or lifted onto it).
+## back where he last stood cleanly on the ground (or lifted onto it). Held by the ground
+## (_held_in_ground: not even a step up allowed) he is lifted a hair.
 const SUNK := 0.1
 const UNSINK_TIME := 0.35
 var _stalled := 0.0
@@ -4933,6 +5063,10 @@ func _unsink(before: Vector3, want: float, dt: float) -> void:
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length() / maxf(dt, 1e-4)
 	if is_on_floor() and under < 0.04 and moved > 0.5:
 		_good_pos = global_position
+	# A jump refused (still on the floor, not risen at all): held by the ground as well.
+	if velocity.y > 1.0 and is_on_floor() and absf(global_position.y - before.y) < 0.0005 and not is_on_ceiling() and _held_in_ground():
+		_lift_free(under, ground)
+		return
 	if want > 0.5 and moved < 0.15 * want and under < 1.0 and not flying() and not swimming and not stats.stunned():
 		_stalled += dt
 		_stall_total += dt
@@ -4950,6 +5084,8 @@ func _unsink(before: Vector3, want: float, dt: float) -> void:
 	# Stuck for real: sunk into the ground, or boxed in (a step of 0.3 m every way, lifted clear of
 	# the floor, runs into something). Against a plain wall he can always step back: left alone.
 	if under <= SUNK and not _boxed_in():
+		if not is_on_ceiling() and _held_in_ground():
+			_lift_free(under, ground)
 		return
 	unsunk += 1
 	var to := _good_pos if _good_pos != Vector3.INF and _good_pos.distance_to(global_position) < 6.0 else Vector3(global_position.x, ground + 0.15, global_position.z)
@@ -5034,6 +5170,34 @@ func _stuck_log(what: String, under: float, ground: float, to: Vector3) -> void:
 		f.seek_end()
 		f.store_string(text + "\n")
 		f.close()
+
+
+## Held by the ground: where the capsule touches two of the ground's triangles at once (a crease
+## in a slope by one of the heightmap's corners), the physics could hold it exactly at its margin
+## and refuse it every motion, a step straight up too: he stood there for good, walking, jumping,
+## and a reload put him back on the very spot (0.58.0, the foot of a mountain at x7010 z-3200).
+## Lifted a millimetre he was free every way; so when nothing but the floor is there and even a
+## step up is refused, he is lifted CREASE_LIFT (_unsink), and walks on.
+const CREASE_LIFT := 0.02
+
+
+func _held_in_ground() -> bool:
+	var pr := PhysicsTestMotionParameters3D.new()
+	pr.from = global_transform
+	pr.motion = Vector3(0, 0.05, 0)
+	pr.margin = safe_margin
+	pr.recovery_as_collision = true            # (as move_and_slide asks it)
+	var res := PhysicsTestMotionResult3D.new()
+	PhysicsServer3D.body_test_motion(get_rid(), pr, res)
+	return res.get_travel().y < 0.01
+
+
+func _lift_free(under: float, ground: float) -> void:
+	unsunk += 1
+	_stuck_log("FREED (held by the ground)", under, ground, global_position + Vector3(0, CREASE_LIFT, 0))
+	global_position.y += CREASE_LIFT
+	_stalled = 0.0
+	_stall_total = 0.0
 
 
 func _boxed_in() -> bool:

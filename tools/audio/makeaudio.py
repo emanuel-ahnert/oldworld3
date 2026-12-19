@@ -771,24 +771,17 @@ def sfx():
     # (the punch in the low mids, where small speakers still carry it: the boom alone is too deep)
     body = fft_filter(tr.uniform(-1, 1, n), low=900, high=180) * np.exp(-t / 0.18) * np.clip(t / 0.004, 0, 1)
     S["thunder_clap"] = reverb(mix((0, crack * 1.0), (0, zaps), (0, boom * 0.7), (0, body * 1.1), (0.02, wave * 0.8), (0, rumble * 1.0)), 1.6, 0.25, seed=43)
-    # Mind Flay (priest), one pulse of the channel a second (they run into each other): a low,
-    # beating dissonant drone that warbles, whispers (noise through moving formants, broken into
-    # syllables) and a lash scraping down through it as the mind is raked.
-    mr = np.random.default_rng(271)
-    dur = 1.1
+    # Mind Flay (priest), one pulse of the channel a second (they run into each other): soft dark
+    # air drawn past the target, no pitch at all. (Before it: a whispering drone, a hum on a
+    # fifth with a lash and a calm hum chord: too eerie, too spooky, and a core ability is heard
+    # all the time.) Played a little under the other sounds (player.gd).
+    mr = np.random.default_rng(1)
+    dur = 0.8
     n = int(dur * SR)
     t = t_of(dur)
-    wob = 1 + 0.03 * np.sin(2 * np.pi * 5.5 * t)
-    drone = sum(g * np.sin(phase(f * wob, n) + 1.7 * np.sin(phase(f * 1.5 * wob, n))) for f, g in ((98.0, 1.0), (103.5, 0.9), (147.0, 0.5), (155.6, 0.35)))
-    drone = fft_filter(drone, low=1600, high=70)
-    syl = np.repeat(mr.uniform(0.0, 1.0, n // 3500 + 1) ** 2, 3500)[:n]
-    syl = np.convolve(syl, np.ones(600) / 600, mode="same")
-    whisper = sweep_filter(noise(dur, mr), np.clip(1500 + 900 * np.sin(np.linspace(0, 9, n // 1024 + 1)), 600, 3200)) * syl
-    whisper = fft_filter(whisper, high=500)
-    lash = np.sin(phase(900 * np.exp(-t / 0.35) + 250, n)) * np.exp(-((t - 0.25) / 0.18) ** 2)
-    lash += fft_filter(noise(dur, mr), low=4000, high=1200) * np.exp(-((t - 0.25) / 0.1) ** 2) * 0.5
-    swell = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.7
-    S["mind_flay"] = reverb((drone * 0.5 + whisper * 0.9 + lash * 0.35) * swell, 1.2, 0.3, seed=47)
+    whoosh = sweep_filter(noise(dur, mr), np.linspace(700, 1600, n // 1024 + 1))
+    whoosh = fft_filter(whoosh, high=150) * np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.2
+    S["mind_flay"] = reverb(whoosh, 0.6, 0.15, seed=3)
     # Mind Blast (priest): the air drawn in (a reversed rush), then a psychic shock: a deep
     # detuned boom, a glassy shriek of clashing high tones and a crackle like a mind cracking,
     # echoing away.
@@ -1188,6 +1181,21 @@ def sfx():
                                    (0.42, thud(120, 40, 0.6, 0.2, 1.0) * 0.6),
                                    (0.5, band(1.1, 40, 420, 0.45, r) * 0.6),
                                    (0.05, shimmer * 0.1)), 1.6, 0.35, seed=23)
+
+    # Arcane Domination's bolt (from the mage into a foe, now and then in a fight): a short snap
+    # of Arcane Power's lightning, quicker and lighter: a bright crack with its crackle, a brief
+    # falling electric fizz, a breath of the violet shimmer.
+    r = np.random.default_rng(1415)
+    dur = 0.5
+    n = int(dur * SR)
+    t = t_of(dur)
+    fizz = osc("saw", 240 * (1 - 0.35 * np.clip(t / 0.3, 0, 1)), dur) * (0.5 + 0.5 * np.sin(2 * np.pi * 90 * t) ** 2)
+    fizz = fft_filter(fizz, low=3200, high=160) * env(n, 0.004, 0.1, 0.15, 0.25)
+    glint = sum(osc("sine", hz(m), 0.4) for m in (86, 91)) * env(int(0.4 * SR), 0.02, 0.1, 0.3, 0.2)
+    S["arcane_zap"] = reverb(mix((0, cracks(r, 7, 0.07, 1800, 10000, 0.004) * 0.9),
+                                 (0, band(0.22, 600, 5000, 0.04, r) * 0.35),
+                                 (0, fizz * 0.3),
+                                 (0.02, glint * 0.06)), 0.8, 0.22, seed=24)
 
     # Dragon roar: a huge throat. Low rough saws (the pitch swelling up and sagging, a fast
     # flutter in the amplitude for the gravel), a growling noise band through a sweeping vowel,

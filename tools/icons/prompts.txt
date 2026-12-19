@@ -25,6 +25,7 @@ clearcasting | a bright violet arcane crystal shard glowing in a clear calm swir
 arcane_missiles | five glowing violet arcane missiles of light streaking forward in a row with pink sparkle trails, deep indigo background
 arcane_power | a crackling orb of violet arcane lightning with jagged bolts arcing out around it, dark purple background
 evocation | a mage's open hands drawing swirling streams of glowing blue arcane energy inward, deep violet background
+town_teleport | a swirling round violet arcane portal of light, a small cozy cottage with a warm glowing window in its center, sparkles, deep indigo background
 blastwave | a ring-shaped wave of roaring fire bursting outward from a bright center, seen from above, dark red background
 frostbite | a frozen foot locked in a block of jagged blue ice with frost cracks, icy blue background
 improved_blink | a glowing violet arcane rune with two afterimages flickering across it and speed lines, dark purple background
@@ -58,6 +59,7 @@ siphon_life | a red glowing heart with streams of red life energy being pulled o
 wither | a black rotting withered rose with decaying petals, sickly green-black background
 hellfire_rain | green hellfire meteors raining down from a dark sky, dark green background
 curse_of_weakness | a cracked broken sword wrapped in purple curse chains, dark purple background
+curse_of_exhaustion | a heavy dark iron ball and chain dragging a weary cracked boot, sickly purple curse mist curling around it, dark purple background
 fear | a pale terrified screaming face with huge wide eyes and hands clutching its cheeks, fleeing into swirling purple shadow, dark purple background
 # --- Hunter
 steady_shot | a single wooden longbow fully drawn with an arrow nocked, aiming, forest green background

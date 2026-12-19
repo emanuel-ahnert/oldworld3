@@ -28,6 +28,9 @@ const KINDS := {
 		"name": "Goblin Lair", "type": "grassland",
 		"mobs": {"goblin": 0.55, "goblin_brute": 0.25, "goblin_hexer": 0.2},
 		"bosses": ["goblin_brute", "goblin"],
+		"king": "goblin_king",
+		"king_names": ["Grishnak", "Urzog", "Bolgrot", "Skragga", "Mogdul", "Ruknar", "Gorbash", "Snikrot"],
+		"king_titles": ["the Goblin King", "King of the Warren", "the Crown-Thief", "the Fat King", "Lord of the Heap", "King under the Hill"],
 		"boss_names": ["Grubnak", "Skarza", "Murkmaw", "Gnashtooth", "Snaggle", "Rikkit", "Bograt", "Vilegut", "Nargh", "Sputz"],
 		"boss_titles": ["the Fat", "Bonechewer", "the Sly", "Skullsplitter", "the Rat King", "Mudfang", "One-Eye", "the Greedy"],
 		"front": 8.0,            # m in front of the entrance where the hero comes out
@@ -39,6 +42,9 @@ const KINDS := {
 		"name": "Mausoleum", "type": "unholy",
 		"mobs": {"zombie": 0.4, "ghoul": 0.35, "vampire": 0.25},
 		"bosses": ["vampire_lord"],
+		"king": "vampire_king",
+		"king_names": ["Valerian", "Dracomir", "Szandor", "Lucius", "Morgrave", "Vasilije", "Ottokar", "Severin"],
+		"king_titles": ["the Vampire King", "King of the Night", "the Crimson Crown", "Lord of Blood", "the Eternal King", "King of the Grave"],
 		"boss_names": ["Varek", "Morvane", "Vladislav", "Casimir", "Lucan", "Corvin", "Draven", "Malachai", "Lothar", "Ambrose"],
 		"boss_titles": ["the Pale", "the Bloodless", "of the Night", "the Undying", "Nightborn", "the Hungering", "Crimsonhand", "the Elder"],
 		"straight": true, "stone": true,
@@ -77,6 +83,9 @@ const KINDS := {
 		"name": "Pyramid Tomb", "type": "ancient",
 		"mobs": {"mummy": 0.5, "scarab": 0.3, "tomb_guardian": 0.2},
 		"bosses": ["anubite"],
+		"king": "pharaoh",
+		"king_names": ["Sethenre", "Nebkhepre", "Merankh", "Djoserka", "Khamunet", "Userkaf-Ra", "Ankhtawy", "Senebhotep"],
+		"king_titles": ["the Undying Pharaoh", "Lord of the Two Lands", "Son of the Sun", "the Eternal Pharaoh", "Master of the Tomb", "the God-King"],
 		"boss_names": ["Khenti-Ka", "Anupet", "Sab-Iunu", "Imakhu", "Neferka", "Semerket", "Djedhor", "Nebtawy", "Sekhem-Ib", "Akhet-Ka"],
 		"boss_titles": ["the Weigher of Hearts", "Keeper of the Scales", "the Unsleeping", "Warden of the Dead", "the Jackal of Sand", "of the Threshold", "the Silent", "Opener of Ways"],
 		"straight": true, "stone": true, "tomb": true,
@@ -92,6 +101,9 @@ const KINDS := {
 		"name": "Frozen Halls", "type": "north",
 		"mobs": {"yeti": 0.45, "ice_troll": 0.3, "frost_wisp": 0.25},
 		"bosses": ["frost_jarl"],
+		"king": "frost_king",
+		"king_names": ["Ymgrir", "Thrymar", "Hrimthur", "Jokulvald", "Snaerik", "Kaldmund", "Isolf", "Vetrargrim"],
+		"king_titles": ["the Frost Giant King", "King of Winter", "the Ice Crown", "Lord of the Glacier", "the Everwinter", "King of the Frozen Halls"],
 		"boss_names": ["Hrimgar", "Skadvald", "Ulfrost", "Bergthor", "Isvald", "Kolbjorn", "Hraegar", "Frostulf", "Ymrik", "Svalgrim"],
 		"boss_titles": ["the Rimebeard", "Ice-Jarl", "the Unthawed", "Glacierborn", "the Old Winter", "Frostfist", "of the Long Night", "the Cold Throne"],
 		"ice": true,
@@ -107,6 +119,9 @@ const KINDS := {
 		"name": "Sunken Palace", "type": "desert",
 		"mobs": {"ember_spirit": 0.35, "scorpion": 0.35, "nomad": 0.3},
 		"bosses": ["efreet"],
+		"king": "djinn_sultan",
+		"king_names": ["Shahriyar", "Iblazar", "Marzuban", "Qasimun", "Barzakh", "Zul-Nar", "Hazrabad", "Sharazan"],
+		"king_titles": ["the Djinn Sultan", "Sultan of Flame", "King of the Djinn", "Lord of the Sunken Throne", "the Brass Sultan", "Sultan of a Thousand Lamps"],
 		"boss_names": ["Zarakhan", "Ifrazel", "Marid-Shah", "Azhdar", "Qaramun", "Sulphar", "Nar-Ishaq", "Barqan", "Ghulzar", "Sahrim"],
 		"boss_titles": ["the Smokeless Flame", "Lord of the Lamp", "the Unbound", "of the Burning Wind", "the Wishgiver", "Ember-King", "the Thousand-Year", "of the Brass Prison"],
 		"straight": true, "stone": true, "palace": true,
@@ -123,6 +138,9 @@ const KINDS := {
 		"name": "Labyrinth", "type": "mediterranean",
 		"mobs": {"hoplite": 0.4, "living_statue": 0.35, "corsair": 0.25},
 		"bosses": ["minotaur"],
+		"king": "minotaur_king",
+		"king_names": ["Minokratos", "Taurion", "Bouthros", "Megatauros", "Kerastes", "Androtauros", "Polykeras", "Tauromachos"],
+		"king_titles": ["the Bull King", "King of the Maze", "the First Horn", "Lord of the Labyrinth", "the Brazen Bull", "King of the Minotaurs"],
 		"boss_names": ["Asterion", "Taurok", "Keraunos", "Bromax", "Gorgoros", "Mykalos", "Thraxos", "Boukeros", "Labrandos", "Krataios"],
 		"boss_titles": ["the Horned King", "of the Endless Halls", "Bronze-Hoof", "the Man-Eater", "the Bull Below", "Wall-Breaker", "the Lost Prince", "Hunger of the Maze"],
 		"straight": true, "stone": true, "maze": true,
@@ -858,6 +876,8 @@ func build() -> void:
 			print("MAZE courts %s, halls %s, dead ends %d, mobs %s" % [plan.courts.map(func(c): return c.c), plan.bosses.map(func(b): return [b.c, b.dir]), plan.dead_ends.size(), plan.mob_spots.slice(0, 4)])      # test
 	if _halls and OS.get_cmdline_user_args().has("--dungeon"):
 		print("HALLS %s" % [plan.caves.map(func(c): return [c.c, c.half, c.dir])])      # test
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("DUNGEON-AT zone %s index %d of %s, outside %s, seed %d" % [zone.cell, index, zone.dungeons.map(func(d): return d.kind), outside, seed_of(zone, index, round)])      # test
 	print("DUNGEON %s round %d: %d tunnels, %d monsters, %d torches, built in %d ms" % [kind, round, plan.bosses.size(), enemies.size(), torches.size(), Time.get_ticks_msec() - t0])
 
 
@@ -1138,8 +1158,89 @@ func _nav_build() -> void:
 				if _nav.is_in_bounds(x, z):
 					_nav.set_point_solid(Vector2i(x, z), true)
 		props += 1
+	_nav_weigh(cand)
 	if OS.get_cmdline_user_args().has("--dungeon"):
 		print("NAV %dx%d, %d candidate cells, %d props, %.0f ms" % [size.x, size.y, cand.size(), props, (Time.get_ticks_usec() - us) / 1000.0])      # test
+
+
+## Test (--nav-png): the route grid as a picture, 4 px a cell, north up (local -z): open white,
+## clear of the rock but under a prop grey, rock black; `mark` "x,z" (local) a red dot.
+func nav_png(path: String, mark: String) -> void:
+	if _nav == null:
+		_nav_build()
+	var r := _nav.region
+	var img := Image.create(r.size.x * 4, r.size.y * 4, false, Image.FORMAT_RGB8)
+	for x in r.size.x:
+		for z in r.size.y:
+			var c := Color.BLACK
+			if not _nav.is_point_solid(Vector2i(x, z)):
+				c = Color.WHITE
+			elif sdf(_nav_org + Vector2(x, z) * NAV_CELL) < -NAV_CLEAR:
+				c = Color(0.5, 0.5, 0.5)
+			img.fill_rect(Rect2i(x * 4, z * 4, 4, 4), c)
+	if mark != "":
+		var m := mark.split(",")
+		var id := _nav_id(Vector2(float(m[0]), float(m[1])))
+		img.fill_rect(Rect2i(id.x * 4 - 6, id.y * 4 - 6, 12, 12), Color.RED)
+	img.save_png(path)
+	print("NAV-PNG %s: origin %s, %d x %d cells of %.1f m" % [path, _nav_org, r.size.x, r.size.y, NAV_CELL])
+
+
+## The route grid's open cells next to the rock or a prop cost more to cross (NAV_EDGE_COST by
+## how many cells they are from it): the routes keep to the middle of a tunnel and round a
+## prop with room to spare. Hugging every corner (the shortest way), the bigger monsters
+## grazed them and stuck where a tunnel bent past a block of ice.
+const NAV_EDGE_COST := [4.0, 2.0, 1.4]
+
+
+func _nav_weigh(cand: Dictionary) -> void:
+	var dist := {}
+	var front: Array[Vector2i] = []
+	for c: Vector2i in cand:
+		if not _nav.is_in_boundsv(c) or _nav.is_point_solid(c):
+			continue
+		for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n := c + o
+			if not _nav.is_in_boundsv(n) or _nav.is_point_solid(n):
+				dist[c] = 0
+				front.append(c)
+				break
+	# Out from the edge, a ring at a time (breadth first), as far as there are costs.
+	for ring in range(1, NAV_EDGE_COST.size()):
+		var next: Array[Vector2i] = []
+		for c in front:
+			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n := c + o
+				if dist.has(n) or not _nav.is_in_boundsv(n) or _nav.is_point_solid(n):
+					continue
+				dist[n] = ring
+				next.append(n)
+		front = next
+	for c: Vector2i in dist:
+		_nav.set_point_weight_scale(c, NAV_EDGE_COST[int(dist[c])])
+
+
+## A step of `reach` m along the route grid's way from `from` toward `to` (both global): where a
+## monster wedged in a narrow spot goes next (Enemy._unwedge); INF if there is no way.
+func route_step(from: Vector3, to: Vector3, reach: float) -> Vector3:
+	if _nav == null:
+		_nav_build()
+	var lf := to_local(from)
+	var lt := to_local(to)
+	var a := _nav_open_near(Vector2(lf.x, lf.z))
+	var b := _nav_open_near(Vector2(lt.x, lt.z))
+	if a.x < 0 or b.x < 0:
+		return Vector3.INF
+	var route := _nav.get_point_path(a, b, true)
+	if route.size() < 2:
+		return Vector3.INF
+	var here := Vector2(lf.x, lf.z)
+	var best: Vector2 = route[1]
+	for k in range(1, route.size()):
+		if here.distance_to(route[k]) > reach:
+			break
+		best = route[k]
+	return to_global(Vector3(best.x, lf.y, best.y))
 
 
 static func _shape_box(sh: Shape3D) -> AABB:
@@ -1861,7 +1962,7 @@ func _build_monsters() -> void:
 		ch.rotation.y = atan2(-dir.x, -dir.y)            # its front (+Z) toward the tunnel
 		add_child(ch)
 		chests.append(ch)
-	if king_at >= 0 and bosses[king_at] != null:
+	if king_at >= 0 and bosses[king_at] != null and not OS.get_cmdline_user_args().has("--no-ward"):     # (test: unwarded, for pictures)
 		_ward_king(bosses[king_at])
 	# Now and then a chest at the back of a dead-end grotto (not locked: its group guards it).
 	var sides: Array = plan.get("sides", [])

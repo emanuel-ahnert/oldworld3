@@ -150,6 +150,10 @@ func _on_take_finished(player: AudioStreamPlayer) -> void:
 		_start_take(takes[randi() % takes.size()], 0.5)
 
 
+const FIGHT_LINGER := 3.0
+var _fight_until := 0.0
+
+
 ## Picks the music for the hero's situation (called a few times per second).
 func update_music(p: Player) -> void:
 	if p == null:
@@ -166,10 +170,16 @@ func update_music(p: Player) -> void:
 		if fight == "fight" and not _takes("fight_" + zone_music).is_empty():
 			fight = "fight_" + zone_music
 		_play_music(fight)
+		_fight_until = Time.get_ticks_msec() / 1000.0 + FIGHT_LINGER
 	else:
+		# The fight's music outlasts it by FIGHT_LINGER s (it stopped dead with the last blow).
+		if _track.begins_with("fight") and p.stats.in_combat():
+			_fight_until = Time.get_ticks_msec() / 1000.0 + FIGHT_LINGER
+		if _track.begins_with("fight") and Time.get_ticks_msec() / 1000.0 < _fight_until:
+			return
 		var z := World.zones.zone_at(p.global_position) if World.zones else null
 		var near_village := z != null and z.to_local2(p.global_position).length() < 70.0
 		if near_village:
 			_play_music(village_music)
-		elif not _track.begins_with("fight") or not p.stats.in_combat():
+		else:
 			_play_music(zone_music)

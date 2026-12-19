@@ -711,6 +711,30 @@ func _banner(title: String, lines: Array, title_color: Color, line_color: Color,
 	tw.tween_callback(box.queue_free)
 
 
+## Loot (Player.looted) in the loot window left of the middle, not in the combat text.
+var _loot_log: LootLog
+
+
+func show_loot(text: String, color: Color, money: int) -> void:
+	if _loot_log == null:
+		_loot_log = LootLog.new()
+		_loot_log.anchor_left = 0.5
+		_loot_log.anchor_right = 0.5
+		_loot_log.anchor_top = 0.5
+		_loot_log.anchor_bottom = 0.5
+		_loot_log.offset_left = -LOOT_X
+		_loot_log.offset_right = -LOOT_X
+		_loot_log.offset_top = 10
+		_loot_log.offset_bottom = 10
+		_loot_log.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_loot_log.grow_vertical = Control.GROW_DIRECTION_END
+		add_child(_loot_log)
+	_loot_log.add(text, color, money)
+
+
+const LOOT_X := 300.0           ## px left of the screen's middle (the hero, his combat text)
+
+
 func show_message(text: String, seconds := 2.5) -> void:
 	_msg.text = text
 	_msg_until = Combatant.now() + seconds

@@ -569,6 +569,61 @@ static func lightning_strike(pos: Vector3) -> void:
 	tw.tween_callback(n.queue_free)
 
 
+## Arcane Domination's bolt: a lightning strike in Arcane Power's colours (a wide violet glow
+## round a thin white core, as its arcs), leaping from the mage (`from`) straight into the foe
+## (`to`), with a fork; it flickers three times, fades in a quarter second, a violet flash and
+## light where it strikes.
+static func arcane_strike(from: Vector3, to: Vector3) -> void:
+	var n := Node3D.new()
+	World.root.add_child(n)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glow.albedo_color = Color(0.62, 0.28, 1.0, 0.6)
+	var core := glow.duplicate() as StandardMaterial3D
+	core.albedo_color = Color(1.0, 0.88, 1.0, 1.0)
+	var layers: Array[MeshInstance3D] = []
+	for m in [glow, core]:
+		var mi := MeshInstance3D.new()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(mi)
+		layers.append(mi)
+	var segs := maxi(8, int(from.distance_to(to) / 0.45))
+	var dir := (to - from).normalized()
+	var side := dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.95 else Vector3.RIGHT
+	var fork_a := from.lerp(to, randf_range(0.35, 0.6))
+	var fork_b := fork_a + dir * randf_range(0.8, 1.4) + side * randf_range(-1.2, 1.2) + Vector3(0, randf_range(-1.0, -0.3), 0)
+	var draw := func() -> void:
+		# The same jagged path for the glow and the core (seeded), a new one each flicker.
+		var sd := randi()
+		for k in 2:
+			seed(sd)
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			EnchantFx.add_bolt(st, from, to, 0.28, 0.06 if k == 0 else 0.016, segs)
+			EnchantFx.add_bolt(st, fork_a, fork_b, 0.18, 0.035 if k == 0 else 0.009, 5)
+			layers[k].mesh = st.commit()
+		randomize()
+	draw.call()
+	var l := OmniLight3D.new()
+	l.light_color = ArcanePower.TINT
+	l.light_energy = 4.0
+	l.omni_range = 6.0
+	n.add_child(l)
+	l.global_position = to
+	impact(to, "Arcane", 0.6)
+	var tw := n.create_tween()
+	for k in 2:
+		tw.tween_interval(0.07)
+		tw.tween_callback(draw)
+	tw.tween_property(glow, "albedo_color:a", 0.0, 0.18)
+	tw.parallel().tween_property(core, "albedo_color:a", 0.0, 0.18)
+	tw.parallel().tween_property(l, "light_energy", 0.0, 0.18)
+	tw.tween_callback(n.queue_free)
+
+
 ## Hellfire Rain's marker while it is cast: a burning circle the size of the area, glowing in,
 ## following `follow` (the target) until the spell goes off. Returns it (free it when done).
 static func area_marker(radius: float, c := Color(1.0, 0.35, 0.05)) -> Node3D:
@@ -854,14 +909,15 @@ class Evocation extends Node3D:
 		var c := Color(0.35, 0.6, 1.0)
 		_wind = WhirlFx.new()
 		_wind.tint = Color(0.45, 0.7, 1.0)
-		_wind.alpha = 0.55
+		_wind.alpha = 0.85           # (0.55 was too faint)
+		_wind.tall = 1.4             # up over the head
 		_wind.position.y = -0.06
 		add_child(_wind)
 		_wind.set_on(true)
 		_rune = SpellFx.rune(c, 1.4, 0.18, 0.5)
 		_rune.material_override.set_shader_parameter("strength", 0.0)
 		add_child(_rune)
-		_motes = SpellFx.particles(60, 1.6, 0.12, Color(0.6, 0.8, 1.0, 0.9), Color(0.3, 0.55, 1.0), true, 15.0, Vector2(0.6, 1.4), Vector3(0, 0.4, 0), 0.6)
+		_motes = SpellFx.particles(80, 1.7, 0.12, Color(0.6, 0.8, 1.0, 0.95), Color(0.3, 0.55, 1.0), true, 15.0, Vector2(1.1, 2.2), Vector3(0, 0.4, 0), 0.6)
 		(_motes.process_material as ParticleProcessMaterial).direction = Vector3.UP
 		_motes.position.y = 0.2
 		_motes.amount_ratio = 0.3
@@ -880,7 +936,7 @@ class Evocation extends Node3D:
 
 	func _process(dt: float) -> void:
 		if _wind:
-			_wind.turn -= dt * 0.9           # the wind circles round the mage
+			_wind.turn -= dt * 1.8           # the wind circles round the mage (0.9 looked sluggish)
 
 	func stop() -> void:
 		if _stopped:
@@ -1280,13 +1336,15 @@ static func web_shot(from: Vector3, body: Node3D, on_land: Callable) -> void:
 	var dist := from.distance_to(body.global_position)
 	var time := clampf(dist / 22.0, 0.15, 0.7)
 	var tw := n.create_tween()
+	var wb: WeakRef = weakref(body)            # (weak: a body freed in flight, captured as itself, logged an error a frame)
 	tw.tween_method(func(k: float) -> void:
-		if not is_instance_valid(body):
+		var body_now: Node3D = wb.get_ref()
+		if body_now == null:
 			return
-		var to := body.global_position + Vector3(0, 0.7, 0)
+		var to := body_now.global_position + Vector3(0, 0.7, 0)
 		var p := from.lerp(to, k) + Vector3(0, sin(k * PI) * dist * 0.06, 0)
 		ball.global_position = p
-		var cam := body.get_viewport().get_camera_3d()
+		var cam := body_now.get_viewport().get_camera_3d()
 		if cam:
 			ball.look_at(cam.global_position, Vector3.UP)
 			ball.rotate_object_local(Vector3.FORWARD, k * 9.0)        # spinning as it flies
@@ -1296,7 +1354,7 @@ static func web_shot(from: Vector3, body: Node3D, on_land: Callable) -> void:
 		thread.global_position = mid
 		thread.global_basis = Basis(Quaternion(Vector3.UP, (p - from).normalized())).scaled(Vector3(1, len, 1)) if len > 0.02 else Basis(), 0.0, 1.0, time)
 	tw.tween_callback(func() -> void:
-		if is_instance_valid(body):
+		if wb.get_ref() != null:
 			on_land.call()
 		ball.visible = false)
 	# The thread hangs on a moment, then is gone.
@@ -1887,9 +1945,14 @@ class ArcanePower extends Node3D:
 	const SIT_HEIGHT := 0.55
 
 	static func start(body: Node3D, p_stats: Combatant) -> ArcanePower:
-		var old := body.get_node_or_null("ArcanePowerFx")
+		var old := body.get_node_or_null("ArcanePowerFx") as ArcanePower
+		if old and not old._fading:
+			old._strike()           # (cast again while it lasts, lengthened by kills: it goes on, struck anew)
+			return old
 		if old:
-			return old              # (cast again while it lasts: the running one goes on)
+			# Still fading out from the last one (ended a moment before): out of the new one's
+			# way. It was taken for the new one, and nothing showed while the buff was on.
+			old.name = "ArcanePowerFxEnding"
 		var fx := ArcanePower.new()
 		fx.name = "ArcanePowerFx"
 		fx.stats = p_stats
@@ -1918,7 +1981,10 @@ class ArcanePower extends Node3D:
 		_sparks = SpellFx.particles(70, 0.9, 0.045, Color(0.85, 0.5, 1.0, 1), Color(0.5, 0.2, 1.0), false, 40.0, Vector2(0.6, 1.6), Vector3(0, 0.5, 0), 0.5)
 		_sparks.position.y = 0.4
 		add_child(_sparks)
-		# The coming on: three bolts out of the sky onto the mage, a flash, a ring on the ground.
+		_strike()
+
+	## The coming on: three bolts out of the sky onto the mage, a flash, a ring on the ground.
+	func _strike() -> void:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for k in 3:

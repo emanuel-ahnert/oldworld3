@@ -4,6 +4,8 @@ extends Node3D
 ## the hero stood rots, a red pentagram in a ring of runes burning on it, dark red mist and
 ## faint skulls rising from it. After ARM s the hero standing in it takes Dark damage every
 ## TICK s (walk out, and draw the knight out after you). Gone after LIFE s, or when he dies.
+## Other kings cast it in their own colours (STYLES): the Vampire King's Blood Moon heals him
+## by what it drains, the Frost Giant King's Blizzard slows as it bites.
 
 const RADIUS := 4.2
 const ARM := 1.0
@@ -11,8 +13,23 @@ const LIFE := 9.0
 const TICK := 0.5
 const POWER := 15.0
 const RED := Color(1.0, 0.12, 0.06)
+## line: the star and rings; dark, mid: the rotting ground; points, skip: the star (every
+## skip-th of `points` points joined: 5/2 a pentagram, 6/3 a snowflake's spokes); heal: the
+## caster healed by that share of the damage; slow: the hero's speed while in it.
+const STYLES := {
+	"decay": {"line": Color(1.0, 0.15, 0.06), "dark": Color(0.05, 0.0, 0.0), "mid": Color(0.45, 0.03, 0.02),
+		"mist": [Color(0.75, 0.06, 0.04), Color(0.12, 0.0, 0.0)], "light": Color(1.0, 0.2, 0.1), "skulls": true,
+		"element": "Dark", "points": 5, "skip": 2},
+	"blood": {"line": Color(0.95, 0.02, 0.12), "dark": Color(0.06, 0.0, 0.01), "mid": Color(0.42, 0.0, 0.06),
+		"mist": [Color(0.55, 0.0, 0.06), Color(0.1, 0.0, 0.02)], "light": Color(0.9, 0.05, 0.15), "skulls": false,
+		"element": "Dark", "points": 7, "skip": 3, "heal": 1.0},
+	"frost": {"line": Color(0.65, 0.9, 1.0), "dark": Color(0.05, 0.1, 0.17), "mid": Color(0.32, 0.5, 0.7),
+		"mist": [Color(0.85, 0.95, 1.0), Color(0.4, 0.6, 0.85)], "light": Color(0.6, 0.85, 1.0), "skulls": false,
+		"element": "Ice", "points": 6, "skip": 3, "slow": 0.5},
+}
 
 var source: Enemy
+var style: Dictionary = STYLES.decay
 var _t := 0.0
 var _next := ARM
 var _mat: ShaderMaterial
@@ -23,9 +40,10 @@ static var _shader: Shader
 static var _skull_mat: StandardMaterial3D
 
 
-static func spawn(p_source: Enemy, at: Vector3) -> DeathAndDecay:
+static func spawn(p_source: Enemy, at: Vector3, p_style := "decay") -> DeathAndDecay:
 	var d := DeathAndDecay.new()
 	d.source = p_source
+	d.style = STYLES[p_style]
 	World.root.add_child(d)
 	d.global_position = at
 	d._make()
@@ -43,11 +61,15 @@ func _make() -> void:
 	_mat.shader = _ground_shader()
 	_mat.set_shader_parameter("fade", 0.0)
 	_mat.set_shader_parameter("seed", randf() * 10.0)
+	for k in ["line", "dark", "mid"]:
+		_mat.set_shader_parameter(k, style[k])
+	_mat.set_shader_parameter("points", int(style.points))
+	_mat.set_shader_parameter("skip", int(style.skip))
 	ground.material_override = _mat
 	ground.position.y = 0.06
 	add_child(ground)
 	# Dark red mist over the whole circle, and faint skulls drifting up out of it.
-	var mist := DungeonEntrance.flames(1.6, [Color(0.75, 0.06, 0.04), Color(0.12, 0.0, 0.0)])
+	var mist := DungeonEntrance.flames(1.6, style.mist)
 	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 	mist.emission_ring_axis = Vector3.UP
 	mist.emission_ring_radius = RADIUS * 0.95
@@ -61,6 +83,14 @@ func _make() -> void:
 	mist.position.y = 0.1
 	add_child(mist)
 	_mist.append(mist)
+	_light = OmniLight3D.new()
+	_light.light_color = style.light
+	_light.light_energy = 0.0
+	_light.omni_range = RADIUS + 3.0
+	_light.position.y = 1.2
+	add_child(_light)
+	if not style.skulls:
+		return
 	var skulls := CPUParticles3D.new()
 	skulls.amount = 7
 	skulls.lifetime = 2.2
@@ -86,12 +116,6 @@ func _make() -> void:
 	skulls.position.y = 0.2
 	add_child(skulls)
 	_mist.append(skulls)
-	_light = OmniLight3D.new()
-	_light.light_color = Color(1.0, 0.2, 0.1)
-	_light.light_energy = 0.0
-	_light.omni_range = RADIUS + 3.0
-	_light.position.y = 1.2
-	add_child(_light)
 
 
 func _process(dt: float) -> void:
@@ -119,8 +143,12 @@ func _process(dt: float) -> void:
 	var d3 := p.global_position - global_position
 	if absf(d3.y) > 2.5 or Vector2(d3.x, d3.z).length() > RADIUS:
 		return
-	var r := source.stats.roll_damage_elem(p.stats, POWER, "Dark")
+	var r := source.stats.roll_damage_elem(p.stats, POWER, String(style.element))
 	p.stats.take_damage(r.amount, r.crit, source.stats)
+	if style.has("heal") and not source.stats.dead:
+		source.stats.heal(int(r.amount * float(style.heal)))
+	if style.has("slow"):
+		p.stats.slow(TICK + 0.3, float(style.slow), "Blizzard")
 
 
 ## The rotting ground: a ring of runes round a five-pointed star, burning red and slowly
@@ -132,6 +160,11 @@ static func _ground_shader() -> Shader:
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform float fade = 0.0;
 uniform float seed = 0.0;
+uniform vec3 line : source_color = vec3(1.0, 0.15, 0.06);
+uniform vec3 dark : source_color = vec3(0.05, 0.0, 0.0);
+uniform vec3 mid : source_color = vec3(0.45, 0.03, 0.02);
+uniform int points = 5;
+uniform int skip = 2;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -149,9 +182,9 @@ void fragment() {
 	// The star: five points on r = 0.78, each joined to the second next; turning slowly.
 	float star = 1e3;
 	float rot = t * 0.15 + seed;
-	for (int i = 0; i < 5; i++) {
-		float a0 = rot + float(i) * 6.2832 / 5.0;
-		float a1 = rot + float(i + 2) * 6.2832 / 5.0;
+	for (int i = 0; i < points; i++) {
+		float a0 = rot + float(i) * 6.2832 / float(points);
+		float a1 = rot + float(i + skip) * 6.2832 / float(points);
 		star = min(star, seg(p, 0.78 * vec2(cos(a0), sin(a0)), 0.78 * vec2(cos(a1), sin(a1))));
 	}
 	float w = fwidth(r) * 1.5 + 0.004;
@@ -170,8 +203,8 @@ void fragment() {
 	float n = noise(p * 4.0 + seed + vec2(t * 0.1, -t * 0.07)) * 0.6 + noise(p * 11.0 - t * 0.2) * 0.4;
 	float edge = 1.0 - smoothstep(0.9 + 0.08 * n, 1.0, r);
 	float pulse = 0.75 + 0.25 * sin(t * 3.0 + r * 6.0);
-	vec3 rot_col = mix(vec3(0.05, 0.0, 0.0), vec3(0.45, 0.03, 0.02), smoothstep(0.55, 0.9, n));
-	vec3 col = mix(rot_col, vec3(1.0, 0.15, 0.06) * 1.6 * pulse, lines);
+	vec3 rot_col = mix(dark, mid, smoothstep(0.55, 0.9, n));
+	vec3 col = mix(rot_col, line * 1.6 * pulse, lines);
 	ALBEDO = col;
 	ALPHA = clamp((edge * (0.55 + 0.25 * n) + lines * 0.6) * fade, 0.0, 1.0);
 }

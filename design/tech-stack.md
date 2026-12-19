@@ -44,7 +44,14 @@ oldworld3/
 - **Threads:** worker threads compute data only (arrays, noise, positions). Anything that makes
   rendering or physics objects (meshes, materials, multimeshes, shapes, `load()` of models)
   happens on the main thread. Doing that on a worker deadlocked against the renderer (night
-  log 42). Zones: `Zone.compute` on a worker, then `Zone.build_step` once per frame.
+  log 42). Zones are the exception: one at a time, a zone is built whole on a worker
+  (`Zone.compute`, then its `build_step`s, outside the scene tree, pausing for frames) and
+  attached on the main thread a little per frame (`ZoneManager`). The main thread never blocks
+  in `WorkerThreadPool.wait_for_task_completion` on a builder that is still running: a
+  rendering call that needs an answer (a ShaderMaterial's `duplicate()`, say) waits for the
+  main thread to run the rendering server's queue, so the two waited for each other (0.58.0
+  froze for good on "save and back to the title"). `ZoneManager._wait_for` polls and calls
+  `RenderingServer.force_sync()` meanwhile.
 
 ## 4. Running
 

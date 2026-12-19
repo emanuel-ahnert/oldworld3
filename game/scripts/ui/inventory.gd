@@ -36,6 +36,8 @@ var _tan_list: VBoxContainer
 var _tan_swatches: GridContainer
 var _tan_cost: Label
 var _tan_pick: Dictionary = {}       ## the piece chosen at the tanner (worn or in the bags)
+var _tan_part := "dye"               ## which of its parts is being dyed (Items.dye_parts): "dye", "dye2", "dye3"
+var _tan_parts: HBoxContainer
 var _gamble_list: VBoxContainer
 var _gamble_title: Label
 var _gamble: Array = []          ## the gambler's base items (Items.gamble_base), new each visit
@@ -164,6 +166,9 @@ func _ready() -> void:
 	ts.add_child(_tan_list)
 	_tan_cost = _text(14)
 	_tan_box.add_child(_tan_cost)
+	_tan_parts = HBoxContainer.new()
+	_tan_parts.add_theme_constant_override("separation", 6)
+	_tan_box.add_child(_tan_parts)
 	_tan_swatches = GridContainer.new()
 	_tan_swatches.columns = 6
 	_tan_swatches.add_theme_constant_override("h_separation", 6)
@@ -280,6 +285,8 @@ func _tanner_rebuild() -> void:
 		c.queue_free()
 	for c in _tan_swatches.get_children():
 		c.queue_free()
+	for c in _tan_parts.get_children():
+		c.queue_free()
 	_tan_title.text = "%s <Tanner>" % player.tanner_name if player.tanner_name != "" else "Tanner"
 	var pieces := []
 	for slot in Items.ARMOR_SLOTS:
@@ -292,9 +299,16 @@ func _tanner_rebuild() -> void:
 		_tan_pick = {}
 	for it: Dictionary in pieces:
 		var worn := player.equipped.values().any(func(e): return is_same(e, it))
-		var b := _item_button(it, 260, "%s%s\n%s" % [it.name, "  (worn)" if worn else "",
-			Items.dye_text(Items.dye_kind(it), String(it.dye)) if it.has("dye") else "Undyed"])
-		b.custom_minimum_size.y = 46
+		var dyed := Items.dye_text(Items.dye_kind(it), String(it.dye)) if it.has("dye") else "Undyed"
+		# (its parts dyed on their own on a line of their own: after the dye they were cut off)
+		var own := []
+		for p: Array in Items.dye_parts(it):
+			if p[0] != "dye" and it.has(p[0]):
+				own.append("%s %s" % [p[1], String(it[p[0]])] if own.is_empty() else "%s %s" % [String(p[1]).to_lower(), String(it[p[0]])])
+		if not own.is_empty():
+			dyed += "\n" + ", ".join(own)
+		var b := _item_button(it, 260, "%s%s\n%s" % [it.name, "  (worn)" if worn else "", dyed])
+		b.custom_minimum_size.y = 46 if own.is_empty() else 64
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if is_same(it, _tan_pick):
 			var sel := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
@@ -302,6 +316,8 @@ func _tanner_rebuild() -> void:
 			sel.set_border_width_all(2)
 			b.add_theme_stylebox_override("normal", sel)
 		b.pressed.connect(func():
+			if not is_same(_tan_pick, it):
+				_tan_part = "dye"
 			_tan_pick = it
 			_dirty = true)
 		_tan_list.add_child(b)
@@ -316,7 +332,32 @@ func _tanner_rebuild() -> void:
 	_tan_cost.text = "%s: %s" % [_tan_pick.name, Items.money_text(cost)]
 	_tan_cost.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7) if player.money >= cost else Color(0.6, 0.5, 0.45))
 	var kind := Items.dye_kind(_tan_pick)
-	for dye: String in Items.dyes_for(kind, true):
+	# A piece of several colours (a mantled robe: the robe, its mantle, its belt): its parts dyed
+	# one at a time, the one being dyed framed in gold (as the piece picked is).
+	var parts := Items.dye_parts(_tan_pick)
+	if not parts.any(func(p): return p[0] == _tan_part):
+		_tan_part = "dye"
+	if parts.size() > 1:
+		for pt: Array in parts:
+			var pb := Button.new()
+			pb.text = pt[1]
+			pb.toggle_mode = true
+			pb.button_pressed = _tan_part == pt[0]
+			pb.focus_mode = Control.FOCUS_NONE
+			pb.add_theme_font_size_override("font_size", 13)
+			if pb.button_pressed:
+				var sel := (pb.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+				sel.border_color = Color(0.95, 0.8, 0.45)
+				sel.set_border_width_all(2)
+				for s: String in ["normal", "hover", "pressed", "hover_pressed"]:
+					pb.add_theme_stylebox_override(s, sel)
+			var which: String = pt[0]
+			pb.pressed.connect(func():
+				_tan_part = which
+				_dirty = true)
+			_tan_parts.add_child(pb)
+	var dyes: Array = Items.dyes_for(kind, true) if _tan_part == "dye" else Items.CLOTH_DYES.keys()
+	for dye: String in dyes:
 		var sw := Button.new()
 		sw.custom_minimum_size = Vector2(36, 36)
 		sw.focus_mode = Control.FOCUS_NONE
@@ -324,7 +365,7 @@ func _tanner_rebuild() -> void:
 		var st := StyleBoxFlat.new()
 		st.bg_color = Items.dye_color(kind, dye)
 		st.set_corner_radius_all(4)
-		var current := String(_tan_pick.get("dye", "")) == dye
+		var current := String(_tan_pick.get(_tan_part, "")) == dye
 		st.border_color = Color(0.95, 0.85, 0.5) if current else Color(0.1, 0.08, 0.06)
 		st.set_border_width_all(3 if current else 1)
 		sw.add_theme_stylebox_override("normal", st)
@@ -334,8 +375,9 @@ func _tanner_rebuild() -> void:
 		sw.add_theme_stylebox_override("hover", hv)
 		sw.add_theme_stylebox_override("pressed", hv)
 		var pick := _tan_pick
+		var part := _tan_part
 		sw.pressed.connect(func():
-			player.dye_item(pick, dye)
+			player.dye_item(pick, dye, part)
 			_dirty = true)
 		_tan_swatches.add_child(sw)
 
@@ -553,7 +595,7 @@ func _rebuild() -> void:
 		if not it.is_empty():
 			text = it.name if it.slot != "potion" else "%s x%d" % [it.name, int(it.count)]
 		var b := _item_button(it, 130, text)
-		if not it.is_empty() and it.slot != "potion" and it.slot != "orb":
+		if not it.is_empty() and _comparable(it):
 			var cur: Dictionary = player.equipped.get(it.slot, {})
 			b.tooltip_text += "\n\nInstead of %s: %s" % [cur.name if not cur.is_empty() else "nothing", Items.compare(it, cur)]
 		if not it.is_empty():
@@ -607,7 +649,7 @@ func _rebuild() -> void:
 		c.queue_free()
 	for base in _gamble:
 		var price := Items.gamble_price(base)
-		var b := _item_button(base, 260, "%s — %s" % [base.name, Items.money_text(price)])
+		var b := _item_button(base, 260, "%s%s — %s" % [base.name, "  (two-handed)" if Items.slot_name(base) == "Two-handed" else "", Items.money_text(price)])
 		b.custom_minimum_size.y = 34
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if player.money < price:
@@ -620,14 +662,14 @@ func _rebuild() -> void:
 	for c in _shop_list.get_children():
 		c.queue_free()
 	for it in _shop:
-		var label := "%s — %s" % [it.name, Items.money_text(Items.buy_price(it, player.stats.level))]
+		var label := "%s%s — %s" % [it.name, "  (two-handed)" if Items.slot_name(it) == "Two-handed" else "", Items.money_text(Items.buy_price(it, player.stats.level))]
 		var sold_out := false
 		if it.slot == "potion":
 			var ps: Array = player.merchant_potions()
 			sold_out = int(ps[0]) <= 0
 			label += "  (%d left)" % int(ps[0]) if not sold_out else "  (sold out, more in %d min)" % ceili(float(ps[1]) / 60.0)
 		var b := _item_button(it, 260, label)
-		if it.slot != "potion" and it.slot != "orb":
+		if _comparable(it):
 			var cur: Dictionary = player.equipped.get(it.slot, {})
 			b.tooltip_text += "\n\nInstead of %s: %s" % [cur.name if not cur.is_empty() else "nothing", Items.compare(it, cur)]
 		if sold_out:
@@ -639,3 +681,15 @@ func _rebuild() -> void:
 				_shop.erase(it)
 				_dirty = true)
 		_shop_list.add_child(b)
+
+
+## Whether a tooltip shows `it`'s stat changes against what's worn: not for potions and orbs,
+## nor for what the character can't wear (class, armour, level), nor an off-hand item while a
+## two-handed weapon is held (it couldn't go on without taking that off).
+func _comparable(it: Dictionary) -> bool:
+	if it.is_empty() or it.slot == "potion" or it.slot == "orb":
+		return false
+	if not Items.class_has_slot(player.cls, it.slot) or Items.problem(it, player.cls, player.stats.level) != "":
+		return false
+	var main: Dictionary = player.equipped.get("main", {})
+	return not (it.slot == "off" and not main.is_empty() and Items.two_handed(String(main.kind)))

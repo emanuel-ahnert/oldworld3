@@ -122,7 +122,16 @@ func _mammoth(hub: Vector2) -> void:
 		return
 
 
-## A block of ice against the wall met from c along dir, with something frozen in it.
+## A block of ice against the wall met from c along dir, with something frozen in it. Never
+## where it leaves the way past it narrow: BLOCK_CLEAR m at least from its face to the rock
+## across, and no other block within BLOCK_APART m (two facing each other pinched a tunnel to
+## under 2 m, and a Frost Jarl stuck there with the hero in sight).
+const BLOCK_FACE := 1.15          ## m its face stands out of the wall
+const BLOCK_CLEAR := 3.2
+const BLOCK_APART := 4.6
+var _blocks: Array[Vector2] = []
+
+
 func _try_block(c: Vector2, dir: Vector2, reach: float) -> bool:
 	var p = _wall_at(c, dir, reach)
 	if p == null:
@@ -135,6 +144,13 @@ func _try_block(c: Vector2, dir: Vector2, reach: float) -> bool:
 	var front: Vector2 = p - g * 0.55
 	if _blocked(front, 1.1):
 		return false
+	var face: Vector2 = p - g * BLOCK_FACE
+	var across = _wall_at(face, -g, BLOCK_CLEAR + 0.3)
+	if across != null and face.distance_to(across) < BLOCK_CLEAR:
+		return false
+	for b in _blocks:
+		if front.distance_to(b) < BLOCK_APART:
+			return false
 	var yaw := atan2(-g.x, -g.y)
 	var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(front.x, 0, front.y))
 	var what: String = FROZEN[_rng.randi() % FROZEN.size()]
@@ -146,8 +162,11 @@ func _try_block(c: Vector2, dir: Vector2, reach: float) -> bool:
 	_frozen_model(path, xf * Transform3D(Basis(), Vector3(0, 0, -0.25)), size, PI * 0.5 + _rng.randf_range(-0.5, 0.5), _rng.randf_range(0.1, 0.4))
 	var h := _rng.randf_range(1.7, 2.4)
 	_block(xf * Transform3D(Basis(), Vector3(0, 0, -0.3)), 1.25, 0.85, h, 6)
-	_collide_box(front - g * 0.15, yaw, Vector3(2.4, h, 1.5))
+	# Its collision the ice's own (from 0.6 m inside the wall to its face): it reached 0.35 m
+	# past the ice, and the monsters walked into nothing in front of it.
+	_collide_box(p - g * 0.25, yaw, Vector3(2.4, h, 1.7))
 	_taken.append([front, 1.4])
+	_blocks.append(front)
 	spots.append(["block", Vector3(front.x, 0, front.y), yaw])
 	facades += 1
 	return true

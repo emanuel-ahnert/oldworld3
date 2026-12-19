@@ -96,6 +96,13 @@ the class's own (`CLASS_LEATHER`: rogue black, hunter forest green, shaman brown
 starting leather is in it: the rogue starts in black. Leather without a dye shows in its
 wearer's class dye.
 
+**The Tanner** (`Player.dye_item`, the bags' Tanner panel): any armour piece, worn or in the
+bags, dyed (cloth and leather) or given a finish (mail and plate) for `Items.dye_cost`. A cloth
+piece of several colours is dyed one part at a time (`Items.dye_parts`, the part being dyed
+framed in gold): a robe or tunic, then its belt on its own (`dye3`); a mantled or sashed robe's
+mantle or sash, handwraps' trim, a pattern's second colour (`dye2`). A part not dyed on its own
+keeps what the main dye gives it (its second colour; the belt that, darker).
+
 ## 5. Enchantments
 
 Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; the look in

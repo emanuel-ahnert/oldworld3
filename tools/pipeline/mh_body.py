@@ -633,13 +633,15 @@ def clumps(p, amp):
     return amp * (0.5 + 0.25 * math.sin(th * 9 + ph * 7) + 0.25 * math.sin(th * 14 - ph * 11 + 1.3))
 
 
-def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55, wt=(0.0, 1.0)):
+def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55, wt=(0.0, 1.0), ramp=None):
     """A skirt round both legs from top_z down to bottom_z: at each height the body's slice (no
     arms) as a radius per angle, never narrower than the ring above (it hangs over the gap
     between the legs instead of hugging each leg), off m out, flaring by `flare` m at the hem.
     Weighted to the hips, more to the nearer thigh further down (it swings with the stride); wt:
-    the part of a longer skirt this is (bands), for the weights. Returns an object with the
-    body's vertex group names."""
+    the part of a longer skirt this is (bands), for the weights; ramp: m under its top where it
+    follows the thighs all it will (else 40% of its length: down a robe's that was 34 cm, and in
+    the run the thigh swinging forward came through its front under the hips, where it followed
+    a fifth to a half of it). Returns an object with the body's vertex group names."""
     keep = np.array([DOM[i] not in ARMS | HANDS | UPPER_ARMS for i in range(len(V))])
     P = V[keep]
     cx = float(np.mean(P[np.abs(P[:, 2] - top_z) < 0.03][:, 0]))
@@ -698,7 +700,7 @@ def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55, wt=(0.0, 1
         t = wt[0] + (wt[1] - wt[0]) * t          # (a band of a longer skirt: weighted by its place in the whole)
         side = "Left" if v.co.x > 0 else "Right"
         mid = min(abs(v.co.x) / 0.08, 1.0)          # front and back middle: both thighs a little
-        leg = follow * min(1.0, t * 2.5)        # (the thigh poked through high up when it only grew with t)
+        leg = follow * (min(1.0, (top_z - v.co.z) / ramp) if ramp else min(1.0, t * 2.5))   # (the thigh poked through high up when it only grew with t)
         ob.vertex_groups["Hips"].add([vi], 1.0 - leg, "REPLACE")
         ob.vertex_groups[side + "UpperLeg"].add([vi], leg * (0.5 + 0.5 * mid), "REPLACE")
         other = ("Right" if side == "Left" else "Left") + "UpperLeg"
@@ -707,10 +709,11 @@ def skirt_mesh(top_z, bottom_z, off, flare, n_around=56, follow=0.55, wt=(0.0, 1
     return ob
 
 
-def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.55, join=None, walls=False):
+def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.55, join=None, walls=False, ramp=None):
     """The body's faces that `pick` (by dominant bone), cut clean along `cuts` (planes), pushed
     out along the normals by off (+ extra(p) m), skinned like the body; skirt = (top_z,
-    bottom_z, flare) adds a skirt round both legs (a tunic, a hauberk); walls: its open edges
+    bottom_z, flare) adds a skirt round both legs (a tunic, a hauberk; follow and ramp: how it
+    swings, skirt_mesh); walls: its open edges
     closed down into the body (a shell standing high off it, the mohawk's crest: seen from the
     side there was a gap under it). -> <name>.glb"""
     ob = body.copy()
@@ -800,7 +803,7 @@ def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.5
         if md.type == "ARMATURE":
             md.object = rig
     if skirt:
-        sk = skirt_mesh(skirt[0], skirt[1], off + 0.008, skirt[2], follow=follow)
+        sk = skirt_mesh(skirt[0], skirt[1], off + 0.008, skirt[2], follow=follow, ramp=ramp)
         sk.data.materials.append(ob.data.materials[0])
         bpy.ops.object.select_all(action="DESELECT")
         sk.select_set(True)
@@ -1308,6 +1311,7 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     shell(G + "cloth_robe", lambda i: DOM[i] in TORSO | ARMS | {"Neck", "Hips", "LeftUpperLeg", "RightUpperLeg"},
           [plane((0, 0, HEM + 0.02), DOWN), plane((0, 0, NECK_Z), UP)] + cuffs(), 0.014, loose(0.02, WAIST),
           skirt=(HEM + 0.05, ANKLE + 0.03, 0.17), follow=0.8, smooth=CHEST_SMOOTH,         # (the hem keeps up with the stride)
+          ramp=0.16,                     # (with the thighs all it will 10 cm under the hip joints)
           join=lambda: collar(NECK_Z - 0.025, 0.05, 0.018, 0.012))
 
 

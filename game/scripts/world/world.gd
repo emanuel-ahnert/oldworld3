@@ -63,6 +63,9 @@ static func text_point(n: Node3D) -> Vector3:
 static func float_text(pos: Vector3, text: String, color: Color, size := 48, follow: Node3D = null, sticky := false) -> void:
 	if root == null:
 		return
+	if follow and not sticky and _is_status(text):
+		_status_text(pos, text, color, size, follow)
+		return
 	var l := Label3D.new()
 	l.text = text
 	l.modulate = color
@@ -88,12 +91,82 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 		l.render_priority = 1                       # over the other numbers
 		l.scale = Vector3.ONE * 1.9
 		tw.tween_property(l, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# The unit by a weak reference: a freed one captured as itself made Godot log "Lambda capture
+	# was freed" every frame of the flight (a monster gone while its numbers rose: 1200 a session).
+	var wf: WeakRef = weakref(follow) if follow else null
 	tw.tween_method(func(k: float) -> void:
 		var base := start
-		if is_instance_valid(follow) and follow.is_inside_tree():
-			base = follow.global_position + offset
+		var f: Node3D = wf.get_ref() if wf else null
+		if f and f.is_inside_tree():
+			base = f.global_position + offset
 		l.global_position = base + Vector3(0, _rise(k * (1.1 + hold), hold), 0), 0.0, 1.0, 1.1 + hold)
 	tw.tween_property(l, "modulate:a", 0.0, 1.1).set_delay(0.4 + hold)
+	tw.chain().tween_callback(l.queue_free)
+
+
+## Words (Rampage, Dodge, +25 XP, Mesmerized...) rather than numbers: they stack (_status_text).
+static func _is_status(text: String) -> bool:
+	for c in text:
+		if (c >= "a" and c <= "z") or (c >= "A" and c <= "Z"):
+			return true
+	return false
+
+
+## A unit's status words in a stack of their own, a little over where its numbers start:
+## each new one appears at the bottom and pushes the others up a line; no more than STATUS_MAX
+## at once (the oldest fades out at once). They don't rise; the numbers keep clear of them
+## (_free_spot: "hold" 99, never rising).
+const STATUS_MAX := 3
+const STATUS_LIFE := 1.8
+static var _stacks := {}             ## a unit's instance id -> its status labels, oldest first
+
+
+static func _status_text(pos: Vector3, text: String, color: Color, size: int, follow: Node3D) -> void:
+	var key := follow.get_instance_id()
+	var stack: Array = (_stacks.get(key, []) as Array).filter(func(x): return is_instance_valid(x) and x.is_inside_tree() and not x.get_meta("going", false))
+	var l := Label3D.new()
+	l.text = text
+	l.modulate = color
+	l.font_size = size
+	l.outline_size = 10
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0012
+	l.render_priority = 1
+	root.add_child(l)
+	var base := pos + Vector3(0, 0.2, 0)
+	var off := base - follow.global_position
+	l.global_position = base
+	l.set_meta("born", Time.get_ticks_msec() / 1000.0)
+	l.set_meta("hold", 99.0)
+	l.set_meta("ty", 0.0)
+	# The others up a line (to where they're headed, if already moving).
+	var line := size * 1.15
+	for o: Label3D in stack:
+		var ty := float(o.get_meta("ty", 0.0)) + line
+		o.set_meta("ty", ty)
+		o.create_tween().tween_property(o, "offset:y", ty, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	stack.append(l)
+	while stack.size() > STATUS_MAX:
+		var old: Label3D = stack.pop_front()
+		old.set_meta("going", true)
+		var ft := old.create_tween()
+		ft.tween_property(old, "modulate:a", 0.0, 0.15)
+		ft.tween_callback(old.queue_free)
+	_stacks[key] = stack
+	_live.append(l)
+	l.scale = Vector3.ONE * 1.3
+	var tw := l.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var wf: WeakRef = weakref(follow)          # (weak: see float_text)
+	tw.tween_method(func(_k: float) -> void:
+		var f: Node3D = wf.get_ref()
+		if f and f.is_inside_tree():
+			l.global_position = f.global_position + off, 0.0, 1.0, STATUS_LIFE)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(STATUS_LIFE - 0.5)
 	tw.chain().tween_callback(l.queue_free)
 
 

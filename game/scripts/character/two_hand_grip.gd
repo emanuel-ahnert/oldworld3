@@ -5,7 +5,7 @@ extends SkeletonModifier3D
 ## IK by the law of cosines: the elbow in the plane through shoulder, target and a pole low at
 ## the left of the chest (so it points down and out), the upper and lower arm turned onto it.
 
-const PALM := 0.07                 ## m from the wrist (the hand bone's origin) to the palm
+const PALM := 0.03                 ## m from the wrist (the hand bone's origin) to the palm
 
 var grip: Node3D
 

@@ -200,6 +200,9 @@ func prepare() -> void:
 		humanoid = Humanoid.new()
 		_model.add_child(humanoid)
 		humanoid.build(_humanoid_cfg(m.trim_prefix("humanoid:")))
+		if data.has("crown"):
+			var cr: Dictionary = data.crown
+			humanoid.attach_node("Head", Crown.make(cr), cr.get("at", Vector3(0, 0.17, 0)), Vector3(-float(cr.get("tilt", 8.0)), 0, 0))
 		if data.get("fire_body", false):
 			_fire_body()
 		if data.get("statue", false):
@@ -1219,10 +1222,12 @@ var _way := Vector3.ZERO
 
 
 var _way_used := -1.0              ## when _maze_way last steered it (on its way: _unwedge)
+var _way_goal := Vector3.INF       ## where it was going then
 
 
 func _maze_way(goal: Vector3, t: float) -> Vector3:
 	_way_used = t
+	_way_goal = goal
 	if t >= _way_at:
 		_way_at = t + 0.3
 		_way = World.dungeon.way_to(global_position, goal)
@@ -1257,6 +1262,10 @@ func _unwedge(t: float) -> void:
 		var to := Vector3.INF
 		if World.dungeon:
 			to = World.dungeon.open_spot_near(global_position)
+			if to.is_finite() and to.distance_to(global_position) < 0.3 and _way_goal.is_finite():
+				# On the open grid already, its body too big for the gap ahead (a block of ice
+				# across from the rock): a step on along the way instead of standing there.
+				to = World.dungeon.route_step(global_position, _way_goal, 1.6)
 		elif _overlapping(global_position):
 			to = _free_spot(global_position)
 		if to.is_finite() and to.distance_to(global_position) < 2.0:
@@ -1722,13 +1731,27 @@ func _use_abilities(t: float, dist: float) -> void:
 					callout("Death and Decay", Color(1.0, 0.25, 0.15))
 					if humanoid:
 						humanoid.anim.play_shot("cast")
-			"raise_dead":
+			"blood_moon", "blizzard":
+				# The Vampire King's Blood Moon (it heals him by what it drains) and the Frost
+				# Giant King's Blizzard (it slows): Death and Decay in their colours.
+				if dist < 16.0:
+					if not _cooldowns.has(a):
+						_cooldowns[a] = t + 4.0
+						continue
+					_cooldowns[a] = t + 14.0
+					DeathAndDecay.spawn(self, World.player.global_position, "blood" if a == "blood_moon" else "frost")
+					callout("Blood Moon" if a == "blood_moon" else "Blizzard", Color(1.0, 0.15, 0.25) if a == "blood_moon" else Color(0.7, 0.9, 1.0))
+					if humanoid:
+						humanoid.anim.play_shot("cast")
+			"raise_dead", "summon":
 				# Necromancer: skeletons claw their way out of the ground between him and the
-				# hero, two at a time while the last two stand (RAISE_MAX in a life).
+				# hero, two at a time while the last two stand (RAISE_MAX in a life). The kings
+				# call their own (data "summon": kind, name, colour, whether they rise).
 				if dist < 24.0 and _raised < RAISE_MAX and _minions.filter(func(m): return is_instance_valid(m) and not m.stats.dead).is_empty():
-					_cooldowns[a] = t + 18.0
-					_raise_dead()
-					callout("Raise Dead", Color(0.6, 1.0, 0.45))
+					var sd: Dictionary = data.get("summon", {})
+					_cooldowns[a] = t + float(sd.get("every", 18.0))
+					_raise_dead(sd)
+					callout(String(sd.get("name", "Raise Dead")), sd.get("color", Color(0.6, 1.0, 0.45)))
 					if humanoid:
 						humanoid.anim.play_shot("cast")
 			"sacred_ward":
@@ -1745,8 +1768,9 @@ var summoned := false              ## raised by a necromancer: never respawns
 
 
 ## Two skeletons rise from the ground a few metres toward the hero, in a puff of sickly
-## green; they join the fight at once and stay dead when killed.
-func _raise_dead() -> void:
+## green; they join the fight at once and stay dead when killed. `sd` (data "summon"): another
+## kind, its colour, whether it climbs out of the ground ("rise") or appears in a burst.
+func _raise_dead(sd: Dictionary = {}) -> void:
 	var host := get_parent()
 	var pl := World.player
 	if host == null or pl == null:
@@ -1761,7 +1785,7 @@ func _raise_dead() -> void:
 		var p := global_position + fwd * reach + side * (2.0 if k == 0 else -2.0)
 		p.y = global_position.y if World.dungeon else World.height_at(p.x, p.z)
 		var e := Enemy.new()
-		e.setup(RAISE_KIND, maxi(1, stats.level - 1), p)
+		e.setup(String(sd.get("kind", RAISE_KIND)), maxi(1, stats.level - 1), p)
 		e.no_respawn = true
 		e.summoned = true
 		e.prepare()
@@ -1781,8 +1805,11 @@ func _raise_dead() -> void:
 			if host is Spawner:
 				(host as Spawner).zone.enemies.append(e)
 			World.enemies.append(e)
-		SpellFx.Shatter.burst(p + Vector3(0, 0.3, 0), Color(0.55, 0.95, 0.35), 1.1)
-		e.rise_from_ground()
+		SpellFx.Shatter.burst(p + Vector3(0, 0.3, 0), sd.get("color", Color(0.55, 0.95, 0.35)), 1.1)
+		if sd.get("rise", true):
+			e.rise_from_ground()
+		else:
+			SpellFx.puff(p + Vector3(0, 1.0, 0), sd.get("color", Color(0.55, 0.95, 0.35)))
 	for e in made:
 		e.group = made
 		e.engage(false)

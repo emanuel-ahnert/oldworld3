@@ -182,13 +182,13 @@ const STAT_NAMES := {"damage": "Damage", "attack": "Attack", "defense": "Defense
 const ENCHANTS := {
 	# Melee (and bow) enchantments: on a hit.
 	"flame": {"orb": "Flame Orb", "name": "Flaming", "color": Color(1.0, 0.55, 0.15),
-		"text": "Melee: hits have a 50% chance to set the foe ablaze: {h} Fire damage at once, then Fire Brand, {n} Fire damage every 3 s for 9 s."},
+		"text": "Melee: hits have a 20% chance to set the foe ablaze: {h} Fire damage at once, then Fire Brand, {n} Fire damage every 3 s for 9 s."},
 	"lightning": {"orb": "Lightning Orb", "name": "Thundering", "color": Color(0.6, 0.85, 1.0),
-		"text": "Melee: hits have a 50% chance to call down lightning ({n} Nature damage)."},
+		"text": "Melee: hits have a 20% chance to call down lightning ({n} Nature damage)."},
 	"poison": {"orb": "Poison Orb", "name": "Venomous", "color": Color(0.45, 0.95, 0.3),
-		"text": "Melee: hits have a 50% chance to add a stack of Venom ({n} Nature damage per stack every 3 s for 12 s, up to 5 stacks)."},
+		"text": "Melee: hits have a 20% chance to add a stack of Venom ({n} Nature damage per stack every 3 s for 12 s, up to 5 stacks)."},
 	"drain": {"orb": "Life Steal Orb", "name": "Vampiric", "color": Color(0.75, 0.15, 0.3),
-		"text": "Melee: hits have a 50% chance to steal life: {n} Dark damage, and you are healed for as much."},
+		"text": "Melee: hits have a 20% chance to steal life: {n} Dark damage, and you are healed for as much."},
 	# Caster enchantments ("cast"): on a spell cast at a target (Player._cast_enchant).
 	"storm": {"orb": "Storm Orb", "name": "Stormcalling", "color": Color(0.7, 0.8, 1.0), "cast": true,
 		"text": "Spells: casting a spell at a target has a 30% chance to strike it with lightning from your weapon ({n} Nature damage)."},
@@ -462,6 +462,54 @@ static func dye(item: Dictionary, name: String) -> void:
 		item["color"] = [a.to_html(false), b.to_html(false)]
 
 
+## A cloth piece's second part, dyed on its own at the Tanner ("dye2", a cloth dye's main
+## colour in place of the dye's second one): a robe's mantle or sash, handwraps' trim, a
+## pattern's second colour. "" when nothing of a second colour shows.
+static func second_part(item: Dictionary) -> String:
+	if item.is_empty() or item.has("class") or not dyeable(item) or dye_kind(item) != "cloth":
+		return ""
+	match String(item.slot):
+		"chest":
+			match chest_style(item):
+				"mantled":
+					return "Mantle"
+				"sashed":
+					return "Sash"
+		"hands":
+			return "Trim"
+	return "Pattern" if String(item.get("pattern", "")) != "" else ""
+
+
+## A cloth robe's or tunic's belt, dyed on its own at the Tanner ("dye3"; till then the dye's
+## second colour, darker); "" for anything without one (a sashed robe's sash is its second part).
+## (Dyed with the mantle, it changed with it, unasked.)
+static func belt_part(item: Dictionary) -> String:
+	if item.is_empty() or item.has("class") or not dyeable(item) or dye_kind(item) != "cloth":
+		return ""
+	return "Belt" if String(item.slot) == "chest" and chest_style(item) != "sashed" else ""
+
+
+## A piece's parts the Tanner dyes one at a time, [[key, label], ...]: its main part ("dye"), its
+## second (second_part, "dye2"), a robe's belt (belt_part, "dye3"); most have just the one.
+static func dye_parts(item: Dictionary) -> Array:
+	var main := {"chest": "Robe", "hands": "Wraps"}.get(String(item.get("slot", "")), "Cloth") as String
+	if chest_style(item) == "tunic":
+		main = "Tunic"
+	var parts := [["dye", main]]
+	if second_part(item) != "":
+		parts.append(["dye2", second_part(item)])
+	if belt_part(item) != "":
+		parts.append(["dye3", belt_part(item)])
+	return parts
+
+
+## A part's own dye's colour ("dye2" the second part, "dye3" the belt), or null (it shows as the
+## main dye has it).
+static func part_color(item: Dictionary, part: String) -> Variant:
+	var d := String(item.get(part, ""))
+	return CLOTH_DYES[d][0] if CLOTH_DYES.has(d) else null
+
+
 ## The item's pattern index for the shader (0: none).
 static func pattern_index(item: Dictionary) -> int:
 	return maxi(0, (PATTERNS.get(String(item.get("kind", "")), [""]) as Array).find(String(item.get("pattern", ""))))
@@ -492,7 +540,8 @@ static func cloth_style(item: Dictionary) -> String:
 static func cloth_colors(item: Dictionary) -> Array:
 	if item.is_empty() or item.get("slot", "") != "head" or not item.has("color"):
 		return []
-	return [Color.html(String(item.color[0])), Color.html(String(item.color[1]))]
+	var c2: Variant = part_color(item, "dye2")
+	return [Color.html(String(item.color[0])), c2 if c2 != null else Color.html(String(item.color[1]))]
 
 
 static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: RandomNumberGenerator, shop := false, want_kind := "") -> Dictionary:
@@ -747,11 +796,22 @@ static func money_text(bronze: int) -> String:
 	return " ".join(parts)
 
 
+## Where an item goes, as shown: a two-handed weapon as "Two-handed" (both hands), not "Main hand".
+static func slot_name(item: Dictionary) -> String:
+	if item.slot == "main" and two_handed(String(item.get("kind", ""))):
+		return "Two-handed"
+	return SLOT_NAMES[item.slot]
+
+
+static func kind_name(item: Dictionary) -> String:
+	return String(item.get("kind", "")).replace("offdagger", "dagger").capitalize()
+
+
 ## Tooltip text: name, slot and kind, stats, level requirement, price.
 static func describe(item: Dictionary, cls: String, level: int) -> String:
 	var lines := [item.name]
 	if item.get("gamble", false):
-		lines.append("%s  (item level %d)" % [SLOT_NAMES[item.slot], int(item.ilvl)])
+		lines.append("%s  %s  (item level %d)" % [slot_name(item), kind_name(item), int(item.ilvl)])
 		lines.append("A gamble: what it is comes out only once bought.")
 		lines.append("Common %d%%   Uncommon %d%%   Rare %d%%   Epic %d%%" % GAMBLE_ODDS)
 		var p := problem(item, cls, level)
@@ -768,7 +828,7 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		lines.append(enchant_text(item.kind, int(item.ilvl)))
 		lines.append("Sells for %s" % money_text(sell_price(item)))
 		return "\n".join(lines)
-	lines.append("%s  %s%s  (item level %d)" % [SLOT_NAMES[item.slot], String(item.kind).replace("offdagger", "dagger").capitalize(), "  (two-handed)" if two_handed(item.kind) else "", int(item.ilvl)])
+	lines.append("%s  %s  (item level %d)" % [slot_name(item), kind_name(item), int(item.ilvl)])
 	if item.has("class") and String(item["class"]) == cls:
 		lines.append("%s only" % cls.capitalize())     # (another class: problem() says so)
 	if not item.stats.has("damage") and ((item.slot == "main" or item.slot == "ranged") and WEAPONS.has(item.kind) or item.kind in OFF_WEAPONS):
@@ -780,6 +840,9 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 			lines.append("+%d %s" % [int(item.stats[k]), STAT_NAMES[k]] if k != "crit" else "+%d%s" % [int(item.stats[k]), STAT_NAMES[k]])
 	if item.has("dye"):
 		lines.append(dye_text(dye_kind(item), String(item.dye)))
+	for p: Array in dye_parts(item):
+		if p[0] != "dye" and item.has(p[0]):
+			lines.append("%s %s" % [p[1], dye_text("cloth", String(item[p[0]])).to_lower()])
 	if String(item.get("pattern", "")) != "" and String(item.get("style", "")) != "brigandine":
 		lines.append(String(item.pattern).capitalize())
 	if ENCHANTS.has(String(item.get("enchant", ""))):

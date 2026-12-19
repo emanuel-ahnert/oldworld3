@@ -35,10 +35,10 @@ func ensure(cell: Vector2i) -> Zone:
 	_queue.erase(cell)
 	if _pending.has(cell):
 		var pend: Dictionary = _pending[cell]
-		# The main thread waiting for the builder: it stops after the piece it is at (a piece
-		# can need the main thread: they waited for each other forever), this does the rest.
+		# The main thread waiting for the builder: it stops after the piece it is at (no more
+		# waiting for frames, which don't come now), this does the rest.
 		Zone.hurry = true
-		WorkerThreadPool.wait_for_task_completion(pend.task)
+		_wait_for(pend.task)
 		Zone.hurry = false
 		var z0: Zone = pend.zone
 		for i in range(z0.steps_done, Zone.STEPS):
@@ -189,10 +189,24 @@ func _exit_tree() -> void:
 	_staging.clear()
 	Zone.hurry = true                  # (the builder: no waiting for frames, no more pieces)
 	for cell in _pending.keys():
-		WorkerThreadPool.wait_for_task_completion(_pending[cell].task)
+		_wait_for(_pending[cell].task)
 		(_pending[cell].zone as Node).free()
 	_pending.clear()
 	Zone.hurry = false
+
+
+## The main thread waiting for a zone's builder (its task) to finish. Never just
+## WorkerThreadPool.wait_for_task_completion while the builder may still be running: the piece
+## it is at can need the main thread itself. The rendering server answers a thread's questions
+## (a ShaderMaterial's duplicate() asking for its shader's parameters, say: the sea's) only when
+## the main thread runs its queue, once a frame, so the two waited for each other forever: the
+## game froze for good on "save and exit to title" (0.58.0, a zone building at the time). So
+## this runs that queue itself while it waits.
+static func _wait_for(task: int) -> void:
+	while not WorkerThreadPool.is_task_completed(task):
+		RenderingServer.force_sync()
+		OS.delay_usec(500)
+	WorkerThreadPool.wait_for_task_completion(task)
 
 
 ## The hero is somewhere no zone is attached yet. Returns true when it is there now (attached,

@@ -434,8 +434,79 @@ const BEASTS := {
 const DRAGONS := ["dragon_red", "dragon_green", "dragon_gold", "dragon_black", "dragon_blue"]
 
 
+# The dungeons' end bosses (design/dungeons.md; Dungeon.KINDS "king"): each in the boss chamber
+# furthest from the hall, warded while the dungeon's other bosses live (Dungeon._ward_king), as
+# the Undead King in the Necropolis. A crown of their own (Crown), and one thing each the hero
+# has to answer: adds to cut down, a ground spell to leave, a charge to sidestep.
+const KINGS := {
+	# The Goblin Lair's: the biggest goblin of all, a crude bronze crown on his big head; he
+	# bellows for the horde (goblins come running in), stamps and rages.
+	"goblin_king": {
+		"name": "Goblin King", "types": ["Physical", "Dark"], "resistance": 12, "tier": "elite", "hp": 500, "attack": 16, "defense": 13,
+		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 1.6, "radius": 0.55, "dodge": 0.0,
+		"model": "humanoid:goblin", "scale": 1.08, "build": Vector3(1.6, 1.0, 1.45), "group": Vector2i(1, 1),
+		"legs": 0.72, "head_size": 1.3, "head_egg": 1.0, "ears": 0.24, "tatter": 0.5, "skin": Color(0.24, 0.36, 0.13),
+		"head_tint": Color(0.36, 0.58, 0.24), "fur": 1.0, "fur_color": Color(0.42, 0.12, 0.1), "skin_hands": true,
+		"weapon": "axe", "abilities": ["summon", "berserk", "thunder_clap"],
+		"summon": {"kind": "goblin", "name": "Call the Horde", "color": Color(0.85, 0.7, 0.35), "rise": false},
+		"crown": {"metal": Color(0.62, 0.45, 0.22), "rough": 0.6, "gem": Color(0.3, 0.9, 0.2), "points": 5, "r": 0.15, "h": 0.05, "spike": 0.08},
+	},
+	# The Mausoleum's: the vampires' king, taller than his lords, in black and gold under a
+	# crimson mantle, a dark gold crown set with rubies; his Blood Moon drains whoever stands in
+	# it and heals him by as much.
+	"vampire_king": {
+		"name": "Vampire King", "types": ["Dark"], "resistance": 14, "tier": "elite", "hp": 500, "attack": 16, "magic": 16,
+		"defense": 13, "behavior": "normal", "speed": 7.2, "swing": 1.8, "reach": 1.6, "radius": 0.5,
+		"model": "humanoid:vampirelord", "scale": 1.3, "group": Vector2i(1, 1), "abilities": ["blood_moon", "life_drain", "mesmerize"],
+		"crown": {"metal": Color(0.55, 0.4, 0.14), "gem": Color(0.85, 0.02, 0.08), "points": 7, "r": 0.112, "h": 0.04, "spike": 0.075},
+		"mh_look": {"mh": "male", "mh_skin": Color(0.84, 0.82, 0.86), "mh_eyes": Color(1.0, 0.2, 0.2), "dress": {"gear/leather_coat": [Color(0.03, 0.025, 0.03), 2, Color(0.6, 0.45, 0.15)],
+			"gear/cloth_mantle": Color(0.42, 0.0, 0.05), "trousers": Color(0.03, 0.025, 0.03), "gear/sash": Color(0.5, 0.38, 0.12),
+			"gear/leather_hands": Color(0.03, 0.025, 0.03), "gear/leather_feet": Color(0.04, 0.03, 0.03), "hair_long": Color(0.08, 0.07, 0.08)}},
+	},
+	# The Pyramid Tomb's: the pharaoh the pyramid was built for, risen in gold-trimmed wrappings
+	# behind his golden death mask; scarabs pour up out of the sand at his word.
+	"pharaoh": {
+		"name": "Pharaoh", "types": ["Dark", "Holy"], "resistance": 14, "tier": "elite", "hp": 500, "attack": 15, "magic": 16,
+		"defense": 14, "behavior": "normal", "speed": 5.4, "swing": 2.4, "reach": 1.6, "radius": 0.5, "dodge": 0.0,
+		"model": "humanoid:mummy", "scale": 1.35, "group": Vector2i(1, 1), "tint": Color(0.95, 0.82, 0.5),
+		"head_model": ["res://assets/props/tomb/mask.glb", Vector3(0, 0.08, 0.03), Vector3.ZERO, 0.3], "head_metal": true,
+		"abilities": ["summon", "ancient_curse", "sun_strike", "wrap"],
+		"summon": {"kind": "scarab", "name": "Plague of Scarabs", "color": Color(0.95, 0.78, 0.4), "rise": true},
+	},
+	# The Frozen Halls': the jarls' king, the biggest giant, crowned in ice; his Blizzard freezes
+	# the ground round the hero (it bites and slows), and icicles fall where he points.
+	"frost_king": {
+		"name": "Frost Giant King", "types": ["Physical", "Ice"], "resistance": 14, "tier": "elite", "hp": 520, "attack": 17, "magic": 13,
+		"defense": 15, "behavior": "normal", "speed": 6.0, "swing": 2.7, "reach": 2.1, "radius": 0.6, "dodge": 0.0,
+		"model": "humanoid:jarl", "scale": 1.6, "group": Vector2i(1, 1), "weapon": "axe",
+		"abilities": ["blizzard", "avalanche", "cleave"],
+		"crown": {"metal": Color(0.86, 0.9, 0.96), "rough": 0.45, "gem": Color(0.35, 0.78, 1.0), "points": 7, "r": 0.15, "h": 0.05, "spike": 0.12, "at": Vector3(0, 0.185, 0.018), "tilt": 4.0},     # (silver and ice-blue stones: the ice one was lost against his halls)
+	},
+	# The Sunken Palace's: the djinn's sultan, a towering efreet in a gold crown set with
+	# sapphires; he rings the hero in fire, rains fire from above and calls his bound spirits.
+	"djinn_sultan": {
+		"name": "Djinn Sultan", "types": ["Fire", "Dark"], "resistance": 14, "tier": "elite", "hp": 480, "attack": 15, "magic": 17,
+		"defense": 13, "behavior": "normal", "speed": 6.6, "swing": 2.2, "reach": 1.9, "radius": 0.55, "dodge": 0.0,
+		"model": "humanoid:efreet", "scale": 1.6, "group": Vector2i(1, 1), "fire_body": true,
+		"abilities": ["ring_of_fire", "summon", "fire_brand"],
+		"summon": {"kind": "ember_spirit", "name": "Bound Spirits", "color": Color(1.0, 0.55, 0.2), "rise": false},
+		"crown": {"metal": Color(0.9, 0.7, 0.28), "gem": Color(0.15, 0.35, 1.0), "points": 6, "r": 0.115, "h": 0.045, "spike": 0.07},
+	},
+	# The Labyrinth's: the first and greatest of the minotaurs, a gold crown between his horns;
+	# his rush throws the hero aside, his stamp shakes the ground, his roar freezes in terror.
+	"minotaur_king": {
+		"name": "Minotaur King", "types": ["Physical", "Dark"], "resistance": 14, "tier": "elite", "hp": 540, "attack": 18,
+		"defense": 15, "behavior": "normal", "speed": 6.4, "swing": 2.7, "reach": 2.1, "radius": 0.65, "dodge": 0.0,
+		"model": "humanoid:minotaur", "scale": 1.7, "build": Vector3(1.25, 1.0, 1.2), "group": Vector2i(1, 1), "weapon": "axe",
+		"head_model": ["res://assets/characters/minotaur/bull_head.glb", Vector3(0, 0.1, 0.06), Vector3.ZERO, 0.72],
+		"abilities": ["bull_rush", "thunder_clap", "terrify", "cleave"],
+		"crown": {"metal": Color(0.85, 0.65, 0.25), "gem": Color(0.8, 0.05, 0.05), "points": 6, "r": 0.13, "h": 0.045, "spike": 0.07, "at": Vector3(0, 0.25, 0.0)},
+	},
+}
+
+
 static func get_kind(kind: String) -> Dictionary:
-	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS, BEASTS]:
+	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS, BEASTS, KINGS]:
 		if d.has(kind):
 			return d[kind]
 	return KINDS.wolf

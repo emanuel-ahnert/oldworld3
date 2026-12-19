@@ -377,6 +377,7 @@
 - Test options (main.gd): `--at-lair` starts in front of the start zone's entrance
   (`--lair-dist M`; the pyramid's gateway is 20 m from its middle), `--dungeon` goes in
   (`--dungeon-at X,Z` to a spot inside, `--dungeon-boss N` in front of a boss chamber,
+  or `--boss-dist D` m in front of the boss himself, `--no-ward` the king unwarded,
   `--dungeon-bosses` with only the bosses, `--dungeon-empty` none at all, `--dungeon-calm`
   they stand still, `--dungeon-mob K` all monsters of kind K, `--rush-dodge` the hero steps aside
   before each Bull Rush, `--dungeon-log` the hero's health and the nearest monster every 100

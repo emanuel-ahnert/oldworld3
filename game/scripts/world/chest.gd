@@ -155,14 +155,13 @@ func _open(p: Player) -> void:
 	var loot := _roll(p)
 	var cash := int(loot.cash)
 	p.money += cash
-	var got := [Items.money_text(cash)]
+	p.looted.emit("", Color.WHITE, cash)
 	if _lock:
 		_lock.queue_free()
 		_lock = null
 	for it: Dictionary in loot.items:
 		if p.add_item(it):                 # (room checked before opening)
-			got.append(String(it.name))
-	p.message.emit("Treasure! " + ", ".join(got))
+			p.looted.emit(String(it.name), Items.color(it), 0)
 	World.float_text(global_position + Vector3(0, 1.6, 0), "Treasure!", Color(1, 0.85, 0.3), 48)
 	Audio.sfx("coins")
 	p.inventory_changed.emit()

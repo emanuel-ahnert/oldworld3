@@ -43,7 +43,8 @@ extends Node3D
 ##                     chasing; prints STUCK for a chaser free to move that made under 0.5 m a
 ##                     second for 3 s running, KITE every 5 s (--maze-rock-only: the monsters'
 ##                     maze way as before, round the rock only)
-##   --chase-from X,Z  test: the nearest enemy starts at X,Z and chases the hero (pathfinding)
+##   --chase-from X,Z  test: the nearest enemy starts at X,Z and chases the hero (pathfinding;
+##                     --chase-kind K: the nearest of kind K; in a dungeon X,Z are its own)
 ##   --strafe-at F     test: from frame F strafe left (ending a Whirlwind first)
 ##   --pos X,Z         start position (default: in front of the plaza)
 ##   --hill-chase      test: on a slope near the start the nearest enemy chases the hero up it
@@ -61,7 +62,8 @@ extends Node3D
 ##   --bench SECONDS   run forward with vsync off and print the average FPS, then quit
 ##   --at-lair         test: start 14 m in front of the start zone's dungeon entrance, facing it
 ##   --dungeon         test: go into the start zone's first dungeon (--dungeon-at X,Z: then to
-##                     that spot inside; --dungeon-boss N: in front of boss N's chamber)
+##                     that spot inside; --dungeon-boss N: in front of boss N's chamber, or
+##                     --boss-dist D m in front of the boss himself; --no-ward: the king unwarded)
 ##   --crypt-view K    test (with --dungeon): in front of the Mausoleum's or the pyramid tomb's first niche of
 ##                     kind K (loculi, ossuary, tomb; sarcophagus, false_door, canopic, statue,
 ##                     chest) or number K, facing it (--crypt-side, --crypt-yaw; --crypt-back M:
@@ -87,7 +89,22 @@ extends Node3D
 ##   --weather-demo    test: the zone's weather round quickly, over and over (calm 25 s, rising
 ##                     8 s, 25 s at its height, clearing 8 s; soaking 12 s, drying 20 s)
 ##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
+##   --nav-png PATH    test (with --dungeon): the monsters' route grid as a picture (white open, grey
+##                     rock clear of a body's width but a prop in the way, black rock; red the
+##                     --nav-mark X,Z spot, local), 4 px a cell
 ##   --lair-quest      test: the start zone's lair quest is on
+##   --keys-test DEG   test: facing DEG degrees, he walks each way in turn (forward, back, left,
+##                     right, then a jump) 40 frames from where he stands; "KEYS" how far he got
+##                     (--exact-pos X,Y,Z: put exactly there first, not dropped onto the ground)
+##   --title-test N    test: at frame N the zone across the nearest border starts building, and
+##                     as soon as its terrain is going in (--title-step S: after S build steps)
+##                     the game goes back to the title screen; "TITLE-TEST alive" 2 s later
+##   --eyes "EX,EY,EZ,LX,LY,LZ;..." test (with --burst): picture i from world point E looking at L
+##   --river-info      test: the hero's zone's river, its last 22 points (level, width, ground),
+##                     and the lakes within 200 m (--ground-map: the ground round its end, cm over
+##                     the lake's level, * outside the lake's water)
+##   --mouth-survey R  test: every river mouth in the zones within R of the start (terrain data
+##                     only): its strip over the lake, its last 60 m, holes in the water by it
 ## Quality (defaults tuned for the Vega 8 laptop, see design/tech-stack.md):
 ##   --scale F         3D render scale with FSR upscaling (default 0.75; 1.0 = native)
 ##   --shadow-dist M   sun shadow distance (default 45)
@@ -477,6 +494,7 @@ func _ready() -> void:
 	if args.has("class-heads"):
 		_class_heads()
 	player.message.connect(hud.show_message)
+	player.looted.connect(hud.show_loot)
 	player.speech.connect(func(t: String): hud.show_message(t, 2.5 + 2.0))     # NPCs' words stay 2 s longer
 	if args.has("dungeon") or args.has("lair-quest") or args.has("quests-done") or args.has("continue"):
 		player.message.connect(func(t): print("MSG ", t))          # test: what the hero is told
@@ -1271,11 +1289,13 @@ func _process(_dt: float) -> void:
 		var dz := zones.zone_at(player.global_position)
 		if dz and not dz.dungeons.is_empty():
 			Dungeon.enter(dz, 0)
+	if args.has("nav-png") and _frame == 30 and World.dungeon:
+		World.dungeon.nav_png(String(args["nav-png"]), String(args.get("nav-mark", "")))     # test
 	if args.has("dungeon") and _frame == 40 and World.dungeon and (args.has("dungeon-at") or args.has("dungeon-boss")):
 		var dl := Vector3(0, 0.1, 0)
 		if args.has("dungeon-boss"):
 			var bc: Dictionary = World.dungeon.plan.bosses[clampi(int(args["dungeon-boss"]), 0, World.dungeon.plan.bosses.size() - 1)]
-			var q: Vector2 = bc.c - bc.dir * (float(bc.get("r", Dungeon.BOSS_R)) + 2.5)
+			var q: Vector2 = bc.c - bc.dir * (float(args["boss-dist"]) if args.has("boss-dist") else float(bc.get("r", Dungeon.BOSS_R)) + 2.5)
 			dl = Vector3(q.x, 0.1, q.y)
 			player.rotation.y = atan2(-bc.dir.x, -bc.dir.y)
 		else:
@@ -1349,6 +1369,182 @@ func _process(_dt: float) -> void:
 		print("TELEPORT to %s: at %s (zone %s), money %s" % [to, player.global_position.snapped(Vector3.ONE * 0.1), World.zones.cell_of(player.global_position), Items.money_text(player.money)])
 	if args.has("teleport-test") and _frame == 62 and WorldMap.instance:
 		WorldMap.instance.pick(func(c): print("PICKED ", c))      # test: the map in pick mode (screenshot)
+	if args.has("title-test") and not Engine.has_meta("title_test") and _frame >= int(args["title-test"]) and player:
+		# Test: back to the title screen while the next zone builds (0.58.0 froze there for good:
+		# zones' _exit_tree waited for the builder, which waited for the main thread).
+		var hc := zones.cell_of(player.global_position)
+		var lo := Vector2(player.global_position.x, player.global_position.z) - Vector2(hc) * Terrain.SIZE
+		var nc := hc + (Vector2i(signi(int(lo.x)), 0) if absf(lo.x) > absf(lo.y) else Vector2i(0, signi(int(lo.y))))
+		if _frame == int(args["title-test"]):
+			zones.request(nc)
+			print("TITLE-TEST building zone %s at frame %d" % [nc, _frame])
+		elif _frame > int(args["title-test"]) and zones._pending.has(nc):
+			var bz: Zone = zones._pending[nc].zone
+			if bz.terrain and bz.terrain.get_parent() == bz and bz.steps_done >= int(args.get("title-step", "0")):
+				Engine.set_meta("title_test", true)        # (the title then stays: no new world)
+				var tree := get_tree()
+				print("TITLE-TEST to the title at frame %d, zone %s at its step %d" % [_frame, nc, bz.steps_done])
+				var t0 := Time.get_ticks_msec()
+				tree.create_timer(2.0, true, false, true).timeout.connect(func():
+					print("TITLE-TEST alive on the title screen, %d ms after leaving" % (Time.get_ticks_msec() - t0))
+					tree.quit())
+				tree.change_scene_to_file("res://scenes/title.tscn")
+				return
+	if args.has("eyes") and player:
+		# Test: a camera at world points looking at others ("ex,ey,ez,lx,ly,lz;..."), one view per
+		# --burst picture (each set a few frames before it is taken).
+		var views: PackedStringArray = String(args["eyes"]).split(";")
+		var ek := int(args.get("burst-step", 3))
+		var f0 := int(args.get("frame", 120)) - int(args.get("burst", 0)) * ek
+		for vi in views.size():
+			if _frame == maxi(25, f0 + vi * ek - 4):
+				var v: Array = Array(views[vi].split(",")).map(func(s: String) -> float: return float(s))
+				var cam: Camera3D = get_node_or_null("EyeCam")
+				if cam == null:
+					cam = Camera3D.new()
+					cam.name = "EyeCam"
+					add_child(cam)
+				cam.global_position = Vector3(v[0], v[1], v[2])
+				var to := Vector3(v[3], v[4], v[5])
+				cam.look_at(to, Vector3.UP if absf((to - cam.global_position).normalized().y) < 0.98 else Vector3.FORWARD)
+				cam.make_current()
+				print("EYE %d at %s looking at %s" % [vi, cam.global_position, to])
+	if args.has("mouth-survey") and _frame == 30:
+		# Test: the river mouths (a river ending in its lake) of the zones round the start, terrain
+		# data only: how high its strip of water runs over the lake where it reaches the lake's
+		# water, how far its last 60 m come down, and holes in the water by it (bare ground under
+		# the level of the water beside it: that water's edge seen from under it).
+		var rad := int(args["mouth-survey"])
+		Terrain.mouths_only = true
+		for cy in range(-rad, rad + 1):
+			for cx in range(-rad, rad + 1):
+				var c := Vector2i(cx, cy)
+				var sz := Zone.new()
+				sz.cell = c
+				sz.type = ZoneTypes.type_at(c, Game.seed)
+				sz.info = ZoneTypes.TYPES[sz.type]
+				sz.position = Vector3(c.x * Terrain.SIZE, 0, c.y * Terrain.SIZE)
+				if sz.type != "ocean":
+					var t := Terrain.new()
+					t.compute(hash([Game.seed, c.x, c.y]), sz, Game.seed)
+					for rv in t.rivers:
+						if rv.get("lake", false) and rv.has("lake_i"):
+							var l: Dictionary = t.lakes[int(rv.lake_i)]
+							var lc: Vector2 = l.center
+							var lvl := float(l.level)
+							var rw := float(l.radius) * Terrain.LAKE_WATER
+							var pts: PackedVector2Array = rv.pts
+							var lv: PackedFloat32Array = rv.levels
+							var ed: Array = t.river_edges(rv)
+							var lefts: PackedVector2Array = ed[0]
+							var rights: PackedVector2Array = ed[1]
+							var over := 0.0
+							for i in pts.size():
+								if Geometry2D.get_closest_point_to_segment(lc, lefts[i], rights[i]).distance_to(lc) < rw:
+									over = maxf(over, lv[i] - lvl)
+							# (the water over each sample round it: the lake's disc, the river's strip over that)
+							var ext := rw + 70.0
+							var o0 := Vector2(floorf((lc.x - ext) / 2.0) * 2.0, floorf((lc.y - ext) / 2.0) * 2.0)
+							var nb := int(ext) + 2
+							var wl := PackedFloat32Array()
+							wl.resize(nb * nb)
+							wl.fill(NAN)
+							for j in nb:
+								for i in nb:
+									if (o0 + Vector2(i, j) * 2.0).distance_to(lc) < rw:
+										wl[j * nb + i] = lvl
+							for s in range(maxi(0, pts.size() - 60), pts.size() - 1):
+								var quad := PackedVector2Array([lefts[s], rights[s], rights[s + 1], lefts[s + 1]])
+								var lo := quad[0].min(quad[1]).min(quad[2].min(quad[3]))
+								var hi := quad[0].max(quad[1]).max(quad[2].max(quad[3]))
+								for j in range(clampi(int((lo.y - o0.y) / 2.0), 0, nb - 1), clampi(int((hi.y - o0.y) / 2.0) + 1, 0, nb - 1) + 1):
+									for i in range(clampi(int((lo.x - o0.x) / 2.0), 0, nb - 1), clampi(int((hi.x - o0.x) / 2.0) + 1, 0, nb - 1) + 1):
+										if Geometry2D.is_point_in_polygon(o0 + Vector2(i, j) * 2.0, quad):
+											wl[j * nb + i] = (lv[s] + lv[s + 1]) * 0.5
+							var holes := 0
+							var deepest := 0.0
+							var at := Vector2.ZERO
+							var dry := 0                # (water seen over it, but the game's water level (wading, swimming) none)
+							var dry_deep := 0.0
+							var dry_at := Vector2.ZERO
+							for j in range(1, nb - 1):
+								for i in range(1, nb - 1):
+									var q := o0 + Vector2(i, j) * 2.0
+									var h := t.height_at(q.x, q.y)
+									if not is_nan(wl[j * nb + i]):
+										if not t.frozen and wl[j * nb + i] - h > 0.1 and is_nan(t.water_level(q.x, q.y)):
+											dry += 1
+											if wl[j * nb + i] - h > dry_deep:
+												dry_deep = wl[j * nb + i] - h
+												dry_at = q
+										continue
+									var worst := 0.0
+									for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+										var w2 := wl[(j + o.y) * nb + i + o.x]
+										if not is_nan(w2) and t.height_at(q.x + o.x * 2.0, q.y + o.y * 2.0) < w2:
+											worst = maxf(worst, w2 - h)
+									if worst > 0.05:
+										holes += 1
+										if worst > deepest:
+											deepest = worst
+											at = q
+							var zo := Vector2(sz.position.x, sz.position.z)
+							print("MOUTH %s %s: lake %.2f, its strip over it %.2f m, 60 m back %.2f over it, ends %.1f m in its water; %d holes by it, deepest %.2f m at %s; %d dry under water, deepest %.2f m at %s" % [c, sz.type, lvl, over,
+								lv[maxi(0, lv.size() - 16)] - lvl, rw - pts[pts.size() - 1].distance_to(lc), holes, deepest, (at + zo).snapped(Vector2.ONE),
+								dry, dry_deep, (dry_at + zo).snapped(Vector2.ONE)])
+					t.free()
+				sz.free()
+		Terrain.mouths_only = false
+	if args.has("river-info") and player and _frame == 20:
+		var zn: Zone = zones.zone_at(player.global_position)
+		var tr: Terrain = zn.terrain
+		for rv in tr.rivers:
+			var pts: PackedVector2Array = rv.pts
+			print("RIVER lake %s lake_i %s, %d points" % [rv.get("lake", false), rv.get("lake_i", -1), pts.size()])
+			for i in range(maxi(0, pts.size() - 22), pts.size()):
+				var q := pts[i]
+				print("  pt %d local %s world %s level %.2f wid %.1f ground %.2f" % [i, q.snapped(Vector2.ONE * 0.1), (q + Vector2(zn.position.x, zn.position.z)).snapped(Vector2.ONE * 0.1),
+					rv.levels[i], rv.wids[i], tr.height_at(q.x, q.y)])
+		for l in tr.lakes:
+			var c: Vector2 = l.center
+			if c.distance_to(Vector2(player.global_position.x - zn.position.x, player.global_position.z - zn.position.z)) < 200.0:
+				print("LAKE centre local %s world %s radius %.1f level %.2f" % [c.snapped(Vector2.ONE * 0.1), (c + Vector2(zn.position.x, zn.position.z)).snapped(Vector2.ONE * 0.1), l.radius, l.level])
+				if args.has("ground-map"):
+					# (the ground round the river's end, cm over the lake's water, row by row north to south)
+					var rv0: Dictionary = tr.rivers[0]
+					var e: Vector2 = rv0.pts[rv0.pts.size() - 1]
+					var gx := int(e.x / 2.0) * 2
+					var gz := int(e.y / 2.0) * 2
+					print("GROUND from local x %d z %d, 2 m steps (world x %d z %d)" % [gx - 24, gz - 24, gx - 24 + int(zn.position.x), gz - 24 + int(zn.position.z)])
+					for zz in range(gz - 24, gz + 26, 2):
+						var row := "%5d " % (zz + int(zn.position.z))
+						for xx in range(gx - 24, gx + 26, 2):
+							var hh := tr.height_at(xx, zz) - float(l.level)
+							var mark := "*" if Vector2(xx, zz).distance_to(c) > float(l.radius) * 1.45 else " "
+							row += "%5d%s" % [roundi(hh * 100.0), mark]
+						print(row)
+	if args.has("keys-test") and player and _frame >= 50:
+		# Test: from where he stands (facing --keys-test degrees), each way in turn for 40 frames:
+		# forward, back, left, right, then a jump; where he got to after each.
+		var acts := ["move_forward", "move_back", "strafe_left", "strafe_right", "jump"]
+		var k := (_frame - 60) / 40
+		if _frame == 50:
+			player.rotation.y = deg_to_rad(float(args["keys-test"]))
+			if args.has("exact-pos"):                       # (--exact-pos X,Y,Z: put there exactly, not dropped onto the ground)
+				var ep: PackedStringArray = String(args["exact-pos"]).split(",")
+				player.global_position = Vector3(float(ep[0]), float(ep[1]), float(ep[2]))
+				player.velocity = Vector3.ZERO
+			set_meta("keys_from", player.global_position)
+		elif _frame >= 60 and (_frame - 60) % 40 == 0:
+			if k > 0:
+				Input.action_release(acts[k - 1])
+				var was: Vector3 = get_meta("keys_from")
+				print("KEYS %s: moved %.2f m to %s, floor %s, velocity %s, %d contacts" % [acts[k - 1], Vector2(was.x, was.z).distance_to(Vector2(player.global_position.x, player.global_position.z)),
+					player.global_position.snapped(Vector3.ONE * 0.01), player.is_on_floor(), player.velocity.snapped(Vector3.ONE * 0.01), player.get_slide_collision_count()])
+				player.global_position = was                # (back to the spot for the next way)
+				player.velocity = Vector3.ZERO
+			if k < acts.size():
+				Input.action_press(acts[k])
 	if args.has("stuck-test") and _frame == 60:
 		# Test: the hero put 0.3 m into the ground, walking: the watchdog has to free him.
 		var g := World.height_at(player.global_position.x, player.global_position.z)
@@ -1489,18 +1685,26 @@ func _process(_dt: float) -> void:
 			var c: PackedStringArray = String(args["chase-from"]).split(",")
 			var near: Enemy = null
 			for e in World.enemies:
+				if args.has("chase-kind") and e.kind != String(args["chase-kind"]):
+					continue
 				if near == null or e.global_position.distance_to(player.global_position) < near.global_position.distance_to(player.global_position):
 					near = e
 			_chaser = near
 			var at := Vector3(float(c[0]), 0, float(c[1]))
+			if World.dungeon:
+				at = World.dungeon.to_global(at)
 			near.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.3, at.z)
 			near.home = near.global_position
 			near.stats.slow_until = 0.0
+			near.stats.stun_until = 0.0              # (--dungeon-calm stood them all still)
 			near.engage()
 			_chase_start = Time.get_ticks_msec() / 1000.0
 		elif _chaser and _chase_start > 0.0 and _chaser.global_position.distance_to(player.global_position) < 3.0:
 			print("CHASE reached in %.1f s" % (Time.get_ticks_msec() / 1000.0 - _chase_start))
 			_chase_start = -1.0
+		elif _chaser and _chase_start > 0.0 and _frame % 60 == 0:
+			var lp := World.dungeon.to_local(_chaser.global_position) if World.dungeon else _chaser.global_position
+			print("CHASE %s at %s, %.1f m to go, state %d" % [_chaser.kind, Vector2(lp.x, lp.z).snapped(Vector2.ONE * 0.1), _chaser.global_position.distance_to(player.global_position), _chaser.state])      # test
 	if args.has("hill-chase") and player:
 		# Test: on a slope near the start (25-35 degrees), the hero up the hill, the nearest enemy
 		# below it chasing; prints distance and heights each second (enemies climbing hills).
@@ -2263,7 +2467,7 @@ func _process(_dt: float) -> void:
 				print("CAST %s at f%d: '%s' energy %d gcd %.2f" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0])), player.stats.energy, player.gcd_until - Combatant.now()])
 				if player.target:
 					var ts: Combatant = player.target.stats
-					print("CAST target %s: slow %s x%.2f for %.1f s" % [player.target.name, ts.slow_name, ts.slow_factor, ts.slow_until - Combatant.now()])
+					print("CAST target %s: slow %s x%.2f for %.1f s, buffs %s" % [player.target.name, ts.slow_name, ts.slow_factor, ts.slow_until - Combatant.now(), ts.buffs.keys()])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
@@ -2498,7 +2702,11 @@ func _process(_dt: float) -> void:
 		_bags.toggle()                     # test: the bags shut again (with --bags)
 	if args.has("tanner-test") and player:
 		# Test: the hero by the start town's tanner (facing him), money, the bags open; at frame 90
-		# the chest piece (or --tanner-slot's) picked, at 120 dyed --tanner-dye (or the second of its dyes).
+		# the chest piece (or --tanner-slot's) picked, at 120 its parts --tanner-part (dye, dye2 a
+		# robe's mantle, sash or trim, dye3 its belt; several: dye2,dye3) dyed --tanner-dye (as many,
+		# with commas; else the second of its dyes, the other parts ivory); "TANNER" the colours of
+		# its mantle, sash and belt before and after; with --tanner-front at 150 the bags shut and
+		# the camera in front of him.
 		var st: Settlement = zones.zone_at(player.global_position).settlement if zones.zone_at(player.global_position) else null
 		if _frame == 40 and st:
 			var tp := st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, -2.6))
@@ -2507,15 +2715,29 @@ func _process(_dt: float) -> void:
 			player.money = 100000
 		if _frame == 60:
 			_bags.toggle()
+		var trims := func() -> String:
+			var dr := Player.mh_dress(player.cls, player.equipped)
+			return ", ".join(["gear/cloth_mantle", "gear/sash", "gear/belt"].filter(func(k): return dr.has(k)).map(func(k): return "%s #%s" % [k.trim_prefix("gear/"), (dr[k] as Color).to_html(false)]))
+		var parts: PackedStringArray = String(args.get("tanner-part", "dye")).split(",")
 		if _frame == 90:
 			_bags._tan_pick = player.equipped.get(String(args.get("tanner-slot", "chest")), {})
+			_bags._tan_part = parts[0]
 			_bags._dirty = true
-			print("TANNER near %s name %s, chest %s dye '%s' cost %d" % [player.near_tanner(), player.tanner_name, _bags._tan_pick.get("name", ""), _bags._tan_pick.get("dye", ""), Items.dye_cost(_bags._tan_pick) if not _bags._tan_pick.is_empty() else -1])
+			print("TANNER near %s name %s, chest %s dye '%s' cost %d, parts %s; %s" % [player.near_tanner(), player.tanner_name, _bags._tan_pick.get("name", ""), _bags._tan_pick.get("dye", ""), Items.dye_cost(_bags._tan_pick) if not _bags._tan_pick.is_empty() else -1,
+				Items.dye_parts(_bags._tan_pick).map(func(p): return p[1]), trims.call()])
 		if _frame == 120 and not _bags._tan_pick.is_empty():
 			var before := player.money
-			var dy := String(args.get("tanner-dye", Items.dyes_for(String(_bags._tan_pick.kind))[1]))
-			player.dye_item(_bags._tan_pick, dy)
-			print("TANNER after: dye '%s' paid %d, dress %s" % [_bags._tan_pick.get("dye", ""), before - player.money, Player.mh_dress(player.cls, player.equipped).keys()])
+			var dyes: PackedStringArray = String(args.get("tanner-dye", "")).split(",", false)
+			for i in parts.size():
+				var dy: String = dyes[i] if i < dyes.size() else (String(Items.dyes_for(String(_bags._tan_pick.kind))[1]) if parts[i] == "dye" else "ivory")
+				player.dye_item(_bags._tan_pick, dy, parts[i])
+				print("TANNER %s %s: %s" % [parts[i], dy, trims.call()])
+			_bags._tan_part = parts[parts.size() - 1]
+			_bags._dirty = true
+			print("TANNER after: dye '%s' dye2 '%s' dye3 '%s' paid %d; %s" % [_bags._tan_pick.get("dye", ""), _bags._tan_pick.get("dye2", ""), _bags._tan_pick.get("dye3", ""), before - player.money, trims.call()])
+		if _frame == 150 and args.has("tanner-front"):
+			_bags.toggle()
+			player.cam_yaw = PI
 	if args.has("wizard-test") and player:
 		# Test (with --enchant K, --pos by the start town's wizard): money, the bags open, at
 		# frame 100 the main weapon's enchantment drawn out.
