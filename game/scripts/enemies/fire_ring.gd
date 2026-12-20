@@ -75,4 +75,4 @@ func _process(dt: float) -> void:
 		power = 12.0                  # inside the ring
 	if power > 0.0:
 		var r := source.stats.roll_damage_elem(p.stats, power, "Fire")
-		p.stats.take_damage(r.amount, r.crit, source.stats)
+		p.stats.take_periodic(r.amount, r.crit, source.stats)

@@ -434,6 +434,7 @@ func _ready() -> void:
 	camera.fov = 65.0
 	camera.far = 600.0
 	_arm.add_child(camera)
+	camera.add_child(Underwater.new())   # (the view through the water when the camera dips under it)
 
 	_ring = MeshInstance3D.new()
 	var torus := TorusMesh.new()
@@ -1603,7 +1604,7 @@ const MIND_BLAST_STUN := 2.0          ## s Mind Blast stuns its target
 
 
 func _stun(e: Enemy, seconds: float) -> void:
-	e.stats.stun_until = Combatant.now() + seconds
+	e.stats.stun(seconds)            # (diminishing returns on bosses: Combatant.diminish)
 
 
 func _execute(a: Dictionary) -> void:
@@ -1754,9 +1755,11 @@ func _execute(a: Dictionary) -> void:
 				"flame_shock":
 					target.stats.add_dot("burn", 24.0, 0.04, stats)
 				"stone_shock":
-					target.silenced_until = Combatant.now() + 4.0
+					var sil := target.stats.diminish("silence", 4.0, "Stone Shock")
+					if sil > 0.0:
+						target.silenced_until = maxf(target.silenced_until, Combatant.now() + sil)
 				"frost_shock":
-					target.stats.slow(8.0, 0.5)
+					target.stats.slow(8.0, 0.5, "Frost Shock")
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"chain_lightning":
@@ -1782,7 +1785,7 @@ func _execute(a: Dictionary) -> void:
 		"grasping_roots":
 			model.anim.play_shot("release")
 			_spell_hit(target, float(a.power), "Nature")
-			target.stats.root_until = Combatant.now() + 6.0
+			target.stats.root(6.0, "Grasping Roots")
 			SpellFx.bind_feet(target, 6.0, "roots", target.foot_size())
 			target.engage()
 		"bear_form":
@@ -1970,7 +1973,7 @@ func _execute(a: Dictionary) -> void:
 			for e in World.enemies:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Ice", false)
-					e.stats.root_until = Combatant.now() + 8.0
+					e.stats.root(8.0, "Frost Nova")
 					SpellFx.bind_feet(e, 8.0, "ice", e.foot_size())
 					e.engage()
 		"mind_control":
@@ -2023,7 +2026,7 @@ func _execute(a: Dictionary) -> void:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < BLASTWAVE_RADIUS + float(e.data.radius) and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Fire", false)
 					if not e.stats.dead:
-						e.stats.slow(3.0, 0.3)          # the blast: 70% slower for 3 s
+						e.stats.slow(3.0, 0.3, "Blast Wave")          # the blast: 70% slower for 3 s
 					e.engage()
 		"blink":
 			var to := _blink_to(-global_transform.basis.z, 15.0)
@@ -2104,7 +2107,7 @@ func _bolt(a: Dictionary) -> void:
 			return
 		_spell_hit(e, float(a.power), a.element)
 		if ice:
-			e.stats.slow(6.0, 0.6)
+			e.stats.slow(6.0, 0.6, "Chilled")
 			_frostbite(e)
 		if a.id == "shadow_bolt" and not e.stats.dead:
 			# Shadow Bolt: the target takes 20% more damage from everything for 12 s.
@@ -2158,7 +2161,7 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 
 ## time.
 func _frostbite(e: Enemy) -> void:
 	if has_passive("Frostbite") and not e.stats.dead and randf() < 0.3:
-		e.stats.root_until = maxf(e.stats.root_until, Combatant.now() + 3.0)
+		e.stats.root(3.0, "Frostbite", "random_root")
 		SpellFx.bind_feet(e, 3.0, "ice", e.foot_size())
 
 
@@ -2686,7 +2689,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 
 
 func _raptor_root(e: Enemy) -> void:
-	e.stats.root_until = maxf(e.stats.root_until, Combatant.now() + RAPTOR_ROOT)
+	e.stats.root(RAPTOR_ROOT, "Raptor Strike", "random_root")
 
 
 ## Rogue: the first hit out of stealth deals 50% more.
@@ -3673,8 +3676,6 @@ func _strike_near(at: Vector3, skip: Enemy, power: float, extra: float) -> void:
 	best.stats.take_damage(r.amount, r.crit, stats)
 	best.engage()
 	flurries += 1
-	if not has_passive("Blade Flurry"):
-		World.float_text(World.text_point(best), "Rampage", Color(0.85, 0.9, 1.0), 28, best)     # (Blade Flurry's too often to announce)
 	_sudden_death(best)
 	Audio.hit(weapon_sound(), r.crit, -4.0, best.surface())
 
@@ -3751,7 +3752,6 @@ func on_kill(e: Enemy) -> void:
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.03)
 		stats.add_buff("spirit_tap", SPIRIT_TAP_TIME, {})
 		_spirit_left = stats.max_mana * 0.1
-		World.float_text(global_position + Vector3(0, 2.4, 0), "Spirit Tap", Color(0.55, 1.0, 0.75), 28, self)
 
 
 ## Spirit Tap: the mana still to come back, a tenth of it a second (_spirit_process).
@@ -4169,7 +4169,7 @@ func _do_charge(dt: float) -> void:
 	rotation.y = atan2(-d.x, -d.z)
 	if d.length() < MELEE_RANGE:
 		_charge_until = 0.0
-		_charge_target.stats.stun_until = Combatant.now() + 1.5
+		_charge_target.stats.stun(1.5, "Charge")
 		_charge_target.engage()
 		return
 	if World.dungeon:

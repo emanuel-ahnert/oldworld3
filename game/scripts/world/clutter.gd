@@ -189,7 +189,7 @@ func _build_grass(c: Vector2i) -> Node3D:
 			var ok := absf(wx) < Terrain.SIZE / 2 - 2.0 and absf(wz) < Terrain.SIZE / 2 - 2.0
 			if ok:
 				var k := t._sample(wx, wz)
-				ok = Vector2(wx, wz).length() > Terrain.PLAZA_RADIUS and t.dirt[k] < 0.15 and t.shore[k] < 0.2 \
+				ok = Vector2(wx, wz).length() > Terrain.PLAZA_RADIUS and t.dirt[k] < 0.15 and t.shore[k] < 0.2 and t.beach_at(wx, wz) <= 0.0 \
 					and not t.is_water(wx, wz) and t.normal_at(wx, wz).y > 0.86 \
 					and t.road_distance(wx, wz) > Terrain.ROAD_WIDTH * 0.5 + 0.8
 			free[cj * cells + ci] = 1 if ok else 0
@@ -289,6 +289,8 @@ func _add(node: Node3D, kind: String, spots: Array, base: Vector2, zone: Zone, r
 			continue
 		if t.road_distance(lx, lz) < Terrain.ROAD_WIDTH * 0.5 + 1.2 or t.normal_at(lx, lz).y < 0.82:
 			continue
+		if kind != "pebble" and t.beach_at(lx, lz) > 0.0:
+			continue                     # (no tufts or flowers on the sea's sand; pebbles yes)
 		var st: Array = style.call()
 		var sc: float = st[1]
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * (0.6 if kind == "pebble" else 1.0), sc))

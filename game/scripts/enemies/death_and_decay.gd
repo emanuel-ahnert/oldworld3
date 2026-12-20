@@ -144,7 +144,7 @@ func _process(dt: float) -> void:
 	if absf(d3.y) > 2.5 or Vector2(d3.x, d3.z).length() > RADIUS:
 		return
 	var r := source.stats.roll_damage_elem(p.stats, POWER, String(style.element))
-	p.stats.take_damage(r.amount, r.crit, source.stats)
+	p.stats.take_periodic(r.amount, r.crit, source.stats)
 	if style.has("heal") and not source.stats.dead:
 		source.stats.heal(int(r.amount * float(style.heal)))
 	if style.has("slow"):

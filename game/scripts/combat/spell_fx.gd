@@ -654,7 +654,6 @@ static func hellfire(center: Vector3, radius: float, on_first_land: Callable, me
 	glow.omni_range = radius * 1.6
 	glow.position.y = 2.0
 	n.add_child(glow)
-	var tree := n.get_tree()
 	var first := true
 	for i in meteors:
 		var a := randf() * TAU
@@ -664,7 +663,9 @@ static func hellfire(center: Vector3, radius: float, on_first_land: Callable, me
 		var delay := duration * float(i) / float(meteors) + randf() * 0.12
 		var cb := on_first_land if first else Callable()
 		first = false
-		tree.create_timer(delay).timeout.connect(func(): _meteor(land, cb))
+		# (On the rain's own node: gone with the world. A SceneTree timer outlived it on "save and
+		# exit" and the meteor was added to the freed world: 0.59.0 crashed.)
+		n.create_tween().tween_callback(func(): _meteor(land, cb)).set_delay(delay)
 	var tw := n.create_tween()
 	tw.tween_interval(duration + 0.8)
 	tw.tween_property(glow, "light_energy", 0.0, 0.8)
@@ -672,6 +673,8 @@ static func hellfire(center: Vector3, radius: float, on_first_land: Callable, me
 
 
 static func _meteor(land: Vector3, on_land: Callable) -> void:
+	if not is_instance_valid(World.root) or not World.root.is_inside_tree():
+		return
 	var m := Node3D.new()
 	World.root.add_child(m)
 	# From high up and a little to the side, so it comes down at a slant.

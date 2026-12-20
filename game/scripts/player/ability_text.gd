@@ -41,7 +41,7 @@ const TEXT := {
 	"mage:Frost Ring": "Instant: a ring of frost bursts out to 8 m around you, Ice damage (power 22{spell:22:Ice}) to every enemy in it, and freezes their feet for 8 s",
 	"mage:Ice Bolt": "Cast 2.0 s, 30 m: an Ice projectile (power 55{spell:55:Ice}); slows the target by 40% for 6 s",
 	"mage:Ignite": "Instant, 30 m: sets the target on fire, 5% of its max health every 3 s for 24 s (40% in all)",
-	"mage:Mana Shield": "For 20 s half of the damage you take is soaked by your mana: what is soaked, as a share of your max health, costs half that share of your max mana (it ends early when the mana runs out)",
+	"mage:Mana Shield": "For 20 s half of the damage you take is soaked by your mana: what is soaked, as a share of your max health, costs half that share of your max mana (it ends early when the mana runs out). Damage from periodic effects (damage over time, ground effects) is halved first",
 	"mage:Polymorph": "Cast 1.5 s: turns the target into a sheep for 50 s. It wanders about, can't attack and heals 20% of its health a second; any damage turns it back (and it comes for you). One sheep at a time: a new Polymorph frees the last one",
 	"mage:Town Teleport": "Cast 10 s, no mana, not in combat: you vanish in a column of arcane light and come out at your last save spot (the inn of the last town you came into), out of a dungeon too. Being attacked while you cast it breaks it",
 	"paladin:Devotion": "Your Defense +25% for 60 s",

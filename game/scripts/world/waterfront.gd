@@ -240,7 +240,8 @@ static func bridge(parent: Node3D, b: Dictionary, land: String) -> void:
 
 
 ## A harbour town's pier (terrain.harbor): planks on posts from the beach out into the sea, a
-## ramp up from the sand; bollards; boats tied up along it, one drawn up on the beach.
+## ramp up from the sand; bollards; boats tied up along it, one drawn up on the beach. Its wood
+## mapped along the grain as a timber bridge's: the deck's planks across it, not along.
 static func harbor(parent: Node3D, terrain: Terrain, rng: RandomNumberGenerator) -> void:
 	var hb := terrain.harbor
 	if hb.is_empty():
@@ -270,7 +271,9 @@ static func harbor(parent: Node3D, terrain: Terrain, rng: RandomNumberGenerator)
 		var a := Vector3(p0.x, y0, p0.y)
 		var c := Vector3(p1.x, y1, p1.y)
 		var plank := WOOD.lightened(0.1 * (i % 3) - 0.05)
+		_grain = v                                 # (its planks lie across it, as a timber bridge's)
 		_box(st, (a + c) * 0.5, (c - a) * 0.5, v * hw, Vector3(0, 0.1, 0), plank)
+		_grain = Vector3.UP                        # (posts and bollards: grain up them)
 		if i % 4 == 2 and t0 > 0.1:
 			for s: float in [-1.0, 1.0]:
 				var floor_y := terrain.height_at(p0.x, p0.y) - 0.5
@@ -279,7 +282,8 @@ static func harbor(parent: Node3D, terrain: Terrain, rng: RandomNumberGenerator)
 		if i % 10 == 6 and t0 > 0.2:
 			for s: float in [-1.0, 1.0]:
 				_box(st, a + v * (hw - 0.25) * s + Vector3(0, 0.35, 0), u * 0.14, v * 0.14, Vector3(0, 0.25, 0), WOOD_DARK.darkened(0.3))
-	_add(parent, st, "wood", true, "Pier")
+	_grain = Vector3.ZERO
+	_add(parent, st, "planks_uv", true, "Pier")
 	# The boats: tied up on both sides, one with a sail at the end, one on the sand.
 	var paints := [Color(0.16, 0.36, 0.66), Color(0.7, 0.2, 0.16), Color(0.2, 0.5, 0.36), Color(0.85, 0.72, 0.25)]
 	var spots := [[0.45, 1.0, false], [0.62, -1.0, false], [0.8, 1.0, false], [0.97, -1.0, true]]

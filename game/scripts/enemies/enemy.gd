@@ -84,6 +84,7 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	stats.name = "Stats"
 	stats.display_name = data.name if champion == "" else champion
 	stats.tier = rank if rank != "" else (data.tier if champion == "" else "champion")
+	stats.diminishing = rank == "boss"           # (dungeon bosses and kings: diminishing returns on crowd control)
 	stats.swing_time = data.swing
 	stats.base_crit = data.get("crit", 0.05)
 	stats.crit_chance = stats.base_crit
@@ -526,6 +527,9 @@ var _sheep_heal := 0.0
 func polymorph(duration: float) -> void:
 	if stats.dead:
 		return
+	duration = stats.diminish("incap", duration, "Polymorph")
+	if duration <= 0.0:
+		return
 	if _sheep == null:
 		_sheep = Sheep.new()
 		add_child(_sheep)
@@ -552,6 +556,10 @@ const FEAR_ROAM := 14.0             ## m: past this from where it was feared it 
 func fear(seconds: float) -> void:
 	if stats.dead:
 		return
+	seconds = stats.diminish("fear", seconds, "Fear")
+	if seconds <= 0.0:
+		engage()
+		return
 	stats.add_buff("fear", seconds, {"attack_speed": 0.0})
 	_fear_from = global_position
 	_fear_turn = 0.0
@@ -565,6 +573,10 @@ var cc_at := 0.0                     ## when the last Gouge or Sap landed (swing
 func gouge(seconds: float) -> void:
 	if stats.dead:
 		return
+	seconds = stats.diminish("incap", seconds, "Gouge")
+	if seconds <= 0.0:
+		engage()
+		return
 	stats.add_buff("gouge", seconds, {"attack_speed": 0.0})
 	cc_at = Combatant.now()
 	stats.stun_until = maxf(stats.stun_until, Combatant.now() + seconds)
@@ -575,6 +587,9 @@ func gouge(seconds: float) -> void:
 ## damage ends it (and then it fights).
 func sap(seconds: float) -> void:
 	if stats.dead:
+		return
+	seconds = stats.diminish("incap", seconds, "Sap")
+	if seconds <= 0.0:
 		return
 	stats.add_buff("sap", seconds, {"attack_speed": 0.0})
 	cc_at = Combatant.now()
@@ -2188,7 +2203,7 @@ func _sandstorm_tick() -> void:
 	if d > SANDSTORM_R:
 		return
 	var r := stats.roll_damage_elem(p.stats, 16.0, "Physical")
-	p.stats.take_damage(r.amount, r.crit, stats)
+	p.stats.take_periodic(r.amount, r.crit, stats)
 	p.stats.add_buff("sandstorm", 1.3, {"speed": 0.6})
 
 

@@ -1517,6 +1517,13 @@ func sea_pull(x: float, z: float) -> Vector2:
 
 
 ## The nearest height sample's index.
+## The sea's beach at (x, z), zone-local: 1 on its sand (and out at sea) .. 0 past it (its share of
+## `shore`, without the lakes' and rivers' banks); 0 away from any coast. No trees, bushes,
+## wild lavender or grass on it (Scatter, Clutter).
+func beach_at(x: float, z: float) -> float:
+	return _beach[_sample(x, z)] if not _beach.is_empty() else 0.0
+
+
 func _sample(x: float, z: float) -> int:
 	var i := clampi(roundi((x + HALF) / STEP), 0, N - 1)
 	var j := clampi(roundi((z + HALF) / STEP), 0, N - 1)
@@ -1900,6 +1907,7 @@ var _seas: Array[Vector2i] = []      ## the sea zones round this one (itself too
 var _bays: Array[Dictionary] = []    ## harbour towns' bays: {sea, dir (sea -> town), center (world)}
 var _land_sides := [true, true, true, true]   ## +x, -x, +z, -z: a land border (mountains, a pass) or the sea
 var _coast := PackedFloat32Array()   ## per sample: m from the shore (+ inland, - out to sea); empty: no coast
+var _beach := PackedFloat32Array()   ## per sample: the sea's beach, 1 on its sand (and under the sea) .. 0 past it (beach_at)
 var _coastn: FastNoiseLite           ## the shore's line
 var _cliffn: FastNoiseLite           ## beaches or cliffs
 var _floorn: FastNoiseLite           ## the sea floor's lumps
@@ -2007,6 +2015,8 @@ func _compute_ocean(origin: Vector2) -> void:
 	_mtn.resize(N * N)
 	_mtn.fill(0.0)
 	_coast.resize(N * N)
+	_beach.resize(N * N)
+	_beach.fill(1.0)
 	for j in N:
 		for i in N:
 			var pw := Vector2(-HALF + i * STEP, -HALF + j * STEP) + origin
@@ -2018,6 +2028,8 @@ func _apply_coast(origin: Vector2) -> void:
 	if _seas.is_empty():
 		return
 	_coast.resize(N * N)
+	_beach.resize(N * N)
+	_beach.fill(0.0)
 	for j in N:
 		for i in N:
 			var k := j * N + i
@@ -2039,6 +2051,7 @@ func _apply_coast(origin: Vector2) -> void:
 				heights[k] = maxf(lerpf(near, h, keep), SEA_LEVEL - 0.05 + minf(sd.x, 8.0) * 0.06)
 				_mtn[k] *= keep
 				shore[k] = maxf(shore[k], 1.0 - smoothstep(bw * 0.7, bw + 6.0, sd.x))
+				_beach[k] = 1.0 - smoothstep(bw * 0.7, bw + 6.0, sd.x)
 			else:
 				var under := -sd.x
 				var floor_ := _sea_floor(pw)
@@ -2052,6 +2065,7 @@ func _apply_coast(origin: Vector2) -> void:
 				heights[k] = hh
 				_mtn[k] = 0.0
 				shore[k] = 1.0
+				_beach[k] = 1.0
 				dirt[k] = 0.0
 	# The settlement flat again: the coast lifts the land within 340 m of the shore toward its
 	# cliff tops, and a town near the sea had a ridge through its plaza, roads and houses. Its

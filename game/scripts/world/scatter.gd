@@ -141,6 +141,8 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 				continue
 			if (terrain.lake_distance(px, pz) < 4.0 and not terrain.on_island(px, pz)) or terrain.barren(px, pz):
 				continue
+			if terrain.beach_at(px, pz) > 0.0 and not terrain.on_island(px, pz):
+				continue                         # (nothing grows on the sea's sand)
 			var blocked := false
 			for q in avoid:
 				if Vector2(px - q.x, pz - q.z).length() < 9.0:

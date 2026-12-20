@@ -65,14 +65,21 @@
   neighbours (noise along it, plus coves and points). Its look varies with noise: a sand beach
   (32 m wide) or low cliffs up to 16 m; inland the normal terrain returns over 140–320 m. No
   mountain rim on a sea side, no crossing to an ocean zone. Small **islands** lie off the shore.
-  Sea level −6 m, the floor 16 m below it.
+  Sea level −6 m, the floor 16 m below it. Nothing grows on the beach's sand (`Terrain.beach_at`):
+  no trees, bushes, wild lavender, grass, tufts or flowers (Scatter, Clutter; pebbles yes; the
+  islands keep theirs).
 - **Harbour towns** (`ZoneTypes.harbor_town`): a land zone with exactly one ocean neighbour,
   always in the Mediterranean, otherwise 30%. A bay brings the shore to ~90 m from the plaza,
   a road leads down to a timber **pier** with rowing and sailing boats tied up (bobbing), and a
   rowing boat lies on the beach (`Waterfront.harbor`). The boats have floorboards above the
   waterline (open hulls showed the sea or the sand inside), the beached one rests on the highest
   sand under it. Pier, boats and timber bridges are old weathered boards (`assets/wood/planks.png`,
-  generated and made tileable, mapped on each mesh's own axes) tinted by vertex colour.
+  generated and made tileable, mapped on each mesh's own axes) tinted by vertex colour; the pier's
+  and the bridges' mapped along the grain (`Waterfront._grain`): their decks' planks lie across
+  them. Test: `--harbor`.
+- **Under water** (`Underwater`, `shaders/underwater.gdshader`): with the camera below the water's
+  level (the sea, a lake, a river) the view is through murky blue-green water, everything fading
+  into it with its distance (from the depth buffer), darker the deeper, wavering a little.
 - **The water** (`shaders/water.gdshader`, `Terrain.water_material`: "lake", "river", "sea"):
   one shader for all open water. It is worked out from the scene behind it rather than laid over
   it see-through: what's under the surface (the screen, bent by the waves) dimmed and tinted by

@@ -55,6 +55,7 @@ extends Node3D
 ##   --lineup-move S   test (--lineup): every class plays gait S (run, walk) on the spot, side-on
 ##   --to-north        test: run through the start zone's north crossing
 ##   --zone X,Z        start in that zone of the grid (e.g. 0,-1: north of the start)
+##   --harbor          test: on the pier of the nearest harbour town, facing out along it
 ##   --beach           test: on the beach of the nearest sea zone beside land, facing the sea
 ##                     (with --start ocean: the waves, the wash and the wet sand)
 ##   --river           test: on the start zone's river bank, looking downstream (--feature river)
@@ -96,6 +97,12 @@ extends Node3D
 ##   --keys-test DEG   test: facing DEG degrees, he walks each way in turn (forward, back, left,
 ##                     right, then a jump) 40 frames from where he stands; "KEYS" how far he got
 ##                     (--exact-pos X,Y,Z: put exactly there first, not dropped onto the ground)
+##   --farm-test N     test: the hero by the nearest farm, time 4×; at frame N how close its
+##                     farmers came ("FARM ...": least distance, share under 0.8 m)
+##   --dr-test         test (with --dungeon): crowd control on the nearest boss and a monster,
+##                     the times each got ("DR ...": diminishing returns on bosses only)
+##   --rain-title-test N  test: Hellfire Rain 8 m ahead at frame N, back to the title 20 frames
+##                     later while its meteors fall; "RAIN-TEST alive" 4 s after
 ##   --title-test N    test: at frame N the zone across the nearest border starts building, and
 ##                     as soon as its terrain is going in (--title-step S: after S build steps)
 ##                     the game goes back to the title screen; "TITLE-TEST alive" 2 s later
@@ -114,6 +121,10 @@ var args := {}
 var player: Player
 var hud: Hud
 var _frame := 0
+var _farm: Farm                      ## --farm-test
+var _farm_min := INF
+var _farm_frames := 0
+var _farm_close := 0
 var _fighting := false
 var _maze_chaser: Node = null         ## test (--maze-chase)
 var _lineup_e: Array = []              ## test (--enemy-lineup)
@@ -246,6 +257,17 @@ func _ready() -> void:
 					break
 			if found:
 				break
+	if args.has("harbor"):
+		# Test: the nearest harbour town (its pier, Terrain._plan_harbor; on it, below).
+		var found := false
+		for r in 13:
+			for c: Vector2i in ZoneTypes._ring(r):
+				if ZoneTypes.harbor_town(Game.home + c, seed):
+					start = Vector3((Game.home + c).x * Terrain.SIZE, 0, (Game.home + c).y * Terrain.SIZE)
+					found = true
+					break
+			if found:
+				break
 	# Our own loading screen first (world generation blocks for a second or two): the picture of
 	# the zone that is loading, and "Loading...".
 	var loading := _loading_screen(ZoneTypes.type_at(Vector2i(roundi(start.x / Terrain.SIZE), roundi(start.z / Terrain.SIZE)), seed),
@@ -286,6 +308,12 @@ func _ready() -> void:
 		print("RIVER-SWIM depth %.2f" % deep)
 	if args.has("lake"):
 		face = PI / 2                 # facing -X, toward the lake
+	if args.has("harbor") and not first.terrain.harbor.is_empty():
+		# On the pier's land end, facing out along it.
+		var hb: Dictionary = first.terrain.harbor
+		var at: Vector2 = (hb.root as Vector2).lerp(hb.tip, 0.12)
+		start = Vector3(at.x + first.position.x, 0, at.y + first.position.z)
+		face = atan2(-(hb.dir as Vector2).x, -(hb.dir as Vector2).y)
 	if args.has("beach"):
 		# Test: on the nearest beach of the start zone (sand a few metres up from the sea),
 		# facing out to sea.
@@ -1369,6 +1397,87 @@ func _process(_dt: float) -> void:
 		print("TELEPORT to %s: at %s (zone %s), money %s" % [to, player.global_position.snapped(Vector3.ONE * 0.1), World.zones.cell_of(player.global_position), Items.money_text(player.money)])
 	if args.has("teleport-test") and _frame == 62 and WorldMap.instance:
 		WorldMap.instance.pick(func(c): print("PICKED ", c))      # test: the map in pick mode (screenshot)
+	if args.has("farm-test") and player:
+		# Test: the hero 20 m from the nearest farm, time at 4×; the farmers' distance apart,
+		# their least and the share of the time under 0.8 m ("FARM ..." at frame N).
+		var n := int(args["farm-test"])
+		if _frame == 40:
+			var best: Farm = null
+			var at := Vector3.ZERO
+			for f in get_tree().root.find_children("*", "Farm", true, false):
+				var vs: Array = f.get_children().filter(func(c): return c is Villager)
+				if vs.size() < 2:
+					continue
+				var p: Vector3 = (vs[0] as Villager).global_position
+				if best == null or p.distance_to(player.global_position) < at.distance_to(player.global_position):
+					best = f
+					at = p
+			if best:
+				_farm = best
+				player.global_position = at + Vector3(20, 2, 0)
+				player.global_position.y = World.height_at(player.global_position.x, player.global_position.z) + 0.5
+				Engine.time_scale = 4.0
+				print("FARM farmers at %s" % at.snapped(Vector3.ONE))
+		elif _frame > 120 and _farm and is_instance_valid(_farm):
+			var fs: Array = _farm.get_children().filter(func(c): return c is Villager)
+			if fs.size() >= 2:
+				var d: float = (fs[0] as Villager).global_position.distance_to((fs[1] as Villager).global_position)
+				_farm_min = minf(_farm_min, d)
+				_farm_frames += 1
+				if d < 0.8:
+					_farm_close += 1
+			if _frame == n:
+				print("FARM over %d frames: least %.2f m apart, under 0.8 m %.1f%% of the time" % [_farm_frames, _farm_min, 100.0 * _farm_close / maxf(1.0, _farm_frames)])
+				get_tree().quit()
+	if args.has("dr-test") and _frame == 60 and World.dungeon:
+		# Test (with --dungeon): crowd control on the nearest boss and on another monster, the
+		# times it got ("DR ..."): diminishing returns on bosses only (Combatant.diminish).
+		var boss: Enemy = null
+		var mob: Enemy = null
+		for e in World.enemies:
+			if e.stats.dead:
+				continue
+			if e.rank == "boss" and (boss == null or e.global_position.distance_to(player.global_position) < boss.global_position.distance_to(player.global_position)):
+				boss = e
+			elif e.rank != "boss" and mob == null:
+				mob = e
+		for e: Enemy in [boss, mob]:
+			if e == null:
+				continue
+			var t := Combatant.now()
+			var got := []
+			for i in 4:
+				e.stats.stun_until = 0.0
+				player._stun(e, 4.0)
+				got.append("%.1f" % maxf(0.0, e.stats.stun_until - t))
+			e.stats.stun_until = 0.0
+			e.polymorph(30.0)
+			var sheep := e.stats.buffs.get("polymorph", {}).get("until", t) as float - t
+			e.stats.buffs.erase("polymorph")
+			e._sheep_until = 0.0
+			e.fear(30.0)
+			var feared := e.stats.buffs.get("fear", {}).get("until", t) as float - t
+			e.stats.buffs.erase("fear")
+			e.stats.slow(20.0, 0.5, "Crippled")
+			print("DR %s (%s): stuns %s s, polymorph %.1f s, fear %.1f s, slow %.1f s" % [e.stats.display_name, e.rank if e.rank != "" else "monster", ", ".join(got), sheep, feared, e.stats.slow_until - t])
+	if args.has("rain-title-test") and not Engine.has_meta("title_test") and player:
+		# Test: Hellfire Rain coming down 8 m ahead, and back to the title while its meteors fall
+		# (0.59.0 crashed: their timers outlived the world and added to its freed root).
+		var f0 := int(args["rain-title-test"])
+		if _frame == f0:
+			for ab: Dictionary in Player.ABILITIES_WARLOCK:
+				if ab.id == "hellfire_rain":
+					player._hellfire_at(player.global_position - player.global_transform.basis.z * 8.0, ab)
+			print("RAIN-TEST rain at frame %d" % _frame)
+		elif _frame == f0 + 20:
+			Engine.set_meta("title_test", true)
+			var tree := get_tree()
+			print("RAIN-TEST to the title at frame %d" % _frame)
+			tree.create_timer(4.0, true, false, true).timeout.connect(func():
+				print("RAIN-TEST alive on the title screen")
+				tree.quit())
+			tree.change_scene_to_file("res://scenes/title.tscn")
+			return
 	if args.has("title-test") and not Engine.has_meta("title_test") and _frame >= int(args["title-test"]) and player:
 		# Test: back to the title screen while the next zone builds (0.58.0 froze there for good:
 		# zones' _exit_tree waited for the builder, which waited for the main thread).

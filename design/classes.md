@@ -85,7 +85,7 @@ interrupts them. Magic damage uses Magic vs. Resistance and the element chart.
 | 1 | Fire Bolt | Cast 1.6 s, power 40, Fire projectile (filler) | 0 | GCD |
 | 1 | Ice Bolt | Cast 2.0 s, power 55, Ice; slows the target 40% for 6 s | 24 | GCD |
 | 2 | Frost Ring | Instant, all enemies within 8 m: power 22 Ice, rooted 8 s | 30 | 20 s |
-| 3 | Mana Shield | 20 s: half of the damage taken is soaked by mana; the soaked share of max health costs half that share of max mana; a blue bubble round the mage, dimmer as the mana runs down, bursting when it is gone | 30 | 30 s |
+| 3 | Mana Shield | 20 s: half of the damage taken is soaked by mana; the soaked share of max health costs half that share of max mana; periodic damage (damage over time, ground effects such as Death and Decay, a ring of fire, a breath, a sandstorm: `Combatant.take_periodic`) halved first, free (since 0.59.1); a blue bubble round the mage, dimmer as the mana runs down, bursting when it is gone | 30 | 30 s |
 | 4 | Ignite | Instant, Fire burn: 1/32 max HP every 3 s for 24 s | 24 | GCD |
 | 6 | Blink | Teleport 15 m forward (stops at walls), breaks stuns, roots and slows; usable while stunned | 15 | 15 s |
 | 8 | Blizzard (new) | Channelled 6 s: snow and ice on an 8 m circle at the target, Ice damage (power 22) every second to each enemy in it and a 50% slow for 2 s; moving or a stun breaks it. Not on the bar by default (abilities menu, N) | 45 | — |

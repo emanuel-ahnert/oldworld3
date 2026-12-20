@@ -1,7 +1,7 @@
 class_name Villager
 extends Node3D
 ## Village people (design/world.md, 7): the merchant stands at the stall, villagers stroll
-## between spots on the plaza and pause. No collision, no combat; they turn to face the hero
+## between spots on the plaza and pause. No collision (they keep apart: PERSONAL), no combat; they turn to face the hero
 ## when close. Zone-local position under the settlement.
 
 const WALK := 1.3                 ## m/s
@@ -180,25 +180,98 @@ func _process(dt: float) -> void:
 			rotation.y = lerp_angle(rotation.y, face, minf(1.0, dt * 3.0))      # back to the post
 		_turn_steps(absf(angle_difference(was, rotation.y)), dt)
 		return
-	if to.length() < 0.3:
+	var others := _others()
+	if to.length() < 0.3 or (to.length() < TAKEN_R and _taken(_target, others)):
+		_target = Vector3(position.x, 0, position.z)          # (someone stands there: here will do)
+		var apart := _apart(others, PERSONAL)
+		if apart.length() > 0.01:
+			# Too close to another standing about: a few slow steps away.
+			position += apart.normalized() * minf(WALK * 0.5 * dt, apart.length())
+			position.y = terrain.height_at(position.x, position.z)
+			_target = Vector3(position.x, 0, position.z)
+			_model.anim.set_move("walk", 0.5 * WALK / float(CharAnimator.CLIP_SPEED.walk))
+			return
 		_model.anim.set_move("idle")
 		_wait -= dt
 		if _wait <= 0.0:
-			# Next spot: one of its places (a farmer), or somewhere on the plaza around home.
-			if not spots.is_empty():
-				var sp: Vector3 = spots[_rng.randi() % spots.size()]
-				_target = Vector3(sp.x, 0, sp.z)
-			else:
-				var a := _rng.randf() * TAU
-				var r := _rng.randf_range(3.0, 12.0)
-				_target = home + Vector3(cos(a) * r, 0, sin(a) * r)
+			_target = _next_spot(others)
 			_wait = _rng.randf_range(3.0, 10.0)
 		return
-	var step := to.normalized() * minf(WALK * dt, to.length())
+	var dir := to.normalized()
+	# Keeping clear of the others: pushed off the ones close by, and one ahead in the way walked
+	# round on the right (both turn their own right: they pass).
+	var push := _apart(others, PERSONAL * 1.6)
+	for o: Villager in others:
+		var d := o.position - position
+		d.y = 0.0
+		if d.length() < PERSONAL * 2.5 and d.length() < to.length() and dir.dot(d.normalized()) > 0.7:
+			push += dir.cross(Vector3.UP) * (1.0 - d.length() / (PERSONAL * 2.5))
+	if push.length() > 0.001:
+		dir = (dir + push * 1.5).normalized()
+	var step := dir * minf(WALK * dt, to.length())
 	position += step
 	position.y = terrain.height_at(position.x, position.z)
-	_face(to, dt)
+	_face(dir, dt)
 	_model.anim.set_move("walk", WALK / float(CharAnimator.CLIP_SPEED.walk))
+
+
+## Villagers keep apart (they have no collision): PERSONAL m between them, a spot within
+## TAKEN_R m of one standing there is taken (walking there ends short of it), and the next spot
+## is one nobody stands at or walks to (the farmer and his wife shared their spots and ended up
+## in one another, or walked through each other).
+const PERSONAL := 1.1
+const TAKEN_R := 1.6
+
+
+## The other strolling villagers beside this one (the same farm or plaza).
+func _others() -> Array:
+	var out := []
+	var par := get_parent()
+	if par == null:
+		return out
+	for c in par.get_children():
+		if c != self and c is Villager and (c as Villager).wander and not (c as Villager).guard:
+			out.append(c)
+	return out
+
+
+## Away from the others nearer than `within` m: summed, more the nearer.
+func _apart(others: Array, within: float) -> Vector3:
+	var push := Vector3.ZERO
+	for o: Villager in others:
+		var d := position - o.position
+		d.y = 0.0
+		var l := d.length()
+		if l < within:
+			push += (d / l if l > 0.01 else Vector3(cos(float(get_instance_id() % 628) / 100.0), 0, sin(float(get_instance_id() % 628) / 100.0))) * (within - l) / within
+	return push
+
+
+## Whether another villager stands (or is about to: walking there, close) at `at`.
+func _taken(at: Vector3, others: Array) -> bool:
+	for o: Villager in others:
+		var op := Vector3(o.position.x, 0, o.position.z)
+		var ot := Vector3(o._target.x, 0, o._target.z)
+		if op.distance_to(at) < TAKEN_R or ot.distance_to(at) < TAKEN_R:
+			return true
+	return false
+
+
+## Where to go next: one of its places (a farmer) or somewhere on the plaza round home, one
+## nobody else stands at or heads for (a few tries; else the last one).
+func _next_spot(others: Array) -> Vector3:
+	var at := Vector3(position.x, 0, position.z)
+	for k in 8:
+		if not spots.is_empty():
+			var sp: Vector3 = spots[_rng.randi() % spots.size()]
+			at = Vector3(sp.x, 0, sp.z)
+		else:
+			var a := _rng.randf() * TAU
+			var r := _rng.randf_range(3.0, 12.0)
+			at = home + Vector3(cos(a) * r, 0, sin(a) * r)
+		if not _taken(at, others):
+			break
+	return at
 
 
 ## Turns toward dir; returns how far it turned (radians).

@@ -125,6 +125,14 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
 
 - The same effect doesn't stack; reapplying it refreshes the duration. Different effects stack.
 - No damage over time deals more than 1/16 of max HP per tick.
+- **Diminishing returns on dungeon bosses and kings** (since 0.59.1, as in WoW TBC;
+  `Combatant.diminish`, `diminishing` set for rank "boss"): crowd control lasts at most 10 s on
+  them, and within a category each new effect lasts 100%, then 50%, then 25% of that, then not
+  at all ("Immune") until 15 s after the last one ended. Categories: stuns (Mind Blast, Charge),
+  roots (Frost Nova, Grasping Roots, Bear Trap), roots from a proc (Frostbite, Raptor Strike),
+  incapacitates (Polymorph, Sap, Gouge), Fear, silences (Stone Shock), slows (all; the same
+  slow renewed while it runs, Mind Flay's every tick, keeps its share). Other monsters: none.
+  Test: `--dungeon --dr-test`.
 
 ## 7. Aggro and Leash
 

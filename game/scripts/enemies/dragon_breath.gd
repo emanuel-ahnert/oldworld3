@@ -133,7 +133,7 @@ func _tick() -> void:
 		return
 	var st := dragon.stats
 	var r := st.roll_spell(p.stats, POWER, element)
-	p.stats.take_damage(r.amount, r.crit, st)
+	p.stats.take_periodic(r.amount, r.crit, st)
 	match element:
 		"Fire":
 			dragon.dot_on(p, "burn", 6.0, Enemy.DOT_POWER * 1.4, "Fire")

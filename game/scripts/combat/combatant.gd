@@ -11,6 +11,7 @@ signal healed(amount: int)
 signal dot_ended(id: String, source: Combatant)    ## a damage over time ran out (not cleansed, not on death)
 
 const TICK := 3.0                     ## damage/heal over time tick (s)
+const MANA_SHIELD_PERIODIC := 0.5     ## periodic damage Mana Shield takes off before its soak
 const COMBAT_LINGER := 5.0            ## in combat for this long after the last hit
 
 var display_name := ""
@@ -51,6 +52,7 @@ var poison_resist := false
 var deep_wounds := false           ## warrior perk: own crits bleed 30% more over 9 s (add_wound)
 var sitting := false                  ## resting at a camp fire: every hit on it is a crit
 var ticking := false                  ## true while a damage-over-time tick is being applied            ## rogue passive: poison ticks do 75% less
+var periodic_hit := false             ## true while a ground effect's tick is being applied (take_periodic)
 var base_crit := 0.05                 ## crit chance without gear
 var gear := {}                        ## stat bonuses of the equipped items (Items.totals)
 var weapon_damage := -1.0              ## the hero's weapon damage (0: fists); -1: none (enemies, x1)
@@ -146,19 +148,68 @@ func check_wading(feet: Vector3) -> void:
 	wade_factor = 1.0 if depth < 0.03 else lerpf(0.9, 0.5, clampf((depth - 0.03) / 0.97, 0.0, 1.0))
 
 
+## Diminishing returns on crowd control (dungeon bosses and kings: `diminishing`; WoW TBC's):
+## within a category ("stun", "root", "random_root" (roots from a proc), "incap" (Polymorph,
+## Sap, Gouge), "fear", "silence", "snare") each new effect lasts 100%, then 50%, then 25% of
+## its time (DR_CAP s at most to begin with), then none ("Immune") until DR_RESET s after the
+## last one ended. The same slow renewed while it runs (Mind Flay's every tick) is no new step:
+## it keeps its share. Returns the time to use (0: immune).
+const DR_RESET := 15.0
+const DR_CAP := 10.0
+const DR_STEPS := [1.0, 0.5, 0.25, 0.0]
+var diminishing := false
+var _dr := {}                         ## category -> {n, mult, name, until, free_at}
+
+
+func diminish(cat: String, duration: float, name := "") -> float:
+	if not diminishing:
+		return duration
+	var t := now()
+	var d: Dictionary = _dr.get(cat, {})
+	var dur: float
+	if cat == "snare" and not d.is_empty() and name != "" and name == String(d.name) and t < float(d.until) and float(d.mult) > 0.0:
+		dur = minf(duration, DR_CAP) * float(d.mult)          # (renewed: its share kept)
+	else:
+		if d.is_empty() or t >= float(d.free_at):
+			d = {"n": 0}
+		var mult: float = DR_STEPS[mini(int(d.n), DR_STEPS.size() - 1)]
+		dur = minf(duration, DR_CAP) * mult
+		if mult <= 0.0:
+			if body:
+				World.float_text(World.text_point(body), "Immune", Color(1, 0.95, 0.6), 36, body)
+			return 0.0                     # (immune: the timer runs on from the last one)
+		d.n = int(d.n) + 1
+		d.mult = mult
+		d.name = name
+	d.until = maxf(float(d.get("until", 0.0)), t + dur)
+	d.free_at = float(d.until) + DR_RESET
+	_dr[cat] = d
+	return dur
+
+
 ## Slowed to `factor` of the speed for `duration` s (a later slow replaces it).
 ## Stunned (or rooted) for `duration` s, under that name (the hero's warning, the HUD).
 func stun(duration: float, name := "Stunned") -> void:
+	duration = diminish("stun", duration, name)
+	if duration <= 0.0:
+		return
 	stun_until = maxf(stun_until, now() + duration)
 	stun_name = name
 
 
-func root(duration: float, name := "Rooted") -> void:
+## `cat` "random_root": a root from a proc (Frostbite, Raptor Strike's), its own category.
+func root(duration: float, name := "Rooted", cat := "root") -> void:
+	duration = diminish(cat, duration, name)
+	if duration <= 0.0:
+		return
 	root_until = maxf(root_until, now() + duration)
 	root_name = name
 
 
 func slow(duration: float, factor: float, name := "Slowed") -> void:
+	duration = diminish("snare", duration, name)
+	if duration <= 0.0:
+		return
 	slow_until = now() + duration
 	slow_factor = factor
 	slow_name = name
@@ -376,6 +427,14 @@ var last_hit_auto := false
 var hp_before_hit := 0
 
 
+## A tick of a ground effect or a breath (Death and Decay and its kin, a ring of fire, a dragon's
+## breath): damage like a hit's, but periodic, like a damage over time's (Mana Shield halves both).
+func take_periodic(amount: int, crit: bool, source: Combatant) -> void:
+	periodic_hit = true
+	take_damage(amount, crit, source)
+	periodic_hit = false
+
+
 func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	if dead:
 		return
@@ -419,9 +478,12 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 				World.float_text(World.text_point(body), "Absorbed", Color(0.9, 0.9, 1.0), 32, body)
 			return
 	if has_buff("mana_shield") and uses_mana:
-		# Mana Shield: half of the damage is soaked; its share of max health, halved, is the share
-		# of max mana it costs (100 damage: 50 to health; 50 soaked = 5% of 1000 health costs
-		# 2.5% of the mana). (1 mana per point emptied the smaller pool at once.)
+		# Mana Shield: periodic damage (a damage over time's tick, a ground effect's) halved first,
+		# free (MANA_SHIELD_PERIODIC); then half of the damage is soaked; its share of max health,
+		# halved, is the share of max mana it costs (100 damage: 50 to health; 50 soaked = 5% of
+		# 1000 health costs 2.5% of the mana). (1 mana per point emptied the smaller pool at once.)
+		if ticking or periodic_hit:
+			amount = maxi(1, roundi(amount * (1.0 - MANA_SHIELD_PERIODIC)))
 		var soak := amount / 2
 		var cost := 0.5 * float(soak) / float(max_hp) * max_mana
 		if cost > mana:

@@ -56,6 +56,7 @@
   visit brings them back (the dungeon is built anew).
 - **Bosses**: a named boss (6.5× health, +25%, 1.68× damage, a champion modifier, bigger) waits at the end of
   each tunnel, level 5d+2. A killed boss stays dead for the round of the dungeon quest (saved).
+  Crowd control on bosses and kings diminishes and lasts 10 s at most (mechanics.md 6).
 
 ## 3. Treasure
 

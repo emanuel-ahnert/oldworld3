@@ -104,7 +104,7 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 	tw.chain().tween_callback(l.queue_free)
 
 
-## Words (Rampage, Dodge, +25 XP, Mesmerized...) rather than numbers: they stack (_status_text).
+## Words (Dodge, Immune, +25 XP, Mesmerized...) rather than numbers: they stack (_status_text).
 static func _is_status(text: String) -> bool:
 	for c in text:
 		if (c >= "a" and c <= "z") or (c >= "A" and c <= "Z"):
