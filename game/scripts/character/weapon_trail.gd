@@ -8,6 +8,7 @@ extends MeshInstance3D
 ## Clip -> [start, end] of the cutting part in seconds (tools/pipeline/skeleton.py keys at 24 fps).
 const WINDOWS := {"attack1": [0.24, 0.52], "attack2": [0.24, 0.52], "attack3": [0.2, 0.36], "strike": [0.32, 0.58]}
 const LIFE := 0.3            ## seconds a sample stays visible
+const SUSTAIN_LIFE := 0.2    ## in Whirlwind (a turn takes about 0.3 s: an arc, not a closed disc)
 const SUB := 4               ## curve points between two samples
 
 var weapon: Node3D           ## the held model (its blade runs from `base` to `tip`, local)
@@ -97,7 +98,8 @@ func _process(_dt: float) -> void:
 	elif sustain and weapon and is_instance_valid(weapon) and weapon.is_visible_in_tree():
 		var g := weapon.global_transform
 		_samples.append([now, g * base, g * tip])
-	while not _samples.is_empty() and now - float(_samples[0][0]) > LIFE:
+	var life := SUSTAIN_LIFE if sustain else LIFE
+	while not _samples.is_empty() and now - float(_samples[0][0]) > life:
 		_samples.pop_front()
 	_im.clear_surfaces()
 	if _samples.size() < 2:
@@ -112,7 +114,7 @@ func _process(_dt: float) -> void:
 		for k in SUB:
 			var s := float(k) / SUB
 			var age := now - lerpf(float(p1[0]), float(p2[0]), s)
-			var a := clampf(1.0 - age / LIFE, 0.0, 1.0)
+			var a := clampf(1.0 - age / life, 0.0, 1.0)
 			var col := Color(color.r, color.g, color.b, color.a * a)
 			var bpos := _cr(p0[1], p1[1], p2[1], p3[1], s)
 			var tpos := _cr(p0[2], p1[2], p2[2], p3[2], s)

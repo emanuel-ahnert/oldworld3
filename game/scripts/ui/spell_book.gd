@@ -1,7 +1,7 @@
 class_name SpellBook
 extends CanvasLayer
 ## The abilities menu (N; Oldworld2 game-design 7.3): on the left the action bars' slots (the
-## main bar, keys 1–6, and beside it the second bar, F1–F6) and the 3 passive slots, on the right the class's learned abilities and passives (the others appear
+## main bar, keys 1–6, and beside it the second bar, Shift+1–4, F1, F2) and the 3 passive slots, on the right the class's learned abilities and passives (the others appear
 ## when their level is reached); the learned perks (always on, no slot) on the left under the
 ## passive slots; details of the selected entry at the bottom. A passive works only while it is in a passive slot.
 ## Keyboard first: Up/Down (W/S) move, Left/Right (A/D) switch between the two bars and sides, Space/Enter: on a known

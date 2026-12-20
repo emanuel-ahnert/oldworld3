@@ -61,12 +61,12 @@ const ABILITIES_WARRIOR := [
 	{"id": "heavy_strike", "name": "Heavy Strike", "key": 2, "level": 1, "rage": 15, "cd": 0.0, "power": 50.0},
 	{"id": "battle_horn", "name": "Battle Horn", "key": 5, "level": 1, "rage": 0, "cd": 30.0, "gain": 20},
 	{"id": "overwhelm", "name": "Overwhelm", "key": 3, "level": 2, "rage": 5, "cd": 0.0, "power": 100.0},
-	{"id": "thunder_clap", "name": "Thunder Clap", "key": 4, "level": 4, "rage": 20, "cd": 6.0, "power": 25.0},
+	{"id": "thunder_clap", "name": "Thunder Clap", "key": 10, "level": 4, "rage": 20, "cd": 6.0, "power": 25.0},
 	{"id": "charge", "name": "Charge", "key": 1, "level": 2, "rage": 0, "cd": 15.0, "gain": 15},
-	{"id": "rend", "name": "Rend", "key": 6, "level": 2, "rage": 10, "cd": 0.0, "any_facing": true},
-	{"id": "hamstring", "name": "Hamstring", "key": 9, "level": 6, "rage": 10, "cd": 0.0},
+	{"id": "rend", "name": "Rend", "key": 9, "level": 2, "rage": 10, "cd": 0.0, "any_facing": true},
+	{"id": "hamstring", "name": "Hamstring", "key": 6, "level": 6, "rage": 10, "cd": 0.0},
 	{"id": "whirlwind", "name": "Whirlwind", "key": 7, "level": 12, "rage": 10, "cd": 60.0, "power": 40.0},
-	{"id": "victory_rush", "name": "Victory Rush", "key": 8, "level": 5, "rage": 0, "cd": 0.0, "power": 50.0, "heal_pct": 0.05},
+	{"id": "victory_rush", "name": "Victory Rush", "key": 4, "level": 5, "rage": 0, "cd": 0.0, "power": 50.0, "heal_pct": 0.05},
 ]
 ## Whirlwind: spins while rage lasts (WHIRL_RAGE per second, the first second paid on use),
 ## hitting every enemy within WHIRL_RADIUS once a second; the model turns WHIRL_SPIN times a second.
@@ -80,20 +80,20 @@ const WHIRL_SPIN := 3.4
 ## Mage spells (design/classes.md; Oldworld2's Mage in real time). cast: seconds (0 = instant),
 ## mana: cost, range: meters, element: for the element chart and the Mage's affinities.
 const ABILITIES_MAGE := [
-	{"id": "fire_bolt", "name": "Fire Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Fire", "range": 30.0},
-	{"id": "ice_bolt", "name": "Ice Bolt", "key": 2, "level": 1, "mana": 24, "cd": 0.0, "cast": 2.0, "power": 55.0, "element": "Ice", "range": 30.0},
+	{"id": "fire_bolt", "name": "Fire Bolt", "key": 9, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Fire", "range": 30.0},
+	{"id": "ice_bolt", "name": "Ice Bolt", "key": 7, "level": 1, "mana": 24, "cd": 0.0, "cast": 2.0, "power": 55.0, "element": "Ice", "range": 30.0},
 	{"id": "frost_ring", "name": "Frost Ring", "key": 3, "level": 2, "mana": 30, "cd": 20.0, "cast": 0.0, "power": 22.0, "element": "Ice", "range": 0.0},
-	{"id": "mana_shield", "name": "Mana Shield", "key": 4, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0},
-	{"id": "ignite", "name": "Ignite", "key": 5, "level": 4, "mana": 24, "cd": 0.0, "cast": 0.0, "element": "Fire", "range": 30.0, "any_facing": true},
+	{"id": "mana_shield", "name": "Mana Shield", "key": 12, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0},
+	{"id": "ignite", "name": "Ignite", "key": 13, "level": 4, "mana": 24, "cd": 0.0, "cast": 0.0, "element": "Fire", "range": 30.0, "any_facing": true},
 	{"id": "blink", "name": "Blink", "key": 6, "level": 6, "mana": 15, "cd": 15.0, "cast": 0.0},
 	{"id": "fireball", "name": "Fireball", "key": 8, "level": 10, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 60.0, "element": "Fire", "range": 30.0},
-	{"id": "blizzard", "name": "Blizzard", "key": 7, "level": 8, "mana": 45, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 22.0, "element": "Ice", "range": 30.0},
-	{"id": "polymorph", "name": "Polymorph", "key": 9, "level": 5, "mana": 30, "cd": 0.0, "cast": 1.5, "range": 30.0},
+	{"id": "blizzard", "name": "Blizzard", "key": 1, "level": 8, "mana": 45, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 22.0, "element": "Ice", "range": 30.0},
+	{"id": "polymorph", "name": "Polymorph", "key": 5, "level": 5, "mana": 30, "cd": 0.0, "cast": 1.5, "range": 30.0},
 	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 60.0, "channel": 8.0, "tick": 1.0, "self": true, "glow": "Ice"},
-	{"id": "blastwave", "name": "Blastwave", "key": 11, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
-	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 12, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 45.0, "element": "Arcane", "range": 30.0},
-	{"id": "arcane_power", "name": "Arcane Power", "key": 19, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
-	{"id": "town_teleport", "name": "Town Teleport", "key": 20, "level": 7, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Arcane"},
+	{"id": "blastwave", "name": "Blastwave", "key": 4, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
+	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 2, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 45.0, "element": "Arcane", "range": 30.0},
+	{"id": "arcane_power", "name": "Arcane Power", "key": 11, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
+	{"id": "town_teleport", "name": "Town Teleport", "key": 18, "level": 7, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Arcane"},
 ]
 ## Arcane Missiles: a channel of 5 missiles, one a second; mana_pct: its cost, a share of the max
 ## mana. Arcane Power: ARCANE_POWER s of +30% damage (Arcane Domination: +5 s a killing blow).
@@ -119,34 +119,34 @@ const BLIZZARD_RADIUS := 8.0
 ## Rogue abilities (Oldworld2's Rogue in real time). energy: cost.
 const ABILITIES_ROGUE := [
 	{"id": "quick_stab", "name": "Quick Stab", "key": 1, "level": 1, "energy": 40, "cd": 0.0, "power": 45.0},
-	{"id": "stealth", "name": "Stealth", "key": 5, "level": 1, "energy": 0, "cd": 6.0},
+	{"id": "stealth", "name": "Stealth", "key": 7, "level": 1, "energy": 0, "cd": 6.0},
 	{"id": "eviscerate", "name": "Eviscerate", "key": 4, "level": 2, "energy": 15, "cd": 0.0, "power_per_cp": 27.0},
-	{"id": "knife_throw", "name": "Knife Throw", "key": 7, "level": 4, "energy": 30, "cd": 4.0, "power": 45.0, "range": 25.0, "min_range": 5.0, "element": "Physical"},
+	{"id": "knife_throw", "name": "Knife Throw", "key": 13, "level": 4, "energy": 30, "cd": 4.0, "power": 45.0, "range": 25.0, "min_range": 5.0, "element": "Physical"},
 	{"id": "poisoned_blade", "name": "Poisoned Blade", "key": 2, "level": 3, "energy": 30, "cd": 0.0, "power": 20.0},
-	{"id": "cheap_shot", "name": "Cheap Shot", "key": 3, "level": 10, "energy": 25, "cd": 20.0, "power": 10.0},
-	{"id": "gut_slash", "name": "Gut Slash", "key": 6, "level": 8, "energy": 30, "cd": 0.0, "power": 60.0},
-	{"id": "gouge", "name": "Gouge", "key": 8, "level": 5, "energy": 15, "cd": 10.0},
+	{"id": "cheap_shot", "name": "Cheap Shot", "key": 5, "level": 10, "energy": 25, "cd": 20.0, "power": 10.0},
+	{"id": "gut_slash", "name": "Gut Slash", "key": 1, "replaces": "quick_stab", "level": 8, "energy": 30, "cd": 0.0, "power": 60.0},
+	{"id": "gouge", "name": "Gouge", "key": 6, "level": 5, "energy": 15, "cd": 10.0},
 	{"id": "sap", "name": "Sap", "key": 9, "level": 8, "energy": 40, "cd": 0.0},
 	{"id": "ambush", "name": "Ambush", "key": 10, "level": 5, "energy": 50, "cd": 0.0, "power": 150.0},
-	{"id": "vanish", "name": "Vanish", "key": 12, "level": 5, "energy": 20, "cd": 60.0, "self": true},
-	{"id": "rupture", "name": "Rupture", "key": 11, "level": 10, "energy": 15, "cd": 0.0, "power_per_cp": 27.0, "any_facing": true},
-	{"id": "evasion", "name": "Evasion", "key": 19, "level": 6, "energy": 0, "cd": 30.0, "self": true},
-	{"id": "smoke_screen", "name": "Smoke Screen", "key": 20, "level": 7, "energy": 20, "cd": 20.0, "self": true},
+	{"id": "vanish", "name": "Vanish", "key": 8, "level": 5, "energy": 20, "cd": 60.0, "self": true},
+	{"id": "rupture", "name": "Rupture", "key": 3, "level": 10, "energy": 15, "cd": 0.0, "power_per_cp": 27.0, "any_facing": true},
+	{"id": "evasion", "name": "Evasion", "key": 12, "level": 6, "energy": 0, "cd": 30.0, "self": true},
+	{"id": "smoke_screen", "name": "Smoke Screen", "key": 11, "level": 7, "energy": 20, "cd": 20.0, "self": true},
 ]
 
 ## Priest (Oldworld2's Priest in real time): Holy damage, heals, a shield, Dark damage over time.
 ## self: no target needed.
 const ABILITIES_PRIEST := [
-	{"id": "smite", "name": "Smite", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.8, "power": 45.0, "element": "Holy", "range": 30.0},
-	{"id": "mend", "name": "Mend", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 2.0, "heal_power": 95.0, "self": true},
-	{"id": "holy_burst", "name": "Holy Burst", "key": 3, "level": 2, "mana": 30, "cd": 10.0, "cast": 0.0, "power": 45.0, "element": "Holy", "self": true},
-	{"id": "ward_of_light", "name": "Ward of Light", "key": 4, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0, "heal_power": 95.0, "self": true},
-	{"id": "renewal", "name": "Renewal", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
-	{"id": "mind_blast", "name": "Mind Blast", "key": 7, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 135.0, "element": "Dark", "range": 30.0},
-	{"id": "mind_flay", "name": "Mind Flay", "key": 8, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 47.0, "element": "Dark", "glow": "Dark", "range": 30.0},
-	{"id": "shadowform", "name": "Shadow Form", "key": 9, "level": 6, "mana_pct": 0.5, "cd": 1.5, "cast": 0.0, "self": true},
-	{"id": "mind_control", "name": "Mind Control", "key": 10, "level": 7, "mana": 40, "cd": 30.0, "cast": 1.5, "element": "Dark", "range": 30.0},
-	{"id": "mind_pain", "name": "Mind Pain", "key": 6, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 43.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "smite", "name": "Smite", "key": 5, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.8, "power": 45.0, "element": "Holy", "range": 30.0},
+	{"id": "mend", "name": "Mend", "key": 9, "level": 1, "mana": 30, "cd": 0.0, "cast": 2.0, "heal_power": 95.0, "self": true},
+	{"id": "holy_burst", "name": "Holy Burst", "key": 4, "level": 2, "mana": 30, "cd": 10.0, "cast": 0.0, "power": 45.0, "element": "Holy", "self": true},
+	{"id": "ward_of_light", "name": "Ward of Light", "key": 7, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0, "heal_power": 95.0, "self": true},
+	{"id": "renewal", "name": "Renewal", "key": 8, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
+	{"id": "mind_blast", "name": "Mind Blast", "key": 1, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 135.0, "element": "Dark", "range": 30.0},
+	{"id": "mind_flay", "name": "Mind Flay", "key": 2, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 47.0, "element": "Dark", "glow": "Dark", "range": 30.0},
+	{"id": "shadowform", "name": "Shadow Form", "key": 11, "level": 6, "mana_pct": 0.5, "cd": 1.5, "cast": 0.0, "self": true},
+	{"id": "mind_control", "name": "Mind Control", "key": 6, "level": 7, "mana": 40, "cd": 30.0, "cast": 1.5, "element": "Dark", "range": 30.0},
+	{"id": "mind_pain", "name": "Mind Pain", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 43.0, "element": "Dark", "range": 30.0, "any_facing": true},
 ]
 
 ## Paladin: holy melee with mana, a stun, defense and heals.
@@ -162,15 +162,15 @@ const ABILITIES_PALADIN := [
 ## Warlock: the strongest damage over time and life drain (Oldworld2).
 const ABILITIES_WARLOCK := [
 	{"id": "hex_bolt", "name": "Hex Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Dark", "range": 30.0},
-	{"id": "siphon_life", "name": "Siphon Life", "key": 2, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
-	{"id": "drain_life", "name": "Drain Life", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 12.0, "element": "Dark", "glow": "Nature", "range": 30.0},
-	{"id": "wither", "name": "Wither", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
-	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 8, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 105.0, "element": "Dark", "range": 30.0},
-	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 4, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
+	{"id": "siphon_life", "name": "Siphon Life", "key": 3, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "drain_life", "name": "Drain Life", "key": 1, "replaces": "hex_bolt", "level": 5, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 12.0, "element": "Dark", "glow": "Nature", "range": 30.0},
+	{"id": "wither", "name": "Wither", "key": 8, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "shadow_bolt", "name": "Shadow Bolt", "key": 2, "level": 8, "mana": 20, "cd": 0.0, "cast": 2.0, "power": 105.0, "element": "Dark", "range": 30.0},
+	{"id": "hellfire_rain", "name": "Hellfire Rain", "key": 10, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 20.0, "ticks": 5, "element": "Fire", "range": 30.0},
 	{"id": "life_tap", "name": "Life Tap", "key": 5, "level": 3, "mana": 0, "cd": 0.0, "self": true},
-	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 7, "level": 4, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
+	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 4, "level": 4, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
 	{"id": "fear", "name": "Fear", "key": 6, "level": 6, "mana": 25, "cd": 20.0, "cast": 2.0, "range": 30.0},
-	{"id": "curse_of_exhaustion", "name": "Curse of Exhaustion", "key": 10, "level": 10, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
+	{"id": "curse_of_exhaustion", "name": "Curse of Exhaustion", "key": 7, "level": 10, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
 ]
 ## The warlock's curses: one of his on a target at a time, a new one taking the other's place
 ## (_curse). Curse of Weakness: Attack −25% for 30 s. Curse of Exhaustion: EXHAUSTION_SLOW of
@@ -183,28 +183,28 @@ const ABILITIES_HUNTER := [
 	{"id": "steady_shot", "name": "Steady Shot", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "power": 50.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
 	{"id": "venom_arrow", "name": "Venom Arrow", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Nature"},
 	{"id": "mark_prey", "name": "Mark Prey", "key": 3, "level": 2, "mana": 20, "cd": 0.0, "range": 30.0},
-	{"id": "volley", "name": "Volley", "key": 4, "level": 6, "mana": 30, "cd": 60.0, "channel": 12.0, "tick": 1.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
-	{"id": "first_aid", "name": "First Aid", "key": 5, "level": 8, "mana": 30, "cd": 30.0, "channel": 3.0, "tick": 1.0, "heal": 0.3, "self": true},
+	{"id": "volley", "name": "Volley", "key": 5, "level": 6, "mana": 30, "cd": 60.0, "channel": 12.0, "tick": 1.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
+	{"id": "first_aid", "name": "First Aid", "key": 9, "level": 8, "mana": 30, "cd": 30.0, "channel": 3.0, "tick": 1.0, "heal": 0.3, "self": true},
 	{"id": "multishot", "name": "Multishot", "key": 6, "level": 3, "mana": 25, "cd": 6.0, "charges": 3, "power": 40.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
-	{"id": "raptor_strike", "name": "Raptor Strike", "key": 7, "level": 2, "mana": 15, "cd": 6.0},
-	{"id": "mongoose_bite", "name": "Mongoose Bite", "key": 8, "level": 4, "mana": 20, "cd": 10.0},
-	{"id": "bear_trap", "name": "Bear Trap", "key": 9, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "self": true},
-	{"id": "aspect_cheetah", "name": "Aspect of the Cheetah", "key": 11, "level": 6, "mana": 0, "cd": 1.0, "self": true},
-	{"id": "aimed_shot", "name": "Aimed Shot", "key": 10, "level": 6, "mana": 30, "cd": 12.0, "cast": 2.0, "power": 100.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
+	{"id": "raptor_strike", "name": "Raptor Strike", "key": 11, "level": 2, "mana": 15, "cd": 6.0},
+	{"id": "mongoose_bite", "name": "Mongoose Bite", "key": 12, "level": 4, "mana": 20, "cd": 10.0},
+	{"id": "bear_trap", "name": "Bear Trap", "key": 7, "level": 4, "mana": 20, "cd": 30.0, "power": 60.0, "self": true},
+	{"id": "aspect_cheetah", "name": "Aspect of the Cheetah", "key": 10, "level": 6, "mana": 0, "cd": 1.0, "self": true},
+	{"id": "aimed_shot", "name": "Aimed Shot", "key": 8, "level": 6, "mana": 30, "cd": 12.0, "cast": 2.0, "power": 100.0, "range": 30.0, "min_range": RANGED_MIN, "element": "Physical"},
 	{"id": "tame_beast", "name": "Tame Beast", "key": 20, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "range": 30.0, "any_facing": true, "book": true},
-	{"id": "pet_attack", "name": "Pet Attack", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "range": 30.0, "any_facing": true},
-	{"id": "call_beast", "name": "Call Beast", "key": 14, "level": 6, "mana": 0, "cd": 0.0, "self": true},
+	{"id": "pet_attack", "name": "Pet Attack", "key": 4, "level": 6, "mana": 0, "cd": 0.0, "range": 30.0, "any_facing": true},
+	{"id": "call_beast", "name": "Call Beast", "key": 13, "level": 6, "mana": 0, "cd": 0.0, "self": true},
 	{"id": "dismiss_beast", "name": "Dismiss Beast", "key": 15, "level": 6, "mana": 0, "cd": 0.0, "cast": 5.0, "self": true},
-	{"id": "revive_beast", "name": "Revive Beast", "key": 16, "level": 6, "mana": 0, "cd": 0.0, "cast": 2.0, "self": true},
+	{"id": "revive_beast", "name": "Revive Beast", "key": 14, "level": 6, "mana": 0, "cd": 0.0, "cast": 2.0, "self": true},
 	{"id": "abandon_beast", "name": "Abandon Beast", "key": 19, "level": 6, "mana": 0, "cd": 0.0, "self": true, "book": true},
 ]
 
 ## Shaman: elemental shocks, chain lightning, healing; totems in combat (level 4).
 const ABILITIES_SHAMAN := [
 	{"id": "storm_bolt", "name": "Storm Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 45.0, "element": "Air", "range": 30.0},
-	{"id": "flame_shock", "name": "Flame Shock", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "element": "Fire", "range": 25.0},
-	{"id": "chain_lightning", "name": "Chain Lightning", "key": 3, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 45.0, "element": "Air", "range": 30.0},
-	{"id": "healing_wave", "name": "Healing Wave", "key": 4, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
+	{"id": "flame_shock", "name": "Flame Shock", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "element": "Fire", "range": 25.0},
+	{"id": "chain_lightning", "name": "Chain Lightning", "key": 2, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 45.0, "element": "Air", "range": 30.0},
+	{"id": "healing_wave", "name": "Healing Wave", "key": 7, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
 	{"id": "stone_shock", "name": "Stone Shock", "key": 5, "level": 4, "mana": 25, "cd": 12.0, "power": 40.0, "element": "Nature", "range": 25.0},
 	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 6, "mana": 25, "cd": 8.0, "power": 45.0, "element": "Ice", "range": 25.0},
 ]
@@ -212,11 +212,11 @@ const ABILITIES_SHAMAN := [
 ## Druid: nature spells, healing over time, roots, and Bear Form (level 6).
 const ABILITIES_DRUID := [
 	{"id": "thorn_lash", "name": "Thorn Lash", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 50.0, "element": "Nature", "range": 30.0},
-	{"id": "rejuvenate", "name": "Rejuvenate", "key": 2, "level": 1, "mana": 25, "cd": 0.0, "self": true},
-	{"id": "insect_swarm", "name": "Insect Swarm", "key": 3, "level": 2, "mana": 30, "cd": 0.0, "range": 30.0, "element": "Nature", "any_facing": true},
-	{"id": "grasping_roots", "name": "Grasping Roots", "key": 4, "level": 3, "mana": 20, "cd": 12.0, "power": 30.0, "range": 30.0, "element": "Nature"},
+	{"id": "rejuvenate", "name": "Rejuvenate", "key": 7, "level": 1, "mana": 25, "cd": 0.0, "self": true},
+	{"id": "insect_swarm", "name": "Insect Swarm", "key": 2, "level": 2, "mana": 30, "cd": 0.0, "range": 30.0, "element": "Nature", "any_facing": true},
+	{"id": "grasping_roots", "name": "Grasping Roots", "key": 6, "level": 3, "mana": 20, "cd": 12.0, "power": 30.0, "range": 30.0, "element": "Nature"},
 	{"id": "moonbeam", "name": "Moonbeam", "key": 5, "level": 4, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 55.0, "element": "Holy", "range": 30.0},
-	{"id": "bear_form", "name": "Bear Form", "key": 6, "level": 6, "mana": 30, "cd": 10.0, "self": true},
+	{"id": "bear_form", "name": "Bear Form", "key": 4, "level": 6, "mana": 30, "cd": 10.0, "self": true},
 ]
 
 ## Per class: base stats at level 1 (health × 4, design/mechanics.md), look and weapon.
@@ -1065,7 +1065,7 @@ static func abilities_of(class_id: String) -> Array:
 
 
 ## The action bars: SLOTS slots, each an ability id or "" (abilities menu, saved). The first BAR
-## are the main bar (keys 1–6), the next BAR the second bar above it (F1–F6), the last BAR the
+## are the main bar (keys 1–6), the next BAR the second bar above it (Shift+1–4, F1, F2), the last BAR the
 ## third bar above that (Alt+1–6: the hunter's beast). Every ability's "key" is its default slot
 ## (7 and up: the second bar, 13 and up the third; past SLOTS: the first free slot).
 const BAR := 6
@@ -1084,7 +1084,9 @@ func reset_loadout() -> void:
 	loadout.fill("")
 	for a in abilities():
 		if int(a.key) >= 1 and int(a.key) <= SLOTS:
-			loadout[int(a.key) - 1] = a.id
+			# ("replaces": it shares its slot with a starter ability, the starter's until learned)
+			if not a.has("replaces") or stats.level >= int(a.level):
+				loadout[int(a.key) - 1] = a.id
 	for a in abilities():
 		if int(a.key) > SLOTS and not a.get("book", false) and loadout.has(""):
 			loadout[loadout.find("")] = a.id          # (no default slot: the first free one)
@@ -1215,6 +1217,9 @@ func slot_of(id: String) -> int:
 func _slot_ability(ab: Dictionary) -> void:
 	if slot_of(ab.id) >= 0 or ab.get("book", false):
 		return                     # ("book": seldom used, kept off the bar unless put there by hand)
+	if ab.has("replaces") and slot_of(String(ab.replaces)) >= 0:
+		loadout[slot_of(String(ab.replaces))] = ab.id      # (the starter it follows leaves the bar: in the menu, N)
+		return
 	var lv := {}
 	for a in abilities():
 		lv[a.id] = int(a.level)
@@ -5340,10 +5345,50 @@ func _ground_tilt(dt: float) -> void:
 		drop = clampf(World.height_at(global_position.x, global_position.z) - global_position.y, -0.3, 0.1)
 	_fly_process(dt)
 	var k := 1.0 - exp(-6.0 * dt)
-	model.rotation.x = lerpf(model.rotation.x, want.x, k)
-	model.rotation.z = lerpf(model.rotation.z, want.y, k)
+	var sway := _whirl_sway(dt)
+	model.rotation.x = lerpf(model.rotation.x, want.x, k) + sway.x
+	model.rotation.z = lerpf(model.rotation.z, want.y, k) + sway.y
 	_drop = lerpf(_drop, drop, k)                     # (sitting down, lying dead: eased)
 	model.position.y = _drop + _fly_h + _fly_bob()    # (the lift-off and the landing as they are, on top)
+
+
+## Whirlwind: the spinning body sways left and right (and a little to and fro, a figure of
+## eight) and leans into it, as if strafing back and forth, so the blade's trail smears into a
+## ribbon instead of a flat disc at the chest when he spins on the spot. Sets model.position's
+## x and z; returns the lean to add to model.rotation (x, z), this frame's sway only.
+const WHIRL_SWAY := 0.35          ## m to each side
+const WHIRL_SWAY_T := 1.4         ## s for once left and right
+const WHIRL_LEAN := 0.14          ## rad leaning into it at the fastest (about 8°)
+var _sway_t := 0.0
+var _sway_amt := 0.0
+var _sway_lean := Vector2.ZERO    ## the lean added last frame (taken off again first)
+
+
+func _whirl_sway(dt: float) -> Vector2:
+	model.rotation.x -= _sway_lean.x
+	model.rotation.z -= _sway_lean.y
+	_sway_amt = move_toward(_sway_amt, 1.0 if whirling else 0.0, dt * (2.0 if whirling else 3.0))
+	if _sway_amt <= 0.0:
+		_sway_t = 0.0
+		model.position.x = 0.0
+		model.position.z = 0.0
+		_sway_lean = Vector2.ZERO
+		return _sway_lean
+	_sway_t += dt
+	var w := TAU / WHIRL_SWAY_T
+	var side := sin(w * _sway_t) * WHIRL_SWAY * _sway_amt
+	var fore := sin(2.0 * w * _sway_t) * WHIRL_SWAY * 0.35 * _sway_amt
+	model.position.x = side
+	model.position.z = -fore
+	# Leaning toward where the sway pulls (its acceleration: against the offset), about the
+	# hero's forward axis for the side to side, his right axis for the to and fro; given in the
+	# spinning model's own frame.
+	var lean_side := -sin(w * _sway_t) * WHIRL_LEAN * _sway_amt      # + : leaning right (+ fore: forward)
+	var lean_fore := -sin(2.0 * w * _sway_t) * WHIRL_LEAN * 0.4 * _sway_amt
+	var tilt := Vector3(-lean_fore, 0.0, -lean_side)                 # (about x: to and fro, about z: to the side)
+	tilt = tilt.rotated(Vector3.UP, -model.rotation.y)
+	_sway_lean = Vector2(tilt.x, tilt.z)
+	return _sway_lean
 
 
 ## Flying, he rides up and down with the wing beats (FLY_BOB m each way): lifted by each

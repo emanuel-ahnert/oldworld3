@@ -95,7 +95,7 @@ class CombatIcon extends Control:
 
 const HELP := """W/S forward/back   A/D turn (strafe with right mouse)   Q/E strafe   Space jump   Shift sprint
 left drag look   right drag steer   middle button re-center + autorun   both buttons run   wheel or - / . zoom   Tab target
-T auto-attack   Num Lock, middle or mouse 4 autorun   1–6 abilities (F, R: 5, 6), F1–F6 the upper bar (keys set in N)   G potion   C camp   B bags   M map   N abilities
+T auto-attack   Num Lock, middle or mouse 4 autorun   1–6 abilities (F, R: 5, 6), Shift+1–4, F1, F2 the upper bar (keys set in N)   G potion   C camp   B bags   M map   N abilities
 right-click enemy attack   H hide help   Esc clear target / menu"""
 
 
@@ -547,7 +547,7 @@ func _show_auras(row: HFlowContainer, s: Combatant) -> void:
 		(chip.get_theme_stylebox("panel") as StyleBoxFlat).border_color = c
 
 
-## The two action bars: the main one (1–6) and the second (F1–F6) right above it.
+## The action bars: the main one (1–6), the second (Shift+1–4, F1, F2) right above it, the third (Alt+1–6) on top.
 func _build_action_bar() -> void:
 	var bars := VBoxContainer.new()
 	bars.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -711,7 +711,7 @@ func _banner(title: String, lines: Array, title_color: Color, line_color: Color,
 	tw.tween_callback(box.queue_free)
 
 
-## Loot (Player.looted) in the loot window left of the middle, not in the combat text.
+## Loot (Player.looted) in the loot window left of the hero, not in the combat text.
 var _loot_log: LootLog
 
 
@@ -724,15 +724,21 @@ func show_loot(text: String, color: Color, money: int) -> void:
 		_loot_log.anchor_bottom = 0.5
 		_loot_log.offset_left = -LOOT_X
 		_loot_log.offset_right = -LOOT_X
-		_loot_log.offset_top = 10
-		_loot_log.offset_bottom = 10
+		_loot_log.offset_top = LOOT_Y
+		_loot_log.offset_bottom = LOOT_Y
 		_loot_log.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_loot_log.grow_vertical = Control.GROW_DIRECTION_END
 		add_child(_loot_log)
+	# It grows downwards, but never into the cast bar over the action bars (nor the window's
+	# size changed since): the oldest lines go first.
+	var h := get_viewport().get_visible_rect().size.y
+	_loot_log.max_height = h * 0.5 + BAR_TOP - LOOT_GAP - LOOT_Y
 	_loot_log.add(text, color, money)
 
 
-const LOOT_X := 300.0           ## px left of the screen's middle (the hero, his combat text)
+const LOOT_X := 110.0           ## px left of the screen's middle: its right edge, clear of the hero
+const LOOT_Y := 20.0            ## px under the screen's middle: its top, about the hero's waist
+const LOOT_GAP := 46.0          ## px kept free over the action bars (the stamina and cast bars)
 
 
 func show_message(text: String, seconds := 2.5) -> void:

@@ -101,6 +101,7 @@ extends Node3D
 ##                     farmers came ("FARM ...": least distance, share under 0.8 m)
 ##   --dr-test         test (with --dungeon): crowd control on the nearest boss and a monster,
 ##                     the times each got ("DR ...": diminishing returns on bosses only)
+##   --loot-log N      test: N different items looted at frame 30 (the loot window), and money
 ##   --rain-title-test N  test: Hellfire Rain 8 m ahead at frame N, back to the title 20 frames
 ##                     later while its meteors fall; "RAIN-TEST alive" 4 s after
 ##   --title-test N    test: at frame N the zone across the nearest border starts building, and
@@ -1460,6 +1461,11 @@ func _process(_dt: float) -> void:
 			e.stats.buffs.erase("fear")
 			e.stats.slow(20.0, 0.5, "Crippled")
 			print("DR %s (%s): stuns %s s, polymorph %.1f s, fear %.1f s, slow %.1f s" % [e.stats.display_name, e.rank if e.rank != "" else "monster", ", ".join(got), sheep, feared, e.stats.slow_until - t])
+	if args.has("loot-log") and _frame == 30 and hud:
+		# Test: the loot window full of lines (it must stop short of the action bars).
+		hud.show_loot("", Color.WHITE, 1234)
+		for i in int(args["loot-log"]):
+			hud.show_loot("Looted Thing %d" % (i + 1), Items.RARITY.values()[i % 4].color, 0)
 	if args.has("rain-title-test") and not Engine.has_meta("title_test") and player:
 		# Test: Hellfire Rain coming down 8 m ahead, and back to the title while its meteors fall
 		# (0.59.0 crashed: their timers outlived the world and added to its freed root).

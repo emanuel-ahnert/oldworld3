@@ -89,7 +89,7 @@ Extra arguments go to the game after `--` (see `game/scripts/main.gd`): `--class
 | Tab / click / right-click | target the nearest in front / select / attack |
 | T | auto-attack |
 | 1–6 (F, R: 5, 6) | abilities on the main action bar |
-| F1–F6 | abilities on the upper action bar (every slot's key can be set in the abilities menu: Set keys) |
+| Shift+1–4, F1, F2 | abilities on the upper action bar (Alt+1–6: the third bar) (every slot's key can be set in the abilities menu: Set keys) |
 | G | healing potion |
 | B or I / M | bags (and the merchant near an inn) / world map |
 | N | abilities menu: both action bars (6 slots each), 3 passive slots, Set keys (K) |
