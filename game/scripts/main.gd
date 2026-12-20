@@ -101,6 +101,8 @@ extends Node3D
 ##                     farmers came ("FARM ...": least distance, share under 0.8 m)
 ##   --dr-test         test (with --dungeon): crowd control on the nearest boss and a monster,
 ##                     the times each got ("DR ...": diminishing returns on bosses only)
+##   --farm-quest      test (with --at-farm --print-speech): the farmer's quest: the hero by the farmer (frame 100),
+##                     a wrong pig killed (300), the quest's pig (420); the farmers and the quest printed
 ##   --loot-log N      test: N different items looted at frame 30 (the loot window), and money
 ##   --rain-title-test N  test: Hellfire Rain 8 m ahead at frame N, back to the title 20 frames
 ##                     later while its meteors fall; "RAIN-TEST alive" 4 s after
@@ -1461,6 +1463,35 @@ func _process(_dt: float) -> void:
 			e.stats.buffs.erase("fear")
 			e.stats.slow(20.0, 0.5, "Crippled")
 			print("DR %s (%s): stuns %s s, polymorph %.1f s, fear %.1f s, slow %.1f s" % [e.stats.display_name, e.rank if e.rank != "" else "monster", ", ".join(got), sheep, feared, e.stats.slow_until - t])
+	if args.has("farm-quest") and player and _frame in [100, 250, 300, 420, 560, 700]:
+		var farms := get_tree().get_nodes_in_group("farms")
+		if not farms.is_empty():
+			var fm: Farm = farms.reduce(func(a, b): return a if a.to_global(a._center).distance_to(player.global_position) < b.to_global(b._center).distance_to(player.global_position) else b)
+			var pigs: Array = fm._pigs()
+			if _frame == 100:
+				print("FARMQ %s: %s and %s; pigs %s" % [fm.farm_name, fm._man.title, fm._wife.title, pigs.map(func(e): return e.pet_name)])
+				player.global_position = fm._man.global_position + Vector3(2.0, 0.5, 0.0)
+			var q := player.quests.farm_quest(fm._key(), fm.index)
+			if _frame == 250:
+				var gate := fm._man.stay
+				print("FARMQ quest %s; farmers %.1f m and %.1f m from their places by the pen" % [q.get("title", "none"),
+					Vector2(fm._man.position.x - gate.x, fm._man.position.z - gate.z).length() if gate != Vector3.INF else -1.0,
+					Vector2(fm._wife.position.x - fm._wife.stay.x, fm._wife.position.z - fm._wife.stay.z).length() if fm._wife.stay != Vector3.INF else -1.0])
+			if _frame == 300 and not q.is_empty():
+				for e: Enemy in pigs:
+					if e.pet_name != String(q.pig):
+						print("FARMQ killing the wrong pig, %s" % e.pet_name)
+						e.stats.take_damage(e.stats.hp + 10, false, player.stats)
+						break
+			if _frame == 420 and not q.is_empty():
+				for e: Enemy in pigs:
+					if e.pet_name == String(q.pig):
+						print("FARMQ killing %s" % e.pet_name)
+						player.global_position = fm._man.global_position + Vector3(2.0, 0.5, 0.0)
+						e.stats.take_damage(e.stats.hp + 10, false, player.stats)
+			if _frame in [560, 700]:
+				print("FARMQ quest now %s; done %s; pigs chasing %d" % [q.get("title", "none"), player.quests.farm_done(fm._key(), fm.index),
+					pigs.filter(func(e): return e.state == Enemy.State.CHASE).size()])
 	if args.has("loot-log") and _frame == 30 and hud:
 		# Test: the loot window full of lines (it must stop short of the action bars).
 		hud.show_loot("", Color.WHITE, 1234)

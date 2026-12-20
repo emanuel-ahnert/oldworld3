@@ -311,7 +311,7 @@ func build(zone: Zone, seed: int) -> void:
 		DungeonEntrance.build(self, terrain, zone, i)
 	for i in zone.farms.size():
 		Zone.breathe()
-		Farm.build(self, terrain, zone.farms[i], zone.type, zone.info, seed + 400 + i)
+		Farm.build(self, terrain, zone.farms[i], zone.type, zone.info, seed + 400 + i, i)
 	if zone.info.get("landmarks", false):
 		# Two obelisks in front of the temple (inn); each pyramid group: a big pyramid facing the
 		# settlement, two small ones beside it, a pharaoh statue or a sphinx in front.
@@ -403,7 +403,7 @@ func _process(_dt: float) -> void:
 	var mg := to_global(MERCHANT_AT)
 	if Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH:
 		if p.merchant_until < Combatant.now():
-			p.speech.emit("%s <Merchant>: \"%s\"" % [merchant_name, MERCHANT_SAYS.pick_random()])
+			p.npc_say(merchant_name, MERCHANT_SAYS.pick_random())
 		p.merchant_until = Combatant.now() + 0.5
 		p.merchant_key = Quests.key_of((get_parent() as Zone).cell)
 		p.merchant_name = merchant_name
@@ -424,7 +424,7 @@ func _process(_dt: float) -> void:
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
 	if near_wizard:
 		if not _at_wizard:
-			p.speech.emit("%s <Wizard>: \"%s\"" % [wizard_name, WIZARD_SAYS.pick_random()])
+			p.npc_say(wizard_name, WIZARD_SAYS.pick_random())
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard
@@ -439,14 +439,14 @@ func _process(_dt: float) -> void:
 	var at_board := Vector2(p.global_position.x - bg.x, p.global_position.z - bg.z).length() < BOARD_REACH
 	if at_board and not _at_board:
 		var key := Quests.key_of((get_parent() as Zone).cell)
-		if not p.quests.closed and not p.quests.active.any(func(q): return q.zone == key):      # (outgrown: the board's own message)
+		if not p.quests.closed and not p.quests.active.any(func(q): return q.zone == key and not q.has("farm")):      # (outgrown: the board's own message)
 			p.message.emit("The notice board is empty: no work posted here for now.")
 	_at_board = at_board
 	var gg := to_global(GAMBLER_AT)
 	var near_gambler := gambler_name != "" and Vector2(p.global_position.x - gg.x, p.global_position.z - gg.z).length() < GAMBLER_REACH
 	if near_gambler:
 		if not _at_gambler:
-			p.speech.emit("%s <Gambler>: \"%s\"" % [gambler_name, GAMBLER_SAYS.pick_random()])
+			p.npc_say(gambler_name, GAMBLER_SAYS.pick_random())
 		p.gambler_until = Combatant.now() + 0.5
 		p.gambler_name = gambler_name
 	_at_gambler = near_gambler
@@ -454,7 +454,7 @@ func _process(_dt: float) -> void:
 	var near_tanner := tanner_name != "" and Vector2(p.global_position.x - tg.x, p.global_position.z - tg.z).length() < TANNER_REACH
 	if near_tanner:
 		if not _at_tanner:
-			p.speech.emit("%s <Tanner>: \"%s\"" % [tanner_name, TANNER_SAYS.pick_random()])
+			p.npc_say(tanner_name, TANNER_SAYS.pick_random())
 		p.tanner_until = Combatant.now() + 0.5
 		p.tanner_name = tanner_name
 	_at_tanner = near_tanner

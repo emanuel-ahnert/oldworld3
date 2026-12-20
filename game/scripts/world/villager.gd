@@ -147,6 +147,7 @@ func _ready() -> void:
 	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
 		(gi as GeometryInstance3D).visibility_range_end = 90.0
 	if title != "":
+		add_to_group("npc")
 		var l := Label3D.new()
 		l.text = title + ("\n<%s>" % role if role != "" else "")
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -162,8 +163,32 @@ func _ready() -> void:
 		add_child(l)
 
 
+## Says something: a speech bubble over the name (SpeechBubble), `seconds` long (0: long
+## enough to read it).
+func say(text: String, seconds := 0.0) -> void:
+	if _bubble == null:
+		_bubble = SpeechBubble.new()
+		_bubble.speaker = self
+		_bubble.height = 2.15 if title != "" else 1.95
+		_bubble.lift = (26.0 if role == "" else 50.0) if title != "" else 0.0       # (over the name's lines)
+		add_child(_bubble)
+	_bubble.show_text(text, seconds)
+	if OS.get_cmdline_user_args().has("--print-speech"):
+		print("SAY %s: %s" % [title if title != "" else outfit, text])      # test
+
+
+var _bubble: SpeechBubble
+## Called somewhere (Farm: by the pig pen while the hero is after one of the pigs): walks there
+## (zone-local) and stands, facing `stay_face` (world yaw) unless the hero is close. INF: free.
+var stay := Vector3.INF
+var stay_face := 0.0
+
+
 func _process(dt: float) -> void:
 	if guard and _fight(dt):
+		return
+	if stay != Vector3.INF:
+		_stay(dt)
 		return
 	var p := World.player
 	var close := p != null and p.global_position.distance_to(global_position) < 6.0
@@ -213,6 +238,31 @@ func _process(dt: float) -> void:
 	position.y = terrain.height_at(position.x, position.z)
 	_face(dir, dt)
 	_model.anim.set_move("walk", WALK / float(CharAnimator.CLIP_SPEED.walk))
+
+
+func _stay(dt: float) -> void:
+	var to := stay - position
+	to.y = 0.0
+	if to.length() > 0.3:
+		var dir := to.normalized()
+		var push := _apart(_others(), PERSONAL)
+		if push.length() > 0.001 and to.length() > 1.0:
+			dir = (dir + push * 1.5).normalized()
+		position += dir * minf(WALK * 1.4 * dt, to.length())
+		position.y = terrain.height_at(position.x, position.z)
+		_face(dir, dt)
+		_model.anim.set_move("walk", WALK * 1.4 / float(CharAnimator.CLIP_SPEED.walk))
+		_target = Vector3(position.x, 0, position.z)
+		return
+	var p := World.player
+	var was := rotation.y
+	if p != null and p.global_position.distance_to(global_position) < 4.0:
+		var d := p.global_position - global_position
+		_face(Vector3(d.x, 0, d.z), dt)
+	else:
+		rotation.y = lerp_angle(rotation.y, stay_face, minf(1.0, dt * 4.0))
+	_turn_steps(absf(angle_difference(was, rotation.y)), dt)
+	_target = Vector3(position.x, 0, position.z)
 
 
 ## Villagers keep apart (they have no collision): PERSONAL m between them, a spot within

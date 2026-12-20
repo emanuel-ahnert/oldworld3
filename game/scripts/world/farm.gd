@@ -5,6 +5,11 @@ extends Node3D
 ## the grasslands, lavender by the sea, pumpkins in the Unholy lands) and farmers working them,
 ## friendly to the hero. No monsters camp near it (Spawner), no trees grow on it (Scatter).
 ## Built by the settlement (Settlement.build); positions zone-local.
+## A family's farm ("Applegate's Farm", its name shown on walking in): the farmer and his wife
+## are Applegates, each pig has a name. The farmer's quest (Quests.take_farm): walking up to
+## them, the hero is asked to put down one of their pigs by name; they go and stand by the pen
+## meanwhile, mourn it when it dies ("Oh poor Herbert!"), thank him and hand him the reward
+## there. Another pig killed instead: they are upset.
 
 const BARN := "res://assets/buildings/barn.glb"
 const CLEAR := 42.0              ## m round the middle kept free of monsters
@@ -18,6 +23,11 @@ const PEN := Rect2(-23.0, 2.0, 8.0, 8.0)
 const FIELDS := [Rect2(-11.0, 1.0, 22.0, 8.0), Rect2(-11.0, 11.0, 22.0, 8.0)]
 
 var terrain: Terrain
+var index := 0                   ## in Zone.farms
+var family := ""
+var farm_name := ""              ## "Applegate's Farm"
+var _man: Villager
+var _wife: Villager
 var crop := ""
 var robed := false        ## the farmers in the desert's white robes (Villager.desert_dress)
 var _basis := Basis()
@@ -68,10 +78,13 @@ static func clearings(f: Dictionary) -> Array[Vector3]:
 	return out
 
 
-static func build(parent: Node3D, p_terrain: Terrain, f: Dictionary, zone_type: String, info: Dictionary, seed: int) -> Farm:
+static func build(parent: Node3D, p_terrain: Terrain, f: Dictionary, zone_type: String, info: Dictionary, seed: int, p_index := 0) -> Farm:
 	var farm := Farm.new()
 	farm.name = "Farm"
 	farm.terrain = p_terrain
+	farm.index = p_index
+	farm.family = family_of(f)
+	farm.farm_name = ("%s' Farm" if farm.family.ends_with("s") else "%s's Farm") % farm.family
 	farm.crop = String(CROPS.get(zone_type, ""))
 	farm.robed = zone_type in Villager.ROBED_LANDS
 	parent.add_child(farm)
@@ -114,8 +127,187 @@ func _make(f: Dictionary, info: Dictionary, seed: int) -> void:
 		v.look = Villager.farmer_look(rng, "male" if i % 2 == 0 else "female")      # a farmer and his wife
 		v.spots = spots
 		v.robed = robed
+		var first: Array = MEN if i == 0 else WOMEN
+		v.title = "%s %s" % [first[rng.randi() % first.size()], family]
+		v.role = "Farmer"
 		v.setup("farmer", spots[i] - Vector3(0, spots[i].y, 0), terrain, true, seed + 31 + i)
 		add_child(v)
+		if i == 0:
+			_man = v
+		else:
+			_wife = v
+	add_to_group("farms")
+
+
+# --- the family, the pigs and the farmer's quest -------------------------------------------
+
+## Family names for the farms (made up, homely), and the farmers' first names.
+const FAMILIES := ["Applegate", "Thornbury", "Hedgecombe", "Butterworth", "Fairweather", "Oakshott", "Brambleby",
+	"Haywood", "Millward", "Ashcombe", "Whitlock", "Barleycorn", "Greenaway", "Turnbull", "Cobbold", "Pennyfeather",
+	"Mossop", "Ditchfield", "Hollowell", "Merriweather", "Bancroft", "Fenwick", "Goodbody", "Kettleby", "Lambkin",
+	"Nettleton", "Pickering", "Rowntree", "Stubbs", "Tillman", "Yardley", "Haverford", "Cotterill", "Puddifoot",
+	"Swallowtail", "Woolcombe", "Honeysett", "Buttercup", "Furrow", "Hayloft"]
+const MEN := ["Tom", "Will", "Ned", "Hal", "Jack", "Rob", "Giles", "Bert", "Sam", "Harry", "Ben", "Walt", "Jem", "Abe"]
+const WOMEN := ["Mary", "Annie", "Bess", "Joan", "Meg", "Nell", "Kate", "Alice", "Rose", "Molly", "Agnes", "Liz", "Hetty", "Martha"]
+## What you'd call a pig.
+const PIGS := ["Herbert", "Hilde", "Gertrude", "Bertha", "Rosie", "Truffles", "Hamlet", "Clementine", "Mabel",
+	"Otto", "Bruno", "Frieda", "Gustav", "Ernie", "Dolly", "Pumpkin", "Chops", "Snuffles", "Trudy", "Waldo",
+	"Agatha", "Percy", "Doris", "Horace", "Porkington", "Babette", "Oinkus", "Lady Trotter", "Sir Snoutley",
+	"Mudpie", "Rasher", "Petunia", "Bluebell", "Barnaby", "Winifred", "Humphrey", "Ottoline", "Crackling"]
+const SOWS := ["Hilde", "Gertrude", "Bertha", "Rosie", "Clementine", "Mabel", "Frieda", "Dolly", "Trudy", "Agatha",
+	"Doris", "Babette", "Lady Trotter", "Petunia", "Bluebell", "Winifred", "Ottoline"]
+
+const OFFER_R := 5.0             ## m from a farmer: they ask the hero
+const TURN_IN_R := 10.0          ## m from the farmer: the quest handed in
+const NEAR := 30.0               ## m from the middle: on the farm (its name shown)
+
+var _in := -1                    ## the hero on the farm: -1 not known yet (starting there: no banner)
+var _asked := false              ## asked already (the quest is taken at once; not asked twice)
+var _thanking := false           ## the pig mourned and the thanks being said: no hand-in meanwhile
+var _thanked := false            ## thanked for it already (the hero was too far off to hand it in then)
+var _turn_in_at := 0.0           ## not before then (bags full: asked again in a while)
+
+
+static func family_of(f: Dictionary) -> String:
+	return FAMILIES[absi(hash([snappedf(float(f.pos.x), 0.1), snappedf(float(f.pos.z), 0.1), "family"])) % FAMILIES.size()]
+
+
+## `n` names for a farm's pigs, all different (the same farm always the same names).
+static func pig_names(f: Dictionary, n: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([snappedf(float(f.pos.x), 0.1), snappedf(float(f.pos.z), 0.1), "pigs"])
+	var pool := PIGS.duplicate()
+	var out := []
+	for i in mini(n, pool.size()):
+		out.append(pool.pop_at(rng.randi() % pool.size()))
+	return out
+
+
+func _zone() -> Zone:
+	return get_parent().get_parent() as Zone if get_parent() else null
+
+
+func _key() -> String:
+	var z := _zone()
+	return Quests.key_of(z.cell) if z else ""
+
+
+## The farm's pigs alive.
+func _pigs() -> Array:
+	var z := _zone()
+	if z == null:
+		return []
+	return z.enemies.filter(func(e): return is_instance_valid(e) and e.farm_i == index and e.kind == "pig" and not e.stats.dead)
+
+
+func _process(_dt: float) -> void:
+	var p := World.player
+	if p == null or _man == null or _wife == null:
+		return
+	var hero := p.global_position
+	var mid := to_global(_center)
+	var inside := Vector2(hero.x - mid.x, hero.z - mid.z).length() < NEAR
+	if inside and _in == 0 and Combatant.now() - p.respawned_at > 3.0:
+		p.entered_town.emit(farm_name, "")         # (its name, like a town's)
+	_in = 1 if inside else 0
+	var key := _key()
+	var q := p.quests.farm_quest(key, index)
+	# While the quest is open, the two stand by the pen watching (until it is handed in).
+	var watching := not q.is_empty()
+	if watching and _man.stay == Vector3.INF:
+		_to_pen()
+	elif not watching and _man.stay != Vector3.INF and not _thanking:
+		_man.stay = Vector3.INF
+		_wife.stay = Vector3.INF
+	if p.stats.dead:
+		return
+	if q.is_empty():
+		if _asked or p.quests.farm_done(key, index) or p.stats.in_combat():
+			return
+		var close := _man.global_position.distance_to(hero) < OFFER_R or _wife.global_position.distance_to(hero) < OFFER_R
+		if close:
+			_offer(p)
+		return
+	if int(q.have) >= int(q.need) and not _thanking and Combatant.now() >= _turn_in_at \
+			and _man.global_position.distance_to(hero) < TURN_IN_R:
+		if not _thanked:
+			_man.say("Thank you for your help.", 4.0)
+			_thanked = true
+		if not p.hand_in_farm(q, _zone()):
+			_turn_in_at = Combatant.now() + 5.0     # (bags full: asked again in a while)
+
+
+## The farmer asks: one of the pigs alive, by name.
+func _offer(p: Player) -> void:
+	var pigs := _pigs().filter(func(e): return e.pet_name != "")
+	if pigs.is_empty():
+		return
+	_asked = true
+	var pig: Enemy = pigs[randi() % pigs.size()]
+	var n := pig.pet_name
+	_man.say("Our %s has turned nasty: bit my wife twice this week. I haven't the heart... would you see to %s for us?"
+		% [n, "her" if n in SOWS else "him"])
+	var tw := create_tween()
+	tw.tween_callback(func(): _wife.say("Mind you leave the others be!", 4.5)).set_delay(3.5)
+	p.quests.take_farm(_zone(), index, farm_name, n, pig.stats.level)
+	p.message.emit("New quest: Help the farmer: %s" % n)
+	Audio.sfx("stat_up", -6.0)
+	p.quests_changed.emit()
+	_to_pen()
+
+
+## The two to the pen's gate, side by side, facing the pigs.
+func _to_pen() -> void:
+	var gate := PEN.get_center() + Vector2(PEN.size.x * 0.5 + 1.4, 0)
+	_man.stay = _at(gate + Vector2(0, -0.8))
+	_wife.stay = _at(gate + Vector2(0, 0.8))
+	var d := _basis * Vector3(-1, 0, 0)            # (toward the pen)
+	var g := global_transform.basis * d
+	_man.stay_face = atan2(-g.x, -g.z)
+	_wife.stay_face = _man.stay_face
+
+
+## One of a farm's pigs died to the hero (Player): the quest's pig mourned, thanked for,
+## handed in; another one: dismay.
+static func pig_killed(e: Enemy) -> void:
+	var cell := Vector2i(roundi(e.home.x / Terrain.SIZE), roundi(e.home.z / Terrain.SIZE))
+	for n in e.get_tree().get_nodes_in_group("farms"):
+		var f := n as Farm
+		if f and f.index == e.farm_i and f._zone() and f._zone().cell == cell:
+			f._pig_died(e)
+			return
+
+
+func _pig_died(e: Enemy) -> void:
+	var p := World.player
+	if p == null or _man == null or _wife == null:
+		return
+	var key := _key()
+	var q := p.quests.farm_quest(key, index)
+	if not q.is_empty() and int(q.have) < int(q.need) and String(q.pig) == e.pet_name:
+		p.quests.farm_pig(key, index, e.pet_name)
+		p.message.emit("%s: complete! Ready to turn in." % q.title)
+		Audio.sfx("stat_up")
+		p.quests_changed.emit()
+		_thanking = true
+		_wife.say("Oh poor %s!" % e.pet_name, 3.0)
+		var tw := create_tween()
+		tw.tween_callback(func(): _man.say("Thank you for your help.", 4.0)).set_delay(2.2)
+		tw.tween_callback(func():
+			_thanking = false
+			_thanked = true).set_delay(1.4)          # (handed in now if he's near, else when he comes back)
+		return
+	if p.global_position.distance_to(e.global_position) > 45.0:
+		return
+	var lines: Array
+	if not q.is_empty() and int(q.have) < int(q.need):
+		lines = ["Oh no, not %s! It's %s we meant!" % [e.pet_name, q.pig], "Not %s! Not that one!" % e.pet_name,
+			"%s?! We said %s!" % [e.pet_name, q.pig], "Oh no, not those pigs! Only %s!" % q.pig]
+	else:
+		lines = ["Oh no, not %s!" % e.pet_name, "Hey! Those are our pigs!", "%s! What did %s ever do to you?" % [e.pet_name, e.pet_name],
+			"Leave our pigs alone!"]
+	var who := _wife if randf() < 0.6 else _man
+	who.say(lines[randi() % lines.size()], 3.5)
 
 
 func _put(path: String, at: Vector3, size: float, yaw: float) -> void:

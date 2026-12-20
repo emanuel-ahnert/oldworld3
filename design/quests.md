@@ -29,5 +29,13 @@
 - Handing in a champion's bounty (the first one does) in a zone with a dungeon posts its **dungeon quest** (clear
   the Goblin Lair's bosses; the minimap points the way): see dungeons.md, 4.
 
+- **The farmer's quest** (`Farm`, `Quests.take_farm`; once per farm, `farms_done`): walking up
+  to a farmer (5 m), the farmer asks the hero to put down one of their pigs by name ("Our Herbert
+  has turned nasty..."), and "Help the farmer: Herbert 0/1" is taken on. Meanwhile the two stand
+  at the pen's gate, watching. Herbert killed: "Oh poor Herbert!" (the wife), "Thank you for your
+  help." (the farmer), and the quest is handed in right there (within 10 m of the farmer, else on
+  coming back to him; never at the inn), rewarded like a hunt. Another of their pigs killed: "Oh
+  no, not Hilde! It's Herbert we meant!" (no quest open: "Hey! Those are our pigs!").
+
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
 quest markers on the minimap.

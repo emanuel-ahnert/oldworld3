@@ -103,18 +103,22 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 	_spawn_champion(rng, terrain, placed)
 	_spawn_rare(terrain, placed)
 	# The farms' pigs: one group per pen, keeping to it.
-	for f in zone.farms:
+	for fi in zone.farms.size():
+		var f: Dictionary = zone.farms[fi]
 		var pc := Farm.pen_center(f)
 		var pigs: Array[Enemy] = []
 		var lo := 5 * zone.difficulty - 4
-		for i in rng.randi_range(3, 5):
+		var names := Farm.pig_names(f, rng.randi_range(3, 5))
+		for i in names.size():
 			var p := pc + Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
 			p.y = terrain.height_at(p.x, p.z) + 0.3
 			var e := Enemy.new()
 			e.setup("pig", clampi(lo + rng.randi_range(0, 1), 1, lo + 4), p + zone.position)
 			e.wander_r = 2.6
+			e.farm_i = fi
 			add_child(e)
 			e.position = p
+			e.set_pet_name(names[i])
 			pigs.append(e)
 			zone.enemies.append(e)
 		for e in pigs:

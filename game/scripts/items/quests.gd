@@ -28,6 +28,10 @@ var champion_gen := {}
 var lairs := {}                   ## "x,z" -> {round, dead: [boss indices]}
 var lair_offered := {}            ## "x,z" -> round
 var lairs_done := {}              ## "x,z" -> round
+## The farmers' quests (Farm): "x,z" -> the farms (indices in Zone.farms) whose quest was handed
+## in (each farm asks once). Its quest in `active` has "farm" (the index) and "pig" (the name);
+## it is handed in to the farmer, never at the inn.
+var farms_done := {}
 
 
 static func key_of(cell: Vector2i) -> String:
@@ -44,7 +48,7 @@ static func champion_key(e: Enemy) -> String:
 ## Returns the finished quests (the caller gives the rewards).
 ## The quests of zone `key` done and waiting to be handed in at its inn.
 func finished_at(key: String) -> Array:
-	return active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need))
+	return active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need) and not q.has("farm"))
 
 
 func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
@@ -77,7 +81,7 @@ func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 			e.respawn_soon()
 	if closed:
 		return done                    # finished quests handed in, nothing new for an outgrown zone
-	var left := active.filter(func(q): return q.zone == key and not q.has("champion"))     # (the hunts' rounds don't wait for the champion)
+	var left := active.filter(func(q): return q.zone == key and not q.has("champion") and not q.has("farm"))     # (the hunts' rounds don't wait for the champion)
 	if left.is_empty() and (not done.is_empty() or not _offered(key)):
 		if not done.is_empty():
 			rounds[key] = int(rounds.get(key, 0)) + 1
@@ -288,11 +292,52 @@ func on_kill(kind: String, champion := "", zone_key := "") -> Array:
 	for q in active:
 		if q.has("champion") and (q.champion != champion or q.zone != zone_key):
 			continue
+		if q.has("farm"):
+			continue                     # (one pig by name: farm_pig)
 		if q.kind == kind and int(q.have) < int(q.need):
 			q.have = int(q.have) + 1
 			if int(q.have) == int(q.need):
 				finished.append(q)
 	return finished
+
+
+## A farm's quest (open or done, not yet handed in), {} if none.
+func farm_quest(key: String, farm: int) -> Dictionary:
+	for q in active:
+		if q.has("farm") and q.zone == key and int(q.farm) == farm:
+			return q
+	return {}
+
+
+func farm_done(key: String, farm: int) -> bool:
+	return (farms_done.get(key, []) as Array).any(func(x): return int(x) == farm)      # (from JSON: floats)
+
+
+## The farmer asks the hero to put down their pig `pig` (Farm): the quest taken on.
+func take_farm(z: Zone, farm: int, farm_name: String, pig: String, level: int) -> Dictionary:
+	var q := {"zone": key_of(z.cell), "zone_name": z.zone_name, "kind": "pig", "farm": farm, "pig": pig,
+		"farm_name": farm_name, "title": "Help the farmer: %s" % pig, "need": 1, "have": 0, "level": level,
+		"round": 0, "plural": pig}
+	active.append(q)
+	return q
+
+
+## A farm's pig died to the hero: its quest done if it was the one. Returns the quest then, else {}.
+func farm_pig(key: String, farm: int, pig: String) -> Dictionary:
+	var q := farm_quest(key, farm)
+	if q.is_empty() or int(q.have) >= int(q.need) or String(q.pig) != pig:
+		return {}
+	q.have = 1
+	return q
+
+
+## Handed in to the farmer.
+func hand_in_farm(q: Dictionary) -> void:
+	active.erase(q)
+	var done: Array = farms_done.get(String(q.zone), [])
+	if not farm_done(String(q.zone), int(q.farm)):
+		done.append(int(q.farm))
+	farms_done[String(q.zone)] = done
 
 
 ## Rewards of a finished quest: XP like five kills of its level (at most half a level), money,
@@ -311,7 +356,7 @@ static func reward_money(q: Dictionary) -> int:
 
 func to_save() -> Dictionary:
 	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished, "champions_slain": champions_slain, "champion_gen": champion_gen,
-		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done}
+		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done, "farms_done": farms_done}
 
 
 func load_save(d: Dictionary) -> void:
@@ -338,3 +383,5 @@ func load_save(d: Dictionary) -> void:
 	lair_offered = lo if lo is Dictionary else {}
 	var ld = d.get("lairs_done", {})
 	lairs_done = ld if ld is Dictionary else {}
+	var fd = d.get("farms_done", {})
+	farms_done = fd if fd is Dictionary else {}

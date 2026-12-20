@@ -684,7 +684,21 @@ func respawn_soon() -> void:
 		_died_at = minf(_died_at, Combatant.now() - RESPAWN - 1.0)
 
 
+## A farm's pig's own name (Spawner, Farm: "Herbert"): its nameplate and target frame.
+var pet_name := ""
+var farm_i := -1                  ## a farm's pig: the farm's index in its zone (Zone.farms)
+
+
+func set_pet_name(n: String) -> void:
+	pet_name = n
+	stats.display_name = n if n != "" else String(data.name)
+	if _plate_name:
+		_plate_name.text = plate_name()
+
+
 func plate_name() -> String:
+	if pet_name != "":
+		return pet_name
 	if pet_of:
 		return "%s  (Pet)" % data.name
 	if rank == "boss":
@@ -1416,6 +1430,8 @@ func engage(call_others := true) -> void:
 ## next tunnel). Never one that is sapped or a sheep: it sleeps on, and calls no one.
 func _social_peers() -> Array:
 	var out: Array = []
+	if data.get("loner", false):
+		return []                        # (a farm's pig: struck, the others root on)
 	var pool: Array = group.duplicate()
 	var dg: Dungeon = World.dungeon
 	var inside := dg != null and dg.enemies.has(self)
@@ -1428,7 +1444,7 @@ func _social_peers() -> Array:
 			if o != self and not pool.has(o) and o.data.get("faction", "") == data.faction:
 				pool.append(o)
 	for m in pool:
-		var reach := 30.0 if data.get("herd", false) else SOCIAL       # a herd (a pen of pigs) comes all together
+		var reach := SOCIAL
 		if m == self or not is_instance_valid(m) or m.state != State.IDLE or m.global_position.distance_to(global_position) >= reach:
 			continue
 		if m.stats.has_buff("sap") or m.is_sheep():

@@ -13,7 +13,7 @@ signal level_banner(level: int, learned: Array)   ## new abilities and passives 
 signal message(text: String)
 ## Loot picked up (the HUD's LootLog): an item's name and colour, or money (bronze, no text).
 signal looted(text: String, color: Color, money: int)
-signal speech(text: String)          ## an NPC speaking to him (on screen 2 s longer than a message)
+signal speech(text: String)          ## an NPC speaking to him who isn't about (on screen 2 s longer than a message)
 signal death_banner(lines: Array)   ## after waking up: what the death cost
 signal saved_point                  ## something worth an autosave happened (checkpoint, death)
 signal loadout_changed              ## the action bar's abilities changed (abilities menu)
@@ -3743,6 +3743,8 @@ func on_kill(e: Enemy) -> void:
 		for q in World.dungeon.boss_killed(e):
 			message.emit("%s: complete! Ready to turn in." % q.title)
 			Audio.sfx("stat_up")
+	if e.farm_i >= 0:
+		Farm.pig_killed(e)                 # (the farmers' quest, or their dismay)
 	var champ := e.champion if e.rank == "" else ""
 	for q in quests.on_kill(e.kind, champ, Quests.champion_key(e).get_slice("|", 0) if champ != "" else ""):
 		message.emit("%s: complete! Ready to turn in." % q.title)
@@ -4614,6 +4616,24 @@ func unequip(slot: String) -> void:
 	apply_gear()
 
 
+## The town's or farm's person `who` (Villager.title) says `text` in a speech bubble over the
+## head (the nearest of that name within 40 m); nobody of that name about: as a message.
+func npc_say(who: String, text: String) -> void:
+	var best: Villager = null
+	var best_d := 40.0
+	for n in get_tree().get_nodes_in_group("npc"):
+		var v := n as Villager
+		if v and v.title == who:
+			var d := v.global_position.distance_to(global_position)
+			if d < best_d:
+				best_d = d
+				best = v
+	if best:
+		best.say(text)
+	else:
+		speech.emit("%s: \"%s\"" % [who, text])
+
+
 func near_merchant() -> bool:
 	return Combatant.now() < merchant_until
 
@@ -4651,15 +4671,15 @@ func dye_item(it: Dictionary, dye: String, part := "dye") -> void:
 		return
 	var cost := Items.dye_cost(it)
 	if money < cost:
-		speech.emit("%s: that's %s, and you have %s" % [tanner_name, Items.money_text(cost), Items.money_text(money)])
+		npc_say(tanner_name, "That's %s, and you have %s" % [Items.money_text(cost), Items.money_text(money)])
 		return
 	money -= cost
 	if part != "dye":
 		it[part] = dye
-		speech.emit("%s: your %s, the %s %s (%s)" % [tanner_name, it.name, label.to_lower(), Items.dye_text("cloth", dye).to_lower(), Items.money_text(cost)])
+		npc_say(tanner_name, "Your %s, the %s %s (%s)" % [it.name, label.to_lower(), Items.dye_text("cloth", dye).to_lower(), Items.money_text(cost)])
 	else:
 		Items.dye(it, dye)
-		speech.emit("%s: your %s, %s (%s)" % [tanner_name, it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
+		npc_say(tanner_name, "Your %s, %s (%s)" % [it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
 	Audio.sfx("coins", -4.0)
 	apply_gear()
 	inventory_changed.emit()
@@ -4672,7 +4692,7 @@ func gamble(base: Dictionary) -> bool:
 		return false
 	var price := Items.gamble_price(base)
 	if money < price:
-		speech.emit("%s: that's %s, friend, and you have %s" % [gambler_name, Items.money_text(price), Items.money_text(money)])
+		npc_say(gambler_name, "That's %s, friend, and you have %s" % [Items.money_text(price), Items.money_text(money)])
 		return false
 	if bag.size() >= Items.BAG_SIZE:
 		message.emit("Your bags are full.")
@@ -4707,10 +4727,10 @@ func teleport_to(cell: Vector2i) -> void:
 	if not visited.has(Quests.key_of(cell)) or cell == World.zones.cell_of(global_position):
 		return
 	if stats.in_combat():
-		speech.emit("%s: not with enemies at your heels" % wizard_name)
+		npc_say(wizard_name, "Not with enemies at your heels")
 		return
 	if money < TELEPORT_COST:
-		speech.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(TELEPORT_COST), Items.money_text(money)])
+		npc_say(wizard_name, "That costs %s, and you have %s" % [Items.money_text(TELEPORT_COST), Items.money_text(money)])
 		return
 	var z: Zone = World.zones.ensure(cell)
 	if z == null or z.settlement == null:
@@ -4738,11 +4758,11 @@ func extract_enchant(i: int) -> void:
 		return
 	var cost := Items.extract_cost(it)
 	if money < cost:
-		speech.emit("%s: that costs %s, and you have %s" % [wizard_name, Items.money_text(cost), Items.money_text(money)])
+		npc_say(wizard_name, "That costs %s, and you have %s" % [Items.money_text(cost), Items.money_text(money)])
 		return
 	var orb := Items.orb(en, Items.enchant_level(it))
 	if not add_item(orb):
-		speech.emit("%s: you've no room in your bags for the orb" % wizard_name)
+		npc_say(wizard_name, "You've no room in your bags for the orb")
 		return
 	money -= cost
 	it.erase("enchant")
@@ -4965,21 +4985,7 @@ func visit_inn(z: Zone) -> void:
 		var short := waiting - maxi(0, room)
 		message.emit("Your bags are full: make room for %d more item%s to hand in %s" % [short, "" if short == 1 else "s", "your quest" if waiting == 1 else "all your quests"])
 	for q in quests.visit_inn(z, stats.level, room):
-		var gained := Quests.reward_xp(q, stats.level)
-		var cash := Quests.reward_money(q)
-		money += cash
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		# A champion's bounty: a rare item (a quarter of the time epic); a hunt: uncommon (15% rare).
-		var rarity := ("epic" if rng.randf() < 0.25 else "rare") if q.has("champion") else ("rare" if rng.randf() < 0.15 else "uncommon")
-		if q.has("lair"):
-			rarity = "epic" if rng.randf() < 0.34 else "rare"
-		var item := Items.generate(int(q.level), rarity, cls, rng)
-		add_item(item)
-		var shown := int(gained * Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0))
-		message.emit("%s done: %d XP, %s, %s" % [q.title, shown, Items.money_text(cash), item.name])
-		Audio.sfx("level_up", -4.0)
-		_gain_xp(gained)
+		_quest_reward(q, z)
 	if quests.closed and not _board_closed_told.has(Quests.key_of(z.cell)):
 		_board_closed_told[Quests.key_of(z.cell)] = true
 		message.emit("The notice board of %s has nothing left for a hero of your level" % z.town_name)
@@ -4991,6 +4997,38 @@ func visit_inn(z: Zone) -> void:
 			message.emit("New quests on the notice board of %s" % z.town_name)
 	quests_changed.emit()
 	saved_point.emit()
+
+
+## A quest handed in (at the inn, or to a farmer): XP, money and an item.
+func _quest_reward(q: Dictionary, z: Zone) -> void:
+	var gained := Quests.reward_xp(q, stats.level)
+	var cash := Quests.reward_money(q)
+	money += cash
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	# A champion's bounty: a rare item (a quarter of the time epic); a hunt: uncommon (15% rare).
+	var rarity := ("epic" if rng.randf() < 0.25 else "rare") if q.has("champion") else ("rare" if rng.randf() < 0.15 else "uncommon")
+	if q.has("lair"):
+		rarity = "epic" if rng.randf() < 0.34 else "rare"
+	var item := Items.generate(int(q.level), rarity, cls, rng)
+	add_item(item)
+	var shown := int(gained * Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0))
+	message.emit("%s done: %d XP, %s, %s" % [q.title, shown, Items.money_text(cash), item.name])
+	Audio.sfx("level_up", -4.0)
+	_gain_xp(gained)
+
+
+## A farmer's quest handed in to them (Farm). False when the bags have no room for the reward
+## (it stays done until there is).
+func hand_in_farm(q: Dictionary, z: Zone) -> bool:
+	if bag.size() >= Items.BAG_SIZE:
+		message.emit("Your bags are full: make room for 1 more item to hand in your quest")
+		return false
+	quests.hand_in_farm(q)
+	_quest_reward(q, z)
+	quests_changed.emit()
+	saved_point.emit()
+	return true
 
 
 ## How far the camera may go back: a ray along the arm, short of the first rock or wall. The

@@ -20,10 +20,11 @@ const KINDS := {
 	},
 	"pig": {
 		# The farms' pigs (Farm, Spawner): like a wild boar, minding their own business until
-		# struck, then the whole pen comes for you (one group). No tusks, a little softer.
+		# struck; only the one struck fights back (loner: the pen roots on). Each has a name.
+		# No tusks, a little softer.
 		"name": "Pig", "types": ["Physical", "Nature"], "resistance": 5, "tier": "trash", "hp": 200, "attack": 8, "defense": 10,
 		"behavior": "defensive", "speed": 5.4, "swing": 2.4, "reach": 1.3, "radius": 0.45,
-		"model": "creature:res://assets/creatures/pig.glb", "fallback": "res://assets/creatures/boar.glb", "group": Vector2i(3, 5), "herd": true,
+		"model": "creature:res://assets/creatures/pig.glb", "fallback": "res://assets/creatures/boar.glb", "group": Vector2i(3, 5), "loner": true,
 		"abilities": [],
 	},
 	"goblin": {
