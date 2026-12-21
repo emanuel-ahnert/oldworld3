@@ -2954,6 +2954,45 @@ func _process(_dt: float) -> void:
 		if _frame == 150 and args.has("tanner-front"):
 			_bags.toggle()
 			player.cam_yaw = PI
+	if args.has("crafter-test") and player:
+		# Test: the hero by the start town's crafter --crafter-test T (blacksmith, leatherworker,
+		# tailor; facing him), money, the bags open; at frame 90 the --crafter-slot piece (chest)
+		# picked, at 120 reforged to --crafter-style (else its next look); "CRAFTER" before and
+		# after. --crafter-view: the bags shut at 150 and the camera on the workshop from the plaza.
+		var st: Settlement = zones.zone_at(player.global_position).settlement if zones.zone_at(player.global_position) else null
+		var cr: Dictionary = {}
+		if st:
+			for c: Dictionary in st.crafters:
+				if c.trade == String(args["crafter-test"]):
+					cr = c
+		if _frame == 40 and not cr.is_empty():
+			var cg := st.to_global(cr.at)
+			var c0 := st.to_global(Vector3.ZERO)
+			var out := Vector3(c0.x - cg.x, 0, c0.z - cg.z).normalized()
+			var tp := cg + out * 2.6
+			player.global_position = Vector3(tp.x, World.height_at(tp.x, tp.z) + 0.1, tp.z)
+			player.rotation.y = atan2(-(cg.x - tp.x), -(cg.z - tp.z))
+			player.cam_yaw = 0.0
+			player.money = 100000
+			print("CRAFTER %s %s at %s; all: %s" % [cr.trade, cr.name, cg.snapped(Vector3.ONE * 0.1), st.crafters.map(func(c): return "%s %s" % [c.trade, c.name])])
+		if _frame == 60:
+			_bags.toggle()
+		if _frame == 90:
+			_bags._cr_pick = player.equipped.get(String(args.get("crafter-slot", "chest")), {})
+			_bags._dirty = true
+			print("CRAFTER near '%s' (%s), %s look '%s' of %s, crafter %s, cost %d" % [player.near_crafter(), player.crafter_name, _bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick),
+				Items.looks(_bags._cr_pick).map(func(l): return l[0]), Items.crafter_for(_bags._cr_pick), Items.reforge_cost(_bags._cr_pick) if not _bags._cr_pick.is_empty() else -1])
+		if _frame == 120 and not _bags._cr_pick.is_empty():
+			var before := player.money
+			var lks := Items.looks(_bags._cr_pick).map(func(l): return String(l[0]))
+			var want := String(args.get("crafter-style", ""))
+			if want == "" and not lks.is_empty():
+				want = lks[(lks.find(Items.look(_bags._cr_pick)) + 1) % lks.size()]
+			player.reforge_item(_bags._cr_pick, want)
+			_bags._dirty = true
+			print("CRAFTER after: %s look '%s' style '%s' pattern '%s', paid %d" % [_bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick), _bags._cr_pick.get("style", ""), _bags._cr_pick.get("pattern", ""), before - player.money])
+		if _frame == 150 and args.has("crafter-view"):
+			_bags.toggle()
 	if args.has("wizard-test") and player:
 		# Test (with --enchant K, --pos by the start town's wizard): money, the bags open, at
 		# frame 100 the main weapon's enchantment drawn out.

@@ -305,6 +305,9 @@ var gambler_until := 0.0            ## near a town's gambler until then (Settlem
 var gambler_name := ""
 var tanner_until := 0.0             ## near a town's tanner until then (Settlement sets it)
 var tanner_name := ""
+var crafter_until := 0.0            ## near a town's crafter until then (Settlement sets these)
+var crafter_name := ""
+var crafter_trade := ""             ## blacksmith, leatherworker, tailor (Items.CRAFTS)
 var merchant_key := ""
 var merchant_name := ""              ## that merchant's zone (Quests.key_of)
 ## Each merchant has MERCHANT_POTIONS potions; bought out, his supply comes back POTION_RESTOCK
@@ -464,7 +467,6 @@ const MH_BELT := Color(0.2, 0.12, 0.06)
 const MH_PLAIN := [Color(0.62, 0.56, 0.45), Color(0.3, 0.25, 0.19), Color(0.22, 0.14, 0.08)]   ## shirt, trousers, shoes under nothing
 ## The rogue's defaults are black (belt, plain clothes, undyed leather headgear), as his leather.
 const MH_PLAIN_ROGUE := [Color(0.13, 0.12, 0.115), Color(0.085, 0.08, 0.075), Color(0.06, 0.055, 0.05)]
-const MH_HELMS := ["plate_head", "plate_head_barbute", "plate_head_kettle", "plate_head_nasal"]
 
 
 ## What the hero wears on the MakeHuman body (Humanoid.set_dress), from the equipped items:
@@ -577,8 +579,8 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 		"mail":
 			d["gear/mail_head"] = _mail_of(head)[0]
 		"plate":
-			# One of four helmets, by the item (a great helm, a barbute, a kettle hat, a conical).
-			d["gear/" + MH_HELMS[absi(hash(String(head.get("name", "")))) % MH_HELMS.size()]] = _plate_of(head)
+			# One of four helmets (Items.PLATE_HELMS), by its style, older ones by name.
+			d["gear/" + String(Items.PLATE_HELMS[Items.plate_helm(head)][2])] = _plate_of(head)
 	# The class's hairstyle and beard (HAIRSTYLES, HEADS), made for the MakeHuman head.
 	var hd: Array = HEADS.get(class_id, [])
 	var style := "wild" if d.has("gear/shaman_band") else String(HAIRSTYLES.get(class_id, "neat"))   # (the band over long wild hair, as painted)
@@ -4756,9 +4758,45 @@ func near_tanner() -> bool:
 	return Combatant.now() < tanner_until
 
 
-## By any of the town's vendors (merchant, gambler, tanner, wizard): each buys the hero's things.
+## By a town's blacksmith, leatherworker or tailor ("" none): who it is.
+func near_crafter() -> String:
+	return crafter_trade if Combatant.now() < crafter_until else ""
+
+
+## By any of the town's vendors (merchant, gambler, tanner, wizard, the crafters): each buys the
+## hero's things.
 func near_vendor() -> bool:
-	return near_merchant() or near_gambler() or near_tanner() or near_wizard()
+	return near_merchant() or near_gambler() or near_tanner() or near_wizard() or near_crafter() != ""
+
+
+## At a town's crafter: the armour piece `it` (worn or in the bags) reforged (retailored) to the
+## look `style` (one of Items.looks), for Items.reforge_cost; only by the crafter of its kind.
+func reforge_item(it: Dictionary, style: String) -> void:
+	var trade := near_crafter()
+	if trade == "" or Items.crafter_for(it) != trade or Items.look(it) == style:
+		return
+	var label := ""
+	for lk: Array in Items.looks(it):
+		if lk[0] == style:
+			label = lk[1]
+	if label == "":
+		return
+	var cost := Items.reforge_cost(it)
+	if money < cost:
+		npc_say(crafter_name, "That's %s, and you have %s" % [Items.money_text(cost), Items.money_text(money)])
+		return
+	money -= cost
+	var was := String(it.name)
+	Items.reforge(it, style)
+	var made := "retailored" if trade == "tailor" else ("recut" if trade == "leatherworker" else "reforged")
+	npc_say(crafter_name, ("Your %s, %s: %s (%s)" % [was, made, label.to_lower(), Items.money_text(cost)]) if was == String(it.name)
+		else ("Your %s, %s: now %s (%s)" % [was, made, String(it.name), Items.money_text(cost)]))
+	Audio.sfx("coins", -4.0)
+	if trade == "blacksmith":
+		Audio.sfx("hit_mace_metal1", -8.0)
+	apply_gear()
+	inventory_changed.emit()
+	saved_point.emit()
 
 
 ## At a town's tanner: the armour piece `it` (worn or in the bags) dyed `dye` (or given that

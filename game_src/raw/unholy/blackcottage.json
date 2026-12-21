@@ -1,0 +1,19 @@
+{
+  "job": "c3406514e3",
+  "files": [
+    "unholy/blackcottage.glb",
+    "unholy/blackcottage.preview.png",
+    "unholy/blackcottage.image.png"
+  ],
+  "seed": 2902,
+  "timings": {
+    "text-to-image": 32.9,
+    "check-image": 2.5,
+    "image-to-3d": 63.1,
+    "preview": 2.6,
+    "export-glb": 5.3,
+    "total": 106.4
+  },
+  "server_dir": "2026-12-21/211907-c3406514e3-3d-render-of-a-single-small-gothic-cotta",
+  "used_seed": 2902
+}

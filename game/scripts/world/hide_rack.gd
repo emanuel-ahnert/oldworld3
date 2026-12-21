@@ -35,7 +35,7 @@ func _make() -> void:
 	hide.set_shader_parameter("kind", 1)
 	hide.set_shader_parameter("tint", Color(0.5, 0.34, 0.2))
 	var mi := MeshInstance3D.new()
-	mi.mesh = _hide_mesh(0.62, 0.66)
+	mi.mesh = hide_mesh(0.62, 0.66)
 	mi.material_override = hide
 	mi.position = Vector3(0, 1.08, 0)
 	add_child(mi)
@@ -97,7 +97,7 @@ func _make() -> void:
 
 
 ## A hide's outline: an oval body pinched at the waist, a lobe at each corner (the legs).
-func _hide_mesh(w: float, h: float) -> ArrayMesh:
+static func hide_mesh(w: float, h: float) -> ArrayMesh:
 	var pts := PackedVector2Array()
 	var n := 48
 	for k in n:

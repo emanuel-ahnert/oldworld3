@@ -18,6 +18,7 @@ var chests: Array[Chest] = []
 var landmarks: Array[Vector3] = []   ## pyramid groups (Ancient Desert), zone-local
 var graveyards: Array[Vector3] = []  ## graveyards (Unholy lands), zone-local
 var farms: Array[Dictionary] = []     ## {pos, yaw}: farms (Farm), zone-local
+var ruins: Array[Dictionary] = []     ## {pos, yaw, model, size}: abandoned houses in the wild (Ruins), zone-local
 var dungeons: Array[Dictionary] = []  ## {kind, pos, yaw}: dungeon entrances (design/dungeons.md), zone-local
 var bare: Array[Vector2] = []         ## zone-local x, z kept free of grass and tufts (BARE_R m round): the golden figure
 const BARE_R := 0.8
@@ -97,9 +98,14 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	for dg in dungeons:
 		taken.append(dg.pos)
 	farms = Farm.spots(terrain, info, seed, taken)
+	for f in farms:
+		taken.append(f.pos)
+	ruins = Ruins.spots(terrain, info, seed, taken)
 	var clearings: Array[Vector3] = graveyards.duplicate()
 	for f in farms:
 		clearings.append_array(Farm.clearings(f))
+	for r in ruins:
+		clearings.append(r.pos)
 	for dg in dungeons:
 		clearings.append(dg.pos)
 		if Dungeon.in_graveyard(dg.kind):

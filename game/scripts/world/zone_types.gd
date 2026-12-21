@@ -119,7 +119,10 @@ const TYPES := {
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
 		"farms": 1, "enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
-		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crypt.glb", "res://assets/buildings/crooked.glb", "res://assets/buildings/chapel.glb", "res://assets/buildings/manor.glb"], "farmhouses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crooked.glb"],
+		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crooked.glb", "res://assets/buildings/chapel.glb", "res://assets/buildings/manor.glb",
+			"res://assets/buildings/darkhouse.glb", "res://assets/buildings/gableshouse.glb"], "farmhouses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crooked.glb"],
+		# The crypt is a tomb, not a home: out in the wild (Ruins).
+		"ruins": ["res://assets/buildings/crypt.glb"], "ruin_count": 3,
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
 		"fog": Color(0.34, 0.37, 0.33), "fog_density": 0.011, "fog_end": 170.0, "sun": Color(0.8, 0.88, 0.66), "sun_energy": 0.68, "frozen_lakes": false,
 		"sky": [Color(0.16, 0.12, 0.2), Color(0.36, 0.42, 0.3)],
@@ -146,9 +149,12 @@ const TYPES := {
 		"farms": 1, "enemies": {"necromancer": 8, "zombie": 12, "ghoul": 10, "skeleton": 12, "death_knight": 4, "abomination": 3},
 		"dungeons": ["necropolis"],     # design/dungeons.md: the vampires' Mausoleum is the Unholy lands' alone
 		"inn": "res://assets/buildings/necrotower.glb", "inn_size": 11.0,     # (a tower: narrow and tall)
-		"houses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/ruinhouse.glb", "res://assets/buildings/bonehut.glb",
-			"res://assets/buildings/plaguechapel.glb", "res://assets/buildings/bonehouse.glb", "res://assets/buildings/gothichouse.glb"],
-		"farmhouses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/ruinhouse.glb"],
+		"houses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/plaguechapel.glb", "res://assets/buildings/bonehouse.glb",
+			"res://assets/buildings/gothichouse.glb", "res://assets/buildings/apothecary.glb", "res://assets/buildings/plaguecottage.glb",
+			"res://assets/buildings/plaguetimber.glb"],
+		"farmhouses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/plaguecottage.glb", "res://assets/buildings/plaguetimber.glb"],
+		# The bone hut and the ruined cottage looked deserted in a town: out in the wild (Ruins).
+		"ruins": ["res://assets/buildings/ruinhouse.glb", "res://assets/buildings/bonehut.glb"], "ruin_count": 5,
 		"music": "unholy", "village_music": "chapel", "names": "unholy", "grime": 0.9,
 		"fog": Color(0.42, 0.44, 0.32), "fog_density": 0.012, "fog_end": 160.0, "sun": Color(0.86, 0.9, 0.6), "sun_energy": 0.62, "frozen_lakes": false,
 		"sky": [Color(0.22, 0.24, 0.16), Color(0.46, 0.48, 0.32)],

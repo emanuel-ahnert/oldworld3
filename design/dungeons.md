@@ -312,7 +312,9 @@
   model (its portal and the gaps between its towers showed through it), and **broad steps**
   (12 m wide, 0.2 m risers, cheek walls; as many as reach the ground) up to it, walkable (a
   slope collider over the steps' noses, flush with the podium: a lip either way stopped the
-  hero). Either side of the steps' foot a **colossal statue of the king** (5.6 m) on a
+  hero). On the landing five more steps (0.24 m risers) up to the threshold in the portal, a
+  block 1.2 m high under the model's slab, as wide as the slab runs (15.2 m, to the outer
+  pillars' bases). Either side of the steps' foot a **colossal statue of the king** (5.6 m) on a
   pedestal. The door at `NECRO_DOOR_Z` on the landing (`Graveyard.door_lift`/`door_z` place the
   entrance's mouth there; leaving puts the hero at `NECRO_OUT_Z` before the steps). Round it a
   **low wall of dark basalt** with a skull on every pillar, the gate a wide opening between two

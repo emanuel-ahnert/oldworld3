@@ -1,0 +1,19 @@
+{
+  "job": "d4ee0ffa76",
+  "files": [
+    "undead/cottage.glb",
+    "undead/cottage.preview.png",
+    "undead/cottage.image.png"
+  ],
+  "seed": 2303,
+  "timings": {
+    "text-to-image": 65.4,
+    "check-image": 4.8,
+    "image-to-3d": 77.9,
+    "preview": 1.3,
+    "export-glb": 8.9,
+    "total": 158.4
+  },
+  "server_dir": "2026-12-21/210346-d4ee0ffa76-3d-render-of-a-single-small-gloomy-stone",
+  "used_seed": 2304
+}

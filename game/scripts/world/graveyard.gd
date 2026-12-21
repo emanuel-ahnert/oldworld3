@@ -95,6 +95,8 @@ const NECRO_DEPTH := 1.193 * NECRO_W     ## (the model's depth: its width 1)
 const NECRO_BACK_Z := NECRO_FACADE_Z - NECRO_DEPTH
 const PODIUM_H := 1.6
 const THRESHOLD_H := 1.2                 ## m: the underside of the model's slab in its portal (at NECRO_W 32)
+const THRESHOLD_W := 15.2                ## m: the slab's width, to the outer pillars' bases (at NECRO_W 32)
+const THRESHOLD_STEPS := 5               ## rises up to it from the landing (its 2.2 m hold four treads)
 const PODIUM_LANDING := 2.2              ## m of landing before the facade
 const STEP_RISE := 0.2
 const STEP_TREAD := 0.42
@@ -284,9 +286,27 @@ func _palace(terrain: Terrain, center: Vector3, yaw: float, at: Callable) -> voi
 	# Under the threshold in the portal: the model's top step (a slab 1.15-1.28 m up, from the
 	# facade 4 m in, ~11 m wide between the pillars' bases), its steps dropped (palace_fix),
 	# hung in the air, no front under it. A block from the podium up to it.
+	# As wide as the slab runs, to the outer pillars' bases (11.6 m left it hanging beside them).
 	var th := THRESHOLD_H * NECRO_W / 32.0
-	_box(st, local.call(0.0, top + th * 0.5 - 0.05, NECRO_FACADE_Z - 2.0 + 0.02), Vector3(11.6, th + 0.1, 4.0), yaw)
-	box.call(Vector3(11.6, th, 4.0), Transform3D(basis, local.call(0.0, top + th * 0.5, NECRO_FACADE_Z - 2.0)))
+	var tw := THRESHOLD_W * NECRO_W / 32.0
+	_box(st, local.call(0.0, top + th * 0.5 - 0.05, NECRO_FACADE_Z - 2.0 + 0.02), Vector3(tw, th + 0.1, 4.0), yaw)
+	box.call(Vector3(tw, th, 4.0), Transform3D(basis, local.call(0.0, top + th * 0.5, NECRO_FACADE_Z - 2.0)))
+	# Steps up to it on the landing (a sheer 1.2 m looked no way in), the same width; a slope
+	# over their noses to walk on.
+	var trise := th / THRESHOLD_STEPS
+	for j in THRESHOLD_STEPS - 1:
+		var sh := th - (j + 1) * trise
+		var zf := NECRO_FACADE_Z + (j + 1) * STEP_TREAD
+		_box(st, local.call(0.0, top + sh * 0.5 - 0.05, (NECRO_FACADE_Z + zf) * 0.5 + 0.01), Vector3(tw, sh + 0.1, zf - NECRO_FACADE_Z), yaw)
+	var t_run := (THRESHOLD_STEPS - 1) * STEP_TREAD + 0.1
+	var t_top: Vector3 = local.call(0.0, top + th, NECRO_FACADE_Z)
+	var t_foot: Vector3 = local.call(0.0, top, NECRO_FACADE_Z + t_run)
+	var t_up := (t_top - t_foot).normalized()
+	var t_side := basis * Vector3.RIGHT
+	var t_n := t_side.cross(t_up).normalized()
+	if t_n.y < 0.0:
+		t_n = -t_n
+	box.call(Vector3(tw, 0.5, t_top.distance_to(t_foot)), Transform3D(Basis(t_side, t_n, t_side.cross(t_n)), (t_top + t_foot) * 0.5 - t_n * 0.25))
 	# The podium: under the whole building and the landing, down into the ground.
 	var pz0 := NECRO_BACK_Z - 0.7
 	var pz1 := NECRO_FACADE_Z + PODIUM_LANDING

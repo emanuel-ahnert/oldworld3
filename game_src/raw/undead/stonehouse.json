@@ -1,0 +1,19 @@
+{
+  "job": "8f20723939",
+  "files": [
+    "undead/stonehouse.glb",
+    "undead/stonehouse.preview.png",
+    "undead/stonehouse.image.png"
+  ],
+  "seed": 2301,
+  "timings": {
+    "text-to-image": 39.9,
+    "check-image": 2.6,
+    "image-to-3d": 118.5,
+    "preview": 6.3,
+    "export-glb": 10.3,
+    "total": 267.3
+  },
+  "server_dir": "2026-12-21/205714-8f20723939-3d-render-of-a-single-sturdy-house-of-gr",
+  "used_seed": 2301
+}

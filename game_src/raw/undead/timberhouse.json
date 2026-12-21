@@ -1,0 +1,19 @@
+{
+  "job": "0761881e13",
+  "files": [
+    "undead/timberhouse.glb",
+    "undead/timberhouse.preview.png",
+    "undead/timberhouse.image.png"
+  ],
+  "seed": 2302,
+  "timings": {
+    "text-to-image": 34.0,
+    "check-image": 2.4,
+    "image-to-3d": 77.5,
+    "preview": 2.7,
+    "export-glb": 6.2,
+    "total": 122.7
+  },
+  "server_dir": "2026-12-21/210142-0761881e13-3d-render-of-a-single-narrow-half-timber",
+  "used_seed": 2302
+}

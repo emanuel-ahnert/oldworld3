@@ -13,7 +13,7 @@ extends RefCounted
 const DOOR_HEIGHT := 2.3
 const DOOR_FIT := Vector2(0.65, 1.6)
 const DOOR := {
-	"adobe": 0.25, "awninghouse": 0.19, "bonehouse": 0.25, "chapel": 0.42, "cottage": 0.3, "crooked": 0.22,
+	"adobe": 0.25, "apothecary": 0.5, "darkhouse": 0.18, "gableshouse": 0.24, "plaguecottage": 0.27, "plaguetimber": 0.2, "awninghouse": 0.19, "bonehouse": 0.25, "chapel": 0.42, "cottage": 0.3, "crooked": 0.22,
 	"crypt": 0.52, "domehouse": 0.33, "egypthouse": 0.47, "egyptstone": 0.5, "farmtower": 0.19, "gothichouse": 0.19,
 	"granary": 0.21, "house1": 0.23, "house2": 0.24, "inn": 0.18, "logcabin": 0.22, "longhouse": 0.24, "manor": 0.22,
 	"mudhouse": 0.46, "necrotower": 0.42, "plaguechapel": 0.28, "plaguehouse": 0.26, "reedhut": 0.24, "roundhut": 0.36,

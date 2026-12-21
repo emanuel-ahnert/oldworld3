@@ -61,6 +61,12 @@ const TANNER_REACH := 5.0
 const RACK_AT := Vector3(-15.2, 0, 11.6)
 var tanner_name := ""
 var _at_tanner := false
+## The crafters (reforge armour: Player.reforge_item), each before a house of the town with the
+## things of the trade (Workshop): {trade, name, at (zone-local)}. The blacksmith takes the
+## smithy where the land has one.
+const CRAFTER_REACH := 4.5
+var crafters: Array[Dictionary] = []
+var _at_crafter := ""
 ## The grassland start town's gambler (in every other town a name drawn like the others').
 const GAMBLER_HOME_NAME := "Mirco Chudoba"
 var gambler_name := ""
@@ -201,10 +207,10 @@ func build(zone: Zone, seed: int) -> void:
 			if house == "":
 				continue
 			var yaw := atan2(p.x, p.z) + PI        # face the plaza
-			_place(house, terrain, p, size, yaw)
+			var hn := _place(house, terrain, p, size, yaw)
 			if OS.get_cmdline_user_args().has("--town-report"):
 				print("HOUSE %s %s (%.1f m) at %s: %.1f m clear of the road's edge" % [zone.type, house.get_file(), size, p.snapped(Vector3.ONE), terrain.road_distance(p.x, p.z) - size * 0.71 - Terrain.ROAD_WIDTH])   # test
-			spots.append([p, size])
+			spots.append([p, size, hn, yaw, house])
 			placed += 1
 	# The inn's notice board (quests) and the merchant's stall, on the plaza in front of the inn.
 	# The notice board, big and with its name over it: where the quests are.
@@ -277,6 +283,7 @@ func build(zone: Zone, seed: int) -> void:
 	tn.robed = zone.type in Villager.ROBED_LANDS
 	add_child(tn)
 	HideRack.build(self, terrain, RACK_AT, deg_to_rad(-55.0))
+	_build_crafters(zone, terrain, spots, seed)
 	Well.build(self, terrain, Vector3(6, 0, -6), 0.3)
 	Zone.breathe()
 	Waterfront.harbor(self, terrain, rng)          # (a harbour town's pier and boats)
@@ -305,6 +312,11 @@ func build(zone: Zone, seed: int) -> void:
 	for i in zone.graveyards.size():
 		Zone.breathe()
 		Graveyard.build(self, terrain, zone.graveyards[i], seed + 300 + i)
+	for r: Dictionary in zone.ruins:
+		# Abandoned houses out in the wild (Ruins).
+		_place(String(r.model), terrain, r.pos, Placement.door_fit(String(r.model), float(r.size)), float(r.yaw))
+		if OS.get_cmdline_user_args().has("--town-report"):
+			print("RUIN %s at %s" % [String(r.model).get_file(), (r.pos as Vector3).snapped(Vector3.ONE)])   # test
 	for i in zone.dungeons.size():
 		Zone.breathe()
 		if Dungeon.in_graveyard(zone.dungeons[i].kind):
@@ -334,6 +346,58 @@ func build(zone: Zone, seed: int) -> void:
 				_place(A + "sphinx.glb", terrain, c + fwd * (34.0 if tomb else 32.0) + side * (16.0 if tomb else 0.0), 10.0, yaw)
 			else:
 				_place(A + "statue.glb", terrain, c + fwd * 28.0, 5.0, yaw, true)
+
+
+func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> void:
+	var free: Array = spots.filter(func(sp): return sp[2] != null)
+	for trade: String in ["blacksmith", "leatherworker", "tailor"]:
+		Zone.breathe()
+		var at := Vector3.INF
+		var yaw := 0.0
+		var pick := -1
+		for i in free.size():
+			if trade == "blacksmith" and String(free[i][4]).get_file() == "smithy.glb":
+				pick = i
+		if pick < 0 and not free.is_empty():
+			pick = 0
+		if pick >= 0:
+			var sp: Array = free[pick]
+			free.remove_at(pick)
+			yaw = float(sp[3])
+			# In front of the house's door: its front (+Z of the model, toward the plaza) by its bounds.
+			var hn := sp[2] as Node3D
+			var box := Placement._aabb(hn)
+			var front := (box.end.z - box.get_center().z) * hn.scale.z + 0.3
+			at = Vector3(sp[0]) + Basis(Vector3.UP, yaw) * Vector3(0, 0, front)
+		else:
+			# (No house left for the trade: on the plaza's south side, clear of the roads.)
+			for k in 12:
+				var a := PI * 0.5 + TAU * (k + 0.5) / 12.0 * 0.5 + (0.0 if trade == "tailor" else 0.3)
+				var q := Vector3(sin(a) * 19.0, 0, -cos(a) * 19.0)
+				if terrain.road_distance(q.x, q.z) > Terrain.ROAD_WIDTH + 4.0 and crafters.all(func(cr): return (cr.at as Vector3).distance_to(q) > 9.0):
+					at = q
+					yaw = atan2(q.x, q.z) + PI
+					break
+			if at == Vector3.INF:
+				continue
+		var ws := Workshop.build(self, terrain, at, yaw, trade)
+		var crng := RandomNumberGenerator.new()
+		crng.seed = hash([seed, trade])
+		var names: Array = Villager.CRAFTER_NAMES[trade]
+		var nm := String(names[crng.randi() % names.size()])
+		var v := Villager.new()
+		v.title = nm
+		v.role = trade.capitalize()
+		v.look = Villager.CRAFTER_LOOKS[trade]
+		var cp := ws.crafter_pos()
+		var out := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1)
+		v.face = atan2(-out.x, -out.z)                 # facing out from the house (units face -Z)
+		v.setup(trade, cp, terrain, false, seed + 60 + crafters.size())
+		v.robed = zone.type in Villager.ROBED_LANDS
+		add_child(v)
+		crafters.append({"trade": trade, "name": nm, "at": cp})
+		if OS.get_cmdline_user_args().has("--town-report"):
+			print("CRAFTER %s %s at %s" % [trade, nm, cp.snapped(Vector3.ONE * 0.1)])   # test
 
 
 func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: float, by_height := false) -> Node3D:
@@ -388,6 +452,25 @@ const TANNER_SAYS := [
 	"Any hide, any cloth, any plate. Bring it here and it walks out looking new.",
 	"Blood stains? I've seen worse. I'll dye over them, no questions asked.",
 ]
+
+const CRAFTER_SAYS := {
+	"blacksmith": [
+		"Don't like the cut of your steel? I'll beat it into another shape. Same metal, same strength.",
+		"Skirt or no skirt on those legplates, helm or kettle hat: the anvil doesn't care. Bring them here.",
+		"Mail or plate, I'll reforge it to a new pattern. It'll guard you just as well, only look better doing it.",
+		"Mind the sparks. Now, what needs reshaping?",
+	],
+	"leatherworker": [
+		"A jerkin, a brigandine with rivets, a mantle over the shoulders: I can recut your leathers as you like.",
+		"Good hide keeps its strength, whatever the cut. Let me make it over for you.",
+		"Leather's patient. It'll take any shape you want, if you pay me to give it one.",
+	],
+	"tailor": [
+		"A robe, a tunic, a mantle or a sash? I'll retailor anything of cloth. Its virtues stay sewn in.",
+		"Cap or hood, it's all the same cloth to me. Tell me what you'd rather wear.",
+		"Darling, that cut does nothing for you. Let me fix it.",
+	],
+}
 
 
 func _process(_dt: float) -> void:
@@ -471,6 +554,18 @@ func _process(_dt: float) -> void:
 		p.tanner_until = Combatant.now() + 0.5
 		p.tanner_name = tanner_name
 	_at_tanner = near_tanner
+	var at_crafter := ""
+	for cr: Dictionary in crafters:
+		var cg := to_global(cr.at)
+		if Vector2(p.global_position.x - cg.x, p.global_position.z - cg.z).length() < CRAFTER_REACH:
+			at_crafter = cr.trade
+			if _at_crafter != cr.trade:
+				p.npc_say(cr.name, (CRAFTER_SAYS[cr.trade] as Array).pick_random())
+			p.crafter_until = Combatant.now() + 0.5
+			p.crafter_name = cr.name
+			p.crafter_trade = cr.trade
+			break
+	_at_crafter = at_crafter
 	if p.stats.in_combat():
 		return
 	for i in checkpoints.size():

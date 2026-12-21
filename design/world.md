@@ -275,6 +275,10 @@ dungeons, treasure.
   bush 15–55 m ahead of the camera, stare for under a second (sometimes blinking) and close;
   at most two at a time; never in a bush within 13 m of the hero, and open ones close at once
   when the hero comes that close. `--eyes` shows many, often (screenshots).
+- **Unholy towns:** a gothic house, a crooked house, a chapel, a manor, a half-timbered dark
+  house and an oxblood gables house round the plaza (game_src/batch29.sh). The crypt, a tomb and
+  no home, stands in the wild instead, three to a zone (`world/ruins.gd`, as the Undead lands'
+  wrecks).
 - **Undead lands (0.38):** the other face of the east: an eastern zone is the Unholy lands or
   the Undead lands, half and half, by smooth noise over the grid like the two deserts
   (`ZoneTypes.land_type_at`), so neighbours mostly share it. The necromancers' country, a plague
@@ -287,8 +291,12 @@ dungeons, treasure.
   spots of the upper crown (`Scatter._perches`; zone key `crows`, decoration only, no collision,
   drawn within 60 m). Among the bushes: pale fungus, bone piles, brown thickets and
   half-eaten bodies (`cadaver`). A pale yellow-green haze. Six graveyards, the
-  Mausoleum, one farm (rotten pumpkins). Plague houses, ruined cottages, bone huts, a rotten
-  chapel and a plague doctor's house round the plaza; the inn is a necromancer's black tower.
+  Mausoleum, one farm (rotten pumpkins). Plague houses, a rotten chapel, a plague doctor's
+  house, a gothic house, an apothecary, a thatched cottage and a grey-green timbered house
+  (recoloured from yellow, tools/pipeline/recolor.py) round the plaza; the inn is a
+  necromancer's black tower. The ruined cottage and the bone hut looked deserted in a town:
+  they stand in the wild instead (`world/ruins.gd`, info `ruins`, `ruin_count` 5), by a road
+  but away from it, the town, the graveyards, farms and dungeons, in a small clearing.
   The watch wear plague doctors' leather. Enemies (`EnemyData.UNDEAD`, with the Mausoleum's
   zombies and ghouls): **Necromancer** (elite caster in black and green robes, Life Drain from
   15 m; **Raise Dead**: two skeletons claw their way out of the ground between him and the hero,
@@ -324,6 +332,14 @@ dungeons, treasure.
 - **Village people:** a merchant at the stall, a wizard by the notice board (draws
   enchantments out into orbs, design/items.md 5) and two villagers walking over the plaza
   (`world/villager.gd`); they turn to face the hero.
+- **Crafters** (`Settlement._build_crafters`, `world/workshop.gd`): a blacksmith, a
+  leatherworker and a tailor, each at the door of one of the town's houses (the land's own; the
+  blacksmith takes the smithy where one stands), the house's front found from its bounds. The
+  trade's things stand beside the door, built in code: a stone forge with glowing coals under a
+  hood, bellows, an anvil on a stump, a quench barrel; a drying rack of hides, a workbench with a
+  rolled hide and straps, folded hides on a crate; a table of cloth bolts, a dress form, a line of
+  dyed cloth. A sign on a post with the trade's name. They reforge armour (design/items.md 4).
+  With no house left for one, the crafter stands on the plaza's south side, clear of the roads.
   In the Desert and the Ancient Desert all of them (and the farmers) wear white robes and
   white cloths over the head (`Villager.desert_dress`; the women's robe, head cloth and belt
   built with `MH_GEAR_ONLY=cloth_robe,cloth_head,belt` in tools/pipeline/mh_body.py).

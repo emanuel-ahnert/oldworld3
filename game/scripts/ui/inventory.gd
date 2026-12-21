@@ -38,6 +38,14 @@ var _tan_cost: Label
 var _tan_pick: Dictionary = {}       ## the piece chosen at the tanner (worn or in the bags)
 var _tan_part := "dye"               ## which of its parts is being dyed (Items.dye_parts): "dye", "dye2", "dye3"
 var _tan_parts: HBoxContainer
+var _cr_box: VBoxContainer           ## the crafter's (blacksmith, leatherworker, tailor): reforging
+var _cr_title: Label
+var _cr_hint: Label
+var _cr_list: VBoxContainer
+var _cr_looks: GridContainer
+var _cr_cost: Label
+var _cr_pick: Dictionary = {}
+var _cr_trade := ""
 var _gamble_list: VBoxContainer
 var _gamble_title: Label
 var _gamble: Array = []          ## the gambler's base items (Items.gamble_base), new each visit
@@ -175,6 +183,30 @@ func _ready() -> void:
 	_tan_swatches.add_theme_constant_override("v_separation", 6)
 	_tan_box.add_child(_tan_swatches)
 	_tan_box.visible = false
+
+	# The town's crafters, when near one: the armour of his trade worn and in the bags that has
+	# more than one look; one picked, its looks as buttons, and what it costs.
+	_cr_box = VBoxContainer.new()
+	row.add_child(_cr_box)
+	_cr_title = _title("Blacksmith")
+	_cr_box.add_child(_cr_title)
+	_cr_hint = _text(13)
+	_cr_hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
+	_cr_box.add_child(_cr_hint)
+	var cs := ScrollContainer.new()
+	cs.custom_minimum_size = Vector2(270, 300)
+	cs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_cr_box.add_child(cs)
+	_cr_list = VBoxContainer.new()
+	cs.add_child(_cr_list)
+	_cr_cost = _text(14)
+	_cr_box.add_child(_cr_cost)
+	_cr_looks = GridContainer.new()
+	_cr_looks.columns = 2
+	_cr_looks.add_theme_constant_override("h_separation", 6)
+	_cr_looks.add_theme_constant_override("v_separation", 6)
+	_cr_box.add_child(_cr_looks)
+	_cr_box.visible = false
 	visible = false
 
 
@@ -382,6 +414,82 @@ func _tanner_rebuild() -> void:
 		_tan_swatches.add_child(sw)
 
 
+## The crafter's panel: every piece of his trade with more than one look (worn first), the
+## picked one's looks as buttons, its own framed.
+func _crafter_rebuild() -> void:
+	for c in _cr_list.get_children():
+		c.queue_free()
+	for c in _cr_looks.get_children():
+		c.queue_free()
+	if _cr_trade == "":
+		return
+	var trade_name := _cr_trade.capitalize()
+	_cr_title.text = "%s <%s>" % [player.crafter_name, trade_name] if player.crafter_name != "" else trade_name
+	_cr_hint.text = "Pick a piece, then its new %s." % ("cut" if _cr_trade == "tailor" else "shape")
+	var pieces := []
+	for slot in Items.ARMOR_SLOTS:
+		if Items.crafter_for(player.equipped.get(slot, {})) == _cr_trade:
+			pieces.append(player.equipped[slot])
+	for it in player.bag:
+		if Items.crafter_for(it) == _cr_trade:
+			pieces.append(it)
+	if not pieces.any(func(it): return is_same(it, _cr_pick)):
+		_cr_pick = {}
+	for it: Dictionary in pieces:
+		var worn := player.equipped.values().any(func(e): return is_same(e, it))
+		var now := ""
+		for lk: Array in Items.looks(it):
+			if lk[0] == Items.look(it):
+				now = lk[1]
+		var b := _item_button(it, 260, "%s%s\n%s" % [it.name, "  (worn)" if worn else "", now])
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if is_same(it, _cr_pick):
+			var sel := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sel.border_color = Color(0.95, 0.8, 0.45)
+			sel.set_border_width_all(2)
+			b.add_theme_stylebox_override("normal", sel)
+		b.pressed.connect(func():
+			_cr_pick = it
+			_dirty = true)
+		_cr_list.add_child(b)
+	if pieces.is_empty():
+		var none := _text(14)
+		none.text = {"blacksmith": "No mail or plate he could reforge.", "leatherworker": "No leather he could recut.",
+			"tailor": "No cloth he could retailor."}.get(_cr_trade, "Nothing to rework.")
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.custom_minimum_size.x = 260
+		_cr_list.add_child(none)
+	if _cr_pick.is_empty():
+		_cr_cost.text = ""
+		return
+	var cost := Items.reforge_cost(_cr_pick)
+	_cr_cost.text = "%s: %s" % [_cr_pick.name, Items.money_text(cost)]
+	_cr_cost.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7) if player.money >= cost else Color(0.6, 0.5, 0.45))
+	var current := Items.look(_cr_pick)
+	for lk: Array in Items.looks(_cr_pick):
+		var lb := Button.new()
+		lb.text = lk[1]
+		lb.custom_minimum_size = Vector2(127, 34)
+		lb.focus_mode = Control.FOCUS_NONE
+		lb.add_theme_font_size_override("font_size", 13)
+		if lk[0] == current:
+			var sel := (lb.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sel.border_color = Color(0.95, 0.8, 0.45)
+			sel.set_border_width_all(2)
+			for st: String in ["normal", "hover", "pressed", "disabled"]:
+				lb.add_theme_stylebox_override(st, sel)
+			lb.disabled = true
+			lb.add_theme_color_override("font_disabled_color", Color(0.95, 0.85, 0.6))
+		elif player.money < cost:
+			lb.add_theme_color_override("font_color", Color(0.6, 0.5, 0.45))
+		var pick := _cr_pick
+		var style: String = lk[0]
+		lb.pressed.connect(func():
+			player.reforge_item(pick, style)
+			_dirty = true)
+		_cr_looks.add_child(lb)
+
+
 func _item_button(item: Dictionary, width: float, text: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(width, 46)
@@ -460,6 +568,12 @@ func _process(_dt: float) -> void:
 	if tan_open != _tan_box.visible:
 		_tan_box.visible = tan_open
 		_tan_pick = {}
+		_dirty = true
+	var trade := player.near_crafter()
+	if (trade != "") != _cr_box.visible or trade != _cr_trade:
+		_cr_box.visible = trade != ""
+		_cr_trade = trade
+		_cr_pick = {}
 		_dirty = true
 	if _dirty:
 		_dirty = false
@@ -648,6 +762,7 @@ func _rebuild() -> void:
 		_wiz_list.add_child(none)
 
 	_tanner_rebuild()
+	_crafter_rebuild()
 
 	_gamble_title.text = "%s <Gambler>" % player.gambler_name if player.gambler_name != "" else "Gambler"
 	for c in _gamble_list.get_children():

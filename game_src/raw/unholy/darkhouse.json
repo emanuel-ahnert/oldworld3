@@ -1,0 +1,19 @@
+{
+  "job": "68c194bd99",
+  "files": [
+    "unholy/darkhouse.glb",
+    "unholy/darkhouse.preview.png",
+    "unholy/darkhouse.image.png"
+  ],
+  "seed": 2901,
+  "timings": {
+    "text-to-image": 32.7,
+    "check-image": 2.5,
+    "image-to-3d": 127.5,
+    "preview": 1.4,
+    "export-glb": 11.5,
+    "total": 175.6
+  },
+  "server_dir": "2026-12-21/211610-68c194bd99-3d-render-of-a-single-gothic-townhouse-o",
+  "used_seed": 2901
+}

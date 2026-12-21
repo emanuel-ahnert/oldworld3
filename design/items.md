@@ -81,7 +81,7 @@ potion, 70% an item with elite odds at the zone's top level. Opened chests are s
 Every inn has a merchant, his name over his head (`Villager.MERCHANT_NAMES`): within 5 m of him
 the bags window shows his goods
 (potions, six commons for the class at the hero's level, sometimes an uncommon; restocked on
-every visit). Click to buy; right-click a bag item to sell (at every vendor: the merchant, the gambler, the tanner and the wizard all buy, at the same price: `Player.near_vendor`). Each merchant has only 2 potions
+every visit). Click to buy; right-click a bag item to sell (at every vendor: the merchant, the gambler, the tanner, the wizard and the crafters all buy, at the same price: `Player.near_vendor`). Each merchant has only 2 potions
 (`Player.MERCHANT_POTIONS`); bought out, his supply comes back 20 minutes (real time, saved)
 after the first of them was sold.
 
@@ -102,6 +102,18 @@ piece of several colours is dyed one part at a time (`Items.dye_parts`, the part
 framed in gold): a robe or tunic, then its belt on its own (`dye3`); a mantled or sashed robe's
 mantle or sash, handwraps' trim, a pattern's second colour (`dye2`). A part not dyed on its own
 keeps what the main dye gives it (its second colour; the belt that, darker).
+
+**The crafters** (`Player.reforge_item`, the bags' crafter panel; design/world.md 7): the
+blacksmith (mail, plate), the leatherworker (leather) and the tailor (cloth) make a piece over
+in another look of its own slot and armour type (`Items.looks`), for `Items.reforge_cost` (twice
+the Tanner's price). Its stats, dye and pattern stay; what a class can wear stays as it was.
+- Chests: their cuts (`CHEST_STYLES`; a brigandine gets its rivets, a jerkin made of one loses
+  them). The name follows the cut (a Robe made a Tunic).
+- Cloth headgear: cap or hood (the name follows). Plate helmets: great helm, barbute, kettle hat,
+  nasal helm (`Items.PLATE_HELMS`; older ones by their name, as before). Plate legs: skirted or
+  cuisses.
+- Pieces with a single look (gloves, boots, mail and leather headgear, the classes' own
+  headgear) are not offered.
 
 ## 5. Enchantments
 

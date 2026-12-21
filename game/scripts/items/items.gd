@@ -544,6 +544,97 @@ static func cloth_style(item: Dictionary) -> String:
 	return "hood" if hash(String(item.get("name", ""))) % 4 == 0 else "jellycap"
 
 
+## The crafters by the houses of a settlement (Settlement): who reforges what, and the looks a
+## piece can be reforged to. Only looks of the same slot and armour type: a blacksmith makes a
+## skirted legplate one with cuisses, never cloth of it, so what a class can wear stays as it was.
+## The classes' own headgear keeps its looks.
+const CRAFTS := {"blacksmith": ["mail", "plate"], "leatherworker": ["leather"], "tailor": ["cloth"]}
+## Plate helmets: [style, label, the MakeHuman gear piece]; older ones by their name (plate_helm).
+const PLATE_HELMS := [["great", "Great Helm", "plate_head"], ["barbute", "Barbute", "plate_head_barbute"],
+	["kettle", "Kettle Hat", "plate_head_kettle"], ["nasal", "Nasal Helm", "plate_head_nasal"]]
+const CLOTH_HEADS := [["jellycap", "Cap"], ["hood", "Hood"]]
+const PLATE_LEGS := [["skirted", "Skirted"], ["cuisses", "Cuisses"]]
+## Labels where a cut's noun says too little (both mail cuts are Hauberks).
+const LOOK_LABELS := {"scale": "Scale Hauberk", "hauberk": "Ring Hauberk", "full": "Full Plate", "robe": "Long Robe"}
+
+
+## The looks `item` can be reforged to, [[style, label], ...] ([] for one with a single look).
+static func looks(item: Dictionary) -> Array:
+	if item.is_empty() or item.has("class") or not dyeable(item):
+		return []
+	var kind := String(item.kind)
+	var out: Array = []
+	match String(item.slot):
+		"chest":
+			for st: Array in CHEST_STYLES.get(kind, []):
+				out.append([st[0], LOOK_LABELS.get(st[0], st[1])])
+		"head":
+			out = CLOTH_HEADS if kind == "cloth" else (PLATE_HELMS.map(func(h): return [h[0], h[1]]) if kind == "plate" else [])
+		"legs":
+			out = PLATE_LEGS if kind == "plate" else []
+	return out if out.size() > 1 else []
+
+
+## The look `item` has now (one of looks()), "" for a piece with a single look.
+static func look(item: Dictionary) -> String:
+	var kind := String(item.get("kind", ""))
+	match String(item.get("slot", "")):
+		"chest":
+			return chest_style(item)
+		"head":
+			if kind == "cloth":
+				return cloth_style(item)
+			if kind == "plate" and not item.has("class"):
+				return String(PLATE_HELMS[plate_helm(item)][0])
+		"legs":
+			if kind == "plate":
+				return String(item.get("style", "skirted"))
+	return ""
+
+
+## A plate helmet's index in PLATE_HELMS: its style, else (found before helmets had one) by name.
+static func plate_helm(item: Dictionary) -> int:
+	for i in PLATE_HELMS.size():
+		if PLATE_HELMS[i][0] == String(item.get("style", "")):
+			return i
+	return absi(hash(String(item.get("name", "")))) % PLATE_HELMS.size()
+
+
+## Which crafter reforges `item` ("" none).
+static func crafter_for(item: Dictionary) -> String:
+	if looks(item).is_empty():
+		return ""
+	for c: String in CRAFTS:
+		if String(item.kind) in CRAFTS[c]:
+			return c
+	return ""
+
+
+## Twice the Tanner's price: the piece is made over.
+static func reforge_cost(item: Dictionary) -> int:
+	return 2 * dye_cost(item)
+
+
+## `item` made over in the look `style`; its stats, dye and pattern stay (a brigandine's rivets
+## come and go with it). Its name follows the look where the name says it (a Robe made a Tunic,
+## a Hood a Cap).
+static func reforge(item: Dictionary, style: String) -> void:
+	match String(item.slot):
+		"chest":
+			var was := chest_style(item)
+			restyle(item, style)
+			if style == "brigandine":
+				item["pattern"] = "studded"
+			elif was == "brigandine" and String(item.get("pattern", "")) == "studded":
+				item.erase("pattern")
+		"head":
+			item["style"] = style
+			if String(item.kind) == "cloth":
+				item.name = String(item.name).replace("Hood", "Cap") if style == "jellycap" else String(item.name).replace("Cap", "Hood")
+		_:
+			item["style"] = style
+
+
 ## A cloth or leather head item's colors as [Color, Color]; [] when it has none (cloth takes the
 ## robe's, leather is plain brown).
 static func cloth_colors(item: Dictionary) -> Array:
