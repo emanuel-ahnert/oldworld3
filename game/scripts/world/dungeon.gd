@@ -15,13 +15,27 @@ const WALL_H := 3.6            ## m: where the walls end and the vault begins
 const LEAN := 0.9              ## m the walls lean in at the top
 const ROWS := 8                ## wall rows from the floor to the top
 const TUNNEL_R := 2.4          ## m: half a tunnel's width
-const ENTRY_R := 2.2           ## m: half the mouth's width (the daylight arch and the gate fit it)
+const ENTRY_R := 2.2           ## m: half the mouth's width (the daylight and the gate fit it)
 const ENTRY_WIDE_R := 3.6      ## half the entry tunnel's width past the mouth: room to back off and kite
 const HUB_R := 7.0
 const BOSS_R := 6.2
 const ENTRY := 18.0            ## m from the daylight to the cave (was 14: more safe room)
 const SPAWN := Vector3(0, 0.1, -2.5)
 const EXIT_Z := 1.3            ## local z past which (toward the daylight) the hero leaves
+const DOOR_Z := 2.0            ## local z where the way in ends: a built dungeon's doorway (its front), a cave's daylight
+const DOOR_DEPTH := 0.5        ## m: the doorway's wall, thick
+## The doorway out of a built dungeon (_build_way_out): [shape, half its width, where its arch
+## springs (a lintel's height)], the shape of the way in outside: "pointed" as the mausoleum's
+## doors and the Necropolis's portal, "flat" as the pyramid's gateway and the Labyrinth's ruined
+## doorway, "horseshoe" as the Sunken Palace's gatehouse. The caves have none: the tunnel just
+## ends.
+const DOORS := {
+	"mausoleum": ["pointed", 1.25, 2.4],
+	"necropolis": ["pointed", 1.5, 3.6],
+	"pyramid": ["flat", 1.15, 3.0],
+	"sunken_palace": ["horseshoe", 1.25, 2.3],
+	"labyrinth": ["flat", 1.2, 2.8],
+}
 
 const KINDS := {
 	"goblin_lair": {
@@ -217,6 +231,7 @@ var _lean := LEAN
 var _wall_noise := 0.5
 var _bump_amp := 0.55
 var _exit_hint := 0.0
+var door: Array = []             ## the kind's doorway out (DOORS), [] in a cave
 
 
 ## The zone's dungeons: for each kind its zone type has (info.dungeons), a spot 150-350 m from
@@ -266,7 +281,24 @@ static func seed_of(z: Zone, i: int, p_round: int) -> int:
 ## caves as circles (the hub first, then the boss chambers in tunnel order, then the side
 ## chambers). Bigger with the zone's difficulty (`diff`): longer ways, more of them, and more
 ## side chambers and dead-end grottos off them.
+## Now and then (LIBRARY_CHANCE, its own roll: the rest of the layout as without it) one room
+## more: a little library off a room, its bookshelf holding a book for a town's wizard
+## (BookShelf; the plan's "library", also among its caves).
 static func plan_of(seed: int, p_kind := "goblin_lair", diff := 1) -> Dictionary:
+	var p := _plan_of(seed, p_kind, diff)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "library"])
+	if rng.randf() < LIBRARY_CHANCE or OS.get_cmdline_user_args().has("--library"):      # (test: always)
+		if p.get("maze", false):
+			_maze_library(p, rng)
+		elif p.get("box", false):
+			_necro_library(p, rng, size_of(diff))
+		else:
+			_cave_library(p, rng, size_of(diff), bool(KINDS.get(p_kind, {}).get("straight", false)))
+	return p
+
+
+static func _plan_of(seed: int, p_kind: String, diff: int) -> Dictionary:
 	var straight := bool(KINDS.get(p_kind, {}).get("straight", false))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -284,6 +316,108 @@ static func plan_of(seed: int, p_kind := "goblin_lair", diff := 1) -> Dictionary
 		if not p.is_empty():
 			return p
 	return _try_plan(rng, 2, true, straight, size, diff)
+
+
+const LIBRARY_CHANCE := 0.3
+const LIBRARY_R := 4.3            ## m: the library's radius (a cave's; the Necropolis: NECRO_VAULT)
+
+
+## The library off a cave plan: a tunnel from one of its rooms (any way out that keeps clear of
+## the rest) to a small round room at its end. Left out when none fits.
+static func _cave_library(p: Dictionary, rng: RandomNumberGenerator, size: float, straight: bool) -> void:
+	var dense: Array = (p.tunnels as Array).map(func(t): return _densify(t.pts))
+	var caves: Array = p.caves
+	for attempt in 200:
+		var ci := rng.randi() % caves.size()
+		var pc: Dictionary = caves[ci]
+		var hd := rng.randf() * TAU
+		var w := _walk(rng, (pc.c as Vector2) + _dir(hd) * (float(pc.r) - 1.0), hd, rng.randf_range(10.0, 15.0) * size, straight)
+		var room: Vector2 = (w.pts as Array).back() + _dir(w.hd) * (LIBRARY_R - 1.0)
+		var mine := _densify(w.pts)
+		var others: Array = []
+		for k in caves.size():
+			if k != ci:
+				others.append(caves[k])
+		if not _clear_of(mine, dense, others):
+			continue
+		if mine.slice(4).any(func(m: Vector2) -> bool: return m.distance_to(pc.c) < float(pc.r) + TUNNEL_R):
+			continue                     # (curling back into its room)
+		if not _cave_clear(room, LIBRARY_R, dense, caves):
+			continue
+		p.tunnels.append({"pts": w.pts, "r": w.r})
+		p.library = {"c": room, "r": LIBRARY_R, "dir": _dir(w.hd), "library": true}
+		caves.append(p.library)
+		return
+
+
+## The Necropolis's: a gallery out of a hall's side to a small hall (a burial vault's size).
+static func _necro_library(p: Dictionary, rng: RandomNumberGenerator, size: float) -> void:
+	var taken: Array = []
+	var tunnels: Array = p.tunnels
+	for ti in tunnels.size():
+		var t: Dictionary = tunnels[ti]
+		for i in (t.pts as Array).size() - 1:
+			taken.append([_leg_rect(t.pts[i], t.pts[i + 1], maxf(float(t.r[i]), float(t.r[i + 1]))), 100 + ti])
+	var caves: Array = p.caves
+	for ci in caves.size():
+		var c: Dictionary = caves[ci]
+		taken.append([_hall_rect(c.c, c.half, c.dir), ci])
+	for attempt in 120:
+		var ci := rng.randi() % caves.size()
+		var c: Dictionary = caves[ci]
+		var d: Vector2 = c.dir
+		var sg := 1 if rng.randf() < 0.5 else -1
+		var across := _turn(d, sg)
+		var start: Vector2 = (c.c as Vector2) + across * (float(c.half.x) - 0.6) + d * rng.randf_range(-1.0, 1.0) * maxf(0.0, float(c.half.y) - 3.5)
+		var legs: Array = [rng.randf_range(7.0, 11.0) * size]
+		if rng.randf() < 0.5:
+			legs.append(rng.randf_range(6.0, 10.0) * size)
+		var w := _necro_way(start, across, legs, 1 if rng.randf() < 0.5 else -1, NECRO_VAULT, taken, ci, false)
+		if w.is_empty():
+			continue
+		tunnels.append(w.tunnel)
+		p.library = (w.hall as Dictionary).merged({"library": true})
+		caves.append(p.library)
+		return
+
+
+## The Labyrinth's: a chamber off an edge cell (as the Minotaurs' are), clear of theirs and
+## of the way in.
+static func _maze_library(p: Dictionary, rng: RandomNumberGenerator) -> void:
+	var nodes: Array = p.nodes
+	var n := MAZE_W * MAZE_H
+	var cand: Array = []
+	for i in n:
+		var x := i % MAZE_W
+		var y := i / MAZE_W
+		if y == MAZE_H - 1:
+			cand.append([i, Vector2(0, -1)])
+		if x == 0:
+			cand.append([i, Vector2(-1, 0)])
+		if x == MAZE_W - 1:
+			cand.append([i, Vector2(1, 0)])
+		if y == 0 and absi(x - int(p.start)) >= 2:
+			cand.append([i, Vector2(0, 1)])
+	for k in range(cand.size() - 1, 0, -1):          # (shuffled by the seed)
+		var j := rng.randi() % (k + 1)
+		var tmp = cand[k]
+		cand[k] = cand[j]
+		cand[j] = tmp
+	var off := MAZE_C * 0.5 + 2.5 + LIBRARY_R
+	for pick in cand:
+		var i: int = pick[0]
+		var out: Vector2 = pick[1]
+		var c: Vector2 = nodes[i] + out * off
+		if (p.caves as Array).any(func(o): return c.distance_to(o.c) < LIBRARY_R + float(o.r) + 5.0):
+			continue
+		if absf(c.x) < LIBRARY_R + 4.0 and c.y > (p.caves[0].c as Vector2).y:
+			continue                     # (by the way in)
+		var node := nodes.size()
+		nodes.append(c)
+		p.tunnels.append({"pts": [nodes[i], c], "r": [MAZE_R, MAZE_R], "nodes": [i, node]})
+		p.library = {"c": c, "r": LIBRARY_R, "dir": out, "node": node, "cell": i, "library": true}
+		p.caves.append(p.library)
+		return
 
 
 ## How much longer a dungeon's ways are at difficulty `diff` (1 at the first zone, at most 2).
@@ -764,6 +898,7 @@ func setup(p_zone: Zone, p_index: int) -> void:
 	_palace = bool(k.get("palace", false))
 	_maze = bool(k.get("maze", false))
 	_halls = bool(k.get("halls", false))
+	door = DOORS.get(kind, [])
 	_style = "tomb" if _tomb else ("palace" if _palace else ("maze" if _maze else ("ice" if _ice else ("necro" if kind == "necropolis" else ("crypt" if _stone else "")))))
 	var upright := _tomb or _palace or _maze
 	_lean = 0.0 if upright else (0.35 if _stone else LEAN)
@@ -856,6 +991,7 @@ func build() -> void:
 	_build_light()
 	_build_props()
 	_build_monsters()
+	_build_library()
 	if _maze:
 		_node_reach.resize(plan.nodes.size())
 		_node_reach.fill(5.0)
@@ -1631,47 +1767,93 @@ func _build_light() -> void:
 		for k in n:
 			var a := TAU * (k + 0.5) / n + (0.3 if ci == 0 else 0.0)
 			_wall_torch(c.c, Vector2(cos(a), sin(a)), float(c.r) + 2.0)
-	# The daylight at the start, where the hero came in (and leaves): an arched opening glowing
-	# with the sky and the sunlit land outside (a soft white blob looked like fog), beams of
-	# light falling in through it, the rock round it lit.
+	_build_way_out()
+
+
+## The way out at the start, where the hero came in (and leaves). A built dungeon's way ends in
+## a wall at DOOR_Z with a doorway in it (the kind's shape: DOORS), a cave's tunnel just ends;
+## behind the doorway, or right across the tunnel, a pane of daylight (the sky, the sunlit land
+## outside), opaque and much bigger than the opening, so the doorway or the rock round it is its
+## frame (a soft sprite floated in front of the tunnel's rounded end, rock all round it); beams
+## of light falling in through it; the floor and the walls before it lit.
+func _build_way_out() -> void:
+	var at_mouth := Vector2(0, DOOR_Z)
+	var d0 := sdf(at_mouth)
+	# The tunnel's width and height where it ends (the field's: the noise moves the walls).
+	var half := 0.0
+	for s in [-1.0, 1.0]:
+		var x := 0.0
+		while x < 7.0 and sdf(Vector2(s * x, DOOR_Z)) < 0.0:
+			x += 0.1
+		half = maxf(half, x)
+	var top := _ceil_y(at_mouth, d0)
+	var open := Vector2(half * 2.0, top)        # the opening (a cave's: the tunnel's)
+	var pane_z := DOOR_Z
+	var light_at := Vector3(0, 2.4, 1.2)
+	if door.size() > 0:
+		var outline := _door_outline(String(door[0]), float(door[1]), float(door[2]))
+		var widest := 0.0
+		for v in outline:
+			widest = maxf(widest, -v.x)
+		open = Vector2(widest * 2.0, outline[outline.size() - 1].y)
+		_build_door(outline, half + 1.5, top + 0.6)
+		pane_z = DOOR_Z + DOOR_DEPTH - 0.01       # (just inside the reveals: no gap round it)
+		# In the doorway: it lights the floor, the walls and the reveals before it, not the
+		# door's wall (that faces away from it, dark against the light).
+		light_at = Vector3(0, minf(2.4, open.y - 0.5), DOOR_Z + DOOR_DEPTH * 0.5)
 	var day := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(4.6, 4.0)
+	var pane := Vector2(open.x + 5.0, open.y + 3.0)
+	q.size = pane
+	q.center_offset = Vector3(0, pane.y * 0.5 - 1.0, 0)     # (from 1 m under the floor up)
 	day.mesh = q
 	var dm := ShaderMaterial.new()
 	dm.shader = load("res://shaders/daylight.gdshader")
+	dm.set_shader_parameter("open_size", open)
 	# The zone outside, blurred, in the glow (tools/dungeon_outside.sh makes the pictures).
-	var outside := "res://assets/dungeon/outside_%s.png" % (zone.type if zone else "grassland")
-	if ResourceLoader.exists(outside):
-		dm.set_shader_parameter("outside_tex", load(outside))
+	var outside_pic := "res://assets/dungeon/outside_%s.png" % (zone.type if zone else "grassland")
+	if ResourceLoader.exists(outside_pic):
+		dm.set_shader_parameter("outside_tex", load(outside_pic))
 		dm.set_shader_parameter("has_outside", 1.0)
 	day.material_override = dm
 	day.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	day.position = Vector3(0, 1.9, 2.75)
+	day.position = Vector3(0, 0, pane_z)
 	day.rotation.y = PI                  # facing -Z, into the lair
 	add_child(day)
+	# The beams: from high in the opening down onto the floor some 5 m in.
 	var bm := ShaderMaterial.new()
 	bm.shader = load("res://shaders/light_beam.gdshader")
+	var k := clampf(open.x * 0.5 / ENTRY_R, 0.5, 1.0)
+	var beam_y := clampf(open.y * 0.65, 2.2, 3.6)
 	for b in [[-0.9, -0.6, 1.0], [0.3, 0.4, 1.3], [1.1, 1.3, 0.8]]:
-		var top := Vector3(float(b[0]), 3.0, 2.5)
-		var end := Vector3(float(b[1]), 0.05, -3.2)
-		var y := (top - end).normalized()
+		var top_at := Vector3(float(b[0]) * k, beam_y, pane_z - 0.15)
+		var end := Vector3(float(b[1]), 0.05, DOOR_Z - 5.2)
+		var y := (top_at - end).normalized()
 		var x1 := (Vector3.RIGHT - y * y.dot(Vector3.RIGHT)).normalized()
 		for x: Vector3 in [x1, y.cross(x1)]:
 			var beam := MeshInstance3D.new()
 			var bq := QuadMesh.new()
-			bq.size = Vector2(float(b[2]), top.distance_to(end))
+			bq.size = Vector2(float(b[2]) * k, top_at.distance_to(end))
 			beam.mesh = bq
 			beam.material_override = bm
 			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			beam.transform = Transform3D(Basis(x, y, x.cross(y)), (top + end) * 0.5)
+			beam.transform = Transform3D(Basis(x, y, x.cross(y)), (top_at + end) * 0.5)
 			add_child(beam)
 	var dl := OmniLight3D.new()
 	dl.light_color = Color(0.86, 0.9, 1.0)
 	dl.light_energy = 3.6
 	dl.omni_range = 13.0
-	dl.position = Vector3(0, 2.4, 1.2)
+	dl.position = light_at
 	add_child(dl)
+	if door.size() > 0:
+		# The daylight thrown back off the floor onto the doorway's wall (without it the wall
+		# stood black round the light, its stones lost: the Mausoleum's, the Necropolis's).
+		var fill := OmniLight3D.new()
+		fill.light_color = Color(0.86, 0.9, 1.0)
+		fill.light_energy = 0.9
+		fill.omni_range = 6.0
+		fill.position = Vector3(0, 2.0, DOOR_Z - 1.8)
+		add_child(fill)
 	# An unseen wall in front of the light: leaving is refused in combat, and the hero then
 	# walked through the glow into the rock behind it. (The zone border's layer: it stops the
 	# hero and the monsters, not the camera.)
@@ -1685,6 +1867,106 @@ func _build_light() -> void:
 	gate.add_child(gs)
 	gate.position = Vector3(0, 2.5, 2.1)
 	add_child(gate)
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("WAY OUT %s: tunnel %.1f wide, %.1f high; opening %.1f x %.1f, daylight at z %.2f" % [kind, half * 2.0, top, open.x, open.y, pane_z])      # test
+
+
+## The doorway's left half (x <= 0) in the wall across the way's end: from its jamb's foot
+## (under the floor) up to its top in the middle. shape: DOORS.
+static func _door_outline(shape: String, w: float, spring: float) -> PackedVector2Array:
+	var out := PackedVector2Array([Vector2(-w, -0.3), Vector2(-w, spring)])
+	match shape:
+		"pointed":
+			# Each side an arc round a centre on the far side of the middle (0.3 w past it):
+			# they meet in a point 1.26 w over the spring.
+			var c := Vector2(0.3 * w, spring)
+			var r := 1.3 * w
+			var a1 := acos(-c.x / r)
+			for i in range(1, 11):
+				var a := lerpf(PI, a1, i / 10.0)
+				out.append(c + Vector2(cos(a), sin(a)) * r)
+		"horseshoe":
+			# A circle a little wider than the jambs, its middle over their tops: the arch swells
+			# out past them before it closes.
+			var r := 1.15 * w
+			var cy := spring + sqrt(r * r - w * w)
+			var a0 := atan2(spring - cy, -w) + TAU
+			for i in range(1, 15):
+				var a := lerpf(a0, PI * 0.5, i / 14.0)
+				out.append(Vector2(r * cos(a), cy + r * sin(a)))
+		_:
+			out.append(Vector2(0, spring))          # "flat": under a lintel
+	return out
+
+
+## The wall across the way's end (the walls' own stone, DOOR_DEPTH thick, half_w to each side
+## and up to `height`, into the rock all round) with the doorway through it (`left`: its left
+## half, _door_outline). Only its front and the doorway's sides (no one sees its back: the
+## daylight fills the doorway behind them, and the camera stays in front: behind_door).
+func _build_door(left: PackedVector2Array, half_w: float, height: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z0 := DOOR_Z
+	var z1 := DOOR_Z + DOOR_DEPTH
+	var front := Vector3(0, 0, -1)
+	# The front, a half at a time (each a simple polygon: no hole): round the half's outer edge,
+	# down the doorway's side.
+	var poly := PackedVector2Array([Vector2(-half_w, -0.3), Vector2(-half_w, height), Vector2(0, height)])
+	for i in range(left.size() - 1, -1, -1):
+		poly.append(left[i])
+	var tris := Geometry2D.triangulate_polygon(poly)
+	for s in [-1.0, 1.0]:
+		for t in range(0, tris.size(), 3):
+			var v: Array[Vector3] = []
+			for j in 3:
+				var p := poly[tris[t + j]]
+				v.append(Vector3(p.x * s, p.y, z0))
+			_tri(st, v, [front, front, front], front)
+	# The doorway's sides: the whole outline (the right half mirrored), each piece facing into
+	# the opening; smooth round an arch, sharp at the corners.
+	var full := left.duplicate()
+	for i in range(left.size() - 2, -1, -1):
+		full.append(Vector2(-left[i].x, left[i].y))
+	var normals: Array[Vector2] = []
+	for i in full.size() - 1:
+		var e := (full[i + 1] - full[i]).normalized()
+		normals.append(Vector2(e.y, -e.x))          # (going round clockwise: inside on the right)
+	for i in normals.size():
+		var n := normals[i]
+		var na := n
+		var nb := n
+		if i > 0 and normals[i - 1].dot(n) > 0.9:
+			na = (normals[i - 1] + n).normalized()
+		if i < normals.size() - 1 and normals[i + 1].dot(n) > 0.9:
+			nb = (normals[i + 1] + n).normalized()
+		var a := full[i]
+		var b := full[i + 1]
+		var n3 := Vector3(n.x, n.y, 0)
+		var na3 := Vector3(na.x, na.y, 0)
+		var nb3 := Vector3(nb.x, nb.y, 0)
+		_tri(st, [Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z0), Vector3(b.x, b.y, z1)], [na3, nb3, nb3], n3)
+		_tri(st, [Vector3(a.x, a.y, z0), Vector3(b.x, b.y, z1), Vector3(a.x, a.y, z1)], [na3, nb3, na3], n3)
+	st.set_material(_material("wall", _style))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	add_child(mi)
+
+
+## A triangle with its normals, wound so that its front faces `facing`.
+static func _tri(st: SurfaceTool, v: Array, n: Array, facing: Vector3) -> void:
+	var order := [0, 1, 2]
+	if (v[2] - v[0]).cross(v[1] - v[0]).dot(facing) < 0.0:
+		order = [0, 2, 1]
+	for j in order:
+		st.set_normal(n[j])
+		st.add_vertex(v[j])
+
+
+## Whether the camera at local point l would be behind the doorway's wall (Player._camera_room
+## keeps it in front: from behind, the doorway's sides stood in the air). A cave has no wall
+## there, its daylight is one-sided: the camera may go round behind it.
+func behind_door(l: Vector3) -> bool:
+	return door.size() > 0 and l.z > DOOR_Z - 0.4 and l.z < DOOR_Z + 4.0 and absf(l.x) < 5.0
 
 
 ## A torch on the wall: from `c` along `dir` to the wall, at 2 m height.
@@ -1742,6 +2024,8 @@ func _build_props() -> void:
 		torches.append(fl)
 	for ci in plan.caves.size():
 		var c: Dictionary = plan.caves[ci]
+		if c.get("library", false):
+			continue                     # (the bookshelf's: BookShelf)
 		for k in (4 if ci == 0 else 2):
 			var a := rng.randf() * TAU
 			var p := _near_wall(c.c, Vector2(cos(a), sin(a)), 0.9)
@@ -1886,6 +2170,8 @@ func _build_monsters() -> void:
 	for c in plan.get("sides", []):
 		if c.get("grotto", false):
 			spots.append([c.c, -(c.dir as Vector2)])
+	if plan.has("library"):
+		spots.append([plan.library.c, -(plan.library.dir as Vector2)])      # (guarding the books)
 	# Room between the groups: none within GROUP_GAP of another in the open (where tunnels leave
 	# a cave their first spots came close, and a pull brought 4-5 at once), so a pull brings one
 	# group; behind a wall (the maze's next corridor) they don't hear it (Enemy._social_peers).
@@ -1978,6 +2264,27 @@ func _build_monsters() -> void:
 		ch.rotation.y = atan2(-dir.x, -dir.y)
 		add_child(ch)
 		chests.append(ch)
+
+
+## The library's bookshelf against its back wall, its front toward the way in (BookShelf).
+var shelf: BookShelf
+
+
+func _build_library() -> void:
+	if not plan.has("library"):
+		return
+	var c: Dictionary = plan.library
+	var dir: Vector2 = c.dir
+	var q := _near_wall(c.c, dir, 0.45 if _halls or _stone else 0.8)
+	shelf = BookShelf.new()
+	var key := "%s:%d:%d" % [Quests.key_of(zone.cell), index, round]
+	var taken: bool = World.player != null and World.player.quests.book_taken(key)
+	shelf.setup(key, BookShelf.title_of(seed_of(zone, index, round)), level + 2, taken)
+	shelf.position = Vector3(q.x, _floor_y(q, sdf(q)), q.y)
+	shelf.rotation.y = atan2(-dir.x, -dir.y)            # its front (+Z) toward the way in
+	add_child(shelf)
+	if OS.get_cmdline_user_args().has("--dungeon"):
+		print("LIBRARY at %s (shelf %s), \"%s\"%s" % [c.c, q, shelf.book_title, " (taken)" if taken else ""])      # test
 
 
 ## The Undead King's ward: while any of his servants (the other bosses) lives he takes no

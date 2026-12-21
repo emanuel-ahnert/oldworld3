@@ -1277,6 +1277,10 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     md.object = rig
     skirt_ob.parent = rig
     export_piece(G + "plate_skirt", skirt_ob)
+    # Without the skirt (plate_legs' other cut, the legs' "cuisses" style): a plate round each
+    # thigh from over the knee cop up to the hip, one piece (no bands), the mail showing only at
+    # the crotch between them.
+    hull(G + "plate_thighs", [(lambda i: DOM[i] in {"LeftUpperLeg", "RightUpperLeg"}, HEM - 0.03, KNEE + 0.07, True)], 0.021)
     def gauntlet_cuff():
         return hull_obj("cuff", [(lambda i: DOM[i] in FORE and near_wrist(i, 0.16), WRIST_Z + 0.1, WRIST_Z - 0.01, True)], 0.024)
 

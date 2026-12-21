@@ -147,6 +147,7 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 		var high := groups.filter(func(g): return terrain.mountain(g.pos.x, g.pos.z) > 2.0).size()
 		print("SPAWN %s: %d normal groups within %d m, nearest elite group %d m; %d groups, %d on mountains" % [zone.info.get("name", zone.cell), near, ELITE_SAFE, elite_d, groups.size(), high])
 	_place_chests(rng, terrain)
+	_place_figure(seed, terrain)
 
 
 ## Treasure chests: mostly in elite camps (one in each of up to three, guarded), one in front
@@ -515,9 +516,10 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 		zone.enemies.append(e)       # registered in World.enemies when the zone is attached
 	for e in members:
 		e.group = members
-	if kind in ["bandit", "goblin", "berserker", "nomad", "corsair", "cultist", "cultist_zealot"]:
+	var camp: bool = kind in CAMPERS
+	if camp:
 		_camp(center, rng, terrain, kind != "goblin")
-	groups.append({"kind": kind, "pos": center, "members": members})
+	groups.append({"kind": kind, "pos": center, "members": members, "camp": camp})
 
 
 ## Cultist camps are mixed: acolytes and zealots together (the camp's own kind first, then
@@ -537,6 +539,43 @@ func _near_dungeon(x: float, z: float) -> bool:
 	if zone.farms.any(func(f): return Vector2(x - f.pos.x, z - f.pos.z).length() < Farm.CLEAR):
 		return true                       # (and no camps on a farm)
 	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < (60.0 if dg.kind == "necropolis" else 45.0 if Dungeon.in_graveyard(dg.kind) else 35.0))      # (the Necropolis's palace reaches ~45 m out)
+
+
+const CAMPERS := ["bandit", "goblin", "berserker", "nomad", "corsair", "cultist", "cultist_zealot"]
+var figure: GoldenFigure          ## the zone's golden figure (null: none, or picked up)
+
+
+## The golden figure: in one of the zone's camps (its own draw from the zone's seed), lying a
+## few metres from the fire, clear of the tent, the crates, the camp's people and a chest.
+func _place_figure(seed: int, terrain: Terrain) -> void:
+	var camps := groups.filter(func(g): return g.get("camp", false))
+	if camps.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "golden figure"])
+	var g: Dictionary = camps[rng.randi() % camps.size()]
+	var keep: Array = [[Vector3.ZERO, 2.0], [Vector3(4.5, 0, -2.0), 3.4], [Vector3(-3.0, 0, 2.5), 1.4], [Vector3(-3.6, 0, 1.6), 1.4]]
+	for m in g.members:
+		if is_instance_valid(m):
+			keep.append([(m as Node3D).position - g.pos, 1.2])
+	for ch in zone.chests:
+		keep.append([ch.position - g.pos, 1.5])
+	for k in 40:
+		var a := rng.randf() * TAU
+		var q: Vector3 = g.pos + Vector3(cos(a), 0, sin(a)) * rng.randf_range(2.5, 5.0)
+		if not keep.all(func(kp): return Vector2(q.x - g.pos.x - kp[0].x, q.z - g.pos.z - kp[0].z).length() > float(kp[1])):
+			continue
+		if terrain.normal_at(q.x, q.z).y < 0.9 or terrain.lake_distance(q.x, q.z) < 3.0:
+			continue
+		figure = GoldenFigure.new()
+		figure.setup(zone, 5 * zone.difficulty)
+		figure.position = Vector3(q.x, terrain.height_at(q.x, q.z), q.z)
+		figure.rotation.y = rng.randf() * TAU
+		add_child(figure)
+		zone.bare.append(Vector2(q.x, q.z))      # (the grass round it short: it was lost in it)
+		if OS.get_cmdline_user_args().has("--figure-log"):
+			print("FIGURE %s in the %s camp at %s" % [Quests.key_of(zone.cell), g.kind, (q + zone.position).snapped(Vector3.ONE)])      # test
+		return
 
 
 ## A small camp: a fire ring, and for bandits a tent and crates.

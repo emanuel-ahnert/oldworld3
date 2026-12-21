@@ -19,6 +19,15 @@ var landmarks: Array[Vector3] = []   ## pyramid groups (Ancient Desert), zone-lo
 var graveyards: Array[Vector3] = []  ## graveyards (Unholy lands), zone-local
 var farms: Array[Dictionary] = []     ## {pos, yaw}: farms (Farm), zone-local
 var dungeons: Array[Dictionary] = []  ## {kind, pos, yaw}: dungeon entrances (design/dungeons.md), zone-local
+var bare: Array[Vector2] = []         ## zone-local x, z kept free of grass and tufts (BARE_R m round): the golden figure
+const BARE_R := 0.8
+
+
+func bare_at(x: float, z: float) -> bool:
+	for b in bare:
+		if absf(b.x - x) < BARE_R and absf(b.y - z) < BARE_R and Vector2(b.x - x, b.y - z).length() < BARE_R:
+			return true
+	return false
 
 
 var _seed := 0

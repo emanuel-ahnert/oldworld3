@@ -230,6 +230,15 @@ static func orb(kind: String, ilvl: int) -> Dictionary:
 
 
 const POTION := {"name": "Healing Potion", "slot": "potion", "kind": "potion", "ilvl": 1, "rarity": "common", "stats": {}, "count": 1}
+## The golden figure (GoldenFigure, a camp's find): a quest item, kept until the zone's merchant
+## takes it back (Player.hand_in_figure); never equipped, sold or thrown away.
+const QUEST_COLOR := Color(1.0, 0.8, 0.3)
+
+
+static func golden_figure(ilvl: int, zone_key: String) -> Dictionary:
+	return {"name": "Golden Figure", "slot": "quest", "kind": "golden_figure", "ilvl": ilvl, "rarity": "epic", "stats": {}, "zone": zone_key}
+
+
 const POTION_HEAL := 0.35      ## of max HP
 const POTION_DROP := 0.3          ## potions drop (kills, chests) at 30% of the first rates: 9% elite, 3.6% trash, 15% chests
 const POTION_CD := 60.0
@@ -628,6 +637,9 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 		item["style"] = "jellycap" if rng.randf() < 0.75 else "hood"
 		if item.style == "jellycap":
 			item.name = String(item.name).replace("Hood", "Cap")
+	if slot == "legs" and kind == "plate":
+		# Half of them without the plate skirt: cuisses up to the hips (Player.mh_dress).
+		item["style"] = "cuisses" if rng.randf() < 0.5 else "skirted"
 	if kind == "leather" and slot in LEATHER_SLOTS:
 		item["dye"] = roll_dye(cls, shop, rng)
 	if slot in ARMOR_SLOTS and ARMOR_RANK.has(kind):
@@ -660,7 +672,7 @@ static func _add(stats: Dictionary, stat: String, points: float) -> void:
 
 ## Can this class use the item? Returns "" or the reason.
 static func problem(item: Dictionary, cls: String, level: int) -> String:
-	if item.slot == "potion" or item.slot == "orb":
+	if item.slot == "potion" or item.slot == "orb" or item.slot == "quest":
 		return ""
 	if level < required_level(item):
 		return "Requires level %d" % required_level(item)
@@ -779,6 +791,8 @@ static func buy_price(item: Dictionary, level: int) -> int:
 
 
 static func color(item: Dictionary) -> Color:
+	if item.get("slot", "") == "quest":
+		return QUEST_COLOR
 	return RARITY.get(item.get("rarity", "common"), RARITY.common).color
 
 
@@ -817,6 +831,10 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		var p := problem(item, cls, level)
 		if p != "":
 			lines.append(p)
+		return "\n".join(lines)
+	if item.slot == "quest":
+		lines.append("Quest item")
+		lines.append("A little man of solid gold, lying as if asleep. Somebody must know what it is worth.")
 		return "\n".join(lines)
 	if item.slot == "potion":
 		lines.append("Restores %d%% health (cooldown %d s). Key G." % [roundi(POTION_HEAL * 100), roundi(POTION_CD)])

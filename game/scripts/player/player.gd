@@ -525,7 +525,8 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			var pl: Variant = _plate_of(legs)
 			d["gear/mail_legs"] = _under_mail(legs)
 			d["gear/plate_legs"] = pl
-			d["gear/plate_skirt"] = pl
+			# The skirt of plate bands, or (style "cuisses") a plate round each thigh instead.
+			d["gear/plate_thighs" if String(legs.get("style", "")) == "cuisses" else "gear/plate_skirt"] = pl
 		"cloth":
 			# Trousers in their own dye, else the robe's (darker).
 			var lc2 := _cloth_of(legs, robe)
@@ -3094,6 +3095,9 @@ const MASTER_EXTRA := 0.1
 const EXTRA_DELAY := 0.3
 
 
+const STANCE_NEAR := 8.0
+
+
 func _extra_attack() -> void:
 	if stats.dead or target == null or not is_instance_valid(target) or target.stats.dead or stats.stunned() or not casting.is_empty():
 		return
@@ -4352,8 +4356,12 @@ func _process(dt: float) -> void:
 		# The bow turns to its shooting hold in combat (and for any shot), slanted at rest.
 		model.set_bow_aim(auto_attacking or stats.in_combat() or not casting.is_empty(), dt)
 		model.bow_hold(String(casting.get("a", {}).get("id", "")) == "aimed_shot")     # (drawn through the cast)
-	# A two-hander is carried like a one-hander; in combat both hands take it (Humanoid).
-	model.set_two_hand_stance(auto_attacking or stats.in_combat(), dt)
+	# A two-hander is carried like a one-hander; in combat both hands take it (Humanoid). Auto-
+	# attack counts only with its target near (STANCE_NEAR m): left on at a target that went
+	# home (leashed) or never came, the warrior held it in both hands for good.
+	var swinging := auto_attacking and target != null and is_instance_valid(target) and not target.stats.dead \
+			and global_position.distance_to(target.global_position) < STANCE_NEAR
+	model.set_two_hand_stance(swinging or stats.in_combat(), dt)
 	if _whirl_fx:
 		_whirl_fx.set_on(whirling)
 		model.anim.set_whirl(whirling, dt)
@@ -4456,6 +4464,9 @@ func equip(i: int) -> void:
 		return
 	if it.slot == "orb":
 		use_orb(i)
+		return
+	if it.slot == "quest":
+		message.emit("Somebody who knows its value might want it back.")
 		return
 	var p := Items.problem(it, cls, stats.level)
 	if p != "":
@@ -4634,6 +4645,105 @@ func npc_say(who: String, text: String) -> void:
 		speech.emit("%s: \"%s\"" % [who, text])
 
 
+## The hero says `text` in a speech bubble over his head.
+func say(text: String, seconds := 0.0) -> void:
+	if _bubble == null:
+		_bubble = SpeechBubble.new()
+		_bubble.speaker = self
+		_bubble.height = 2.1
+		add_child(_bubble)
+	_bubble.show_text(text, seconds)
+	if OS.get_cmdline_user_args().has("--print-speech"):
+		print("SAY hero: %s" % text)      # test
+
+
+var _bubble: SpeechBubble
+
+
+## A book taken off a dungeon library's shelf (BookShelf): a quest, to bring to a town's wizard.
+func take_book(key: String, title: String, level: int) -> void:
+	quests.take_book(key, title, level)
+	say("I have no use for this, but maybe the wizard in town is interested.", 5.0)
+	message.emit("Found a book: %s" % title)
+	Audio.sfx("stat_up")
+	quests_changed.emit()
+	saved_point.emit()
+
+
+## The book quest `q` handed in to the wizard `who` (Settlement). False when the bags have no
+## room for the reward (it waits until there is).
+func hand_in_book(q: Dictionary, z: Zone, who: String) -> bool:
+	if bag.size() >= Items.BAG_SIZE:
+		npc_say(who, "A book? Make room in your bags first, and I'll make it worth your while")
+		return false
+	quests.active.erase(q)
+	npc_say(who, BOOK_THANKS.pick_random() % String(q.book))
+	_quest_reward(q, z)
+	quests_changed.emit()
+	saved_point.emit()
+	return true
+
+
+## Zone z's golden figure picked up (GoldenFigure): into the bags, the quest on. False when the
+## bags are full (it stays where it lies).
+func take_figure(z: Zone, level: int) -> bool:
+	if bag.size() >= Items.BAG_SIZE:
+		message.emit("Your bags are full: make room to take the golden figure")
+		return false
+	var it := Items.golden_figure(level, Quests.key_of(z.cell))
+	add_item(it)
+	looted.emit(String(it.name), Items.color(it), 0)
+	quests.take_figure(z, level)
+	say("This must be worth a fortune. I should return it to somebody who knows its value.", 5.0)
+	Audio.sfx("stat_up")
+	quests_changed.emit()
+	saved_point.emit()
+	return true
+
+
+## The bag index of zone `key`'s golden figure, -1 if he hasn't it.
+func figure_at(key: String) -> int:
+	for i in bag.size():
+		if String(bag[i].get("kind", "")) == "golden_figure" and String(bag[i].get("zone", "")) == key:
+			return i
+	return -1
+
+
+## The golden figure given back to its zone's merchant `who` (Settlement): out of the bags (its
+## room takes the reward), the quest handed in.
+func hand_in_figure(z: Zone, who: String) -> void:
+	var key := Quests.key_of(z.cell)
+	var i := figure_at(key)
+	if i < 0:
+		return
+	var it: Dictionary = bag[i]
+	bag.remove_at(i)
+	var q := quests.figure_quest(key)
+	if q.is_empty():
+		q = {"zone": key, "figure": true, "title": "The golden figure", "level": int(it.ilvl)}
+	else:
+		quests.active.erase(q)
+	npc_say(who, FIGURE_THANKS.pick_random())
+	_quest_reward(q, z)
+	inventory_changed.emit()
+	quests_changed.emit()
+	saved_point.emit()
+
+
+const FIGURE_THANKS := [
+	"Where did you find this? Thieves took it from my stall last spring! Here, a reward for its return.",
+	"My golden sleeper! I never thought I'd see it again. You've earned this, friend.",
+	"By all the saints, the golden figure! It's worth more than my whole stall. Take this, with my thanks.",
+]
+
+
+const BOOK_THANKS := [
+	"\"%s\"! I've searched for this for years. Here, for your trouble.",
+	"Where did you find \"%s\"? Never mind, I'll take it. You've earned this.",
+	"\"%s\"... the old fools said it was burnt. Take this, with my thanks.",
+]
+
+
 func near_merchant() -> bool:
 	return Combatant.now() < merchant_until
 
@@ -4781,6 +4891,9 @@ func sell(i: int) -> void:
 	if i < 0 or i >= bag.size() or not near_vendor():
 		return
 	var it: Dictionary = bag[i]
+	if it.slot == "quest":
+		message.emit("Not this one: it should go back to someone who knows its value.")
+		return
 	var price := Items.sell_price(it)
 	if it.slot == "potion" and int(it.count) > 1:
 		it.count = int(it.count) - 1
@@ -4802,6 +4915,9 @@ func discard(i: int) -> void:
 	if i < 0 or i >= bag.size():
 		return
 	var it: Dictionary = bag[i]
+	if it.slot == "quest":
+		message.emit("You'd better keep that.")
+		return
 	var t := Combatant.now()
 	if _discard_ask != i or t - _discard_at > DISCARD_ASK:
 		_discard_ask = i
@@ -5010,6 +5126,8 @@ func _quest_reward(q: Dictionary, z: Zone) -> void:
 	var rarity := ("epic" if rng.randf() < 0.25 else "rare") if q.has("champion") else ("rare" if rng.randf() < 0.15 else "uncommon")
 	if q.has("lair"):
 		rarity = "epic" if rng.randf() < 0.34 else "rare"
+	if q.has("book") or q.has("figure"):
+		rarity = "rare"
 	var item := Items.generate(int(q.level), rarity, cls, rng)
 	add_item(item)
 	var shown := int(gained * Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0))
@@ -5044,13 +5162,14 @@ func _camera_room() -> float:
 	if dg:
 		# In a dungeon also by its own rock (the ray slipped through the seams between the wall
 		# pieces and the ceiling, and the camera showed the next corridors): out along the arm
-		# until the rock or the ceiling comes within a hand's breadth.
+		# until the rock or the ceiling comes within a hand's breadth, or the doorway's wall
+		# at the way out (it has no collider: Dungeon.behind_door).
 		var k := 0.15
 		while k < room:
 			var p := dg.to_local(from + dir * k)
 			var q2 := Vector2(p.x, p.z)
 			var d := dg.sdf(q2)
-			if d > -0.15 or p.y > dg._ceil_y(q2, d) - 0.3:
+			if d > -0.15 or p.y > dg._ceil_y(q2, d) - 0.3 or dg.behind_door(p):
 				return maxf(0.3, k - 0.2)
 			k += 0.15
 	return room

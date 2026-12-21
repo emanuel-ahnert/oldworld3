@@ -52,6 +52,7 @@ extends Node3D
 ##                     below charges the enemy up the hill); prints distance and heights
 ##   --cam-pitch DEG   test: camera pitch (positive looks up; the moon: --time 0.02 --cam-pitch 35)
 ##   --wind S          test: the wind at S m/s, held (--wind-dir DEG: its way, 0 toward +x)
+##   --lineup-cuisses  test (--armor-lineup): a sixth man in plate legs without the skirt
 ##   --lineup-move S   test (--lineup): every class plays gait S (run, walk) on the spot, side-on
 ##   --to-north        test: run through the start zone's north crossing
 ##   --zone X,Z        start in that zone of the grid (e.g. 0,-1: north of the start)
@@ -103,6 +104,16 @@ extends Node3D
 ##                     the times each got ("DR ...": diminishing returns on bosses only)
 ##   --farm-quest      test (with --at-farm --print-speech): the farmer's quest: the hero by the farmer (frame 100),
 ##                     a wrong pig killed (300), the quest's pig (420); the farmers and the quest printed
+##   --library-test    test (with --dungeon --library): the hero in front of the library's bookshelf
+##                     (frame 45); "BOOKQ" the quests after (--print-speech: what he says)
+##   --book-wizard     test: a book's quest at frame 30, the hero by the start town's wizard (frame
+##                     60); "BOOKQ" the quests and money after
+##   --figure-test     test: the hero 4 m from the zone's golden figure, facing it (frame 40), on it
+##                     (frame 100), then by the merchant (frame 200); "FIGUREQ" the quests and bags
+##                     (--figure-calm: the camp's people stunned; --figure-full: the bags full first;
+##                     --figure-close: 2 m off, the camera close)
+##   --stance-test     test (warrior): auto-attack on at a monster 15-35 m off, all stunned (no fight)
+##                     (frame 60); "STANCE" the two-handed hold at frame 200 (0: carried in one hand)
 ##   --loot-log N      test: N different items looted at frame 30 (the loot window), and money
 ##   --rain-title-test N  test: Hellfire Rain 8 m ahead at frame N, back to the title 20 frames
 ##                     later while its meteors fall; "RAIN-TEST alive" 4 s after
@@ -1018,7 +1029,7 @@ func _on_entered_zone(z: Zone) -> void:
 	player.visited[Quests.key_of(z.cell)] = true
 	# Quests belong to their zone: leaving it drops them (its board posts them again on return).
 	var key := Quests.key_of(z.cell)
-	var gone: Array = player.quests.active.filter(func(q): return q.zone != key)
+	var gone: Array = player.quests.active.filter(func(q): return q.zone != key and not q.has("book") and not q.has("figure"))      # (a book, the figure go along)
 	if not gone.is_empty():
 		for q in gone:
 			player.quests.active.erase(q)
@@ -1492,6 +1503,59 @@ func _process(_dt: float) -> void:
 			if _frame in [560, 700]:
 				print("FARMQ quest now %s; done %s; pigs chasing %d" % [q.get("title", "none"), player.quests.farm_done(fm._key(), fm.index),
 					pigs.filter(func(e): return e.state == Enemy.State.CHASE).size()])
+	if args.has("library-test") and World.dungeon and World.dungeon.shelf and _frame in [45, 46, 120]:
+		var sh: BookShelf = World.dungeon.shelf
+		if _frame == 45:
+			player.global_position = sh.to_global(Vector3(0, 0.3, 1.6))
+			player.rotation.y = sh.global_rotation.y        # (facing it: the shelf's front is +Z, the hero's -Z)
+			player.cam_yaw = 0.0
+		if _frame == 120:
+			print("BOOKQ %s; shelf taken %s" % [player.quests.active.map(func(q): return q.title), sh.taken])
+	if args.has("book-wizard") and player and _frame in [30, 60, 200]:
+		var z := zones.zone_at(player.global_position)
+		if _frame == 30:
+			player.quests.take_book("test", BookShelf.title_of(7), 5)
+		if _frame == 60 and z and z.settlement:
+			player.global_position = z.settlement.to_global(Settlement.WIZARD_AT + Vector3(2.0, 0.5, 1.0))
+		if _frame in [30, 200]:
+			print("BOOKQ %s; money %d, bag %d" % [player.quests.active.map(func(q): return q.title), player.money, player.bag.size()])
+	if args.has("figure-test") and player and _frame in [40, 100, 160, 200, 320]:
+		var z := zones.zone_at(player.global_position)
+		var fg: GoldenFigure = z.spawner.figure if z and z.spawner and is_instance_valid(z.spawner.figure) else null
+		if _frame == 40 and fg:
+			if args.has("figure-full"):
+				while player.bag.size() < Items.BAG_SIZE:
+					player.bag.append(Items.POTION.duplicate(true).merged({"slot": "misc", "name": "Junk"}, true))
+			if args.has("figure-calm"):
+				for e in z.spawner.get_children():
+					if e is Enemy and e.global_position.distance_to(fg.global_position) < 15.0:
+						e.stats.stun(600.0)
+			var back := fg.global_position + (Vector3(1.4, 0.5, 1.3) if args.has("figure-close") else Vector3(3.0, 0.5, 2.5))
+			if args.has("figure-close"):
+				player.zoom = 1.6                 # test: the camera close over it
+			player.global_position = back
+			player.rotation.y = atan2(back.x - fg.global_position.x, back.z - fg.global_position.z)
+			player.cam_yaw = 0.0
+		if _frame == 100 and fg:
+			player.global_position = fg.global_position + Vector3(0.8, 0.5, 0.0)
+		if _frame == 160 and args.has("figure-full"):
+			player.bag.pop_back()
+		if _frame == 200 and z and z.settlement:
+			player.global_position = z.settlement.to_global(Settlement.MERCHANT_AT + Vector3(2.0, 0.5, 1.0))
+		print("FIGUREQ %d: figure %s; quests %s; bag %s; money %d" % [_frame, "there" if fg else "gone", player.quests.active.filter(func(q): return q.has("figure")).map(func(q): return q.title),
+			player.bag.map(func(it): return it.name), player.money])
+	if args.has("stance-test") and player and _frame in [60, 200]:
+		if _frame == 60:
+			for e in World.enemies:
+				if e.global_position.distance_to(player.global_position) < 60.0:
+					e.stats.stun(600.0)                  # (nobody comes: no fight)
+			for e in World.enemies:
+				var d := e.global_position.distance_to(player.global_position)
+				if d > 15.0 and d < 35.0 and not e.stats.dead:
+					player.set_target(e)
+					player.auto_attacking = true
+					break
+		print("STANCE %d: auto %s, target %s, in combat %s, hold %.2f" % [_frame, player.auto_attacking, player.target != null, player.stats.in_combat(), player.model._stance])
 	if args.has("loot-log") and _frame == 30 and hud:
 		# Test: the loot window full of lines (it must stop short of the action bars).
 		hud.show_loot("", Color.WHITE, 1234)
@@ -2007,6 +2071,12 @@ func _process(_dt: float) -> void:
 			var d2: Dictionary = (kind[1] as Dictionary).duplicate()
 			d2["gear/" + String(kind[0]) + "_chest"] = kind[2]
 			sets.append(d2)
+		if args.has("lineup-cuisses"):
+			# Test: the plate legs without the skirt, beside the skirted (the last two).
+			var d3: Dictionary = (sets[sets.size() - 1] as Dictionary).duplicate()
+			d3.erase("gear/plate_skirt")
+			d3["gear/plate_thighs"] = steel
+			sets.append(d3)
 		if args.has("lineup-helms"):
 			# The plate helmets: great helm, barbute, kettle hat, conical with a nasal.
 			sets = []

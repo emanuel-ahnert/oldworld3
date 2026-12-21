@@ -157,7 +157,7 @@ const PIGS := ["Herbert", "Hilde", "Gertrude", "Bertha", "Rosie", "Truffles", "H
 const SOWS := ["Hilde", "Gertrude", "Bertha", "Rosie", "Clementine", "Mabel", "Frieda", "Dolly", "Trudy", "Agatha",
 	"Doris", "Babette", "Lady Trotter", "Petunia", "Bluebell", "Winifred", "Ottoline"]
 
-const OFFER_R := 5.0             ## m from a farmer: they ask the hero
+const OFFER_R := 15.0            ## m from a farmer: they call the hero over and ask (at 5 m only one who bumped into them was asked)
 const TURN_IN_R := 10.0          ## m from the farmer: the quest handed in
 const NEAR := 30.0               ## m from the middle: on the farm (its name shown)
 

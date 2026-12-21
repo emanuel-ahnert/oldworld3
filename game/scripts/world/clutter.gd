@@ -205,6 +205,8 @@ func _build_grass(c: Vector2i) -> Node3D:
 			var wz := c.y * CHUNK + lz
 			var zx := wx - zone.position.x
 			var zz := wz - zone.position.z
+			if not zone.bare.is_empty() and zone.bare_at(zx, zz):
+				continue
 			var a := rng.randf() * TAU
 			var sc := rng.randf_range(0.8, 1.2)
 			var hs := rng.randf_range(0.75, 1.3)
@@ -291,6 +293,8 @@ func _add(node: Node3D, kind: String, spots: Array, base: Vector2, zone: Zone, r
 			continue
 		if kind != "pebble" and t.beach_at(lx, lz) > 0.0:
 			continue                     # (no tufts or flowers on the sea's sand; pebbles yes)
+		if not zone.bare.is_empty() and zone.bare_at(lx, lz):
+			continue
 		var st: Array = style.call()
 		var sc: float = st[1]
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * (0.6 if kind == "pebble" else 1.0), sc))

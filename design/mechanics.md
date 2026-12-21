@@ -143,8 +143,9 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
 | Normal | 12 m | |
 | Aggressive | 20 m | Spots the hero from afar |
 
-- Radii shrink by 1 m per level the hero is above the enemy (minimum 4 m) and grow by 1 m per
-  level below it, as in WoW.
+- Radii shrink by 5% per level the hero is above the enemy, down to half (and never under
+  4 m): a normal enemy's 12 m is 9.6 m at 4 levels up, 6 m from 10 up. They grow by 1 m per
+  level the hero is below it.
 - **Social pull:** when an enemy enters combat, members of its group within 10 m join (only the one pulled calls; no chain).
 - **Threat:** v1 is single-player with one hero, so every enemy simply attacks the hero.
 - **Leash:** an enemy that is dragged more than 40 m from its spawn point and hasn't taken

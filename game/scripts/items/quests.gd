@@ -32,6 +32,14 @@ var lairs_done := {}              ## "x,z" -> round
 ## in (each farm asks once). Its quest in `active` has "farm" (the index) and "pig" (the name);
 ## it is handed in to the farmer, never at the inn.
 var farms_done := {}
+## The books found in the dungeons' libraries (BookShelf): "x,z:dungeon:round" -> true once its
+## book was taken. Its quest in `active` has "book" (the title); it goes along everywhere (no
+## zone: not dropped on leaving one) and is handed in to any town's wizard, never at the inn.
+var books := {}
+## The golden figures (GoldenFigure: one in a camp of each zone): "x,z" -> true once picked up.
+## Its quest has "figure"; it goes along everywhere (the figure is in the bags) and is handed in
+## to the merchant of its zone (Player.hand_in_figure).
+var figures := {}
 
 
 static func key_of(cell: Vector2i) -> String:
@@ -48,7 +56,7 @@ static func champion_key(e: Enemy) -> String:
 ## Returns the finished quests (the caller gives the rewards).
 ## The quests of zone `key` done and waiting to be handed in at its inn.
 func finished_at(key: String) -> Array:
-	return active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need) and not q.has("farm"))
+	return active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need) and not q.has("farm") and not q.has("figure"))
 
 
 func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
@@ -81,7 +89,7 @@ func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 			e.respawn_soon()
 	if closed:
 		return done                    # finished quests handed in, nothing new for an outgrown zone
-	var left := active.filter(func(q): return q.zone == key and not q.has("champion") and not q.has("farm"))     # (the hunts' rounds don't wait for the champion)
+	var left := active.filter(func(q): return q.zone == key and not q.has("champion") and not q.has("farm") and not q.has("figure"))     # (the hunts' rounds don't wait for the champion)
 	if left.is_empty() and (not done.is_empty() or not _offered(key)):
 		if not done.is_empty():
 			rounds[key] = int(rounds.get(key, 0)) + 1
@@ -292,8 +300,8 @@ func on_kill(kind: String, champion := "", zone_key := "") -> Array:
 	for q in active:
 		if q.has("champion") and (q.champion != champion or q.zone != zone_key):
 			continue
-		if q.has("farm"):
-			continue                     # (one pig by name: farm_pig)
+		if q.has("farm") or q.has("book") or q.has("figure"):
+			continue                     # (one pig by name: farm_pig; a book: found)
 		if q.kind == kind and int(q.have) < int(q.need):
 			q.have = int(q.have) + 1
 			if int(q.have) == int(q.need):
@@ -340,6 +348,44 @@ func hand_in_farm(q: Dictionary) -> void:
 	farms_done[String(q.zone)] = done
 
 
+func book_taken(key: String) -> bool:
+	return books.has(key)
+
+
+## The hero took the book off a library's shelf: done at once, to bring to a wizard.
+func take_book(key: String, title: String, level: int) -> Dictionary:
+	books[key] = true
+	var q := {"zone": "", "zone_name": "", "kind": "book", "book": title, "from": key,
+		"title": "The book \"%s\"" % title, "need": 1, "have": 1, "level": level, "round": 0}
+	active.append(q)
+	return q
+
+
+func figure_taken(key: String) -> bool:
+	return figures.has(key)
+
+
+## The hero picked up zone z's golden figure.
+func take_figure(z: Zone, level: int) -> Dictionary:
+	var key := key_of(z.cell)
+	figures[key] = true
+	var q := {"zone": key, "zone_name": z.zone_name, "kind": "figure", "figure": true,
+		"title": "The golden figure", "need": 1, "have": 1, "level": level, "round": 0}
+	active.append(q)
+	return q
+
+
+func figure_quest(key: String) -> Dictionary:
+	for q in active:
+		if q.has("figure") and q.zone == key:
+			return q
+	return {}
+
+
+func book_quests() -> Array:
+	return active.filter(func(q): return q.has("book"))
+
+
 ## Rewards of a finished quest: XP like five kills of its level (at most half a level), money,
 ## and an uncommon (15%: rare) item.
 static func reward_xp(q: Dictionary, hero_level: int) -> int:
@@ -351,12 +397,12 @@ static func reward_xp(q: Dictionary, hero_level: int) -> int:
 
 
 static func reward_money(q: Dictionary) -> int:
-	return int(q.level) * (100 if q.has("champion") or q.has("lair") else 25)
+	return int(q.level) * (100 if q.has("champion") or q.has("lair") else (50 if q.has("book") else (80 if q.has("figure") else 25)))
 
 
 func to_save() -> Dictionary:
 	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished, "champions_slain": champions_slain, "champion_gen": champion_gen,
-		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done, "farms_done": farms_done}
+		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done, "farms_done": farms_done, "books": books, "figures": figures}
 
 
 func load_save(d: Dictionary) -> void:
@@ -385,3 +431,7 @@ func load_save(d: Dictionary) -> void:
 	lairs_done = ld if ld is Dictionary else {}
 	var fd = d.get("farms_done", {})
 	farms_done = fd if fd is Dictionary else {}
+	var bk = d.get("books", {})
+	books = bk if bk is Dictionary else {}
+	var fg = d.get("figures", {})
+	figures = fg if fg is Dictionary else {}

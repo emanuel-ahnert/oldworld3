@@ -20,6 +20,13 @@
   built far below the zone, and walking out of the daylight at its start brings him back in
   front of the entrance (8 m out, facing away). While inside, the open world is paused and hidden (its enemies,
   villagers, grass and sky); the dungeon has its own enemies, light and minimap.
+- **The way out** at the entry tunnel's end: a cave's tunnel (the Goblin Lair, the Frozen Halls)
+  just ends in daylight, its own rock the opening's outline; a built dungeon's way ends in a
+  wall of its stone with a doorway in the shape of the way in outside (a pointed arch in the
+  Mausoleum and the Necropolis, a lintel in the Pyramid Tomb and the Labyrinth, a horseshoe
+  arch in the Sunken Palace), the daylight behind it. The daylight is the sky and the sunlit
+  land, a blurred picture of the zone outside in it, blown out bright; beams of light fall in,
+  the floor and walls before it are lit. The camera stays in front of a doorway's wall.
 - The inside is built when the hero enters and freed when he leaves (nothing of it costs
   anything outside).
 
@@ -78,6 +85,24 @@
   (a new layout, bosses and chests back).
 - Leaving the zone drops the quest like the other quests; the board posts it again on return
   (with the bosses already killed still counted).
+
+### The library (a book for the wizard)
+
+- Three dungeons in ten (by the round's layout; `Dungeon.LIBRARY_CHANCE`, rolled apart from the
+  rest of the layout) have **one room more**: a little library at the end of its own dead-end
+  tunnel off one of the rooms (in the Necropolis a gallery out of a hall's side to a small
+  hall; in the Labyrinth a chamber off an edge cell, like the Minotaurs'). A group of the
+  dungeon's monsters guards it.
+- Against its back wall a small **bookshelf** (`BookShelf`, built of boxes: rows of old
+  books, a candle on top lighting the room), one book pulled out, its gilt glowing.
+- Coming close (2.6 m), the hero takes that book (a title like "Meditations on Salt and
+  Silver") and says, in a speech bubble: "I have no use for this, but maybe the wizard in town
+  is interested." The quest "The book "...": to a wizard" is on.
+- The book goes along everywhere (leaving the zone does not drop it). **Any town's wizard**
+  takes it on walking up to him ("Meditations on Salt and Silver! I've searched for this for
+  years."), never the inn: a hunt's XP, twice its money, a rare item. With full bags he asks
+  for room first.
+- Each round's shelf gives its book once (`Quests.books`); a new round rolls again.
 
 ## 5. The Goblin Lair (Grassland)
 

@@ -19,6 +19,21 @@ static func damage(level: int, power: float, atk: float, def: float, affinity: f
 	return maxi(1, int(floor(3.0 * base * affinity * crit_mult * rnd * other)))
 
 
+## How much less a hit does against `def` than against `bare` (the hero without gear), for the
+## character sheet: from a same-level foe of the reference Attack (or Magic) REF_ATTACK, hitting
+## with REF_POWER (a 2 s swing). The armour's kind is in its numbers already (Items.ARMOR_STATS:
+## plate brings more Defense, cloth more Resistance), so this is what Defense is worth.
+const REF_ATTACK := 13.0
+const REF_POWER := 24.0
+
+
+static func damage_cut(level: int, bare: float, def: float) -> float:
+	var a := grow(REF_ATTACK, level)
+	var with_gear := (2.4 * REF_POWER * a / maxf(def, 1.0)) / 50.0 + 2.0
+	var without := (2.4 * REF_POWER * a / maxf(bare, 1.0)) / 50.0 + 2.0
+	return 1.0 - with_gear / without
+
+
 ## The range of damage() without a crit (its random 85–100%), for the tooltips' estimates.
 static func damage_range(level: int, power: float, atk: float, def: float, affinity: float, other: float) -> Vector2i:
 	var base := grow((2.4 * power * atk / maxf(def, 1.0)) / 50.0 + 2.0, level, true)

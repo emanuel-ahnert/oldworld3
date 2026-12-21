@@ -584,8 +584,12 @@ func _rebuild() -> void:
 	var ranged := Items.weapon_damage(player.equipped.get("ranged", {}))
 	if ranged > 0:
 		weapon += "   ranged %d (x%.2f)" % [ranged, Rules.weapon_mult(ranged)]
-	_stats.text = "%s\n%s\nAttack %d   Defense %d\nMagic %d   Resistance %d\nCrit %.0f%%" % [first,
-		weapon, roundi(s.attack), roundi(s.defense), roundi(s.magic), roundi(s.resistance), s.crit_chance * 100.0]
+	# What the gear's Defense and Resistance are worth: how much less a same-level foe's hits do
+	# than on the hero without it (Rules.damage_cut; the armour's kind is in the numbers).
+	var phys := Rules.damage_cut(s.level, s.defense - float(s.gear.get("defense", 0)), s.defense)
+	var spell := Rules.damage_cut(s.level, s.resistance - float(s.gear.get("resistance", 0)), s.resistance)
+	_stats.text = "%s\n%s\nAttack %d   Defense %d\nMagic %d   Resistance %d\nGear cuts damage taken: physical %.0f%%, spells %.0f%%\nCrit %.0f%%" % [first,
+		weapon, roundi(s.attack), roundi(s.defense), roundi(s.magic), roundi(s.resistance), phys * 100.0, spell * 100.0, s.crit_chance * 100.0]
 
 	for c in _bag_grid.get_children():
 		c.queue_free()
@@ -598,6 +602,7 @@ func _rebuild() -> void:
 		if not it.is_empty() and _comparable(it):
 			var cur: Dictionary = player.equipped.get(it.slot, {})
 			b.tooltip_text += "\n\nInstead of %s: %s" % [cur.name if not cur.is_empty() else "nothing", Items.compare(it, cur)]
+			b.tooltip_text += _cut_change(it)
 		if not it.is_empty():
 			b.pressed.connect(player.equip.bind(i))
 			b.gui_input.connect(func(ev: InputEvent):
@@ -683,11 +688,30 @@ func _rebuild() -> void:
 		_shop_list.add_child(b)
 
 
+## Worn instead of what is in its slot: how the damage the gear cuts (the character sheet's
+## line) changes, when its Defense or Resistance differs ("" otherwise).
+func _cut_change(it: Dictionary) -> String:
+	var s := player.stats
+	var eq: Dictionary = player.equipped.duplicate()
+	eq[it.slot] = it
+	var g := Items.totals(eq)
+	var out := []
+	for k in [["defense", "physical"], ["resistance", "spells"]]:
+		var now := float(s.gear.get(k[0], 0))
+		var then := float(g.get(k[0], 0))
+		if absf(now - then) < 0.5:
+			continue
+		var total: float = s.get(k[0])
+		var bare := total - now
+		out.append("%s %.0f%% → %.0f%%" % [k[1], Rules.damage_cut(s.level, bare, total) * 100.0, Rules.damage_cut(s.level, bare, bare + then) * 100.0])
+	return "" if out.is_empty() else "\nDamage cut: " + ", ".join(out)
+
+
 ## Whether a tooltip shows `it`'s stat changes against what's worn: not for potions and orbs,
 ## nor for what the character can't wear (class, armour, level), nor an off-hand item while a
 ## two-handed weapon is held (it couldn't go on without taking that off).
 func _comparable(it: Dictionary) -> bool:
-	if it.is_empty() or it.slot == "potion" or it.slot == "orb":
+	if it.is_empty() or it.slot == "potion" or it.slot == "orb" or it.slot == "quest":
 		return false
 	if not Items.class_has_slot(player.cls, it.slot) or Items.problem(it, player.cls, player.stats.level) != "":
 		return false

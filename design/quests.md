@@ -29,13 +29,26 @@
 - Handing in a champion's bounty (the first one does) in a zone with a dungeon posts its **dungeon quest** (clear
   the Goblin Lair's bosses; the minimap points the way): see dungeons.md, 4.
 
-- **The farmer's quest** (`Farm`, `Quests.take_farm`; once per farm, `farms_done`): walking up
-  to a farmer (5 m), the farmer asks the hero to put down one of their pigs by name ("Our Herbert
+- **The farmer's quest** (`Farm`, `Quests.take_farm`; once per farm, `farms_done`): coming onto
+  the farm (within 15 m of a farmer), the farmer calls the hero over and asks the hero to put down one of their pigs by name ("Our Herbert
   has turned nasty..."), and "Help the farmer: Herbert 0/1" is taken on. Meanwhile the two stand
   at the pen's gate, watching. Herbert killed: "Oh poor Herbert!" (the wife), "Thank you for your
   help." (the farmer), and the quest is handed in right there (within 10 m of the farmer, else on
   coming back to him; never at the inn), rewarded like a hunt. Another of their pigs killed: "Oh
   no, not Hilde! It's Herbert we meant!" (no quest open: "Hey! Those are our pigs!").
+- **A book for the wizard** (`BookShelf`, `Quests.take_book`): now and then a dungeon has a
+  little library; its book taken, the quest is on, and any town's wizard takes it in (see
+  dungeons.md, 4).
+- **The golden figure** (`GoldenFigure`, `Quests.take_figure`; once per zone, `figures`): in
+  one of each zone's camps (bandits, goblins, nomads, corsairs, cultists...; drawn from the
+  zone's seed) a little man of solid gold, 30 cm, lies on his back a few metres from the fire
+  (the grass round him short, a glint now and then). Coming close (1.8 m), the hero picks it up:
+  "Golden Figure" goes into the bags (a quest item: it can't be worn, sold or thrown away; with
+  full bags it stays where it lies until there is room) and he says "This must be worth a
+  fortune. I should return it to somebody who knows its value." The quest "The golden figure"
+  goes along everywhere and ends at **the merchant of that zone's town**, on walking up to him
+  ("Thieves took it from my stall last spring!"): the figure out of the bags, a hunt's XP, a
+  little more than three hunts' money, a rare item.
 
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
 quest markers on the minimap.

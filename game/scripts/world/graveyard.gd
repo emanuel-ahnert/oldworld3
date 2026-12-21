@@ -94,6 +94,7 @@ const NECRO_FACADE_Z := -6.06
 const NECRO_DEPTH := 1.193 * NECRO_W     ## (the model's depth: its width 1)
 const NECRO_BACK_Z := NECRO_FACADE_Z - NECRO_DEPTH
 const PODIUM_H := 1.6
+const THRESHOLD_H := 1.2                 ## m: the underside of the model's slab in its portal (at NECRO_W 32)
 const PODIUM_LANDING := 2.2              ## m of landing before the facade
 const STEP_RISE := 0.2
 const STEP_TREAD := 0.42
@@ -280,6 +281,12 @@ func _palace(terrain: Terrain, center: Vector3, yaw: float, at: Callable) -> voi
 	# from the sides, as if hanging in the air); narrower, under the middle block's roof.
 	var ch2 := bb.size.y * s * 0.86
 	_box(st, local.call(0.0, top + ch2 * 0.5, (cz0 + cz1) * 0.5), Vector3(NECRO_W * 0.44, ch2, cz1 - cz0 - 1.0), yaw)
+	# Under the threshold in the portal: the model's top step (a slab 1.15-1.28 m up, from the
+	# facade 4 m in, ~11 m wide between the pillars' bases), its steps dropped (palace_fix),
+	# hung in the air, no front under it. A block from the podium up to it.
+	var th := THRESHOLD_H * NECRO_W / 32.0
+	_box(st, local.call(0.0, top + th * 0.5 - 0.05, NECRO_FACADE_Z - 2.0 + 0.02), Vector3(11.6, th + 0.1, 4.0), yaw)
+	box.call(Vector3(11.6, th, 4.0), Transform3D(basis, local.call(0.0, top + th * 0.5, NECRO_FACADE_Z - 2.0)))
 	# The podium: under the whole building and the landing, down into the ground.
 	var pz0 := NECRO_BACK_Z - 0.7
 	var pz1 := NECRO_FACADE_Z + PODIUM_LANDING

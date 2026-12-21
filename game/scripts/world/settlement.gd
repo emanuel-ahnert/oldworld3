@@ -73,6 +73,7 @@ var merchant_name := ""
 const MERCHANT_AT := Vector3(8.0, 0, -18.5)    ## zone-local, beside the stall
 const MERCHANT_REACH := 5.0
 var _at_wizard := false
+var _at_merchant := false
 var _in_town = null             ## null until first checked (starting in the town: no banner)
 var checkpoints: Array[Dictionary] = []     ## {name, pos, spawn}
 
@@ -401,12 +402,17 @@ func _process(_dt: float) -> void:
 	var near_inn := Vector2(p.global_position.x - bt.x, p.global_position.z - bt.z).length() < BOARD_TURN_IN
 	# The merchant: buy and sell in the bags window (B) while standing by him.
 	var mg := to_global(MERCHANT_AT)
-	if Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH:
-		if p.merchant_until < Combatant.now():
-			p.npc_say(merchant_name, MERCHANT_SAYS.pick_random())
+	var near_merchant := Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH
+	if near_merchant:
+		if not _at_merchant:              # (arriving; a long frame, a save, made it look like a new visit)
+			if p.figure_at(Quests.key_of((get_parent() as Zone).cell)) >= 0:
+				p.hand_in_figure(get_parent() as Zone, merchant_name)      # (the golden figure back: GoldenFigure)
+			else:
+				p.npc_say(merchant_name, MERCHANT_SAYS.pick_random())
 		p.merchant_until = Combatant.now() + 0.5
 		p.merchant_key = Quests.key_of((get_parent() as Zone).cell)
 		p.merchant_name = merchant_name
+	_at_merchant = near_merchant
 	if near_inn:
 		if not _at_inn or (p.turn_in_waiting and p.bag.size() < Items.BAG_SIZE):
 			p.visit_inn(get_parent() as Zone)      # (again once room is made in the bags for a waiting quest's reward)
@@ -423,7 +429,14 @@ func _process(_dt: float) -> void:
 	var wg := to_global(WIZARD_AT)
 	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
 	if near_wizard:
-		if not _at_wizard:
+		# A book from a dungeon's library: he takes it (on arriving; again once there is room
+		# in the bags for the reward).
+		var books := p.quests.book_quests()
+		var handed := false
+		if not books.is_empty() and (not _at_wizard or p.bag.size() < Items.BAG_SIZE):
+			handed = true
+			p.hand_in_book(books[0], get_parent() as Zone, wizard_name)
+		if not _at_wizard and not handed:
 			p.npc_say(wizard_name, WIZARD_SAYS.pick_random())
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
@@ -439,7 +452,7 @@ func _process(_dt: float) -> void:
 	var at_board := Vector2(p.global_position.x - bg.x, p.global_position.z - bg.z).length() < BOARD_REACH
 	if at_board and not _at_board:
 		var key := Quests.key_of((get_parent() as Zone).cell)
-		if not p.quests.closed and not p.quests.active.any(func(q): return q.zone == key and not q.has("farm")):      # (outgrown: the board's own message)
+		if not p.quests.closed and not p.quests.active.any(func(q): return q.zone == key and not q.has("farm") and not q.has("figure")):      # (outgrown: the board's own message)
 			p.message.emit("The notice board is empty: no work posted here for now.")
 	_at_board = at_board
 	var gg := to_global(GAMBLER_AT)

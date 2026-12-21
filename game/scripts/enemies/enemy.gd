@@ -1395,12 +1395,20 @@ func _separation(to_player: Vector3, dist: float, standing := false) -> Vector3:
 	return sep
 
 
+const AGGRO_PER_LEVEL := 0.05    ## the aggro radius's share lost per level the hero is above the enemy
+const AGGRO_LEAST := 0.5         ## ... down to this share of it
+
+
 func _aggro_radius() -> float:
 	var base: float = EnemyData.AGGRO[data.behavior]
 	if base <= 0.0:
 		return 0.0
 	var diff := World.player.stats.level - stats.level
-	var r := maxf(4.0, base - diff)
+	# The hero above it: 5% less a level, down to half (a flat 1 m a level took a normal one's
+	# 12 m down to 7 m only 5 levels up, a passive one's to the floor at 2); below it: 1 m
+	# further a level.
+	var r := base * maxf(AGGRO_LEAST, 1.0 - AGGRO_PER_LEVEL * diff) if diff > 0 else base - diff
+	r = maxf(4.0, r)
 	if Combatant.now() < World.player.horn_until:
 		r *= Player.HORN_AGGRO                        # Battle Horn: heard further off
 	return 0.0 if World.player.stealthed else r          # a rogue in stealth: never noticed

@@ -126,16 +126,24 @@ func _start_take(path: String, fade: float) -> void:
 		if stream is AudioStreamOggVorbis:
 			(stream as AudioStreamOggVorbis).loop = false      # the next take follows instead
 		_cache[path] = stream
+	# A crossfade still running (a fight over within FADE s) is cut short: its tween went on
+	# fading out, then stopping, the player this one now starts on (the zone's music was
+	# silenced, and stayed so until the music changed again).
+	if _fade_tw and _fade_tw.is_valid():
+		_fade_tw.kill()
 	var old := _players[_current]
 	_current = 1 - _current
 	var new := _players[_current]
 	new.stream = stream
 	new.volume_db = -40
 	new.play()
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(new, "volume_db", -8.0, fade)
-	tw.tween_property(old, "volume_db", -60.0, fade)
-	tw.chain().tween_callback(old.stop)
+	_fade_tw = create_tween().set_parallel(true)
+	_fade_tw.tween_property(new, "volume_db", -8.0, fade)
+	_fade_tw.tween_property(old, "volume_db", -60.0, fade)
+	_fade_tw.chain().tween_callback(func(): if old != _players[_current]: old.stop())
+
+
+var _fade_tw: Tween
 
 
 ## A take played to its end: another take of the same track (not the same one again when there

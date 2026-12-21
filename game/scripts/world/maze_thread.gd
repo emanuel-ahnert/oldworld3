@@ -26,7 +26,7 @@ func setup(p_dg: Dungeon) -> void:
 	_mat.emission = Color(0.3, 0.02, 0.01)
 	_mat.roughness = 0.9
 	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	points.append(Vector3(1.5, 0.9, 1.4))          # tied at the doorpost
+	points.append(Vector3(1.5, 0.9, Dungeon.DOOR_Z - 0.03))   # tied at the doorpost (on the doorway's wall)
 	points.append(_on_floor(Vector2(1.2, 0.6)))
 	_redraw(0)
 

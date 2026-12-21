@@ -958,7 +958,11 @@ func _update_quests() -> void:
 	var lines := []
 	for q in player.quests.active:
 		var title := String(q.title).replace("[", "[lb]")
-		if int(q.have) >= int(q.need):
+		if q.has("figure"):
+			lines.append("[color=#%s]%s  — to someone who knows its value[/color]" % [Items.QUEST_COLOR.to_html(false), title])
+		elif q.has("book"):
+			lines.append("[color=#7fe06a]%s  — to a wizard[/color]" % title)
+		elif int(q.have) >= int(q.need):
 			lines.append("[color=#7fe06a]%s  — done, ready to turn in[/color]" % title)
 		elif q.has("lair"):
 			# (in the colour of the minimap's arrow to it)
