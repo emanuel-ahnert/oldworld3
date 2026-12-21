@@ -1677,7 +1677,14 @@ func _build_rivers() -> void:
 		mi.mesh = st.commit()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.name = "River"
-		_set_murk(mi, Vector3.ZERO)
+		# Its murk that of the lake it runs into, if any (taken at the zone's middle, it ran on
+		# over the lake a shade darker or lighter than the lake's, taken at the lake: its end
+		# a straight line across the water, near the zone's edge where the lands blend).
+		var murk_at := Vector3.ZERO
+		if rv.get("lake", false) and rv.has("lake_i") and int(rv.lake_i) < lakes.size():
+			var lc: Vector2 = lakes[int(rv.lake_i)].center
+			murk_at = Vector3(lc.x, 0, lc.y)
+		_set_murk(mi, murk_at)
 		if frozen:
 			var ice := StandardMaterial3D.new()
 			ice.albedo_color = Color(0.85, 0.92, 1.0)
@@ -2411,23 +2418,32 @@ func _plan_bridges() -> void:
 				var d1 := (path[path.size() - 1] - path[path.size() - 2]).normalized()
 				path.insert(0, path[0] + d0 * 2.0)                 # (onto the banks)
 				path.append(path[path.size() - 1] + d1 * 2.0)
-				# Up the banks while they rise (a river cut deep into the land: the road came down
-				# a bank 3-4 m high to a bridge at its foot, which ended in that wall).
+				# The deck over the water: high enough for the river, and level with the higher bank
+				# at the water's edge (a river cut deep into the land: the road came down a bank 3-4 m
+				# high to a bridge at its foot, which ended in that wall).
+				var level: float = rv.levels[m]
+				var top := maxf(level + 2.4, maxf(height_at(path[0].x, path[0].y), height_at(path[path.size() - 1].x, path[path.size() - 1].y)) + 0.5)
+				# Each end on up the bank until it meets the deck, or on up a wall (it went on while
+				# the ground rose at all: up a long slope 20 m, the deck as high as there, standing far
+				# out over the road on both banks).
 				for e in BANK_REACH:
 					var nx: Vector2 = path[0] + d0
-					if height_at(nx.x, nx.y) < height_at(path[0].x, path[0].y) + 0.1:
+					var hf := height_at(path[0].x, path[0].y)
+					var rise := height_at(nx.x, nx.y) - hf
+					if rise < 0.1 or (hf >= top - 0.6 and rise < 0.25):
 						break
 					path.insert(0, nx)
 				for e in BANK_REACH:
 					var nx: Vector2 = path[path.size() - 1] + d1
-					if height_at(nx.x, nx.y) < height_at(path[path.size() - 1].x, path[path.size() - 1].y) + 0.1:
+					var hl := height_at(path[path.size() - 1].x, path[path.size() - 1].y)
+					var rise := height_at(nx.x, nx.y) - hl
+					if rise < 0.1 or (hl >= top - 0.6 and rise < 0.25):
 						break
 					path.append(nx)
-				var level: float = rv.levels[m]
 				var h0 := height_at(path[0].x, path[0].y)
 				var h1 := height_at(path[path.size() - 1].x, path[path.size() - 1].y)
 				bridges.append({"pos": path[path.size() / 2], "path": path, "level": level, "h0": h0, "h1": h1,
-					"top": maxf(level + 2.4, maxf(h0, h1) + 0.5), "width": 4.2})
+					"top": maxf(top, maxf(h0, h1) + 0.5), "width": 4.2})
 
 
 ## Test (--feature-log): the ground every 2 m for 16 m on beyond a bridge's end (from `a` through `b`).

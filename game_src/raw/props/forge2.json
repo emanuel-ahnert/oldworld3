@@ -1,0 +1,19 @@
+{
+  "job": "30604671e3",
+  "files": [
+    "props/forge2.glb",
+    "props/forge2.preview.png",
+    "props/forge2.image.png"
+  ],
+  "seed": 3002,
+  "timings": {
+    "text-to-image": 54.0,
+    "check-image": 3.4,
+    "image-to-3d": 89.3,
+    "preview": 1.8,
+    "export-glb": 10.4,
+    "total": 158.8
+  },
+  "server_dir": "2026-12-21/220309-30604671e3-3d-render-of-a-single-medieval-blacksmit",
+  "used_seed": 3002
+}

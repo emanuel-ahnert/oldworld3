@@ -89,6 +89,7 @@ const TEXT := {
 	"warlock:Hex Bolt": "Cast 1.6 s, 30 m, no mana: a Dark bolt (power 40{spell:40:Dark})",
 	"warlock:Shadow Bolt": "Cast 2 s, 30 m: a Dark bolt (power 70{spell:70:Dark}); the target then takes 20% more damage from everything for 12 s",
 	"warlock:Drain Life": "Channelled 6 s, 30 m: Dark damage every second (power 12{spell:12:Dark} a tick, 6 ticks) and heals you by as much. Moving ends it",
+	"warlock:Eye of Kilrog": "Cast 1.5 s: summons a green eye, always stealthed (nothing attacks it), that moves 400% faster than you. You see through it and steer it with your movement keys while you stand still; Esc sends it away and brings the view back to you. It lasts at most 5 minutes.",
 	"warlock:Wither": "Instant, 30 m: Dark damage every 3 s for 30 s (power 14{spell:14:Dark} a tick, 10 ticks)",
 	"warrior:Auto-attack": "Swing timer from the weapon (2H 2.6 s, 1H 1.8 s); hits give rage",
 	"warrior:Battle Horn": "Blow the war horn: gain 20 rage at once, and for 5 s enemies notice you from 50% further off (pulls more of them). Usable out of combat and outside the global cooldown, so a fight can open with a Heavy Strike",
@@ -122,8 +123,8 @@ const PASSIVES := {
 	"priest": [[4, "Reflective Shield", "Ward of Light reflects 25% of the damage it absorbs back to the attacker."],
 		[5, "Holy Fire", "Your Holy spells set what they hit burning: another 50% of their damage over the next 6 s (a tick every 3 s). Every hit adds a burn of its own: the earlier ones run on unchanged."],
 		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% damage dealt and 10% less damage taken, for the next 20 hits you take or until the fight ends."],
-		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too. Every enemy you kill makes Mind Control ready again, and Mind Control is an instant cast."],
-		[14, "Dark Domain", "In Shadow Form, every enemy within 10 m of you that is in combat with you is afflicted with Mind Pain. When your Mind Pain runs out on an enemy still fighting you, it is afflicted again. Every enemy you kill makes Mind Blast ready again."]],
+		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too. Every enemy you kill makes Mind Control ready again, and Mind Control is an instant cast. Mind Blast also hits every enemy within 5 m of its target."],
+		[14, "Dark Domain", "In Shadow Form, every enemy within 10 m of you that is in combat with you is afflicted with Mind Pain. When your Mind Pain runs out on an enemy still fighting you, it is afflicted again. Every enemy you kill makes Mind Blast ready again. Enemies within 10 m of you take 15% more damage."]],
 	"druid": [[4, "Thorns", "Enemies hitting you in melee take 7% of your max health{hp:0.07} in damage."]],
 }
 

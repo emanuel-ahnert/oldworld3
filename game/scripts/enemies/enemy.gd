@@ -134,9 +134,9 @@ static func prepare_some(budget_ms: float) -> void:
 		if is_instance_valid(e):
 			live.append(e)
 	_wait = live
-	var p := World.player
-	if p:
-		_wait.sort_custom(func(a, b): return not is_instance_valid(b) or (is_instance_valid(a) and a.global_position.distance_squared_to(p.global_position) < b.global_position.distance_squared_to(p.global_position)))
+	if World.player:
+		var vp := World.view_pos()
+		_wait.sort_custom(func(a, b): return not is_instance_valid(b) or (is_instance_valid(a) and a.global_position.distance_squared_to(vp) < b.global_position.distance_squared_to(vp)))
 	while not _wait.is_empty() and (Time.get_ticks_usec() - t0) / 1000.0 < budget_ms:
 		var e = _wait.pop_front()
 		if is_instance_valid(e) and e.is_inside_tree() and not e._prepared:
@@ -757,7 +757,7 @@ func _physics_process(dt: float) -> void:
 		# Far away: no model yet, nothing to do. Near the hero: wait in line for the model.
 		var pl := World.player
 		if not _queued and pl and Engine.get_physics_frames() % 15 == get_instance_id() % 15 \
-				and pl.global_position.distance_to(global_position) < PREPARE_DIST:
+				and World.view_pos().distance_to(global_position) < PREPARE_DIST:
 			_queued = true
 			_wait.append(self)
 		return
@@ -777,7 +777,7 @@ func _physics_process(dt: float) -> void:
 	var to_player := (p.global_position - global_position) if p else Vector3.ZERO
 	var dist := Vector2(to_player.x, to_player.z).length()
 	# Far away and idle: sleep (no physics), check again now and then.
-	if state == State.IDLE and dist > 70.0:
+	if state == State.IDLE and dist > 70.0 and (p == null or p.eye == null or World.view_pos().distance_to(global_position) > 70.0):
 		_sleep += 1
 		if _sleep % 15 != 0:
 			return
@@ -2561,7 +2561,7 @@ func _on_died(killer: Combatant) -> void:
 		humanoid.anim.tree.active = true       # (a living statue frozen mid-step)
 	_swarm_count()
 	_rage_fx_off(true)                    # (an enraged beast falls at its own size)
-	_base_scale = _model.scale
+	_base_scale = _model.scale if _model else Vector3.ONE   # (an unprepared one, far off)
 	_died_at = Combatant.now()
 	nameplate.visible = false
 	collision_layer = 0
@@ -3154,7 +3154,8 @@ func _park_check() -> void:
 	var pl := World.player
 	if pl == null or _model == null:
 		return
-	var d := Vector2(pl.global_position.x - global_position.x, pl.global_position.z - global_position.z).length()
+	var vp := World.view_pos()          # (seen through the Eye of Kilrog: those round it shown)
+	var d := Vector2(vp.x - global_position.x, vp.z - global_position.z).length()
 	var park := d > PARK_DIST + (0.0 if _parked else 10.0) and state in [State.IDLE, State.DEAD] \
 			and (state != State.DEAD or Combatant.now() - _died_at > 3.0)
 	if park == _parked:

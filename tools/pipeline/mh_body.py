@@ -1785,8 +1785,17 @@ def add(*fs):
     return lambda p: sum(f(p) for f in fs)
 
 
-# The townsfolk's (and the "neat" style's) short hair.
-shell("hair", scalp, [plane(fr, hn)], 0.008, add(crown(0.02), back(0.008), lambda p: clumps(p, 0.008)))
+# The townsfolk's (and the "neat" style's) short hair; the women's down to the shoulders (the
+# heroes' "long" below, longer and fuller: short, they looked like the men).
+if SEX == "female":
+    NECK_BACK_Y_F = float(J["Neck"].y)
+    shell("hair", lambda i: (scalp(i) and (V[i][2] > EYE_Z - 0.02 or V[i][1] > NECK_BACK_Y_F - 0.02)) or (DOM[i] in {"Neck", "UpperChest", "LeftShoulder", "RightShoulder"}
+          and V[i][1] > NECK_BACK_Y_F + 0.0 and V[i][2] > NECK_Z - 0.17 and abs(V[i][0]) < 0.13),
+          [plane(fr, hn, (0.0, EYE_Y, EYE_Z), 0.12), plane((0, 0, NECK_Z - 0.17), DOWN)], 0.01,
+          add(crown(0.024), back(0.016), lambda p: clumps(p, 0.009),
+              lambda p: 0.04 * np.clip((EYE_Z - 0.06 - p[2]) / 0.12, 0, 1)))
+else:
+    shell("hair", scalp, [plane(fr, hn)], 0.008, add(crown(0.02), back(0.008), lambda p: clumps(p, 0.008)))
 if SEX == "male":
     # The heroes' hairstyles (Player.HAIRSTYLES): hair_<style>.glb.
     H = "hair_"

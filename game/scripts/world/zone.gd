@@ -24,7 +24,20 @@ var bare: Array[Vector2] = []         ## zone-local x, z kept free of grass and 
 const BARE_R := 0.8
 
 
+## Rectangles kept bare too, zone-local: [center (Vector2), yaw, half size (Vector2)]: a floor
+## built over the ground (the blacksmith's smithy), the grass came up through it.
+var bare_rects: Array = []
+
+
+func any_bare() -> bool:
+	return not bare.is_empty() or not bare_rects.is_empty()
+
+
 func bare_at(x: float, z: float) -> bool:
+	for r: Array in bare_rects:
+		var l := (Vector2(x, z) - (r[0] as Vector2)).rotated(float(r[1]))
+		if absf(l.x) < (r[2] as Vector2).x and absf(l.y) < (r[2] as Vector2).y:
+			return true
 	for b in bare:
 		if absf(b.x - x) < BARE_R and absf(b.y - z) < BARE_R and Vector2(b.x - x, b.y - z).length() < BARE_R:
 			return true

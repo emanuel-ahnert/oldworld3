@@ -29,6 +29,8 @@ extends Node3D
 ##   --strip           test: no armor worn (the plain clothes under it)
 ##   --nohelp          the HUD without the controls list (screenshots)
 ##   --slot6 ID        test: put ability ID on key 6 (with --press 6)
+##   --walk-at F       test: walk forward from frame F on (after a cast)
+##   --eye-log         test: the Eye of Kilrog's, the hero's and the camera's positions each second
 ##   --casts ID@F,...  test: use ability ID (on key 1) at frame F, for each in turn (screenshots)
 ##   --nobot           test (--fight): target the group but don't fight (use --press)
 ##   --hold M          test (--fight): the group stands stunned, the hero M m away
@@ -1136,6 +1138,7 @@ func _parse_args() -> void:
 
 
 var _wall_zone: Zone                  # test (--wall-test)
+var _flip_chest: Chest                # test (--chest-flip)
 var _slope_corpse: Enemy              # test (--slope-kill)
 
 
@@ -1301,7 +1304,9 @@ func _setup_quality() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("menu"):
-		if player.target:
+		if player.eye:
+			player.end_eye()             # Esc: the Eye of Kilrog gone, the view back on the warlock
+		elif player.target:
 			player.set_target(null)
 		elif args.has("shot") or args.has("bench"):
 			get_tree().quit()
@@ -2165,7 +2170,7 @@ func _process(_dt: float) -> void:
 			h.build(lk)
 			var p := player.global_position + fwd * float(args.get("townsfolk-dist", 4.0)) + right * (i - 2.5) * 0.9
 			h.global_position = Vector3(p.x, World.height_at(p.x, p.z), p.z)
-			h.rotation.y = player.rotation.y + PI + 0.35
+			h.rotation.y = player.rotation.y + PI + float(args.get("townsfolk-turn", 0.35))
 			h.anim.set_move("walk" if i >= 3 else "idle")
 		player.visible = false
 	if args.has("models") and player and _frame == 30:
@@ -2322,6 +2327,21 @@ func _process(_dt: float) -> void:
 						nb = minf(nb, b.global_position.distance_to(e.global_position))
 				var lp := World.dungeon.to_local(e.global_position)
 				print("PATROL f%d %s state %d parked %s stunned %s at %s, %.1f m from the boss, leg %d, %.1f m from its goal" % [_frame, e.kind, e.state, e._parked, e.stats.stunned(), Vector2(lp.x, lp.z).snapped(Vector2.ONE), nb, e._patrol_i, (e.patrol[e._patrol_i] as Vector3).distance_to(e.global_position)])
+	if args.has("chest-flip") and player:
+		# Test: a chest 3 m in front of the hero, its front toward him, opened at --chest-flip F
+		# (closed and open look the same way: Chest._show).
+		if _frame == 40:
+			_flip_chest = Chest.new()
+			_flip_chest.setup("test:flip", 1, World.zones.zone_at(player.global_position).terrain)
+			add_child(_flip_chest)
+			var fwd := -get_viewport().get_camera_3d().global_basis.z
+			fwd = Vector3(fwd.x, 0, fwd.z).normalized()
+			var at := player.global_position + fwd * 5.0
+			_flip_chest.global_position = Vector3(at.x, World.height_at(at.x, at.z), at.z)
+			_flip_chest.rotation.y = atan2(-fwd.x, -fwd.z)
+		if _flip_chest and _frame == int(args["chest-flip"]):
+			_flip_chest.opened = true
+			_flip_chest._show()
 	if args.has("cc-test") and player and _frame == int(args.get("cc-at", 60)) + 20:
 		print("CC after %s: stunned %s" % [args.get("press-id", "nothing"), player.stats.stunned()])
 	if args.has("cc-test") and player and _frame == int(args.get("cc-at", 60)):
@@ -2668,6 +2688,10 @@ func _process(_dt: float) -> void:
 		player.auto_sprint = false
 	if args.has("stop-at") and player and _frame > int(args["stop-at"]) and _frame % 20 == 0:
 		print("STOPPED f%d y %.2f flying %s swimming %s" % [_frame, player.global_position.y, player.flying(), player.swimming])     # test
+	if args.has("walk-at") and player and _frame == int(args["walk-at"]):
+		player.auto_forward = true                   # test: walk on from frame F (after a cast)
+	if args.has("eye-log") and player and player.eye and _frame % 60 == 0:
+		print("EYE f%d at %s, hero at %s, cam %s" % [_frame, player.eye.global_position.snapped(Vector3.ONE * 0.1), player.global_position.snapped(Vector3.ONE * 0.1), player.camera.global_position.snapped(Vector3.ONE * 0.1)])     # test
 	if args.has("casts") and player:
 		# test: abilities by id at set frames, one after another (Arcane Power, then Blizzard)
 		for c in String(args.casts).split(","):
@@ -2958,7 +2982,9 @@ func _process(_dt: float) -> void:
 		# Test: the hero by the start town's crafter --crafter-test T (blacksmith, leatherworker,
 		# tailor; facing him), money, the bags open; at frame 90 the --crafter-slot piece (chest)
 		# picked, at 120 reforged to --crafter-style (else its next look); "CRAFTER" before and
-		# after. --crafter-view: the bags shut at 150 and the camera on the workshop from the plaza.
+		# after. --crafter-view: the bags shut at 150 and the camera on the workshop from the plaza
+		# (--crafter-hide: the hero hidden then; --crafter-inside: he stands inside it facing
+		# out, --crafter-pitch DEG the camera's pitch).
 		var st: Settlement = zones.zone_at(player.global_position).settlement if zones.zone_at(player.global_position) else null
 		var cr: Dictionary = {}
 		if st:
@@ -2993,6 +3019,19 @@ func _process(_dt: float) -> void:
 			print("CRAFTER after: %s look '%s' style '%s' pattern '%s', paid %d" % [_bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick), _bags._cr_pick.get("style", ""), _bags._cr_pick.get("pattern", ""), before - player.money])
 		if _frame == 150 and args.has("crafter-view"):
 			_bags.toggle()
+			if args.has("crafter-hide"):
+				player.model.visible = false        # test: the hero not in the way of the crafter
+		if _frame == 150 and args.has("crafter-inside") and not cr.is_empty():
+			# Test: the hero inside the workshop beside the crafter, facing out of it, the camera
+			# behind him (toward its back wall and roof).
+			var cg := st.to_global(cr.at)
+			var c0 := st.to_global(Vector3.ZERO)
+			var out := Vector3(c0.x - cg.x, 0, c0.z - cg.z).normalized()
+			var ip := cg + out * 1.2 + out.cross(Vector3.UP) * 0.9
+			player.global_position = Vector3(ip.x, cg.y + 0.1, ip.z)
+			player.rotation.y = atan2(-out.x, -out.z)
+			player.cam_yaw = float(args.get("cam-yaw", 0.0)) * PI / 180.0
+			player.cam_pitch = deg_to_rad(float(args.get("crafter-pitch", -18.0)))
 	if args.has("wizard-test") and player:
 		# Test (with --enchant K, --pos by the start town's wizard): money, the bags open, at
 		# frame 100 the main weapon's enchantment drawn out.
@@ -3110,8 +3149,8 @@ func _process(_dt: float) -> void:
 	_fight_bot()
 	if _frame % 20 == 0 and Audio.instance:
 		Audio.instance.update_music(player)
-	if _frame % 30 == 0 and zones and player:
-		zones.update(player.global_position)
+	if _frame % (10 if player and player.eye else 30) == 0 and zones and player:
+		zones.update(World.view_pos(), player.global_position)       # (the Eye of Kilrog flies fast: more often)
 	# Autosave the position at most every 30 s, and only when the hero moved.
 	if player and not args.has("shot") and not args.has("bench"):
 		var t := Time.get_ticks_msec() / 1000.0

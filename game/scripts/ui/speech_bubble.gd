@@ -18,6 +18,8 @@ var _panel: PanelContainer
 var _label: Label
 var _tail: Control
 var _until := 0.0
+var _size_at := -1               ## frame the text changed: wrapped text gets its height a frame or two late
+var _last_size := Vector2.ZERO
 
 
 func _init() -> void:
@@ -57,8 +59,12 @@ func show_text(text: String, seconds := 0.0) -> void:
 	_label.custom_minimum_size.x = MAX_W if w > MAX_W else 0.0
 	_panel.reset_size()
 	_until = Combatant.now() + (seconds if seconds > 0.0 else clampf(2.5 + text.length() * 0.06, 3.0, 9.0))
-	_panel.modulate.a = 1.0
-	_tail.modulate.a = 1.0
+	# Hidden for its first frames, until its size and place have settled: it showed off its
+	# place for a frame and slid onto the speaker.
+	_size_at = Engine.get_process_frames()
+	_last_size = Vector2.ZERO
+	_panel.modulate.a = 0.0
+	_tail.modulate.a = 0.0
 	_place()
 
 
@@ -68,9 +74,16 @@ func _process(_dt: float) -> void:
 		visible = false
 		return
 	var a := clampf(1.0 + left / FADE, 0.0, 1.0) if left < 0.0 else 1.0
+	_place()
+	var s := _panel.get_combined_minimum_size()
+	if _size_at >= 0:
+		if s != _last_size or Engine.get_process_frames() - _size_at < 3:
+			_last_size = s
+			a = 0.0                    # (still settling)
+		else:
+			_size_at = -1
 	_panel.modulate.a = a
 	_tail.modulate.a = a
-	_place()
 
 
 func _place() -> void:

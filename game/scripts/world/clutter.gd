@@ -87,41 +87,41 @@ func _apply_range() -> void:
 
 
 func _process(_dt: float) -> void:
-	var p := World.player
-	if p == null or World.zones == null or density <= 0.0:
+	if World.player == null or World.zones == null or density <= 0.0:
 		return
-	var here := Vector2i(floori(p.global_position.x / CHUNK), floori(p.global_position.z / CHUNK))
+	var vp := World.view_pos()          # (the hero, or his Eye of Kilrog)
+	var here := Vector2i(floori(vp.x / CHUNK), floori(vp.z / CHUNK))
 	for m in _mats.values():
-		m.set_shader_parameter("center", Vector2(p.global_position.x, p.global_position.z))
+		m.set_shader_parameter("center", Vector2(vp.x, vp.z))
 	var r := int(ceil(radius / CHUNK))
 	var built := 0
 	for dz in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var c := here + Vector2i(dx, dz)
-			if _chunks.has(c) or not _in_range(c, p.global_position, radius):
+			if _chunks.has(c) or not _in_range(c, vp, radius):
 				continue
 			if built >= 2:
 				break
 			_chunks[c] = _build(c)
 			built += 1
 	for c in _chunks.keys():
-		if not _in_range(c, p.global_position, radius + CHUNK):
+		if not _in_range(c, vp, radius + CHUNK):
 			_chunks[c].queue_free()
 			_chunks.erase(c)
 	if grass_radius > 0.0:
 		for m in _gmats.values():
-			m.set_shader_parameter("center", Vector2(p.global_position.x, p.global_position.z))
+			m.set_shader_parameter("center", Vector2(vp.x, vp.z))
 		var gr := int(ceil(grass_radius / CHUNK))
 		var gbuilt := 0
 		for dz in range(-gr, gr + 1):
 			for dx in range(-gr, gr + 1):
 				var c := here + Vector2i(dx, dz)
-				if gbuilt >= 1 or _gchunks.has(c) or not _in_range(c, p.global_position, grass_radius):
+				if gbuilt >= 1 or _gchunks.has(c) or not _in_range(c, vp, grass_radius):
 					continue
 				_gchunks[c] = _build_grass(c)
 				gbuilt += 1
 	for c in _gchunks.keys():
-		if not _in_range(c, p.global_position, grass_radius + CHUNK):
+		if not _in_range(c, vp, grass_radius + CHUNK):
 			_gchunks[c].queue_free()
 			_gchunks.erase(c)
 
@@ -205,7 +205,7 @@ func _build_grass(c: Vector2i) -> Node3D:
 			var wz := c.y * CHUNK + lz
 			var zx := wx - zone.position.x
 			var zz := wz - zone.position.z
-			if not zone.bare.is_empty() and zone.bare_at(zx, zz):
+			if zone.any_bare() and zone.bare_at(zx, zz):
 				continue
 			var a := rng.randf() * TAU
 			var sc := rng.randf_range(0.8, 1.2)
@@ -293,7 +293,7 @@ func _add(node: Node3D, kind: String, spots: Array, base: Vector2, zone: Zone, r
 			continue
 		if kind != "pebble" and t.beach_at(lx, lz) > 0.0:
 			continue                     # (no tufts or flowers on the sea's sand; pebbles yes)
-		if not zone.bare.is_empty() and zone.bare_at(lx, lz):
+		if zone.any_bare() and zone.bare_at(lx, lz):
 			continue
 		var st: Array = style.call()
 		var sc: float = st[1]

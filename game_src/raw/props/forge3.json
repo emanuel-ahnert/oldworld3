@@ -1,0 +1,19 @@
+{
+  "job": "9f5e9c4d9f",
+  "files": [
+    "props/forge3.glb",
+    "props/forge3.preview.png",
+    "props/forge3.image.png"
+  ],
+  "seed": 3003,
+  "timings": {
+    "text-to-image": 148.8,
+    "check-image": 11.6,
+    "image-to-3d": 112.0,
+    "preview": 2.3,
+    "export-glb": 15.7,
+    "total": 290.4
+  },
+  "server_dir": "2026-12-21/220549-9f5e9c4d9f-3d-render-of-a-single-rustic-open-air-bl",
+  "used_seed": 3005
+}

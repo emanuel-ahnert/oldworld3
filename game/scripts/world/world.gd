@@ -274,6 +274,15 @@ static func tilt_to(n: Vector3, yaw: float, limit := 0.6) -> Vector2:
 
 
 ## Terrain height at a world position (whichever zone it is in).
+## Where the world is seen from: the warlock's Eye of Kilrog while it is out (Player.eye),
+## else the hero. What streams in and shows by distance goes by it (the grass and clutter, the
+## zones, the enemies' models); what the hero does (fights, quests, talk) by him.
+static func view_pos() -> Vector3:
+	if player == null:
+		return Vector3.ZERO
+	return player.eye.global_position if player.eye else player.global_position
+
+
 static func height_at(x: float, z: float) -> float:
 	if dungeon:
 		# The dungeon's floor where it is: bumpy and curving up toward the walls (taken as flat,

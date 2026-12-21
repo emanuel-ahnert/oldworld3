@@ -47,18 +47,23 @@ func _show() -> void:
 	var path := "res://assets/props/chest_open.glb" if opened else "res://assets/props/chest.glb"
 	if not ResourceLoader.exists(path):
 		path = "res://assets/props/crate.glb"
-	_model = load(path).instantiate()
+	var scene: Node3D = load(path).instantiate()
+	# The open chest's model was made with its front (the hasp) toward +X, the closed one's toward
+	# +Z: turned to match, so the chest doesn't turn a quarter round as it opens.
+	_model = Node3D.new()
+	_model.rotation.y = -PI / 2.0 if path.ends_with("chest_open.glb") else 0.0
+	_model.add_child(scene)
 	add_child(_model)
 	# Scale to ~1.1 m wide, bottom on the ground.
 	var box := AABB()
 	var first := true
-	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+	for mi in scene.find_children("*", "MeshInstance3D", true, false):
 		var b := (mi as MeshInstance3D).transform * (mi as MeshInstance3D).mesh.get_aabb()
 		box = b if first else box.merge(b)
 		first = false
 	var s := 1.1 / maxf(maxf(box.size.x, box.size.z), 0.01)
-	_model.scale = Vector3.ONE * s
-	_model.position = Vector3(-box.get_center().x * s, -box.position.y * s, -box.get_center().z * s)
+	scene.scale = Vector3.ONE * s
+	scene.position = Vector3(-box.get_center().x * s, -box.position.y * s, -box.get_center().z * s)
 	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
 		(gi as GeometryInstance3D).visibility_range_end = 90.0
 

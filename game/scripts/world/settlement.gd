@@ -360,6 +360,7 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 				pick = i
 		if pick < 0 and not free.is_empty():
 			pick = 0
+		var center := Vector3.INF
 		if pick >= 0:
 			var sp: Array = free[pick]
 			free.remove_at(pick)
@@ -369,6 +370,10 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 			var box := Placement._aabb(hn)
 			var front := (box.end.z - box.get_center().z) * hn.scale.z + 0.3
 			at = Vector3(sp[0]) + Basis(Vector3.UP, yaw) * Vector3(0, 0, front)
+			if trade == "blacksmith":
+				# His own open smithy in the house's place (Workshop.build_smithy).
+				center = Vector3(sp[0])
+				hn.free()
 		else:
 			# (No house left for the trade: on the plaza's south side, clear of the roads.)
 			for k in 12:
@@ -380,7 +385,12 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 					break
 			if at == Vector3.INF:
 				continue
-		var ws := Workshop.build(self, terrain, at, yaw, trade)
+			if trade == "blacksmith":
+				center = at + Basis(Vector3.UP, yaw) * Vector3(0, 0, -3.0)
+		if center != Vector3.INF:
+			# No grass through its floor (Clutter): the footprint and a little more.
+			zone.bare_rects.append([Vector2(center.x, center.z), yaw, Vector2(Workshop.SMITHY.w / 2.0 + 0.4, Workshop.SMITHY.d / 2.0 + 0.4)])
+		var ws := Workshop.build_smithy(self, terrain, center, yaw, _grime) if center != Vector3.INF else Workshop.build(self, terrain, at, yaw, trade)
 		var crng := RandomNumberGenerator.new()
 		crng.seed = hash([seed, trade])
 		var names: Array = Villager.CRAFTER_NAMES[trade]

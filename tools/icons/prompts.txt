@@ -187,3 +187,4 @@ lone_wolf | a single grey wolf howling alone on a rocky crag under a full moon, 
 beast_enrage | a snarling beast's jaws with red steam and fiery red veins, rage, dark red background
 raptor_strike | a hunter's axe slashing down with raptor claw marks and a green flash, roots gripping the ground, dark green background
 mongoose_bite | two blades striking in a fast crossing double slash with speed streaks, a lunging mongoose silhouette, orange-brown background
+eye_of_kilrog | a single glowing green demonic eye with a slit pupil floating in the air, faint green mist trailing behind it, dark purple background

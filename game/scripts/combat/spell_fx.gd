@@ -1586,7 +1586,8 @@ class DrainRay extends Node3D:
 
 
 ## Shadow Form (priest): for as long as the stance lasts the priest is black from head to toe
-## (every part he wears or holds drawn with shaders/shadow_form in place of its own material,
+## (every part he wears or holds drawn with shaders/shadow_form in place of its own material, not
+## his weapon's enchantment,
 ## put back after: a violet glow only along his outline), dark smoke winds round his limbs (StealthSmoke, near black violet), and dark
 ## flames lick up round him from the ground. It fades in, and out when the stance ends; gear put
 ## on meanwhile is darkened too.
@@ -1696,11 +1697,21 @@ class ShadowForm extends Node3D:
 		for gi in (model as Node).find_children("*", "GeometryInstance3D", true, false):
 			var g := gi as GeometryInstance3D
 			# (particles first: `skip` is typed to MeshInstance3D and errors on anything else)
-			if g is GPUParticles3D or g is CPUParticles3D or g in skip or g.material_override == _mat:
+			if g is GPUParticles3D or g is CPUParticles3D or g in skip or g.material_override == _mat or _enchant(g, model):
 				continue
 			g.set_meta("shadow_own", g.material_override)
 			g.material_override = _mat
 			_covered.append(g)
+
+	## Part of a weapon's enchantment (EnchantFx: its flames, sparks, haze): left as it is (blacked
+	## out, the lightning's arcs crawled along the blade as black lines).
+	func _enchant(g: Node, model: Node) -> bool:
+		var n := g.get_parent()
+		while n and n != model:
+			if n is EnchantFx:
+				return true
+			n = n.get_parent()
+		return false
 
 	func _uncover() -> void:
 		for g in _covered:

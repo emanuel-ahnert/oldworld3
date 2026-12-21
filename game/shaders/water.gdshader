@@ -229,8 +229,10 @@ void fragment() {
 				n = normalize(mix(n, river_waves(lc, sp, d), jet));
 			}
 			carry = max(1.0 - x * x * x, 0.0) * decay;
-			// (churned white where it pours in, the more the more it came down)
-			ww = max(inflow2.w - 1.0, 0.3) * exp(-max(a, 0.0) / 7.0) * jet;
+			// (churned white where it pours in, the more the more it came down: as white as the
+			// river's end is, no whiter; at least 0.3, a calm river's end was a straight line across
+			// the water, on the lake's side churned white)
+			ww = max(inflow2.w - 1.0, 0.0) * exp(-max(a, 0.0) / 7.0) * jet;
 			wa = jet;
 		}
 	}

@@ -73,10 +73,11 @@ const TANNER_LOOK := {"mh": "male", "dress": {"shirt": Color(0.62, 0.55, 0.42), 
 const TANNER_NAMES := ["Hobb", "Wat", "Dickon", "Gervase", "Osric", "Ranulf", "Tibbot", "Hamon", "Jocelin", "Ulric",
 	"Ellis", "Godwin", "Piers", "Randal", "Stephen", "Warin"]
 ## The crafters by their houses (Settlement, Workshop: they reforge armour, Player.reforge_item).
-## The blacksmith in a leather apron over a dark shirt, bare-headed, a full beard.
+## The blacksmith in a leather apron over a dark shirt, bare-headed, a full beard, his hammer in hand.
 const BLACKSMITH_LOOK := {"mh": "male", "dress": {"shirt": Color(0.24, 0.22, 0.2), "gear/leather_chest": Color(0.2, 0.13, 0.08),
 	"trousers": Color(0.16, 0.14, 0.12), "gear/belt": Color(0.1, 0.07, 0.05), "gear/leather_hands": Color(0.14, 0.1, 0.07),
-	"shoes": Color(0.12, 0.08, 0.05), "beard_full": Color(0.12, 0.08, 0.05)}}
+	"shoes": Color(0.12, 0.08, 0.05), "beard_full": Color(0.12, 0.08, 0.05)},
+	"weapon": "res://assets/weapons/smith_hammer.glb"}     # (a cross-peen forging hammer: tools/pipeline/smith_hammer.py)
 ## The leatherworker in his own work: a brigandine coat, breeches, boots.
 const LEATHERWORKER_LOOK := {"mh": "male", "dress": {"gear/leather_coat": [Color(0.46, 0.3, 0.16), 1, Color(0.66, 0.52, 0.26)],
 	"gear/belt": Color(0.2, 0.12, 0.06), "gear/leather_legs": Color(0.3, 0.2, 0.12), "gear/leather_feet": Color(0.24, 0.14, 0.08),

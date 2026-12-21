@@ -171,6 +171,7 @@ const ABILITIES_WARLOCK := [
 	{"id": "curse_of_weakness", "name": "Curse of Weakness", "key": 4, "level": 4, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
 	{"id": "fear", "name": "Fear", "key": 6, "level": 6, "mana": 25, "cd": 20.0, "cast": 2.0, "range": 30.0},
 	{"id": "curse_of_exhaustion", "name": "Curse of Exhaustion", "key": 7, "level": 10, "mana": 20, "cd": 10.0, "cast": 0.0, "range": 30.0},
+	{"id": "eye_of_kilrog", "name": "Eye of Kilrog", "key": 9, "level": 12, "mana": 20, "cd": 10.0, "cast": 1.5, "self": true},
 ]
 ## The warlock's curses: one of his on a target at a time, a new one taking the other's place
 ## (_curse). Curse of Weakness: Attack −25% for 30 s. Curse of Exhaustion: EXHAUSTION_SLOW of
@@ -350,6 +351,9 @@ var gcd_len := GCD                  ## how long the global cooldown running now 
 var overwhelm_until := 0.0          ## Overwhelm is usable until then (after a miss)
 var victory_ready := false          ## Victory Rush is usable (after a kill, until it is used)
 var camera: Camera3D
+## Eye of Kilrog (warlock, level 12) while it is out: it moves with his keys, the camera on it
+## (KilrogEye; main: Esc ends it).
+var eye: KilrogEye
 var model: Humanoid
 
 var _lmb := false
@@ -785,6 +789,19 @@ func _level_passives() -> void:
 
 # --- input -------------------------------------------------------------------------------
 
+## The Eye of Kilrog gone (Esc, his death, its time up, a new one cast): the view back on him.
+func end_eye() -> void:
+	if eye and is_instance_valid(eye):
+		eye.dismiss()
+	eye = null
+	cam_yaw = 0.0
+
+
+## What the movement keys and a right drag turn: the hero, or his Eye of Kilrog while it is out.
+func _steered() -> Node3D:
+	return eye if eye else self
+
+
 func _input(event: InputEvent) -> void:
 	_autorun_input(event)            # every key, also those the HUD or a menu takes
 
@@ -811,8 +828,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_drag = 0.0
 					_press_t = Time.get_ticks_msec()
 					_chord = _lmb
-					# Right drag steers the hero: face where the camera looks.
-					rotation.y += cam_yaw
+					# Right drag steers the hero (or his Eye of Kilrog): face where the camera looks.
+					_steered().rotation.y += cam_yaw
 					cam_yaw = 0.0
 				elif _is_click():
 					_click_target(mb.position, true)
@@ -838,7 +855,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _drag > 3.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # (only a drag hides the cursor; a click leaves it be)
 		if _rmb:
-			rotation.y -= mm.relative.x * MOUSE_SENS
+			_steered().rotation.y -= mm.relative.x * MOUSE_SENS
 		else:
 			cam_yaw -= mm.relative.x * MOUSE_SENS
 		cam_pitch = clampf(cam_pitch - mm.relative.y * MOUSE_SENS, deg_to_rad(-80), deg_to_rad(60))
@@ -1571,8 +1588,10 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 ## DOMAIN_RADIUS m that is in combat with him gets Mind Pain (free; again each time it comes
 ## back in, or when one inside joins the fight); Mind Pain running out on an enemy still fighting
 ## him comes back on it, and every kill makes Mind Blast ready again. Enemies not fighting him
-## are left alone (it pulls none), and so are those under his Mind Control.
+## are left alone (it pulls none), and so are those under his Mind Control. Every enemy inside it
+## (fighting him or not) takes 15% more damage (DOMAIN_TAKEN).
 const DOMAIN_RADIUS := 10.0
+const DOMAIN_TAKEN := 1.15            ## enemies inside it take 15% more damage
 var _domain_in := {}                  ## the enemies inside it last frame (instance ids)
 
 
@@ -1590,6 +1609,9 @@ func _domain_process() -> void:
 			continue
 		if e.global_position.distance_to(global_position) > DOMAIN_RADIUS:
 			continue
+		# Every enemy inside takes DOMAIN_TAKEN more damage from everything (a short debuff, kept
+		# up while it stays inside).
+		e.stats.add_buff("dark_domain", 0.5, {"dmg_taken": DOMAIN_TAKEN})
 		if e.state != Enemy.State.CHASE:
 			continue                       # (only those fighting him: none pulled walking by)
 		var id := e.get_instance_id()
@@ -1609,6 +1631,7 @@ func mind_pain_ended(e: Enemy) -> void:
 
 
 const MIND_BLAST_STUN := 2.0          ## s Mind Blast stuns its target
+const MIND_BLAST_SPREAD := 5.0         ## m: Mass Psychosis spreads Mind Blast to enemies this near its target
 
 
 func _stun(e: Enemy, seconds: float) -> void:
@@ -1838,9 +1861,26 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("release")
 			SpellFx.light_rays(target.aim_point(), target.foot_size(), SpellFx.SHADOW)
 			SpellFx.MindBurst.at(target.head_point(), target.foot_size())
+			var around: Array[Enemy] = []
+			if has_passive("Mass Psychosis"):
+				# Mass Psychosis: the blast also strikes every enemy within MIND_BLAST_SPREAD m of the
+				# target (those under his Mind Control spared).
+				for o: Enemy in World.enemies:
+					if o != target and is_instance_valid(o) and not o.stats.dead and o.visible and o.controller == null \
+							and o.global_position.distance_to(target.global_position) - float(o.data.get("radius", 0.5)) <= MIND_BLAST_SPREAD:   # (to its edge)
+						around.append(o)
 			_spell_hit(target, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast, false)
 			if not target.stats.dead:
 				_stun(target, MIND_BLAST_STUN)       # (reeling from it)
+			for o in around:
+				SpellFx.MindBurst.at(o.head_point(), o.foot_size() * 0.8)
+				_spell_hit(o, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast, false)
+				if not o.stats.dead:
+					_stun(o, MIND_BLAST_STUN)
+				o.engage()
+			if World.diag_flag("--mind-log"):
+				print("MINDBLAST %s, %d more hit: %s; domain debuff on %d" % [target.kind, around.size(), around.map(func(o): return "%s %d/%d" % [o.kind, o.stats.hp, o.stats.max_hp]),
+					World.enemies.filter(func(o): return is_instance_valid(o) and o.stats.has_buff("dark_domain")).size()])   # test
 			Audio.sfx("mind_blast", -2.0)
 			target.engage()
 		"mind_pain":
@@ -1858,6 +1898,14 @@ func _execute(a: Dictionary) -> void:
 			# first ones land burns.
 			model.anim.play_shot("release")
 			_hellfire_at(_area.global_position if _area else target.global_position, a)
+		"eye_of_kilrog":
+			model.anim.play_shot("release")
+			end_eye()
+			eye = KilrogEye.summon(self)
+			cam_yaw = 0.0
+			autorun = false
+			auto_forward = false
+			message.emit("Eye of Kilrog: you see through it. Esc to return.")
 		"life_tap":
 			# Life Tap: 10% of max health turned into as much mana.
 			var cost := _life_tap_cost()
@@ -4020,6 +4068,8 @@ var _prints: Footprints          ## snow and sand keep the hero's footprints a w
 func _physics_process(dt: float) -> void:
 	var t := Combatant.now()
 	if stats.dead:
+		if eye:
+			end_eye()
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0) if not is_on_floor() else Vector3.ZERO
 		move_and_slide()
 		if t - _dead_at > DEAD_TIME:
@@ -4055,6 +4105,15 @@ func _physics_process(dt: float) -> void:
 	var turn := Input.get_axis("turn_right", "turn_left")
 	if _rmb:
 		side = clampf(side - turn, -1.0, 1.0)
+		turn = 0.0
+	if eye:
+		# The Eye of Kilrog out: the keys drive it, he stands where he cast it.
+		if not is_instance_valid(eye) or eye.expired():
+			end_eye()
+		else:
+			eye.drive(fwd, side, turn, dt)
+		fwd = 0.0
+		side = 0.0
 		turn = 0.0
 	if stats.stunned():
 		fwd = 0.0
@@ -4301,7 +4360,7 @@ func _cc_process() -> void:
 	if _cc_node == null:
 		_cc_node = Node3D.new()
 		add_child(_cc_node)
-		_cc_node.position = Vector3(0, 2.75, 0)
+		_cc_node.position = Vector3(0, 3.05, 0)          # (raised from 2.75: it sat on the hero's head)
 		_cc_icon = Sprite3D.new()
 		_cc_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_cc_icon.fixed_size = true
@@ -4381,8 +4440,12 @@ func _process(dt: float) -> void:
 			model.rotation.y = 0.0 if step >= left else wrapf(_spin, -PI, PI)
 			_unwinding = step < left
 		_whirl_fx.turn = _spin / TAU
-	_pivot.global_position = global_position + Vector3(0, 1.6, 0)
-	_pivot.rotation.y = rotation.y + cam_yaw
+	if eye:
+		_pivot.global_position = eye.global_position               # (seeing through the Eye of Kilrog)
+		_pivot.rotation.y = eye.rotation.y + cam_yaw
+	else:
+		_pivot.global_position = global_position + Vector3(0, 1.6, 0)
+		_pivot.rotation.y = rotation.y + cam_yaw
 	_pitch.rotation.x = cam_pitch
 	_arm.spring_length = lerpf(_arm.spring_length, zoom, 0.25)
 	_arm.spring_length = minf(_arm.spring_length, _camera_room())
@@ -4769,6 +4832,17 @@ func near_vendor() -> bool:
 	return near_merchant() or near_gambler() or near_tanner() or near_wizard() or near_crafter() != ""
 
 
+## What a crafter says after the work, one at random.
+const CRAFTER_THANKS := {
+	"blacksmith": ["Thank you for your business.", "There. Wear it well.", "Good steel deserves a good shape. Come again.",
+		"Pleasure doing business. Mind, it's still warm."],
+	"leatherworker": ["Thank you for your business.", "There you are. It'll serve you well.", "A fine piece. Come back any time.",
+		"Pleasure doing business."],
+	"tailor": ["Thank you for your business.", "Marvellous. You look like a new person.", "There. Now that suits you.",
+		"Do come again, darling."],
+}
+
+
 ## At a town's crafter: the armour piece `it` (worn or in the bags) reforged (retailored) to the
 ## look `style` (one of Items.looks), for Items.reforge_cost; only by the crafter of its kind.
 func reforge_item(it: Dictionary, style: String) -> void:
@@ -4786,11 +4860,8 @@ func reforge_item(it: Dictionary, style: String) -> void:
 		npc_say(crafter_name, "That's %s, and you have %s" % [Items.money_text(cost), Items.money_text(money)])
 		return
 	money -= cost
-	var was := String(it.name)
 	Items.reforge(it, style)
-	var made := "retailored" if trade == "tailor" else ("recut" if trade == "leatherworker" else "reforged")
-	npc_say(crafter_name, ("Your %s, %s: %s (%s)" % [was, made, label.to_lower(), Items.money_text(cost)]) if was == String(it.name)
-		else ("Your %s, %s: now %s (%s)" % [was, made, String(it.name), Items.money_text(cost)]))
+	npc_say(crafter_name, (CRAFTER_THANKS[trade] as Array).pick_random())     # (the piece shows what was done)
 	Audio.sfx("coins", -4.0)
 	if trade == "blacksmith":
 		Audio.sfx("hit_mace_metal1", -8.0)
@@ -5218,6 +5289,12 @@ func _camera_room() -> float:
 ## footprints; starting the sprint he lifts off (a quick rise, overshooting a little), ending it
 ## he lands (settling with a small bump). Walking and running he is on his feet as anyone.
 const HOVER := 0.3
+const LEVITATE_HOVER := 0.45         ## the priest's Levitate floats him higher (50% over the wings)
+
+
+## How high he is borne: levitating (priest) higher than on the warlock's wings.
+func _hover() -> float:
+	return LEVITATE_HOVER if has_passive("Levitate") and not has_passive("Demonic Mastery") else HOVER
 var _fly_h := 0.0                    ## how high he is now (eased)
 var _fly_v := 0.0                    ## and how fast that changes (a spring: lift-off, landing)
 var _drop := 0.0                     ## the body lowered onto the ground (sitting, dead), eased
@@ -5513,7 +5590,7 @@ func _fly_process(dt: float) -> void:
 	if _fly_want and not up and has_passive("Levitate") and not has_passive("Demonic Mastery") and stats.in_combat():
 		_fly_want = false                # Levitate broken by a hit: he drops at once
 		_fly_v = minf(_fly_v, -3.0)
-	var goal := HOVER if _fly_want else 0.0
+	var goal := _hover() if _fly_want else 0.0
 	# On his wings he climbs steeper slopes (FLY_SLOPE degrees, on foot FLOOR_SLOPE).
 	floor_max_angle = deg_to_rad(FLY_SLOPE if _fly_want else FLOOR_SLOPE)
 	if model:
@@ -5525,7 +5602,7 @@ func _fly_process(dt: float) -> void:
 	while left > 0.0:
 		var h := minf(left, 1.0 / 120.0)
 		_fly_v += ((goal - _fly_h) * 90.0 - _fly_v * 14.0) * h
-		_fly_h = clampf(_fly_h + _fly_v * h, 0.0, HOVER * 1.6)
+		_fly_h = clampf(_fly_h + _fly_v * h, 0.0, _hover() * 1.6)
 		left -= h
 
 
@@ -5591,7 +5668,7 @@ func _whirl_sway(dt: float) -> Vector2:
 ## spring it came out smaller and late).
 const FLY_BOB := 0.1
 func _fly_bob() -> float:
-	var up := clampf(_fly_h / HOVER, 0.0, 1.0)
+	var up := clampf(_fly_h / _hover(), 0.0, 1.0)
 	if up <= 0.0:
 		return 0.0
 	if _wings == null:

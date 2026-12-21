@@ -302,22 +302,25 @@ func past_sea_wall(x: float, z: float) -> bool:
 	return zn != null and zn.terrain.past_sea_wall(x - zn.position.x, z - zn.position.z)
 
 
-## Called every second or so with the hero's position.
-func update(p: Vector3) -> void:
+## Called every second or so with where the world is seen from (World.view_pos: the hero, or
+## his Eye of Kilrog far off) and the hero's own position: the zones round the first are loaded,
+## the hero's kept, and entering a zone (quests, music, its name) goes by the hero.
+func update(p: Vector3, hero := Vector3.INF) -> void:
 	if World.dungeon:
 		return                     # the open world waits while the hero is in a dungeon
 	var c := cell_of(p)
 	if not zones.has(c) and _pending.has(c):
 		return                     # still building on the worker: never wait for it here (ensure_here)
 	var z := ensure(c)
-	if c != _current:
-		_current = c
-		entered_zone.emit(z)
+	var hc := cell_of(hero) if hero != Vector3.INF else c
+	if hc != _current and zones.has(hc):
+		_current = hc
+		entered_zone.emit(zones[hc])
 	# Neighbors near the borders.
 	var l := z.to_local2(p)
 	var half: float = Terrain.SIZE / 2
 	var near := {}
-	var wanted := {c: true}              # (never unloaded below, however far its border)
+	var wanted := {c: true, hc: true}    # (never unloaded below, however far its border)
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var dist := half - (l.x * d.x + l.y * d.y)
 		if dist < LOAD_DIST and streaming:
