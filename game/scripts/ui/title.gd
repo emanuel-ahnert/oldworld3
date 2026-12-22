@@ -17,7 +17,7 @@ const NAME_MAX := 16
 const CLASS_IDS := ["warrior", "mage", "rogue", "priest", "paladin", "warlock", "hunter", "shaman", "druid"]
 ## The classes a new game can start with; the others are shown but not designed yet (Start does
 ## nothing for them). Test runs (--class) and old saves are not limited by this.
-const PLAYABLE := ["warrior", "rogue", "mage", "warlock", "priest", "hunter"]
+const PLAYABLE := ["warrior", "rogue", "mage", "warlock", "priest", "hunter", "shaman"]
 const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
 const FADED := Color(0.72, 0.68, 0.6)
@@ -159,9 +159,9 @@ func _build() -> void:
 	_preview.add_child(_preview_vp)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
-	cam.position = Vector3(0, 1.0, -3.6)
+	cam.position = Vector3(0, 1.12, -4.2)      # (room for the shaman's feathers)
 	_preview_vp.add_child(cam)
-	cam.look_at_from_position(cam.position, Vector3(0, 0.92, 0))
+	cam.look_at_from_position(cam.position, Vector3(0, 1.05, 0))
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, 160, 0)
 	sun.light_energy = 1.4

@@ -1521,10 +1521,12 @@ func _cast_test(kinds: String) -> void:
 	var last: Enemy = _ct_foes.back()
 	if args.has("cast-break") and not last._cast.is_empty() and Combatant.now() - float(last._cast.start) > 0.5 and _ct_step < 3:
 		_ct_step += 1
-		print("CAST break %d (%s)" % [_ct_step, ["stun", "silence", "fear"][_ct_step - 1]])
+		print("CAST break %d (%s)" % [_ct_step, ["stun", "interrupt", "fear"][_ct_step - 1]])
 		match _ct_step:
 			1: last.stats.stun(1.0)
-			2: last.silence(2.0, "Stone Shock")
+			2:
+				last.interrupt(4.0, "Stone Shock")
+				last.stats.hp = int(last.stats.max_hp * 0.4)      # (hurt: a warden's Sacred Ward, of another school, may still come)
 			3: last.stats.add_buff("fear", 1.0, {})
 	if _frame % 300 == 0:
 		print("CAST now: %s" % [_ct_foes.map(func(e): return "%s %d m, mana %d, shoots %s" % [e.stats.tier, e.global_position.distance_to(p.global_position), e.stats.mana, e.shoots()])])
@@ -4497,15 +4499,15 @@ func _side_test(t: String) -> void:
 			if f == 240: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(12, 0, 0)))
 			if f == 270: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(1.5, 0, 1.0)))
 		"silence":
-			# A Goblin Hexer 11 m off, Stone Shock on it (with --casts stone_shock@F --dmg-log): its bolts stop.
+			# A Goblin Hexer 11 m off, Stone Shock on it (with --casts stone_shock@F --dmg-log): no bolts for 4 s if it was casting.
 			if f == 40:
 				var hx := SideQuests.spawn(z, "goblin_hexer", player.stats.level, player.global_position - player.global_basis.z * 11.0, "")
 				hx.stats.max_hp = 100000
 				hx.stats.hp = 100000
 				hx.engage(false)
 				player.set_target(hx)
-			if f % 20 == 0 and player.target:
-				print("SILENCE t=%.2f left %.1f dist %.1f %s" % [Combatant.now(), player.target.silenced_until - Combatant.now(), player.target.global_position.distance_to(player.global_position), player.target.stats.buffs.keys()])
+			if f % 10 == 0 and player.target:
+				print("SILENCE f%d t=%.2f casts %s locked %s dist %.1f %s" % [f, Combatant.now(), player.target._cast.get("name", "-"), player.target._locked, player.target.global_position.distance_to(player.global_position), player.target.stats.buffs.keys()])
 		"raid-run":
 			# The hero leaves the raided farm: the raiders keep after him (Farm.RAID_LEASH).
 			if z.farms.is_empty():

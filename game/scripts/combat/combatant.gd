@@ -152,7 +152,7 @@ func check_wading(feet: Vector3) -> void:
 
 ## Diminishing returns on crowd control (dungeon bosses and kings: `diminishing`; WoW TBC's):
 ## within a category ("stun", "root", "random_root" (roots from a proc), "incap" (Polymorph,
-## Sap, Gouge), "fear", "silence", "snare") each new effect lasts 100%, then 50%, then 25% of
+## Sap, Gouge), "fear", "snare") each new effect lasts 100%, then 50%, then 25% of
 ## its time (DR_CAP s at most to begin with), then none ("Immune") until DR_RESET s after the
 ## last one ended. The same slow renewed while it runs (Mind Flay's every tick) is no new step:
 ## it keeps its share. Returns the time to use (0: immune).

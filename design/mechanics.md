@@ -119,7 +119,7 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
 | Slow | Movement −50% (new in real time, e.g. Hamstring, Frost) |
 | Root | Can't move, can act (new) |
 | Dazed | The hero hit from behind by an enemy (direct hits): 30% chance of half speed for 4 s; 10% less of that chance for each level the enemy is below the hero (none 10 levels below) |
-| Silence | Can't cast spells; breaks off the one being cast |
+| Interrupt | Stone Shock: breaks off the spell being cast and locks its school (element) for 4 s, no effect on one not casting; other schools go on (`Enemy.interrupt`). There is no full silence |
 | Smoke | Bandit Smoke Screen: a cloud on the ground; attacks from inside it miss 50%. Step out of it |
 | Shield | Absorbs damage up to a value, then breaks |
 
@@ -130,7 +130,7 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
   them, and within a category each new effect lasts 100%, then 50%, then 25% of that, then not
   at all ("Immune") until 15 s after the last one ended. Categories: stuns (Mind Blast, Charge),
   roots (Frost Nova, Grasping Roots, Bear Trap), roots from a proc (Frostbite, Raptor Strike),
-  incapacitates (Polymorph, Sap, Gouge), Fear, silences (Stone Shock), slows (all; the same
+  incapacitates (Polymorph, Sap, Gouge), Fear, slows (all; the same
   slow renewed while it runs, Mind Flay's every tick, keeps its share). Other monsters: none.
   Test: `--dungeon --dr-test`.
 
@@ -141,7 +141,7 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
   or elite enemy, 10 for a champion, 15 for a boss. It doesn't come back in a fight, only at home
   or when the enemy rises again. Out of mana a bolt caster comes into melee.
 - A spell is cast over 1 to 2 s, standing, with its name on the cast bar under the mana bar. Bolts
-  take 0.6 of the swing (1.5 s at most) and come as often as before. A stun, silence, fear or
+  take 0.6 of the swing (1.5 s at most) and come as often as before. A stun, fear, Stone Shock or
   Polymorph breaks a cast off ("Interrupted", no mana spent; the spell is tried again after 3 s).
 - Bites, blows, roars, breaths and the cobra's spit are no spells: free and at once.
 - Test: `--cast-test cultist,cultist:champion,cultist:boss --cast-log` (`--cast-break`).

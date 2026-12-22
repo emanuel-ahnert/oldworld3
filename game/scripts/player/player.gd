@@ -212,19 +212,19 @@ const ABILITIES_HUNTER := [
 
 ## Shaman: elemental shocks, chain lightning, healing; his totems have slots of their own (Totem).
 const ABILITIES_SHAMAN := [
-	{"id": "storm_bolt", "name": "Storm Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 45.0, "element": "Air", "range": 30.0},
+	{"id": "storm_bolt", "name": "Storm Bolt", "key": 9, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 45.0, "element": "Air", "range": 30.0},
 	{"id": "flame_shock", "name": "Flame Shock", "key": 3, "level": 1, "mana": 20, "cd": 6.0, "power": 25.0, "burn": 28.0, "element": "Fire", "range": 25.0},
-	{"id": "chain_lightning", "name": "Chain Lightning", "key": 2, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 45.0, "element": "Air", "range": 30.0},
+	{"id": "chain_lightning", "name": "Chain Lightning", "key": 8, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 45.0, "element": "Air", "range": 30.0},
 	{"id": "healing_wave", "name": "Healing Wave", "key": 7, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
-	{"id": "stone_shock", "name": "Stone Shock", "key": 5, "level": 4, "mana": 25, "cd": 12.0, "power": 25.0, "element": "Nature", "range": 25.0},
-	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 5, "mana": 25, "cd": 8.0, "power": 25.0, "element": "Ice", "range": 25.0},
-	{"id": "rain_dance", "name": "Rain Dance", "key": 4, "level": 8, "mana": 0, "cd": 0.0, "channel": 1.0, "endless": true, "tick": 1.0, "self": true, "glow": "Ice"},
-	{"id": "stormstrike", "name": "Stormstrike", "key": 8, "level": 1, "mana": 15, "cd": 0.0},
-	{"id": "water_shield", "name": "Water Shield", "key": 9, "level": 3, "mana": 0, "cd": 0.0, "self": true, "shield": true},
-	{"id": "lightning_shield", "name": "Lightning Shield", "key": 10, "level": 7, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "shield": true},
+	{"id": "stone_shock", "name": "Stone Shock", "key": 5, "level": 4, "mana": 25, "cd": 8.0, "power": 25.0, "element": "Nature", "range": 25.0},
+	{"id": "frost_shock", "name": "Frost Shock", "key": 2, "level": 5, "mana": 25, "cd": 8.0, "power": 25.0, "element": "Ice", "range": 25.0},
+	{"id": "rain_dance", "name": "Rain Dance", "key": 10, "level": 8, "mana": 0, "cd": 0.0, "channel": 1.0, "endless": true, "tick": 1.0, "self": true, "glow": "Ice"},
+	{"id": "stormstrike", "name": "Stormstrike", "key": 1, "level": 1, "mana": 15, "cd": 0.0},
+	{"id": "water_shield", "name": "Water Shield", "key": 6, "level": 3, "mana": 0, "cd": 0.0, "self": true, "shield": true},
+	{"id": "lightning_shield", "name": "Lightning Shield", "key": 4, "level": 7, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "shield": true},
 	{"id": "windfury_weapon", "name": "Windfury Weapon", "key": 11, "level": 14, "mana": 20, "cd": 0.0, "self": true, "weapon_enchant": true},
 	{"id": "flametongue_weapon", "name": "Flametongue Weapon", "key": 12, "level": 16, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "weapon_enchant": true},
-	{"id": "ancestral_recall", "name": "Ancestral Recall", "key": 18, "level": 10, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Air"},
+	{"id": "ancestral_recall", "name": "Ancestral Recall", "key": 13, "level": 10, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Air"},
 ]
 
 ## Druid: nature spells, healing over time, roots, and Bear Form (level 6).
@@ -1987,7 +1987,7 @@ func _execute(a: Dictionary) -> void:
 					var burn := int(stats.roll_spell(target.stats, float(a.burn), "Fire").amount)
 					target.stats.add_dot_amount("burn", SHOCK_BURN_TICKS, roundi(float(burn) / SHOCK_BURN_TICKS), stats)
 				"stone_shock":
-					target.silence(4.0, "Stone Shock")
+					target.interrupt(4.0, "Stone Shock")
 				"frost_shock":
 					target.stats.slow(8.0, 0.4, "Frost Shock")     # (60% slower)
 			Audio.sfx("magic", -4.0)

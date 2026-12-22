@@ -50,7 +50,7 @@ var _lunge := 0.0
 var _flinch := 0.0
 var _last_hurt := 0.0
 var _sleep := 0
-var silenced_until := 0.0    ## Stone Shock: no special abilities and no bolts until then (silence)
+var _locked := {}            ## school (element) -> until when it can't cast it (interrupt)
 var champion := ""           ## the name of a champion, "" for ordinary enemies
 var rank := ""               ## dungeons (design/dungeons.md): "champion" (unnamed, champion strength) or "boss"
 var no_respawn := false      ## dungeon monsters stay dead (the dungeon is built anew on the next visit)
@@ -962,7 +962,7 @@ func _physics_process(dt: float) -> void:
 						_finish_cast(t)
 				elif not stats.stunned():
 					_use_abilities(t, dist)
-					var ranged: float = data.ranged if shoots() else 0.0      # (silenced: into melee)
+					var ranged: float = data.ranged if shoots() else 0.0      # (bolts locked, or no mana: into melee)
 					if ranged > 0.0:
 						reach = ranged
 						if dist > float(data.reach) + 0.6 and not _sees_player(t):
@@ -1563,32 +1563,44 @@ func _smoke_cut() -> bool:
 	return p != null and not World.smokes.is_empty() and World.smoke_blocks(global_position, p.global_position)
 
 
-## Silenced for `duration` s (Stone Shock): no special abilities, and a caster's bolts neither: it
-## comes into melee and strikes until it can cast again.
-func silence(duration: float, by: String) -> void:
-	duration = stats.diminish("silence", duration, by)
-	if duration <= 0.0:
+## Interrupted (Stone Shock): the spell it is casting breaks off, and it can't cast any of that
+## spell's school for `duration` s. Its other schools go on; one that isn't casting only takes the hit.
+func interrupt(duration: float, by: String) -> void:
+	if _cast.is_empty() or stats.dead:
 		return
-	silenced_until = maxf(silenced_until, Combatant.now() + duration)
-	stats.add_buff(Icons.id_of(by), silenced_until - Combatant.now(), {"silenced": 0.0})      # (its icon over the nameplate)
-	World.float_text(text_point(), "Silenced", Color(0.75, 0.85, 1.0), 32, self)
+	var school := _school(_cast.id)
+	_locked[school] = Combatant.now() + duration
+	_break_cast(Combatant.now(), true)
+	stats.add_buff(Icons.id_of(by), duration, {"locked": 0.0})      # (its icon over the nameplate)
+	World.float_text(text_point(), "Interrupted", Color(0.75, 0.85, 1.0), 32, self)
+	if OS.get_cmdline_user_args().has("--cast-log"):
+		print("CAST %s: %s locked for %.1f s" % [stats.display_name, school, duration])      # test
 
 
-## Whether it attacks with bolts from afar now (a caster, not silenced).
+## The school (element) of a spell ("bolt": its own element).
+func _school(id: String) -> String:
+	return String(data.get("element", "Ice")) if id == "bolt" else String(SPELLS[id][2])
+
+
+func _locked_out(id: String) -> bool:
+	return Combatant.now() < float(_locked.get(_school(id), 0.0))
+
+
+## Whether it attacks with bolts from afar now (a caster, its school not locked).
 ## Out of mana it comes into melee as well.
 func shoots() -> bool:
-	return data.has("ranged") and Combatant.now() >= silenced_until and (not _casts_bolts() or stats.mana >= SPELL_COST)
+	return data.has("ranged") and (not _casts_bolts() or (stats.mana >= SPELL_COST and not _locked_out("bolt")))
 
 
 ## Spells: cast over a moment (the bar under the nameplate) for SPELL_COST mana, and broken off by a
-## stun, silence, fear... Everything else (bites, blows, roars, breaths) is free and at once.
-const SPELLS := {      ## id: name, s to cast (short ones: a warning on the ground follows)
-	"dark_pact": ["Dark Pact", 1.0], "life_drain": ["Life Drain", 1.5], "mesmerize": ["Mesmerize", 1.5],
-	"ancient_curse": ["Ancient Curse", 1.2], "sacred_ward": ["Sacred Ward", 1.0], "sandstorm": ["Sandstorm", 1.2],
-	"avalanche": ["Avalanche", 1.0], "ring_of_fire": ["Ring of Fire", 1.0], "death_and_decay": ["Death and Decay", 1.0],
-	"blood_moon": ["Blood Moon", 1.0], "blizzard": ["Blizzard", 1.0], "raise_dead": ["Raise Dead", 1.5],
-	"summon": ["Summon", 1.5], "meteor_rain": ["Meteor Rain", 1.2], "toxic_cloud": ["Toxic Cloud", 1.2],
-	"searing_light": ["Searing Light", 1.2], "golden_renewal": ["Golden Renewal", 2.0], "frost_nova": ["Frost Nova", 1.0],
+## stun, fear, Stone Shock... Everything else (bites, blows, roars, breaths) is free and at once.
+const SPELLS := {      ## id: name, s to cast, school (short ones: a warning on the ground follows)
+	"dark_pact": ["Dark Pact", 1.0, "Dark"], "life_drain": ["Life Drain", 1.5, "Dark"], "mesmerize": ["Mesmerize", 1.5, "Dark"],
+	"ancient_curse": ["Ancient Curse", 1.2, "Dark"], "sacred_ward": ["Sacred Ward", 1.0, "Holy"], "sandstorm": ["Sandstorm", 1.2, "Air"],
+	"avalanche": ["Avalanche", 1.0, "Ice"], "ring_of_fire": ["Ring of Fire", 1.0, "Fire"], "death_and_decay": ["Death and Decay", 1.0, "Dark"],
+	"blood_moon": ["Blood Moon", 1.0, "Dark"], "blizzard": ["Blizzard", 1.0, "Ice"], "raise_dead": ["Raise Dead", 1.5, "Dark"],
+	"summon": ["Summon", 1.5, "Dark"], "meteor_rain": ["Meteor Rain", 1.2, "Fire"], "toxic_cloud": ["Toxic Cloud", 1.2, "Nature"],
+	"searing_light": ["Searing Light", 1.2, "Holy"], "golden_renewal": ["Golden Renewal", 2.0, "Holy"], "frost_nova": ["Frost Nova", 1.0, "Ice"],
 }
 const BOLTS := {"Dark": "Shadow Bolt", "Ice": "Ice Bolt", "Fire": "Fire Bolt", "Air": "Wind Bolt"}
 const BOLT_CAST := 1.5             ## s at most (else 0.6 of its swing: the bolts come as often as ever)
@@ -1665,11 +1677,15 @@ func _begin_cast(id: String, time: float, dist: float) -> void:
 	_broken_until = 0.0
 
 
-## Broken off (no mana spent): stunned, silenced, afraid, a sheep, turned to another foe, the hero gone.
+## Broken off (no mana spent): stunned, afraid, a sheep, turned to another foe, the hero gone.
 func _check_cast(t: float) -> void:
-	var held := stats.stunned() or t < silenced_until or is_feared() or is_sheep()
+	var held := stats.stunned() or is_feared() or is_sheep()
 	if not held and state == State.CHASE and controller == null and not _fighting_guard():
 		return
+	_break_cast(t, held)
+
+
+func _break_cast(t: float, held: bool) -> void:
 	if held:
 		_broken_until = t + 0.8
 	if _cast.id != "bolt":
@@ -1725,8 +1741,8 @@ func _show_cast(t: float) -> void:
 
 ## `cast`: only this spell, its cast just done; else whatever it is time for (a spell: its cast begins).
 func _use_abilities(t: float, dist: float, cast := "") -> void:
-	if t < silenced_until or t < _breath_until:
-		return                               # (silenced; or breathing: nothing else meanwhile)
+	if t < _breath_until:
+		return                               # (breathing: nothing else meanwhile)
 	for a in ([cast] if cast != "" else _abilities()):
 		if t < _breath_until:
 			break                            # (a breath began: nothing else with it)
@@ -1735,7 +1751,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 		if a in RANGED_ABILITIES and _smoke_cut():
 			continue                         # (the rogue's Smoke Screen between: no shot)
 		if cast == "" and SPELLS.has(a):
-			if stats.mana >= SPELL_COST and _spell_wanted(a, t, dist):
+			if stats.mana >= SPELL_COST and not _locked_out(a) and _spell_wanted(a, t, dist):
 				_begin_cast(a, SPELLS[a][1], dist)
 				return
 			continue

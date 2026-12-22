@@ -8,7 +8,7 @@ Author: Emanuel Ahnert and Claude Opus 5.5
 It is still in early development, with all the balance issues and missing features that come with that.
 
 ## Description
-You pick one of five classes and explore a grid of zones that loads around you as you
+You pick one of seven classes and explore a grid of zones that loads around you as you
 travel. Enemies roam in packs, call their friends, chase you and give up when dragged too
 far. Kill them for XP, money and loot; learn abilities by level; rest at camp fires and
 inns; push outward into harder zones.
@@ -31,7 +31,7 @@ scripts, a synthesizer in Python). No third-party assets.
 
 ## Features
 
-- **Five classes:** Warrior, Mage, Rogue, Priest and Warlock, each with its own resource (rage, mana, energy), abilities learned by level and
+- **Seven classes:** Warrior, Mage, Rogue, Priest, Warlock, Hunter and Shaman, each with its own resource (rage, mana, energy), abilities learned by level and
   passives (6 action slots, 3 passive slots).
 - **An endless seeded world** of 512 m zones on a grid, streamed in around you: the
   Grassland at the center, the North, the Desert (Middle Eastern or Ancient), the
