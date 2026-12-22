@@ -2044,6 +2044,22 @@ class ShieldOrbs extends Node3D:
 		_grown = minf(1.0, _grown + dt * 2.5)
 		_place(dt)
 
+	## One more orb (Lord of Thunder).
+	func add() -> void:
+		var o := _water() if id == "water_shield" else _lightning()
+		add_child(o)
+		_orbs.append(o)
+		_at.append(TAU * (_orbs.size() - 1) / _orbs.size())
+		_place(0.0)
+
+	## Where the orb nearest `toward` is.
+	func nearest(toward: Vector3) -> Vector3:
+		var best := global_position + Vector3(0, 1.3, 0)
+		for i in _orbs.size():
+			if i == 0 or _orbs[i].global_position.distance_to(toward) < best.distance_to(toward):
+				best = _orbs[i].global_position
+		return best
+
 	## The orb nearest `toward` is gone; where it was.
 	func spend(toward: Vector3) -> Vector3:
 		if _orbs.is_empty():

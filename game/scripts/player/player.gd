@@ -1949,12 +1949,12 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("release")
 			Audio.sfx("arcane_zap", -4.0, 0.8)
 		"windfury_weapon":
-			_enchant_weapons("windfury_weapon", {})
+			_enchant_weapons(a.id)
 			model.anim.play_shot("release")
 			WhirlFx.gust(self, true)
 			Audio.sfx("whirl_gust", -3.0)
 		"flametongue_weapon":
-			_enchant_weapons("flametongue_weapon", {"spell": FLAMETONGUE_SPELL})
+			_enchant_weapons(a.id)
 			model.anim.play_shot("release")
 			SpellFx.impact(_weapon_tip(), "Fire", 0.8)
 			Audio.sfx("fire_crackle1", -2.0)
@@ -2992,14 +2992,76 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	if stats.has_buff("windfury_weapon") and not _fury_blow and randf() < WINDFURY_CHANCE:
 		# (its own extra attack never brings another)
 		get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(_windfury.bind(anim == "offhand"))
+	if cls == "shaman":
+		_storm_passives(anim == "offhand")
 
 
-## The shaman's weapon enchants, ENCHANT_TIME s each, on both weapons (beside an orb's enchantment
+## The shaman's passives on every melee hit that lands. Lord of Thunder (12): THUNDER_ORB makes a
+## lightning orb. Stormbringer (16): STORM_FURY sends a Windfury attack at a random enemy in melee
+## reach (Windfury Weapon on; its own attacks bring none), STORM_ORB a bolt from the Lightning
+## Shield, no orb spent, at a random one within STORM_REACH m.
+const THUNDER_ORB := 0.3
+const STORM_FURY := 0.3
+const STORM_ORB := 0.2
+const STORM_REACH := 10.0
+
+
+func _storm_passives(off: bool) -> void:
+	if has_passive("Lord of Thunder") and randf() < THUNDER_ORB:
+		_make_orb()
+	if not has_passive("Stormbringer"):
+		return
+	if stats.has_buff("windfury_weapon") and not _fury_blow and randf() < STORM_FURY:
+		# (a little after Windfury's own, when both come at once)
+		get_tree().create_timer(EXTRA_DELAY * 1.7, false).timeout.connect(func():
+			var foe := _random_foe(0.0)
+			if foe:
+				_windfury(off, foe))
+	if stats.has_buff("lightning_shield") and randf() < STORM_ORB:
+		var foe := _random_foe(STORM_REACH)
+		if foe:
+			_lightning_orb(foe, "Stormbringer", false)
+
+
+## A random enemy fighting now within `reach` m (0: in melee reach), in sight; none held by a
+## Polymorph, Sap or Gouge, and none that hasn't noticed him.
+func _random_foe(reach: float) -> Enemy:
+	var near: Array[Enemy] = []
+	for o in World.enemies:
+		if not is_instance_valid(o) or o.stats.dead or not o.visible or o.controller != null or o.state != Enemy.State.CHASE \
+				or o.is_sheep() or o.stats.has_buff("sap") or o.stats.has_buff("gouge"):
+			continue
+		if o.global_position.distance_to(global_position) <= (reach if reach > 0.0 else _melee_reach(o)) and in_sight(global_position, o):
+			near.append(o)
+	return near.pick_random() if not near.is_empty() else null
+
+
+## One more lightning orb (up to SHIELD_ORBS), beside whatever other shield is up: "made" ones
+## don't count as the one shield he may cast.
+func _make_orb() -> void:
+	var b: Dictionary = stats.buffs.get("lightning_shield", {}) if stats.has_buff("lightning_shield") else {}
+	if b.is_empty():
+		stats.add_buff("lightning_shield", SHIELD_TIME, {"charges": 1, "made": true})
+		SpellFx.ShieldOrbs.start(self, stats, "lightning_shield")
+	elif int(b.charges) < SHIELD_ORBS:
+		b.charges = int(b.charges) + 1
+		b.until = Combatant.now() + SHIELD_TIME
+		var fx := get_node_or_null(NodePath(SpellFx.ShieldOrbs.NAMES["lightning_shield"])) as SpellFx.ShieldOrbs
+		if fx:
+			fx.add()
+	else:
+		return
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("THUNDER orb made: %d" % int(stats.buffs.lightning_shield.charges))      # test
+
+
+## The shaman's weapon enchants, on for good (through death and saves, as the paladin's auras), on both weapons (beside an orb's enchantment
 ## of the weapon itself, whose look they cover). Windfury Weapon: WINDFURY_CHANCE of his melee
 ## hits bring an extra attack with the weapon that struck. Flametongue Weapon: his spells
 ## FLAMETONGUE_SPELL as strong, and FLAMETONGUE_CHANCE of the spells he casts at an enemy send a
 ## fire bolt (its "power") after it.
-const ENCHANT_TIME := 20.0
+const WEAPON_ENCHANTS := {"windfury_weapon": {}, "flametongue_weapon": {"spell": FLAMETONGUE_SPELL}}
+var weapon_enchant := ""            ## the one he last cast ("" none yet); saved (Game, main)
 const WINDFURY_CHANCE := 0.2
 const FLAMETONGUE_SPELL := 1.1
 const FLAMETONGUE_CHANCE := 0.2
@@ -3010,12 +3072,19 @@ var _weapon_look := ""              ## the weapon enchant shown on the weapons n
 
 ## Puts the weapon enchant `id` on. Only one at a time: any other ability marked "weapon_enchant"
 ## ends (a new one needs only that mark, its ENCHANT_LOOKS entry and a call here).
-func _enchant_weapons(id: String, gives: Dictionary) -> void:
+func _enchant_weapons(id: String) -> void:
 	for o: Dictionary in abilities():
 		if o.get("weapon_enchant", false) and o.id != id:
 			stats.buffs.erase(o.id)
-	stats.add_buff(id, ENCHANT_TIME, gives)
+	weapon_enchant = id
+	stats.add_buff(id, AURA_TIME, WEAPON_ENCHANTS[id])
 	_show_enchants()
+
+
+## Put back after death or a load (every frame).
+func _keep_enchant() -> void:
+	if WEAPON_ENCHANTS.has(weapon_enchant) and not stats.dead and not stats.has_buff(weapon_enchant):
+		_enchant_weapons(weapon_enchant)
 
 
 ## The weapons' looks: the shaman's weapon enchant on both, else the main weapon's own.
@@ -3030,11 +3099,19 @@ func _show_enchants(anew := false) -> void:
 	model.set_enchant(look if look != "" else String(Items.shown(equipped).get("main", {}).get("enchant", "")), look)
 
 
-func _windfury(off: bool) -> void:
+## `at`: another enemy than his target (Stormbringer).
+func _windfury(off: bool, at: Enemy = null) -> void:
+	var aimed := target
+	if at:
+		target = at
+	_windfury_blow(off)
+	target = aimed
+
+
+func _windfury_blow(off: bool) -> void:
 	if stats.dead or target == null or not is_instance_valid(target) or target.stats.dead or stats.stunned() or not casting.is_empty() \
 			or (off and not _dual_wield()) or _target_distance() > _melee_reach(target) + 0.5:
 		return
-	World.float_text(World.text_point(target), "Windfury", Color(0.75, 0.95, 1.0), 28, target)
 	WhirlFx.gust(self, false)
 	Audio.sfx("whirl_gust", -10.0, randf_range(1.25, 1.4))
 	stats.auto_hit = true
@@ -3047,7 +3124,7 @@ func _windfury(off: bool) -> void:
 	_fury_blow = false
 	stats.auto_hit = false
 	if OS.get_cmdline_user_args().has("--dmg-log"):
-		print("WINDFURY extra attack, %s hand" % ("off" if off else "main"))      # test
+		print("WINDFURY extra attack, %s hand, foe %d" % ["off" if off else "main", World.enemies.find(target)])      # test
 
 
 ## A spell cast at an enemy (not a totem's bolt nor an orb's lightning) with Flametongue Weapon on.
@@ -3090,7 +3167,7 @@ var _water_tick_at := 0.0
 ## shield spell needs only that mark and a call here).
 func _raise_shield(id: String, gives: Dictionary) -> void:
 	for o: Dictionary in abilities():
-		if o.get("shield", false) and o.id != id:
+		if o.get("shield", false) and o.id != id and not (stats.has_buff(o.id) and stats.buffs[o.id].get("made", false)):      # (Lord of Thunder's orbs stay)
 			stats.buffs.erase(o.id)
 	var b := gives.duplicate()
 	b["charges"] = SHIELD_ORBS
@@ -3180,10 +3257,17 @@ func _spend_orb(id: String, toward: Vector3) -> Vector3:
 	return fx.spend(toward) if fx else global_position + Vector3(0, 1.1, 0)
 
 
-func _lightning_orb(e: Enemy, why: String) -> void:
+func _lightning_orb(e: Enemy, why: String, spend := true) -> void:
 	var auto := stats.auto_hit
 	stats.auto_hit = false                    # (a spell's damage number, not a swing's)
-	SpellFx.lightning_arc(_spend_orb("lightning_shield", e.global_position), e.aim_point())
+	var from := global_position + Vector3(0, 1.3, 0)
+	if spend:
+		from = _spend_orb("lightning_shield", e.global_position)
+	else:
+		var fx := get_node_or_null(NodePath(SpellFx.ShieldOrbs.NAMES["lightning_shield"])) as SpellFx.ShieldOrbs
+		if fx:
+			from = fx.nearest(e.global_position)
+	SpellFx.lightning_arc(from, e.aim_point())
 	Audio.sfx("arcane_zap", -5.0, randf_range(0.95, 1.1))
 	var hp0 := e.stats.hp
 	_spell_hit(e, float(ability_by_id("lightning_shield").power), "Air", false, 1.0, false)
@@ -3615,7 +3699,9 @@ func _combat_process(t: float) -> void:
 		if OS.get_cmdline_user_args().has("--dmg-log"):
 			print("SHIELD water beat at %.1f: mana %.1f" % [Combatant.now(), stats.mana])      # test
 	if _weapon_look != "":
-		_show_enchants()                 # (run out: the look goes)
+		_show_enchants()                 # (gone with death: the look goes)
+	if weapon_enchant != "":
+		_keep_enchant()
 	if aura != "":
 		_keep_aura()
 	if stats.has_buff("seal_of_wisdom") and Combatant.now() >= _wisdom_tick_at:

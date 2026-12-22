@@ -197,6 +197,8 @@ wrath_of_air_totem | a carved wooden totem pole with a screaming thunderbird fac
 flame_totem | a carved wooden totem pole with a fierce red face, crowned with roaring fire, dark red background
 mana_spring_totem | a carved wooden totem pole with a fish face, bright blue glowing water springing up round it, deep blue background
 healing_stream_totem | a carved wooden totem pole with a calm turtle face, a stream of glowing green healing water flowing round it, dark teal background
+lord_of_thunder | a mighty stormy fist gripping three crackling violet lightning orbs, thunder bolts bursting outward, dark purple thundercloud background
+stormbringer | a stone axe swinging through a cyclone, forked blue lightning and wind bursting from it in all directions, dark stormy blue background
 mental_strength | a clenched fist of rock in front of a glowing blue brain-shaped spirit light, energy flowing from the fist up into it, deep indigo background
 rain_dance | one big dark grey storm cloud with large blue raindrops pouring down from it and a small lightning bolt, deep blue night background
 stormstrike | a stone axe and a spiked mace crossed and striking together, crackling bright blue lightning bursting from where they meet, dark storm blue background

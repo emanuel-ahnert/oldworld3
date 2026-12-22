@@ -129,6 +129,7 @@ extends Node3D
 ##                     hero at six distances ("SHIMMER", less is calmer); a picture of each beside the shot
 ##   --totem-spots     test (with --dungeon): where totems would rise from 150 places in there: how many in the rock
 ##                     or a prop, or out of his sight ("SPOTS")
+##   --storm-test      test (a shaman, level 16): Lord of Thunder and Stormbringer over 500 blows, the shields ("STORM")
 ##   --cast-test KINDS test: foes "kind[:champion|:boss],..." before a hero who doesn't die; with --cast-log their
 ##                     spells and mana ("CAST"); --cast-break: the last one's casts broken off three ways
 ##   --weapon-test     test (a shaman, level 16): Windfury and Flametongue Weapon, one at a time, their procs over many
@@ -1202,6 +1203,7 @@ func _apply_save(d: Dictionary) -> void:
 	if tl is Array and player.cls == "shaman":
 		player.load_totems(tl, d.get("known_totems", null))
 	player.aura = String(d.get("aura", ""))
+	player.weapon_enchant = String(d.get("weapon_enchant", ""))
 	if d.get("shadowform", false) and player.ability_by_id("shadowform").size() > 0 and player.stats.level >= 6:
 		player.shadowform_on.call_deferred()      # (saved in Shadow Form: back in it, once he is in the world)
 	player.xp = int(d.get("xp", 0))
@@ -1482,10 +1484,11 @@ func _weapon_test() -> void:
 	elif _frame == 230:
 		for i in 500:
 			p._cast_enchant(_st_foe)
-		p.stats.buffs.flametongue_weapon.until = Combatant.now() + 1.0
+		p.stats.buffs.clear()                    # (as death does)
 		print("WEAPON 500 spells cast: the bolts follow")
 	elif _frame == 360:
-		print("WEAPON run out %s, spells x%.2f, looks %s" % [p.stats.buffs.keys(), p.stats.buff_mult("spell"), _weapon_looks()])
+		print("WEAPON after the buffs were cleared %s, spells x%.2f, looks %s" % [p.stats.buffs.keys(), p.stats.buff_mult("spell"), _weapon_looks()])
+		print("WEAPON saved as %s" % _weapon_saved())
 
 
 ## Test (--cast-test KINDS): see the switch above.
@@ -1525,6 +1528,61 @@ func _cast_test(kinds: String) -> void:
 			3: last.stats.add_buff("fear", 1.0, {})
 	if _frame % 300 == 0:
 		print("CAST now: %s" % [_ct_foes.map(func(e): return "%s %d m, mana %d, shoots %s" % [e.stats.tier, e.global_position.distance_to(p.global_position), e.stats.mana, e.shoots()])])
+
+
+## Test (--storm-test): see the switch above.
+func _storm_test() -> void:
+	var p := player
+	var state := func() -> String:
+		return "shields %s, orbs %s" % [p.stats.buffs.keys().filter(func(k): return k.ends_with("_shield")), p.stats.buffs.get("lightning_shield", {}).get("charges", 0)]
+	if _frame == 60:
+		for e in World.enemies:
+			e.stats.stun_until = Combatant.now() + 600.0
+		p.stats.max_hp = 1000000
+		p.stats.hp = 1000000
+		for i in 4:
+			# in melee reach, in melee reach, 8 m off, 14 m off
+			var at: Vector3 = p.global_position + [Vector3(0, 0, -1.5), Vector3(1.5, 0, 0), Vector3(-8, 0, 0), Vector3(0, 0, 14)][i]
+			at.y = World.height_at(at.x, at.z)
+			var e := Enemy.new()
+			e.setup("bandit", 16, at)
+			e.no_respawn = true
+			e.prepare()
+			p.get_parent().add_child(e)
+			e.global_position = at
+			e.stats.max_hp = 100000000
+			e.stats.hp = 100000000
+			e.engage()
+			e.stats.stun_until = Combatant.now() + 600.0
+			_ct_foes.append(e)
+			World.enemies.append(e)
+		p.set_target(_ct_foes[0])
+		p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
+		p._enchant_weapons("windfury_weapon")
+		print("STORM passives %s, %s" % [p.passive_loadout, state.call()])
+	elif _frame == 90:
+		for i in 500:
+			p._melee_land(_ct_foes[0], 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
+		print("STORM 500 blows on the first: %s" % state.call())
+	elif _frame == 150:
+		print("STORM hp lost, by foe (melee, melee, 8 m, 14 m): %s; aimed at the first still: %s" % [_ct_foes.map(func(e): return e.stats.max_hp - e.stats.hp), p.target == _ct_foes[0]])
+		p.stats.buffs.erase("lightning_shield")
+		p._make_orb()
+		p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
+		print("STORM water cast over a made orb: %s" % state.call())
+		p._raise_shield("lightning_shield", {})
+		print("STORM lightning cast: %s" % state.call())
+		p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
+		print("STORM water cast over it: %s" % state.call())
+		for i in 3:
+			p._make_orb()
+	elif _frame == 240:
+		print("STORM look: %s, orbs shown %d" % [state.call(), p.get_node("LightningShieldFx")._orbs.size()])
+
+
+func _weapon_saved() -> String:
+	Game.write_save(player)
+	return String(Game.read_save(player.cls).get("weapon_enchant", "-"))
 
 
 func _weapon_looks() -> Array:
@@ -3276,6 +3334,8 @@ func _process(_dt: float) -> void:
 		_weapon_test()
 	if args.has("cast-test") and player and _frame >= 60:
 		_cast_test(String(args["cast-test"]))
+	if args.has("storm-test") and player and _frame in [60, 90, 150, 240, 300]:
+		_storm_test()
 	if args.has("shimmer-test") and player and _frame == 90:
 		_shimmer_test()
 	if args.has("totem-spots") and player and World.dungeon and _frame == 90:
