@@ -373,14 +373,19 @@ for act in bpy.data.actions:
     for fc in act_curves(act):
         if fc.data_path == 'pose.bones["Hips"].location':
             scale_curve(fc, HIP_K, around=0.0)
-# The run calmer: half the hips' and chest's twist each stride, less bob (on this broader
-# body it swung from side to side).
-run = bpy.data.actions.get("run")
-if run:
+# The run and the walk calmer: half the hips' and chest's twist each stride, less bob (on this
+# broader body they swung from side to side; the walk, the townsfolk's, wobbled like a sailor's).
+WALK_TILT = 0.3 if SEX == "male" else 0.12      # (the female body tipped even more: 11 cm)
+for run in [bpy.data.actions.get("run"), bpy.data.actions.get("walk")]:
+    if run is None:
+        continue
     for fc in act_curves(run):
         if fc.data_path in ('pose.bones["Hips"].rotation_quaternion', 'pose.bones["Spine"].rotation_quaternion',
                             'pose.bones["Chest"].rotation_quaternion') and fc.array_index == 2:
             scale_curve(fc, 0.5)
+        elif run.name == "walk" and fc.array_index == 3 and fc.data_path in ('pose.bones["Hips"].rotation_quaternion',
+                'pose.bones["Spine"].rotation_quaternion', 'pose.bones["Chest"].rotation_quaternion'):
+            scale_curve(fc, WALK_TILT)      # (the walk's trunk tipping side to side: the head swung 7 cm)
         elif fc.data_path == 'pose.bones["Hips"].location' and fc.array_index == 1:
             scale_curve(fc, 0.6)
         # The legs under the body (seen from behind the feet flicked out to the sides, the

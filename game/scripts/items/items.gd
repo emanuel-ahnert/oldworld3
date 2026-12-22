@@ -235,6 +235,12 @@ const POTION := {"name": "Healing Potion", "slot": "potion", "kind": "potion", "
 const QUEST_COLOR := Color(1.0, 0.8, 0.3)
 
 
+## The golden lamp (GoldenLamp, its djinn's): a quest item, sold to a merchant for a high price
+## (Player.sell_lamp); never equipped or thrown away.
+static func golden_lamp(ilvl: int) -> Dictionary:
+	return {"name": "Golden Lamp", "slot": "quest", "kind": "golden_lamp", "ilvl": ilvl, "rarity": "epic", "stats": {}}
+
+
 static func golden_figure(ilvl: int, zone_key: String) -> Dictionary:
 	return {"name": "Golden Figure", "slot": "quest", "kind": "golden_figure", "ilvl": ilvl, "rarity": "epic", "stats": {}, "zone": zone_key}
 
@@ -925,7 +931,12 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		return "\n".join(lines)
 	if item.slot == "quest":
 		lines.append("Quest item")
-		lines.append("A little man of solid gold, lying as if asleep. Somebody must know what it is worth.")
+		if item.has("text"):
+			lines.append(String(item.text))
+		elif String(item.get("kind", "")) == "golden_lamp":
+			lines.append("An old oil lamp of solid gold, its djinn gone. A merchant would pay a fortune for it.")
+		else:
+			lines.append("A little man of solid gold, lying as if asleep. Somebody must know what it is worth.")
 		return "\n".join(lines)
 	if item.slot == "potion":
 		lines.append("Restores %d%% health (cooldown %d s). Key G." % [roundi(POTION_HEAL * 100), roundi(POTION_CD)])

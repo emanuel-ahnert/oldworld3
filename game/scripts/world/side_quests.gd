@@ -1,0 +1,1144 @@
+class_name SideQuests
+extends RefCounted
+## The side quests (design/quests.md), each once per zone (Quests.finds, "type@x,z"):
+##   bottle     a message in a bottle by the water: a treasure map, a chest dug up where it shows
+##   soldier    a dying soldier by a road: his sword to his wife in the town
+##   idol       a cursed idol in a ruin (Unholy and Undead lands): the dead rise; it drains the
+##              hero's health until a wizard destroys it
+##   wrappings  a mummy's wrappings on an altar by the pyramids (Ancient Desert): his servant
+##              rises; slain, he leaves a scarab amulet a wizard buys
+##   hides      the tanner wants pelts of the zone's beasts (they drop while it is open)
+##   ore        the blacksmith's mine was taken by raiders: their foreman slain, a sack of ore
+##              back to him, and he forges something fine
+##   caravan    the merchant's caravan was waylaid on a road: its crates back to him
+##   raid       raiders fall on a farm as the hero comes by: driven off, the farmer pays (Farm)
+##   kidnap     raiders took a mother's child to their camp for a ransom: the kidnappers slain,
+##              the child led home to the town
+## The world's pieces are placed with the zone (place, from Spawner.generate), the townsfolk's
+## offers and hand-ins come through Settlement (greet, town_process).
+
+const REACH := 1.8               ## m: walking onto a thing picks it up
+const TALK := 3.0                ## m: this close one speaks to the hero
+const RAIDERS_NEAR := 90.0       ## m: a quest's raiders are there once the hero comes this near
+
+
+## The zone's monster level (its normal monsters' top).
+static func level_of(z: Zone) -> int:
+	return 5 * z.difficulty
+
+
+## The raiders of a land: its own campers, else bandits.
+static func raider_kind(z: Zone) -> String:
+	for k in z.info.enemies:
+		if k in ["bandit", "nomad", "corsair", "berserker", "cultist"]:
+			return String(k)
+	return {"ancient": "nomad", "undead": "cultist"}.get(z.type, "bandit")
+
+
+static func plural(kind: String) -> String:
+	return Quests._plural(String(EnemyData.get_kind(kind).name))
+
+
+static func zone_key(z: Zone) -> String:
+	return Quests.key_of(z.cell)
+
+
+## Horizontal distance from the hero (INF without one; a big drop in height counts as far).
+static func hero_dist(n: Node3D) -> float:
+	var p := World.player
+	if p == null or not n.is_inside_tree():
+		return INF
+	var d := p.global_position - n.global_position
+	if absf(d.y) > 4.0:
+		return INF
+	return Vector2(d.x, d.z).length()
+
+
+## A quest's enemy: no respawn, counted by its tag, registered with the zone.
+static func spawn(z: Zone, kind: String, level: int, at: Vector3, tag: String, champion := "") -> Enemy:
+	var e := Enemy.new()
+	at.y = World.height_at(at.x, at.z)
+	e.setup(kind, level, at, champion)
+	e.no_respawn = true
+	e.quest_tag = tag
+	e.prepare()
+	z.spawner.add_child(e)
+	e.global_position = at
+	e.home = at
+	z.enemies.append(e)
+	World.enemies.append(e)
+	return e
+
+
+## A quest item for the bags (it can't be worn, sold or thrown away).
+static func item(item_name: String, kind: String, ilvl: int, text: String) -> Dictionary:
+	return {"name": item_name, "slot": "quest", "kind": kind, "ilvl": ilvl, "rarity": "epic", "stats": {}, "text": text}
+
+
+static func bag_index(p: Player, kind: String) -> int:
+	for i in p.bag.size():
+		if String(p.bag[i].get("kind", "")) == kind:
+			return i
+	return -1
+
+
+static func take_item(p: Player, kind: String) -> void:
+	var i := bag_index(p, kind)
+	if i >= 0:
+		p.bag.remove_at(i)
+		p.inventory_changed.emit()
+
+
+## Puts a quest item in the bags (false, said, when they are full).
+static func give_item(p: Player, it: Dictionary) -> bool:
+	if p.bag.size() >= Items.BAG_SIZE:
+		p.message.emit("Your bags are full: make room to take the %s" % String(it.name).to_lower())
+		return false
+	p.add_item(it)
+	p.looted.emit(String(it.name), Items.color(it), 0)
+	return true
+
+
+## A new side quest: said, its sound.
+static func started(p: Player, q: Dictionary) -> void:
+	p.message.emit("New quest: %s" % q.title)
+	Audio.sfx("stat_up", -6.0)
+	p.quests_changed.emit()
+	p.saved_point.emit()
+
+
+static func progress(p: Player, q: Dictionary) -> void:
+	if int(q.have) >= int(q.need):
+		p.message.emit("%s: complete! %s" % [q.title, String(q.get("done_msg", "Ready to turn in."))])
+		Audio.sfx("stat_up")
+	p.quests_changed.emit()
+
+
+## A side quest handed in: `who` says `line`, money and XP, an item of `rarity` ("" none).
+## False (nothing done) when the bags have no room for the item.
+static func pay(p: Player, q: Dictionary, z: Zone, who: String, line: String, rarity := "rare") -> bool:
+	if rarity != "" and p.bag.size() >= Items.BAG_SIZE:
+		p.message.emit("Your bags are full: make room for your reward")
+		return false
+	if who != "" and line != "":
+		p.npc_say(who, line)
+	p.quests.active.erase(q)
+	p.quests.set_find(String(q.find), String(q.get("find_key", q.zone)), "done")
+	var gained := Quests.reward_xp(q, p.stats.level)
+	var cash := Quests.reward_money(q)
+	p.money += cash
+	var got := ""
+	if rarity != "":
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var it := Items.generate(int(q.level), rarity, p.cls, rng)
+		p.add_item(it)
+		got = ", " + String(it.name)
+	var outgrown := z != null and ZoneTypes.outgrown(z.difficulty, p.stats.level)
+	var shown := int(gained * Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if outgrown else 1.0))
+	p.message.emit("%s done: %d XP, %s%s" % [q.title, shown, Items.money_text(cash), got])
+	Audio.sfx("level_up", -4.0)
+	p._gain_xp(gained)
+	p.inventory_changed.emit()
+	p.quests_changed.emit()
+	p.saved_point.emit()
+	return true
+
+
+# --- materials and shapes ---------------------------------------------------------------
+
+static func mat(c: Color, rough := 0.85, metal := 0.0, glow := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = metal
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = Color(c.r, c.g, c.b)
+		m.emission_energy_multiplier = glow
+	if c.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+static func part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.scale = scl
+	mi.visibility_range_end = 120.0
+	parent.add_child(mi)
+	return mi
+
+
+static func box(sz: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = sz
+	return b
+
+
+static func cyl(r_top: float, r_bot: float, h: float, seg := 16) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = h
+	c.radial_segments = seg
+	return c
+
+
+static func ball(r: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 12
+	s.rings = 6
+	return s
+
+
+## A soft star now and then over a find (as GoldenFigure's glint): call tick() each frame.
+class Glint extends MeshInstance3D:
+	var t := randf() * 2.6
+
+	func _init(size := 0.4, c := Color(1.0, 0.92, 0.6)) -> void:
+		var q := QuadMesh.new()
+		q.size = Vector2(size, size)
+		mesh = q
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		var tex := GradientTexture2D.new()
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(0.5, 0.0)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(c, 1.0))
+		gr.set_color(1, Color(c, 0.0))
+		tex.gradient = gr
+		gm.albedo_texture = tex
+		gm.albedo_color = Color(1, 1, 1, 0)
+		material_override = gm
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	func _process(dt: float) -> void:
+		t = fmod(t + dt, 2.6)
+		var k := clampf(1.0 - absf(t - 0.3) / 0.3, 0.0, 1.0)
+		(material_override as StandardMaterial3D).albedo_color.a = 0.1 + k * k * 0.8
+
+
+# --- placing them with the zone ---------------------------------------------------------
+
+## A spot in the zone (zone-local, on the ground) passing `ok` (x, z) -> bool, else INF.
+static func find_spot(terrain: Terrain, rng: RandomNumberGenerator, ok: Callable, from := 90.0, to := 0.0, tries := 400) -> Vector3:
+	var reach := to if to > 0.0 else Terrain.HALF - 40.0
+	for k in tries:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(from, reach)
+		var x := sin(a) * d
+		var z := cos(a) * d
+		if absf(x) > Terrain.HALF - 30.0 or absf(z) > Terrain.HALF - 30.0:
+			continue
+		if ok.call(x, z):
+			return Vector3(x, terrain.height_at(x, z), z)
+	return Vector3.INF
+
+
+## The zone's side quests' pieces (Spawner.generate, after its monsters and camps).
+static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
+	var z := sp.zone
+	if terrain.ocean:
+		return
+	var key := zone_key(z)
+	var clear := func(x: float, zz: float, r: float) -> bool:
+		if sp._near_dungeon(x, zz) or not terrain.open_ground(x, zz, r) or not sp._walkable_to(terrain, x, zz):
+			return false
+		return not sp.groups.any(func(g): return Vector2(x - g.pos.x, zz - g.pos.z).length() < 30.0)
+	var rng := RandomNumberGenerator.new()
+	# The bottle, on a shore; the treasure's place somewhere else in the zone.
+	rng.seed = hash([seed, "bottle"])
+	var shore := _shore(sp, terrain, rng)
+	if shore != Vector3.INF:
+		rng.seed = hash([seed, "bottle dig"])
+		var dig := find_spot(terrain, rng, func(x, zz):
+			return terrain.normal_at(x, zz).y > 0.9 and terrain.lake_distance(x, zz) > 10.0 and terrain.road_distance(x, zz) > 10.0 \
+				and Vector2(x - shore.x, zz - shore.z).length() > 120.0 and clear.call(x, zz, 4.0), 100.0)
+		if dig != Vector3.INF:
+			var b := Bottle.new()
+			b.setup(z, dig)
+			b.position = shore
+			b.rotation.y = rng.randf() * TAU
+			sp.add_child(b)
+			var t := Treasure.new()
+			t.setup(z)
+			t.position = dig
+			sp.add_child(t)
+			sp.side["bottle"] = b
+			sp.side["treasure"] = t
+	# The soldier, by a road (most zones).
+	rng.seed = hash([seed, "soldier"])
+	if rng.randf() < 0.7:
+		var at := find_spot(terrain, rng, func(x, zz):
+			var rd := terrain.road_distance(x, zz)
+			return rd > Terrain.ROAD_WIDTH * 0.5 + 2.0 and rd < Terrain.ROAD_WIDTH * 0.5 + 5.0 and terrain.normal_at(x, zz).y > 0.9 \
+				and terrain.lake_distance(x, zz) > 6.0 and clear.call(x, zz, 2.0), 120.0, 380.0, 900)
+		if at != Vector3.INF:
+			var s := Soldier.new()
+			s.setup(z, rng)
+			s.position = at
+			s.rotation.y = rng.randf() * TAU
+			sp.add_child(s)
+			sp.side["soldier"] = s
+	# The idol, in a ruin.
+	if not z.ruins.is_empty():
+		rng.seed = hash([seed, "idol"])
+		var r: Dictionary = z.ruins[rng.randi() % z.ruins.size()]
+		var ip: Vector3 = r.pos
+		var idol := Idol.new()
+		idol.zone = z
+		idol.position = Vector3(ip.x, terrain.height_at(ip.x, ip.z), ip.z)
+		idol.rotation.y = float(r.yaw)
+		sp.add_child(idol)
+		sp.side["idol"] = idol
+	# The wrappings' altar, by the pyramids.
+	if z.type == "ancient" and not z.landmarks.is_empty():
+		rng.seed = hash([seed, "altar"])
+		var lm: Vector3 = z.landmarks[0]
+		var at := Vector3.INF
+		for k in 300:
+			var a := rng.randf() * TAU
+			var d := rng.randf_range(45.0, 90.0)
+			var x := lm.x + sin(a) * d
+			var zz := lm.z + cos(a) * d
+			if terrain.normal_at(x, zz).y > 0.93 and clear.call(x, zz, 3.0) and terrain.road_distance(x, zz) > 8.0 \
+					and z.landmarks.all(func(l): return Vector2(x - l.x, zz - l.z).length() > 40.0):
+				at = Vector3(x, terrain.height_at(x, zz), zz)
+				break
+		if at != Vector3.INF:
+			var al := Altar.new()
+			al.zone = z
+			al.position = at
+			al.rotation.y = atan2(lm.x - at.x, lm.z - at.z)
+			sp.add_child(al)
+			sp.side["altar"] = al
+	# The old mine, out in the wild.
+	rng.seed = hash([seed, "mine"])
+	var mp := find_spot(terrain, rng, func(x, zz):
+		return terrain.normal_at(x, zz).y > 0.9 and terrain.road_distance(x, zz) > 25.0 and terrain.lake_distance(x, zz) > 12.0 \
+			and clear.call(x, zz, 7.0), 200.0, 420.0, 900)
+	if mp != Vector3.INF:
+		var m := Mine.new()
+		m.zone = z
+		m.position = mp
+		m.rotation.y = rng.randf() * TAU
+		sp.add_child(m)
+		sp.side["mine"] = m
+	# The caravan's wreck, on a road.
+	rng.seed = hash([seed, "caravan"])
+	var wp := find_spot(terrain, rng, func(x, zz):
+		var rd := terrain.road_distance(x, zz)
+		return rd < Terrain.ROAD_WIDTH * 0.5 and terrain.normal_at(x, zz).y > 0.93 and terrain.lake_distance(x, zz) > 10.0 \
+			and clear.call(x, zz, 3.0) and terrain.open_ground(x, zz, 7.0), 150.0, 380.0, 1500)
+	if wp != Vector3.INF:
+		var w := Wreck.new()
+		w.zone = z
+		w.position = wp
+		w.rotation.y = rng.randf() * TAU
+		sp.add_child(w)
+		sp.side["wreck"] = w
+	# The kidnappers' camp: one of the zone's camps (people's, not goblins').
+	var camps := sp.groups.filter(func(g): return g.get("camp", false) and g.kind != "goblin")
+	if not camps.is_empty() and z.settlement:
+		rng.seed = hash([seed, "kidnap"])
+		var g: Dictionary = camps[rng.randi() % camps.size()]
+		var kc := KidnapCamp.new()
+		kc.zone = z
+		kc.group = g
+		kc.position = g.pos
+		sp.add_child(kc)
+		sp.side["kidnap"] = kc
+	if OS.get_cmdline_user_args().has("--side-log"):
+		for k in sp.side:
+			print("SIDE %s %s at %s" % [key, k, ((sp.side[k] as Node3D).position + z.position).snapped(Vector3.ONE)])     # test
+
+
+## A spot on a river bank or a lake shore (zone-local), a few metres from the water, or INF:
+## along the rivers and round the lakes (a random search seldom hit the narrow strip).
+static func _shore(sp: Spawner, terrain: Terrain, rng: RandomNumberGenerator) -> Vector3:
+	var cands: Array[Vector2] = []
+	for r in terrain.rivers:
+		var pts: PackedVector2Array = r.pts
+		for i in range(1, pts.size() - 1, 3):
+			var dir := (pts[i + 1] - pts[i - 1]).normalized()
+			var side := Vector2(-dir.y, dir.x) * (1.0 if rng.randf() < 0.5 else -1.0)
+			cands.append(pts[i] + side * (float(r.width) * 0.5 + rng.randf_range(2.0, 5.0)))
+	for l in terrain.lakes:
+		for k in 24:
+			var a := rng.randf() * TAU
+			cands.append(Vector2(l.center) + Vector2(cos(a), sin(a)) * (float(l.radius) + rng.randf_range(2.0, 6.0)))
+	for i in range(cands.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := cands[i]
+		cands[i] = cands[j]
+		cands[j] = tmp
+	for c in cands:
+		var ld := terrain.lake_distance(c.x, c.y)
+		if absf(c.x) > Terrain.HALF - 30.0 or absf(c.y) > Terrain.HALF - 30.0 or c.length() < 80.0:
+			continue
+		if ld < 1.2 or ld > 6.0 or terrain.is_water(c.x, c.y) or terrain.normal_at(c.x, c.y).y < 0.8:
+			continue
+		if sp._near_dungeon(c.x, c.y) or not sp._walkable_to(terrain, c.x, c.y):
+			continue
+		if sp.groups.any(func(g): return Vector2(c.x - g.pos.x, c.y - g.pos.z).length() < 30.0):
+			continue
+		return Vector3(c.x, terrain.height_at(c.x, c.y), c.y)
+	return Vector3.INF
+
+
+# --- the townsfolk ----------------------------------------------------------------------
+
+## A townsperson with a trade greets the hero (Settlement): their side quest's offer or its
+## hand-in, true when they said that (instead of their greeting). `trade`: merchant, wizard,
+## tanner, blacksmith.
+static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool:
+	var z := st.get_parent() as Zone
+	var key := zone_key(z)
+	match trade:
+		"wizard":
+			# The cursed idol (destroyed) and the scarab amulet (bought), from any zone.
+			for kind in ["cursed_idol", "scarab_amulet"]:
+				if bag_index(p, kind) < 0:
+					continue
+				var q := p.quests.find_quest("idol" if kind == "cursed_idol" else "wrappings")
+				if q.is_empty():
+					q = {"find": "idol" if kind == "cursed_idol" else "wrappings", "zone": key, "title": "The cursed idol" if kind == "cursed_idol" else "The scarab amulet",
+						"level": level_of(z), "big": true}
+					p.quests.active.append(q)
+				var line: String = (IDOL_SAYS if kind == "cursed_idol" else SCARAB_SAYS).pick_random()
+				if pay(p, q, z, who, line, "rare" if kind == "cursed_idol" else ""):
+					take_item(p, kind)
+				return true
+		"tanner":
+			var q := p.quests.find_quest("hides", key)
+			if not q.is_empty():
+				if int(q.have) >= int(q.need):
+					pay(p, q, z, who, (TANNER_THANKS as Array).pick_random() % String(q.pelts).to_lower(), "uncommon")
+				else:
+					p.npc_say(who, "Still short of %s: %d more, and mind you don't ruin them." % [String(q.pelts).to_lower(), int(q.need) - int(q.have)])
+				return true
+			if p.quests.find_state("hides", key) == "" and not p.stats.in_combat():
+				var beast := ""
+				for k in z.info.enemies:
+					if BEASTS.has(k):
+						beast = String(k)
+						break
+				if beast == "":
+					return false
+				var pelts: String = BEASTS[beast][1]
+				var need := 4 if EnemyData.get_kind(beast).tier == "elite" else 6
+				q = p.quests.take_find("hides", z, "%s for %s" % [pelts, who], level_of(z) + 1,
+					{"kind": beast, "need": need, "pelts": pelts, "pelt": String(BEASTS[beast][0]),
+					"hint": "from the %s" % plural(beast).to_lower(),
+					"done_hint": "to %s the tanner" % who})
+				p.npc_say(who, "I'm short of %s. Bring me %d and I'll make it worth your while: they're no good to me torn to shreds, mind." % [pelts.to_lower(), need])
+				started(p, q)
+				return true
+		"blacksmith":
+			var q := p.quests.find_quest("ore", key)
+			if bag_index(p, "iron_ore") >= 0:
+				if q.is_empty():
+					q = {"find": "ore", "zone": key, "title": "The old mine", "level": level_of(z) + 1, "big": true}
+					p.quests.active.append(q)
+				if pay(p, q, z, who, (ORE_THANKS as Array).pick_random(), "epic"):
+					take_item(p, "iron_ore")
+				return true
+			if not q.is_empty():
+				p.npc_say(who, "The mine, friend. No ore, no work.")
+				return true
+			var mine: Mine = z.spawner.side.get("mine") if z.spawner else null
+			if mine and p.quests.find_state("ore", key) == "" and not p.stats.in_combat():
+				q = p.quests.take_find("ore", z, "The old mine", level_of(z) + 1, {"big": true,
+					"goal": [mine.global_position.x, mine.global_position.z], "tag": "ore@" + key, "count_tag": false,
+					"hint": "a sack of ore from the old mine", "done_hint": "to %s the blacksmith" % who})
+				p.npc_say(who, "No ore's come down from the old mine in weeks: %s moved in, with a foreman meaner than the lot of them. Run them off and bring me a sack of ore, and I'll forge you something worth having." % plural(raider_kind(z)).to_lower())
+				started(p, q)
+				return true
+		"merchant":
+			var q := p.quests.find_quest("caravan", key)
+			if not q.is_empty():
+				if int(q.have) >= int(q.need):
+					pay(p, q, z, who, (CARAVAN_THANKS as Array).pick_random(), "rare")
+				else:
+					p.npc_say(who, "Any sign of my crates? %d of them, on the road." % (int(q.need) - int(q.have)))
+				return true
+			var wreck: Wreck = z.spawner.side.get("wreck") if z.spawner else null
+			if wreck and p.quests.find_state("caravan", key) == "" and not p.stats.in_combat():
+				q = p.quests.take_find("caravan", z, "The lost caravan", level_of(z) + 1, {"big": true, "need": Wreck.CRATES,
+					"goal": [wreck.global_position.x, wreck.global_position.z], "tag": "caravan@" + key, "count_tag": false,
+					"hint": "its crates, on the road", "done_hint": "to %s the merchant" % who})
+				p.npc_say(who, "My caravan never came in. If you find it on the road, bring back what you can: %d crates, and there's coin in it for you." % Wreck.CRATES)
+				started(p, q)
+				return true
+	return false
+
+
+const BEASTS := {
+	"wolf": ["Wolf Pelt", "Wolf Pelts"], "bear": ["Bear Pelt", "Bear Pelts"], "boar": ["Boar Hide", "Boar Hides"],
+	"snow_wolf": ["Snow Wolf Pelt", "Snow Wolf Pelts"], "dire_wolf": ["Dire Wolf Pelt", "Dire Wolf Pelts"],
+	"sand_snake": ["Snakeskin", "Snakeskins"], "scorpion": ["Scorpion Carapace", "Scorpion Carapaces"],
+	"cobra": ["Cobra Skin", "Cobra Skins"], "crab": ["Crab Shell", "Crab Shells"], "scarab": ["Scarab Shell", "Scarab Shells"],
+	"ice_troll": ["Troll Hide", "Troll Hides"], "ghoul": ["Ghoul Hide", "Ghoul Hides"],
+}
+const TANNER_THANKS := ["Fine %s, hardly a scratch on them. Here, you've earned this.", "The %s! Now I can get back to work. Take this, with my thanks.",
+	"That's the %s I needed. A fair price, and a little more."]
+const ORE_THANKS := ["Good iron, this. Give me a moment... There. Finest I've made in years, and it's yours.",
+	"The mine's free, the forge is hot. Take this: forged it for someone like you.",
+	"Ore at last! Here, I had this on the anvil for whoever brought it back."]
+const CARAVAN_THANKS := ["My crates! Every last one. Here, you've more than earned this.", "Not a seal broken. You're an honest one. Take this, with my thanks.",
+	"That's my stock back on the shelves. Here's your share, friend."]
+const IDOL_SAYS := ["Put it down! Slowly... There. Whatever lived in it is gone now. Take this, and go and rest.",
+	"You carried that all the way here? Brave or mad. It's done now: it won't trouble anyone again.",
+	"Gods, I can feel it from here. Give it to me... It's broken. Here, for your trouble."]
+const SCARAB_SAYS := ["A servant's scarab, from the pyramids! I'll pay well for this, very well.",
+	"Do you know what this is? No? Good. I'll give you a fair price, and ask no questions.",
+	"The old kings' scarab... yes, I'll take it, and gladly. Here."]
+
+
+## The townsfolk the side quests bring into the town (Settlement, every frame): the soldier's
+## wife (once his sword is on its way) and the kidnapped child's mother.
+static func town_process(st: Settlement, p: Player) -> void:
+	var z := st.get_parent() as Zone
+	var key := zone_key(z)
+	# The soldier's wife: there while his sword is on its way to her.
+	var sq := p.quests.find_quest("soldier", key)
+	var wife := st.get_node_or_null("SoldiersWife") as Villager
+	if not sq.is_empty() and wife == null:
+		wife = town_npc(st, "SoldiersWife", String(sq.wife), "Soldier's wife", Vector3(9.5, 0, -2.5), "female", hash([key, "wife"]))
+	if wife and not sq.is_empty() and bag_index(p, "soldier_sword") >= 0 and wife.global_position.distance_to(p.global_position) < TALK:
+		if pay(p, sq, z, String(sq.wife), (WIFE_SAYS as Array).pick_random() % String(sq.soldier), "rare"):
+			take_item(p, "soldier_sword")
+	# The mother: there until her child is home.
+	var kc: KidnapCamp = z.spawner.side.get("kidnap") if z.spawner else null
+	if kc == null:
+		return
+	var state := p.quests.find_state("kidnap", key)
+	var mother := st.get_node_or_null("Mother") as Villager
+	if mother == null and (state != "done" or kc.child):
+		mother = town_npc(st, "Mother", kc.mother_name, "", Vector3(-5.0, 0, 5.5), "female", hash([key, "mother"]))
+	if mother == null:
+		return
+	var kq := p.quests.find_quest("kidnap", key)
+	var near := mother.global_position.distance_to(p.global_position) < TALK
+	if kq.is_empty() and state == "" and near and not kc.asked and not p.stats.in_combat():
+		kc.ask(p, mother)
+	elif not near and kq.is_empty():
+		kc.asked = false
+
+
+## A townsperson for a side quest, standing at `at` (zone-local) on the plaza.
+static func town_npc(st: Settlement, id: String, title: String, role: String, at: Vector3, body: String, seed: int) -> Villager:
+	var z := st.get_parent() as Zone
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var v := Villager.new()
+	v.name = id
+	v.title = title
+	v.role = role
+	var look := Villager.townsfolk_look(rng)
+	look.mh = body
+	v.look = look
+	v.setup("villager", at, z.terrain, false, seed)
+	v.robed = z.type in Villager.ROBED_LANDS
+	st.add_child(v)
+	return v
+
+
+const WIFE_SAYS := ["His sword... %s's sword. I knew it, I knew when he didn't come home. Thank you for bringing it to me. Take this: he'd want you to have it.",
+	"No... %s. Oh, no. Thank you for coming all this way to tell me. Please, take this. I can't look at it.",
+	"%s's. He promised he'd come back. At least I know now. Thank you, stranger."]
+
+
+# --- kills ------------------------------------------------------------------------------
+
+## An enemy fell to the hero (Player.on_kill): a side quest's own (by its tag), the tanner's
+## pelts, a servant's last breath.
+static func on_kill(p: Player, e: Enemy) -> void:
+	if e.on_slain.is_valid():
+		e.on_slain.call()
+	for q in p.quests.active:
+		if not q.has("find") or int(q.have) >= int(q.need):
+			continue
+		if e.quest_tag != "" and String(q.get("tag", "")) == e.quest_tag and q.get("count_tag", true):
+			q.have = int(q.have) + 1
+			progress(p, q)
+		elif String(q.find) == "hides" and String(q.kind) == e.kind and randf() < 0.6:
+			q.have = int(q.have) + 1
+			p.looted.emit("%s (%d/%d)" % [String(q.pelt), int(q.have), int(q.need)], Items.QUEST_COLOR, 0)
+			progress(p, q)
+
+
+## The cursed idol's drain (Player, every frame): while it is in the bags, every CURSE_EVERY s
+## a little of the hero's health (never below CURSE_FLOOR of it).
+const CURSE_EVERY := 4.0
+const CURSE_TAKE := 0.02
+const CURSE_FLOOR := 0.3
+static var _curse_at := 0.0
+
+
+static func tick(p: Player) -> void:
+	var t := Combatant.now()
+	if t < _curse_at:
+		return
+	_curse_at = t + CURSE_EVERY
+	if p.stats.dead or bag_index(p, "cursed_idol") < 0:
+		return
+	var take := roundi(p.stats.max_hp * CURSE_TAKE)
+	if p.stats.hp - take < p.stats.max_hp * CURSE_FLOOR:
+		return
+	p.stats.hp -= take
+	World.float_text(p.global_position + Vector3(0, 2.2, 0), "-%d" % take, Color(0.55, 0.85, 0.3), 30, p)
+
+
+# --- the pieces in the world ------------------------------------------------------------
+
+## 1. The message in a bottle: a green bottle with a scroll in it, lying on the shore. Picked
+## up, the quest is on and the treasure's place shows on the minimap (Treasure).
+class Bottle extends Node3D:
+	var zone: Zone
+	var dig := Vector3.ZERO           ## zone-local
+
+	func setup(p_zone: Zone, p_dig: Vector3) -> void:
+		zone = p_zone
+		dig = p_dig
+		name = "Bottle"
+		var glass := SideQuests.mat(Color(0.3, 0.62, 0.38, 0.65), 0.08)
+		var root := Node3D.new()
+		root.rotation = Vector3(0, 0, PI / 2)            # (on its side)
+		root.position.y = 0.05
+		add_child(root)
+		SideQuests.part(root, SideQuests.cyl(0.05, 0.05, 0.2), glass, Vector3.ZERO)
+		SideQuests.part(root, SideQuests.cyl(0.018, 0.04, 0.06), glass, Vector3(0, 0.13, 0))
+		SideQuests.part(root, SideQuests.cyl(0.018, 0.018, 0.05), glass, Vector3(0, 0.18, 0))
+		SideQuests.part(root, SideQuests.cyl(0.02, 0.017, 0.03), SideQuests.mat(Color(0.5, 0.34, 0.18)), Vector3(0, 0.215, 0))
+		SideQuests.part(root, SideQuests.cyl(0.028, 0.028, 0.15), SideQuests.mat(Color(0.88, 0.82, 0.66)), Vector3(0, -0.01, 0))
+		var g := SideQuests.Glint.new(0.35, Color(0.75, 1.0, 0.85))
+		g.position.y = 0.12
+		add_child(g)
+
+	func _process(_dt: float) -> void:
+		var p := World.player
+		if p == null or zone == null:
+			return
+		var key := SideQuests.zone_key(zone)
+		if p.quests.find_state("bottle", key) != "" or not p.quests.find_quest("bottle", key).is_empty():
+			visible = false
+			return
+		visible = true
+		if p.stats.dead or SideQuests.hero_dist(self) > SideQuests.REACH:
+			return
+		var w := zone.to_global(dig)
+		var q := p.quests.take_find("bottle", zone, "A message in a bottle", SideQuests.level_of(zone),
+			{"goal": [w.x, w.z], "hint": "dig where the map shows"})
+		p.looted.emit("Message in a Bottle", Items.QUEST_COLOR, 0)
+		p.say("A map, with a cross on it. Something's buried out there.", 5.0)
+		SideQuests.started(p, q)
+
+
+## The treasure's place: a little cairn of stones. The bottle's quest on, coming close digs the
+## chest up (a rich one, opened as any chest); dug, it stays there (Quests.finds "dug").
+class Treasure extends Node3D:
+	var zone: Zone
+	var chest: Chest
+
+	func setup(p_zone: Zone) -> void:
+		zone = p_zone
+		name = "Treasure"
+		var stone := SideQuests.mat(Color(0.5, 0.48, 0.45))
+		for k in 4:
+			var a := TAU * k / 4.0
+			SideQuests.part(self, SideQuests.ball(0.15 - 0.015 * k), stone, Vector3(cos(a) * 0.17, 0.08, sin(a) * 0.17))
+		SideQuests.part(self, SideQuests.ball(0.12), stone, Vector3(0, 0.22, 0))
+
+	func _ready() -> void:
+		if World.player and World.player.quests.find_state("bottle", SideQuests.zone_key(zone)) in ["dug", "done"]:
+			_chest(false)
+
+	func _chest(rise: bool) -> void:
+		chest = Chest.new()
+		chest.setup("%s:bottle" % SideQuests.zone_key(zone), SideQuests.level_of(zone) + 1, zone.terrain)
+		chest.rich = true
+		chest.position = position + Vector3(1.4, 0, 0)
+		chest.position.y = zone.terrain.height_at(chest.position.x, chest.position.z)
+		get_parent().add_child.call_deferred(chest)
+		zone.chests.append(chest)
+		if rise:
+			var y := chest.position.y
+			chest.position.y = y - 1.0
+			var tw := chest.create_tween()
+			tw.tween_property(chest, "position:y", y, 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			SpellFx.puff(zone.to_global(chest.position) + Vector3(0, 0.6, 0), Color(0.6, 0.5, 0.35))
+
+	func _process(_dt: float) -> void:
+		var p := World.player
+		if p == null or chest or p.stats.dead:
+			return
+		var key := SideQuests.zone_key(zone)
+		var q := p.quests.find_quest("bottle", key)
+		if q.is_empty() or SideQuests.hero_dist(self) > 3.5:
+			return
+		_chest(true)
+		p.quests.set_find("bottle", key, "dug")
+		q.have = 1
+		p.say("Here it is!", 3.0)
+		SideQuests.pay(p, q, zone, "", "", "")
+
+
+## 2. The dying soldier by the road, in mail, on his back in his blood. Coming close, he asks
+## the hero to take his sword to his wife in the town, and dies.
+class Soldier extends Node3D:
+	var zone: Zone
+	var soldier_name := ""
+	var wife_name := ""
+	var _model: Humanoid
+	var _bubble: SpeechBubble
+
+	const NAMES := ["Aldric", "Bram", "Cedric", "Dunstan", "Edmund", "Godfrey", "Harold", "Ivo", "Lothar", "Osric", "Roland", "Wystan"]
+	const WIVES := ["Agnes", "Beatrix", "Cecily", "Edith", "Elinor", "Gwen", "Hilda", "Isolde", "Mabel", "Rosamund", "Matilda", "Sybil"]
+
+	func setup(p_zone: Zone, rng: RandomNumberGenerator) -> void:
+		zone = p_zone
+		name = "Soldier"
+		soldier_name = NAMES[rng.randi() % NAMES.size()]
+		wife_name = WIVES[rng.randi() % WIVES.size()]
+
+	func _ready() -> void:
+		_model = Humanoid.new()
+		add_child(_model)
+		_model.build({"mh": "male", "dress": {"gear/mail_chest": Color(0.55, 0.56, 0.58), "trousers": Color(0.3, 0.24, 0.18),
+			"gear/belt": Color(0.2, 0.13, 0.08), "gear/leather_feet": Color(0.25, 0.16, 0.1), "hair": Color(0.3, 0.2, 0.1),
+			"beard_short": Color(0.3, 0.2, 0.1)}})
+		_model.anim.set_move("death")
+		var blood := SideQuests.part(self, SideQuests.cyl(0.55, 0.55, 0.01, 20), SideQuests.mat(Color(0.28, 0.02, 0.02), 0.25), Vector3(0, 0.02, 0.6), Vector3.ZERO, Vector3(1.0, 1.0, 1.4))
+		blood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	func say(text: String) -> void:
+		if _bubble == null:
+			_bubble = SpeechBubble.new()
+			_bubble.speaker = self
+			_bubble.height = 0.9
+			add_child(_bubble)
+		_bubble.show_text(text)
+		if OS.get_cmdline_user_args().has("--print-speech"):
+			print("SAY %s: %s" % [soldier_name, text])      # test
+
+	func _process(_dt: float) -> void:
+		var p := World.player
+		if p == null or zone == null or p.stats.dead:
+			return
+		var key := SideQuests.zone_key(zone)
+		if p.quests.find_state("soldier", key) != "" or not p.quests.find_quest("soldier", key).is_empty():
+			return
+		if SideQuests.hero_dist(self) > SideQuests.TALK or p.stats.in_combat():
+			return
+		if p.bag.size() >= Items.BAG_SIZE:
+			if not _full_said:
+				_full_said = true
+				say("Make room... for my sword...")
+			return
+		var it := SideQuests.item("Soldier's Sword", "soldier_sword", SideQuests.level_of(zone),
+			"%s's sword, notched and bloodied. His wife %s waits for him in %s." % [soldier_name, wife_name, zone.town_name])
+		SideQuests.give_item(p, it)
+		var town := zone.global_position
+		var q := p.quests.take_find("soldier", zone, "The soldier's sword", SideQuests.level_of(zone),
+			{"carry": true, "soldier": soldier_name, "wife": wife_name, "goal": [town.x, town.z], "goal_done": true,
+			"have": 1, "done_hint": "to %s in %s" % [wife_name, zone.town_name]})
+		p.quests.set_find("soldier", key, "told")
+		say("Traveller... I won't see %s again. Take my sword to my wife, %s. Tell her... tell her I tried." % [zone.town_name, wife_name])
+		SideQuests.started(p, q)
+
+	var _full_said := false
+
+
+## 3. The cursed idol in a ruin: a squat stone figure with green eyes on a plinth. Picked up,
+## the ruin's dead rise round it; in the bags it drains the hero (SideQuests.tick) until a
+## wizard destroys it.
+class Idol extends Node3D:
+	var zone: Zone
+	var _shown := true
+
+	func _ready() -> void:
+		name = "Idol"
+		var stone := SideQuests.mat(Color(0.2, 0.24, 0.2), 0.7)
+		SideQuests.part(self, SideQuests.box(Vector3(0.45, 0.5, 0.45)), SideQuests.mat(Color(0.45, 0.43, 0.4)), Vector3(0, 0.25, 0))
+		SideQuests.part(self, SideQuests.cyl(0.07, 0.11, 0.22), stone, Vector3(0, 0.61, 0))
+		SideQuests.part(self, SideQuests.ball(0.08), stone, Vector3(0, 0.78, 0))
+		var eye := SideQuests.mat(Color(0.5, 1.0, 0.3), 0.5, 0.0, 3.0)
+		for s in [-1.0, 1.0]:
+			SideQuests.part(self, SideQuests.ball(0.014), eye, Vector3(0.028 * s, 0.795, -0.07))
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.5, 1.0, 0.35)
+		l.light_energy = 0.7
+		l.omni_range = 3.5
+		l.position = Vector3(0, 0.9, -0.3)
+		add_child(l)
+
+	func _process(_dt: float) -> void:
+		var p := World.player
+		if p == null or zone == null:
+			return
+		var key := SideQuests.zone_key(zone)
+		var gone := p.quests.find_state("idol", key) != "" or SideQuests.bag_index(p, "cursed_idol") >= 0
+		for c in get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).position.y > 0.5 or c is OmniLight3D:
+				(c as Node3D).visible = not gone
+		if gone or p.stats.dead or SideQuests.hero_dist(self) > SideQuests.REACH:
+			return
+		var it := SideQuests.item("Cursed Idol", "cursed_idol", SideQuests.level_of(zone),
+			"A squat stone idol with green eyes. It is cold, and it drinks your strength. A wizard would know how to break it.")
+		if not SideQuests.give_item(p, it):
+			return
+		p.quests.set_find("idol", key, "taken")
+		var q := p.quests.take_find("idol", zone, "The cursed idol", SideQuests.level_of(zone) + 1,
+			{"carry": true, "big": true, "have": 1, "done_hint": "to a wizard, before it drains you"})
+		p.say("It's cold... and it's taking something from me. I need a wizard.", 5.0)
+		SideQuests.started(p, q)
+		# The ruin's dead rise round it.
+		for k in 4:
+			var a := TAU * k / 4.0 + 0.4
+			var at := global_position + Vector3(cos(a), 0, sin(a)) * 5.5
+			var e := SideQuests.spawn(zone, "skeleton", SideQuests.level_of(zone), at, "idol@" + key)
+			e.rise_from_ground()
+			e.engage(false)
+		SpellFx.puff(global_position + Vector3(0, 0.8, 0), Color(0.5, 1.0, 0.35))
+
+
+## 5. The mummy's wrappings on an altar by the pyramids. Taken, his servant rises out of the
+## sand and attacks; slain, he leaves a scarab amulet a wizard buys.
+class Altar extends Node3D:
+	var zone: Zone
+	var servant: Enemy
+	var _cloth: Node3D
+
+	func _ready() -> void:
+		name = "Altar"
+		var sand := SideQuests.mat(Color(0.78, 0.68, 0.5))
+		SideQuests.part(self, SideQuests.box(Vector3(1.7, 0.85, 0.9)), sand, Vector3(0, 0.425, 0))
+		SideQuests.part(self, SideQuests.box(Vector3(1.9, 0.1, 1.05)), sand, Vector3(0, 0.9, 0))
+		for s in [-1.0, 1.0]:
+			SideQuests.part(self, SideQuests.cyl(0.08, 0.1, 1.2, 8), sand, Vector3(1.4 * s, 0.6, 0))
+			SideQuests.part(self, SideQuests.ball(0.12), SideQuests.mat(Color(0.95, 0.6, 0.2), 0.6, 0.0, 1.5), Vector3(1.4 * s, 1.28, 0))
+		_cloth = Node3D.new()
+		add_child(_cloth)
+		var linen := SideQuests.mat(Color(0.86, 0.82, 0.7), 0.95)
+		for k in 3:
+			SideQuests.part(_cloth, SideQuests.cyl(0.07, 0.07, 0.75, 10), linen, Vector3(-0.25 + 0.2 * k, 1.02, 0.05 * k), Vector3(0, 0.2 * k, PI / 2))
+
+	func _process(_dt: float) -> void:
+		var p := World.player
+		if p == null or zone == null:
+			return
+		var key := SideQuests.zone_key(zone)
+		var state := p.quests.find_state("wrappings", key)
+		_cloth.visible = state == "" and servant == null
+		if servant and not is_instance_valid(servant):
+			servant = null
+		if state != "" or servant or p.stats.dead or SideQuests.hero_dist(self) > SideQuests.REACH + 0.6:
+			return
+		# Taken: the servant out of the sand.
+		var at := global_position + global_basis * Vector3(0, 0, 3.0)
+		servant = SideQuests.spawn(zone, "mummy", SideQuests.level_of(zone) + 1, at, "", "Cursed Servant")
+		servant.on_slain = _slain
+		servant.rise_from_ground()
+		servant.callout("Who disturbs the king's rest?", Color(0.9, 0.8, 0.5))
+		servant.engage(false)
+		p.say("Wrappings... and something under the sand is moving.", 4.0)
+		SpellFx.puff(at + Vector3(0, 0.5, 0), Color(0.8, 0.7, 0.45))
+
+	func _slain() -> void:
+		var p := World.player
+		var key := SideQuests.zone_key(zone)
+		servant = null
+		var it := SideQuests.item("Scarab Amulet", "scarab_amulet", SideQuests.level_of(zone) + 1,
+			"A gold scarab on a cord, from the neck of a king's servant. A wizard would pay well for it.")
+		if not SideQuests.give_item(p, it):
+			return                       # (bags full: woken again on coming back)
+		p.quests.set_find("wrappings", key, "slain")
+		var q := p.quests.take_find("wrappings", zone, "The scarab amulet", SideQuests.level_of(zone) + 1,
+			{"carry": true, "big": true, "have": 1, "done_hint": "sell it to a wizard"})
+		p.say("A scarab of gold. A wizard would give a good deal for this.", 5.0)
+		SideQuests.started(p, q)
+
+
+## 7. The old mine: a shaft under a windlass, ore heaped beside it, a broken cart. The
+## blacksmith's quest on, raiders hold it, a foreman among them; with them gone the hero takes
+## a sack of ore.
+class Mine extends Node3D:
+	var zone: Zone
+	var crew: Array[Enemy] = []
+	var _ore: Node3D
+
+	const FOREMEN := ["Brakka", "Gorm", "Hask", "Varn", "Ulgar", "Krell", "Dorn", "Mogg"]
+
+	func _ready() -> void:
+		name = "Mine"
+		var wood := SideQuests.mat(Color(0.36, 0.25, 0.15))
+		var rock := SideQuests.mat(Color(0.42, 0.4, 0.38))
+		SideQuests.part(self, SideQuests.cyl(1.25, 1.25, 0.05, 24), SideQuests.mat(Color(0.02, 0.02, 0.02), 1.0), Vector3(0, 0.03, 0))
+		var rim := TorusMesh.new()
+		rim.inner_radius = 1.2
+		rim.outer_radius = 1.6
+		SideQuests.part(self, rim, rock, Vector3(0, 0.08, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
+		for s in [-1.0, 1.0]:
+			SideQuests.part(self, SideQuests.box(Vector3(0.16, 2.0, 0.16)), wood, Vector3(1.75 * s, 1.0, 0))
+		SideQuests.part(self, SideQuests.cyl(0.1, 0.1, 3.6, 10), wood, Vector3(0, 1.8, 0), Vector3(0, 0, PI / 2))
+		SideQuests.part(self, SideQuests.cyl(0.015, 0.015, 1.7, 6), SideQuests.mat(Color(0.6, 0.5, 0.35)), Vector3(0, 0.95, 0))
+		# The cart, on its side, a wheel off.
+		var cart := Node3D.new()
+		cart.position = Vector3(-3.2, 0.45, 2.2)
+		cart.rotation = Vector3(0, 0.6, 1.3)
+		add_child(cart)
+		SideQuests.part(cart, SideQuests.box(Vector3(1.3, 0.55, 0.85)), wood, Vector3.ZERO)
+		SideQuests.part(self, SideQuests.cyl(0.3, 0.3, 0.08, 12), wood, Vector3(-2.2, 0.04, 3.4))
+		# The ore heap.
+		_ore = Node3D.new()
+		_ore.position = Vector3(2.8, 0, 1.6)
+		add_child(_ore)
+		var ore := SideQuests.mat(Color(0.3, 0.27, 0.25), 0.6, 0.35)
+		var vein := SideQuests.mat(Color(0.75, 0.45, 0.25), 0.4, 0.6)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		for k in 9:
+			var a := rng.randf() * TAU
+			var r := rng.randf() * 0.6
+			SideQuests.part(_ore, SideQuests.ball(rng.randf_range(0.15, 0.28)), vein if k % 3 == 0 else ore, Vector3(cos(a) * r, 0.12 + rng.randf() * 0.2, sin(a) * r))
+		SideQuests.part(_ore, SideQuests.cyl(0.2, 0.25, 0.45, 10), SideQuests.mat(Color(0.6, 0.5, 0.33)), Vector3(0.7, 0.22, -0.3))
+
+	func _process(_dt: float) -> void:
+		var p := World.player
+		if p == null or zone == null:
+			return
+		var key := SideQuests.zone_key(zone)
+		var q := p.quests.find_quest("ore", key)
+		if q.is_empty() or int(q.have) >= int(q.need) or p.stats.dead:
+			return
+		var d := SideQuests.hero_dist(self)
+		if crew.is_empty() and d < SideQuests.RAIDERS_NEAR:
+			_crew(key)
+		var od := Vector2(_ore.global_position.x - p.global_position.x, _ore.global_position.z - p.global_position.z).length()
+		if od > 2.2 or absf(_ore.global_position.y - p.global_position.y) > 3.0:
+			return
+		if crew.any(func(e): return is_instance_valid(e) and not e.stats.dead):
+			if Combatant.now() > _told_at:
+				_told_at = Combatant.now() + 6.0
+				p.message.emit("Not while the foreman's crew stands guard.")
+			return
+		var it := SideQuests.item("Sack of Iron Ore", "iron_ore", SideQuests.level_of(zone),
+			"Good iron ore from the old mine, for the blacksmith.")
+		if not SideQuests.give_item(p, it):
+			return
+		q.have = 1
+		q.carry = true
+		q.erase("goal")
+		SideQuests.progress(p, q)
+
+	var _told_at := 0.0
+
+	func _crew(key: String) -> void:
+		var kind := SideQuests.raider_kind(zone)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([key, "foreman"])
+		var foreman := "%s the Foreman" % FOREMEN[rng.randi() % FOREMEN.size()]
+		for k in 3:
+			var at := global_position + global_basis * Vector3(-2.0 + 2.0 * k, 0, -3.0 - (1.0 if k == 1 else 0.0))
+			crew.append(SideQuests.spawn(zone, kind, SideQuests.level_of(zone) + (1 if k == 1 else 0), at, "ore@" + key, foreman if k == 1 else ""))
+
+
+## 10. The waylaid caravan: a cart on its side on the road, its crates strewn about, the
+## raiders who did it still there once the merchant's quest is on. The hero takes the crates.
+class Wreck extends Node3D:
+	var zone: Zone
+	var raiders: Array[Enemy] = []
+	var crates: Array[Node3D] = []
+
+	const CRATES := 4
+
+	func _ready() -> void:
+		name = "Wreck"
+		var wood := SideQuests.mat(Color(0.42, 0.3, 0.18))
+		var cart := Node3D.new()
+		cart.position = Vector3(0, 0.6, 0)
+		cart.rotation = Vector3(0, 0, 1.25)
+		add_child(cart)
+		SideQuests.part(cart, SideQuests.box(Vector3(2.4, 0.6, 1.3)), wood, Vector3.ZERO)
+		SideQuests.part(cart, SideQuests.box(Vector3(0.1, 0.1, 2.6)), wood, Vector3(1.6, -0.2, 0), Vector3(0, PI / 2, 0))
+		for s in [-1.0, 1.0]:
+			SideQuests.part(cart, SideQuests.cyl(0.48, 0.48, 0.1, 14), wood, Vector3(0.5, -0.3, 0.72 * s), Vector3(PI / 2, 0, 0))
+		SideQuests.part(self, SideQuests.cyl(0.48, 0.48, 0.1, 14), wood, Vector3(-1.8, 0.05, 1.6))
+		# A sack split open, a barrel rolled off.
+		SideQuests.part(self, SideQuests.cyl(0.3, 0.3, 0.75, 12), wood, Vector3(2.0, 0.3, -1.4), Vector3(PI / 2, 0.4, 0))
+		var path := "res://assets/props/crate.glb"
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([position.x, "crates"])
+		for k in CRATES:
+			var a := TAU * k / CRATES + rng.randf_range(-0.3, 0.3)
+			var c := Node3D.new()
+			c.position = Vector3(cos(a), 0, sin(a)) * rng.randf_range(3.0, 5.5)
+			add_child(c)
+			if ResourceLoader.exists(path):
+				var n: Node3D = load(path).instantiate()
+				c.add_child(n)
+				var b := Placement._aabb(n)
+				var s := 0.75 / maxf(b.size.x, 0.01)
+				n.scale = Vector3.ONE * s
+				n.position = Vector3(-b.get_center().x * s, -b.position.y * s, -b.get_center().z * s)
+				n.rotation.y = rng.randf() * TAU
+			else:
+				SideQuests.part(c, SideQuests.box(Vector3(0.7, 0.6, 0.7)), wood, Vector3(0, 0.3, 0))
+			crates.append(c)
+
+	func _ready_ground() -> void:
+		for c in crates:
+			var g := global_transform * c.position
+			c.global_position.y = World.height_at(g.x, g.z)
+
+	var _grounded := false
+
+	func _process(_dt: float) -> void:
+		if not _grounded and is_inside_tree():
+			_grounded = true
+			_ready_ground()
+		var p := World.player
+		if p == null or zone == null:
+			return
+		var key := SideQuests.zone_key(zone)
+		var q := p.quests.find_quest("caravan", key)
+		var state := p.quests.find_state("caravan", key)
+		var taken := int(q.get("have", 0)) if not q.is_empty() else (CRATES if state == "done" else 0)
+		for i in crates.size():
+			crates[i].visible = i >= taken
+		if q.is_empty() or int(q.have) >= int(q.need) or p.stats.dead:
+			return
+		if raiders.is_empty() and SideQuests.hero_dist(self) < SideQuests.RAIDERS_NEAR:
+			var kind := SideQuests.raider_kind(zone)
+			for k in 3:
+				var a := TAU * k / 3.0
+				raiders.append(SideQuests.spawn(zone, kind, SideQuests.level_of(zone), global_position + Vector3(cos(a), 0, sin(a)) * 6.0, "caravan@" + key))
+		var c := crates[taken] if taken < crates.size() else null
+		if c and Vector2(c.global_position.x - p.global_position.x, c.global_position.z - p.global_position.z).length() < SideQuests.REACH:
+			q.have = taken + 1
+			p.looted.emit("Merchant's Crate (%d/%d)" % [int(q.have), int(q.need)], Items.QUEST_COLOR, 0)
+			Audio.sfx("stat_up", -8.0)
+			if int(q.have) >= int(q.need):
+				q.erase("goal")
+			SideQuests.progress(p, q)
+
+
+## 17. The kidnappers' camp (one of the zone's camps) and the child they took. Her mother asks
+## in the town (town_process); with the camp's people slain, the child follows the hero home
+## and runs to her mother there.
+class KidnapCamp extends Node3D:
+	var zone: Zone
+	var group: Dictionary
+	var child: Villager
+	var asked := false
+	var mother_name := ""
+	var child_name := ""
+	var _cry_at := 0.0
+	var _waiting := false
+
+	const MOTHERS := ["Alys", "Bertha", "Elsbeth", "Hedda", "Ida", "Juliana", "Margery", "Odile", "Petra", "Wynn"]
+	const CHILDREN := ["Lina", "Mira", "Tilda", "Ella", "Nell", "Rosa", "Greta", "Ada", "Kit", "Lotte"]
+
+	func _ready() -> void:
+		name = "KidnapCamp"
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([SideQuests.zone_key(zone), "kidnap names"])
+		mother_name = MOTHERS[rng.randi() % MOTHERS.size()]
+		child_name = CHILDREN[rng.randi() % CHILDREN.size()]
+
+	## The mother asks the hero (town_process): the camp's people marked, counted.
+	func ask(p: Player, mother: Villager) -> void:
+		asked = true
+		var key := SideQuests.zone_key(zone)
+		var alive: Array = (group.members as Array).filter(func(e): return is_instance_valid(e) and not (e as Enemy).stats.dead)
+		for e: Enemy in alive:
+			e.quest_tag = "kidnap@" + key
+		var ransom := Items.money_text(SideQuests.level_of(zone) * 1200)
+		var camp := global_position
+		var q := p.quests.take_find("kidnap", zone, "Ransom for %s" % child_name, SideQuests.level_of(zone) + 1,
+			{"big": true, "need": maxi(1, alive.size()), "have": 0 if not alive.is_empty() else 1, "tag": "kidnap@" + key,
+			"goal": [camp.x, camp.z], "hint": "free her from the %s camp" % EnemyData.get_kind(String(group.kind)).name.to_lower(),
+			"done_hint": "free %s and bring her home" % child_name, "done_msg": "Free %s." % child_name, "goal_done": true})
+		mother.say("Please, you have to help me! %s took my little %s to their camp. They want %s for her, more than I'll see in my life. Bring her back to me!"
+			% [SideQuests.plural(String(group.kind)), child_name, ransom])
+		SideQuests.started(p, q)
+
+	func _process(dt: float) -> void:
+		var p := World.player
+		if p == null or zone == null or zone.settlement == null:
+			return
+		var key := SideQuests.zone_key(zone)
+		var q := p.quests.find_quest("kidnap", key)
+		if q.is_empty():
+			return
+		var stage := String(q.get("stage", ""))
+		if child == null and (SideQuests.hero_dist(self) < SideQuests.RAIDERS_NEAR or stage == "follow"):
+			_make_child(p, stage)
+		if child == null:
+			return
+		var d := child.global_position.distance_to(p.global_position)
+		if stage == "":
+			# Held at the camp: calling out as the hero comes; free once they are all slain.
+			if int(q.have) < int(q.need):
+				if d < 30.0 and Combatant.now() > _cry_at:
+					_cry_at = Combatant.now() + 9.0
+					child.say(["Help! Help me!", "Let me go!", "I want my mother!"].pick_random())
+				return
+			if d < SideQuests.TALK and not p.stats.dead:
+				q.stage = "follow"
+				q.goal = [zone.global_position.x, zone.global_position.z]
+				q.done_hint = "bring %s home to %s" % [child_name, mother_name]
+				child.say("You came for me! Take me home, please, take me home!")
+				p.quests_changed.emit()
+			return
+		if stage == "follow":
+			# At the hero's heels; home (by her mother) it's done.
+			var mother := zone.settlement.get_node_or_null("Mother") as Villager
+			if mother and child.global_position.distance_to(mother.global_position) < 9.0:
+				q.stage = "home"
+				child.stay = mother.position + Vector3(0.9, 0, 0.6)
+				child.stay_speed = Villager.WALK * 3.0
+				mother.say("%s! Oh, my %s! You're safe..." % [child_name, child_name])
+				var tw := child.create_tween()
+				tw.tween_callback(func(): SideQuests.pay(p, q, zone, mother_name, "Thank you, thank you. I've nothing to match it, but take this. Please.", "rare")).set_delay(3.0)
+				return
+			if d > 45.0:
+				if not _waiting:
+					_waiting = true
+					child.say("Wait! Don't leave me here!")
+				child.stay = child.position
+				return
+			_waiting = false
+			var behind := p.global_position - (p.global_position - child.global_position).normalized() * 2.0
+			child.stay = zone.settlement.to_local(behind) if d > 2.6 else child.position
+			child.stay_speed = clampf(d * 1.6, Villager.WALK, 6.5)
+
+	func _make_child(p: Player, stage: String) -> void:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([SideQuests.zone_key(zone), "child"])
+		var v := Villager.new()
+		v.name = "Child"
+		v.title = child_name
+		v.size = 0.62
+		v.look = {"mh": "female", "dress": {"shirt": Color(0.6, 0.35, 0.3).lerp(Color(0.4, 0.45, 0.6), rng.randf()), "trousers": Color(0.35, 0.28, 0.2),
+			"shoes": Color(0.25, 0.15, 0.08), "hair": Villager.HAIR[rng.randi() % Villager.HAIR.size()]}}
+		var at := zone.settlement.to_local(global_position + Vector3(2.2, 0, 1.0))
+		if stage == "follow":
+			at = zone.settlement.to_local(p.global_position + Vector3(1.5, 0, 1.5))
+		v.setup("villager", at, zone.terrain, false, rng.randi())
+		v.robed = zone.type in Villager.ROBED_LANDS
+		zone.settlement.add_child(v)
+		v.stay = at
+		child = v

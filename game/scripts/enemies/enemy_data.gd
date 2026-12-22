@@ -362,6 +362,18 @@ const HALLS := {
 		"model": "humanoid:efreet", "scale": 1.3, "group": Vector2i(1, 1), "fire_body": true,
 		"abilities": ["ring_of_fire", "fire_brand"],
 	},
+	# The desert's lamp (GoldenLamp, design/quests.md): a blue djinn out of it, a spirit from the
+	# waist down (a wisp of blue smoke for legs: Enemy._djinn_body), hovering, a dark beard and
+	# topknot, a gold sash; sand whirls round him.
+	"djinn": {
+		"name": "Djinn", "types": ["Air", "Arcane"], "resistance": 12, "tier": "elite", "hp": 560, "attack": 15, "magic": 15,
+		"defense": 12, "behavior": "aggressive", "speed": 6.8, "swing": 2.2, "reach": 1.7, "radius": 0.5, "dodge": 0.0,
+		"model": "humanoid:djinn", "scale": 1.25, "group": Vector2i(1, 1), "djinn": true,
+		"mh_look": {"mh": "male", "mh_skin": Color(0.32, 0.55, 1.0), "mh_eyes": Color(1.0, 0.85, 0.3), "dress": {
+			"gear/sash": Color(0.85, 0.65, 0.22),
+			"beard_full": Color(0.05, 0.07, 0.2), "hair_knot": Color(0.05, 0.07, 0.2)}},
+		"abilities": ["sandstorm"],
+	},
 	# The Labyrinth's: a marble hoplite come to life. It moves only while the hero isn't looking
 	# (Enemy._statue_process); idle, it stands like the statue it looks like.
 	"living_statue": {

@@ -210,6 +210,11 @@ func _process(_dt: float) -> void:
 	if inside and _in == 0 and Combatant.now() - p.respawned_at > 3.0:
 		p.entered_town.emit(farm_name, "")         # (its name, like a town's)
 	_in = 1 if inside else 0
+	if _raid(p, inside):
+		return                                     # (raiders on the farm: SideQuests "raid")
+	if _rest:
+		_rest = inside
+		return                                     # (thanked for the raid: the pig another time)
 	var key := _key()
 	var q := p.quests.farm_quest(key, index)
 	# While the quest is open, the two stand by the pen watching (until it is handed in).
@@ -235,6 +240,79 @@ func _process(_dt: float) -> void:
 			_thanked = true
 		if not p.hand_in_farm(q, _zone()):
 			_turn_in_at = Combatant.now() + 5.0     # (bags full: asked again in a while)
+
+
+## The raid (SideQuests "raid", once per farm): the first time the hero comes onto the farm
+## (no pig quest open), raiders come running at it from the far side; the farmers run for the
+## house and stay by its door until they are slain, then the farmer pays. True while it holds
+## the farm (no pig quest meanwhile).
+const RAIDERS := 4
+var _raided := false             ## the raid begun this visit (its raiders out)
+var _rest := false               ## the raid just paid for: no pig quest until the hero has been away
+
+
+func _raid(p: Player, inside: bool) -> bool:
+	var z := _zone()
+	if z == null or z.spawner == null:
+		return false
+	var zkey := _key()
+	var rkey := "%s:%d" % [zkey, index]
+	if p.quests.find_state("raid", rkey) == "done":
+		return false
+	var q := {}
+	for aq in p.quests.active:
+		if String(aq.get("find", "")) == "raid" and String(aq.get("find_key", "")) == rkey:
+			q = aq
+	if q.is_empty():
+		if _raided:
+			_raided = false                        # (dropped, leaving the zone: again next time)
+			_man.stay = Vector3.INF
+			_wife.stay = Vector3.INF
+		if not inside or p.stats.dead or p.stats.in_combat() or Combatant.now() - p.respawned_at < 3.0 \
+				or not p.quests.farm_quest(zkey, index).is_empty():
+			return false
+		_raided = true
+		var hero := p.global_position
+		var mid := to_global(_center)
+		var away := Vector3(mid.x - hero.x, 0, mid.z - hero.z).normalized()
+		if away.length() < 0.5:
+			away = Vector3.FORWARD
+		var side := away.cross(Vector3.UP)
+		var kind := SideQuests.raider_kind(z)
+		for k in RAIDERS:
+			var at := mid + away * 26.0 + side * (k - (RAIDERS - 1) * 0.5) * 3.0
+			var e := SideQuests.spawn(z, kind, SideQuests.level_of(z), at, "raid@" + rkey)
+			e.engage(false)
+		q = p.quests.take_find("raid", z, "Defend %s" % farm_name, SideQuests.level_of(z) + 1,
+			{"big": true, "need": RAIDERS, "tag": "raid@" + rkey, "find_key": rkey,
+			"hint": "drive off the %s" % SideQuests.plural(kind).to_lower(), "done_hint": "to the %ss" % family})
+		_man.say("%s! Get to the house!" % SideQuests.plural(kind), 3.5)
+		var tw := create_tween()
+		tw.tween_callback(func(): _wife.say("Help us, please!", 3.0)).set_delay(1.2)
+		_man.stay = _at(HOUSE_AT + Vector2(-1.2, 3.6))
+		_wife.stay = _at(HOUSE_AT + Vector2(1.2, 3.6))
+		_man.stay_speed = 4.0
+		_wife.stay_speed = 4.0
+		var g := global_transform.basis * (_basis * Vector3(0, 0, 1))
+		_man.stay_face = atan2(-g.x, -g.z)
+		_wife.stay_face = _man.stay_face
+		SideQuests.started(p, q)
+		return true
+	if int(q.have) < int(q.need):
+		return true
+	# Driven off: the farmer pays once the hero comes to him.
+	if _man.global_position.distance_to(p.global_position) < TURN_IN_R and not p.stats.in_combat() and Combatant.now() >= _turn_in_at:
+		if SideQuests.pay(p, q, z, _man.title if _man.title != "" else "", "", "rare"):
+			_man.say("They're gone... thank the gods you came by when you did. Take this, it's the least we owe you.", 5.0)
+			_man.stay = Vector3.INF
+			_wife.stay = Vector3.INF
+			_man.stay_speed = Villager.WALK * 1.4
+			_wife.stay_speed = Villager.WALK * 1.4
+			_raided = false
+			_rest = true
+		else:
+			_turn_in_at = Combatant.now() + 5.0
+	return true
 
 
 ## The farmer asks: one of the pigs alive, by name.

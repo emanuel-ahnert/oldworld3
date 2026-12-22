@@ -1,9 +1,10 @@
 class_name Quests
 extends RefCounted
-## Notice-board quests (design/quests.md): every inn posts a hunting quest for each kind of
-## enemy of its zone (each done once only), and a bounty on the zone's champion (a named elite) while it has one. Reaching the inn takes them on; killing the enemies (anywhere) counts;
-## coming back to the inn of that zone hands them in for XP, money and an item. When all three
-## are done, the board posts the next round.
+## Notice-board quests (design/quests.md): every inn posts hunting quests for the kinds of enemy
+## of its zone (each done once only; at most PER_ZONE open at once, topped up on each visit), and
+## a bounty on the zone's champion (a named elite) while it has one. Reaching the inn takes them
+## on; killing the enemies (anywhere) counts; coming back to the inn of that zone hands them in
+## for XP, money and an item.
 
 const PER_ZONE := 3
 const CHAMPION_TITLES := ["Bounty: %s", "Slay %s", "Wanted: %s", "The end of %s"]
@@ -40,6 +41,18 @@ var books := {}
 ## Its quest has "figure"; it goes along everywhere (the figure is in the bags) and is handed in
 ## to the merchant of its zone (Player.hand_in_figure).
 var figures := {}
+## The golden lamps (GoldenLamp: one out in the sand of each Desert zone): "x,z" -> "freed" once
+## its djinn is beaten, "taken" once the lamp is picked up. Its quest has "lamp"; it goes along
+## everywhere (the lamp is in the bags) and ends with selling it to a merchant (Player.sell_lamp).
+var lamps := {}
+## The side quests (SideQuests, design/quests.md): "type@x,z" (or "type@x,z:n") -> their state
+## there ("done" once handed in; some keep a step on the way). Their quests in `active` have
+## "find" (the type); "carry": they go along everywhere (an item in the bags), "goal": [x, z]
+## the world place the minimap points to, "tag": the enemies they count (Enemy.quest_tag).
+var finds := {}
+const FIND_MONEY := {"bottle": 30, "soldier": 40, "idol": 90, "wrappings": 120, "hides": 45, "ore": 70,
+	"caravan": 80, "raid": 70, "kidnap": 110}
+const LAMP_PRICE := 300          ## bronze per quest level the merchant pays for the lamp
 
 
 static func key_of(cell: Vector2i) -> String:
@@ -56,7 +69,7 @@ static func champion_key(e: Enemy) -> String:
 ## Returns the finished quests (the caller gives the rewards).
 ## The quests of zone `key` done and waiting to be handed in at its inn.
 func finished_at(key: String) -> Array:
-	return active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need) and not q.has("farm") and not q.has("figure"))
+	return active.filter(func(q): return q.zone == key and int(q.have) >= int(q.need) and not q.has("farm") and not q.has("figure") and not q.has("lamp") and not q.has("find"))
 
 
 func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
@@ -89,14 +102,15 @@ func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 			e.respawn_soon()
 	if closed:
 		return done                    # finished quests handed in, nothing new for an outgrown zone
-	var left := active.filter(func(q): return q.zone == key and not q.has("champion") and not q.has("farm") and not q.has("figure"))     # (the hunts' rounds don't wait for the champion)
-	if left.is_empty() and (not done.is_empty() or not _offered(key)):
-		if not done.is_empty():
-			rounds[key] = int(rounds.get(key, 0)) + 1
-		var n := active.size()
-		_post(z)
-		posted = active.size() > n
-	elif _post_champion(z, int(rounds.get(key, 0))):
+	# The hunts: at most PER_ZONE open at once (the champion's bounty, the lair's quest and the
+	# farmers' don't count); the board tops them up on every visit, from the kinds not yet hunted.
+	# A round (quest level +1) per PER_ZONE hunts handed in.
+	if done.any(is_hunt):
+		rounds[key] = maxi(int(rounds.get(key, 0)), (finished.get(key, []) as Array).size() / PER_ZONE)
+	var n := active.size()
+	_post(z)
+	posted = active.size() > n
+	if _post_champion(z, int(rounds.get(key, 0))):
 		posted = true
 	# The champion's bounty handed in: the lair's quest (a new round once the last is done);
 	# posted again on a later visit while it is still open (leaving the zone drops it).
@@ -208,27 +222,35 @@ func lair_boss(z: Zone, boss: int, round: int, total: int) -> Array:
 	return out
 
 
-func _offered(key: String) -> bool:
-	return rounds.has(key)
+## A hunting quest (one kind of enemy of the zone), not a bounty, lair, farm, book or figure.
+static func is_hunt(q: Dictionary) -> bool:
+	return not (q.has("champion") or q.has("lair") or q.has("farm") or q.has("book") or q.has("figure") or q.has("lamp") or q.has("find"))
 
 
+## The board's hunts topped up to PER_ZONE open at once.
 func _post(z: Zone) -> void:
 	var key := key_of(z.cell)
 	if not rounds.has(key):
 		rounds[key] = 0
 	var round := int(rounds[key])
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([key, round, 31])
+	var open: Array = active.filter(func(q): return q.zone == key and is_hunt(q))
+	var room := PER_ZONE - open.size()
+	if room <= 0:
+		return
+	var taken: Array = open.map(func(q): return q.kind)
 	# A hunt handed in here is not posted again (only the champion's bounty comes back).
-	var kinds: Array = z.info.enemies.keys().filter(func(k): return not finished.get(key, []).has(k))
-	# Shuffle deterministically, then take the first three.
+	var kinds: Array = z.info.enemies.keys().filter(func(k): return not finished.get(key, []).has(k) and not taken.has(k))
+	# Shuffled the same way every time (the zone's own order), then the first ones.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([key, 31])
 	for i in range(kinds.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var tmp = kinds[i]
 		kinds[i] = kinds[j]
 		kinds[j] = tmp
 	var lo := 5 * z.difficulty - 4
-	for k in kinds:                     # every hunt the zone has, at once (each done only once: `finished`)
+	for k in kinds.slice(0, room):
+		rng.seed = hash([key, k, round])
 		var d := EnemyData.get_kind(k)
 		var elite: bool = d.tier != "trash"
 		var plural := _plural(String(d.name))
@@ -238,7 +260,6 @@ func _post(z: Zone) -> void:
 			"need": rng.randi_range(3, 5) if elite else rng.randi_range(6, 10),
 			"have": 0, "level": lo + 2 + round, "round": round, "plural": plural,
 		})
-	_post_champion(z, round)
 
 
 ## The champions' bounties, one at a time: while none is open in the zone, one on the champion
@@ -300,7 +321,7 @@ func on_kill(kind: String, champion := "", zone_key := "") -> Array:
 	for q in active:
 		if q.has("champion") and (q.champion != champion or q.zone != zone_key):
 			continue
-		if q.has("farm") or q.has("book") or q.has("figure"):
+		if q.has("farm") or q.has("book") or q.has("figure") or q.has("lamp") or q.has("find"):
 			continue                     # (one pig by name: farm_pig; a book: found)
 		if q.kind == kind and int(q.have) < int(q.need):
 			q.have = int(q.have) + 1
@@ -375,6 +396,56 @@ func take_figure(z: Zone, level: int) -> Dictionary:
 	return q
 
 
+func find_state(type: String, key: String) -> String:
+	return String(finds.get("%s@%s" % [type, key], ""))
+
+
+func set_find(type: String, key: String, state: String) -> void:
+	finds["%s@%s" % [type, key]] = state
+
+
+## The open side quest of this type in zone `key` ("" any zone), {} if none.
+func find_quest(type: String, key := "") -> Dictionary:
+	for q in active:
+		if String(q.get("find", "")) == type and (key == "" or q.zone == key):
+			return q
+	return {}
+
+
+## A side quest taken on (SideQuests): `extra` merged into the record.
+func take_find(type: String, z: Zone, title: String, level: int, extra := {}) -> Dictionary:
+	var q := {"zone": key_of(z.cell), "zone_name": z.zone_name, "kind": "find_" + type, "find": type,
+		"title": title, "need": 1, "have": 0, "level": level, "round": 0}
+	q.merge(extra, true)
+	active.append(q)
+	return q
+
+
+func lamp_taken(key: String) -> bool:
+	return String(lamps.get(key, "")) == "taken"
+
+
+func lamp_freed(key: String) -> bool:
+	return lamps.has(key)
+
+
+## The hero picked up zone z's golden lamp (its djinn beaten).
+func take_lamp(z: Zone, level: int) -> Dictionary:
+	var key := key_of(z.cell)
+	lamps[key] = "taken"
+	var q := {"zone": key, "zone_name": z.zone_name, "kind": "lamp", "lamp": true,
+		"title": "The golden lamp", "need": 1, "have": 1, "level": level, "round": 0}
+	active.append(q)
+	return q
+
+
+func lamp_quest() -> Dictionary:
+	for q in active:
+		if q.has("lamp"):
+			return q
+	return {}
+
+
 func figure_quest(key: String) -> Dictionary:
 	for q in active:
 		if q.has("figure") and q.zone == key:
@@ -390,19 +461,23 @@ func book_quests() -> Array:
 ## and an uncommon (15%: rare) item.
 static func reward_xp(q: Dictionary, hero_level: int) -> int:
 	var by_level := Rules.enemy_xp(int(q.level), hero_level, "trash") * 5
-	if q.has("champion") or q.has("lair"):
+	if q.has("champion") or q.has("lair") or q.get("big", false):
 		# A champion's bounty: three times as much, at most four fifths of a level.
 		return maxi(15, mini(by_level * 3, Rules.xp_to_next(hero_level) * 4 / 5))
 	return maxi(5, mini(by_level, Rules.xp_to_next(hero_level) / 2))
 
 
 static func reward_money(q: Dictionary) -> int:
+	if q.has("find"):
+		return int(q.level) * int(FIND_MONEY.get(String(q.find), 40))
+	if q.has("lamp"):
+		return int(q.level) * LAMP_PRICE         # (sold, not handed in: a high price, no item)
 	return int(q.level) * (100 if q.has("champion") or q.has("lair") else (50 if q.has("book") else (80 if q.has("figure") else 25)))
 
 
 func to_save() -> Dictionary:
 	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished, "champions_slain": champions_slain, "champion_gen": champion_gen,
-		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done, "farms_done": farms_done, "books": books, "figures": figures}
+		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done, "farms_done": farms_done, "books": books, "figures": figures, "lamps": lamps, "finds": finds}
 
 
 func load_save(d: Dictionary) -> void:
@@ -435,3 +510,7 @@ func load_save(d: Dictionary) -> void:
 	books = bk if bk is Dictionary else {}
 	var fg = d.get("figures", {})
 	figures = fg if fg is Dictionary else {}
+	var lp = d.get("lamps", {})
+	lamps = lp if lp is Dictionary else {}
+	var fn = d.get("finds", {})
+	finds = fn if fn is Dictionary else {}

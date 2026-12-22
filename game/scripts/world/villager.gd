@@ -158,6 +158,7 @@ func _ready() -> void:
 	if robed and look.has("mh"):
 		look = desert_dress(look, _rng)
 	_model.build(look if not look.is_empty() else {"outfit": dir + outfit, "pick": [1, 1, 1, 1, 1]})
+	_model.scale = Vector3.ONE * size
 	position = home
 	position.y = terrain.height_at(home.x, home.z)
 	rotation.y = atan2(home.x, home.z) if is_nan(face) else face      # face the plaza's center (units face -Z)
@@ -175,7 +176,7 @@ func _ready() -> void:
 		l.font_size = 22
 		l.outline_size = 8
 		l.modulate = Color(0.65, 0.75, 1.0)
-		l.position.y = 2.15
+		l.position.y = 2.15 * size
 		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM      # (two lines: they grow upward, clear of the head)
 		l.visibility_range_end = 40.0
 		l.no_depth_test = false
@@ -188,7 +189,7 @@ func say(text: String, seconds := 0.0) -> void:
 	if _bubble == null:
 		_bubble = SpeechBubble.new()
 		_bubble.speaker = self
-		_bubble.height = 2.15 if title != "" else 1.95
+		_bubble.height = (2.15 if title != "" else 1.95) * size
 		_bubble.lift = (26.0 if role == "" else 50.0) if title != "" else 0.0       # (over the name's lines)
 		add_child(_bubble)
 	_bubble.show_text(text, seconds)
@@ -201,6 +202,8 @@ var _bubble: SpeechBubble
 ## (zone-local) and stands, facing `stay_face` (world yaw) unless the hero is close. INF: free.
 var stay := Vector3.INF
 var stay_face := 0.0
+var stay_speed := WALK * 1.4      ## m/s on the way there (a child following the hero runs)
+var size := 1.0                   ## the figure's scale (a child: SideQuests)
 
 
 func _process(dt: float) -> void:
@@ -267,10 +270,13 @@ func _stay(dt: float) -> void:
 		var push := _apart(_others(), PERSONAL)
 		if push.length() > 0.001 and to.length() > 1.0:
 			dir = (dir + push * 1.5).normalized()
-		position += dir * minf(WALK * 1.4 * dt, to.length())
+		position += dir * minf(stay_speed * dt, to.length())
 		position.y = terrain.height_at(position.x, position.z)
 		_face(dir, dt)
-		_model.anim.set_move("walk", WALK * 1.4 / float(CharAnimator.CLIP_SPEED.walk))
+		if stay_speed > 2.6:
+			_model.anim.set_move("run", stay_speed / float(CharAnimator.CLIP_SPEED.run) / size)
+		else:
+			_model.anim.set_move("walk", stay_speed / float(CharAnimator.CLIP_SPEED.walk) / size)
 		_target = Vector3(position.x, 0, position.z)
 		return
 	var p := World.player

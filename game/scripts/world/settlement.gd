@@ -78,6 +78,23 @@ var wizard_name := ""
 var merchant_name := ""
 const MERCHANT_AT := Vector3(8.0, 0, -18.5)    ## zone-local, beside the stall
 const MERCHANT_REACH := 5.0
+## The townsfolk with a trade greet the hero only this close (once while he stays within their
+## REACH, where he can trade): from their trading range, every walk across the plaza set them all
+## talking.
+const GREET_REACH := 3.0
+var _greeted := {}                ## who has greeted the hero on this visit (by trade)
+
+
+## Whether `who` (at d m, trading within `reach`) greets the hero now: on coming within
+## GREET_REACH, once until he has left the reach again.
+func _greet(who: String, d: float, reach: float) -> bool:
+	if d >= reach:
+		_greeted.erase(who)
+		return false
+	if d >= GREET_REACH or _greeted.has(who):
+		return false
+	_greeted[who] = true
+	return true
 var _at_wizard := false
 var _at_merchant := false
 var _in_town = null             ## null until first checked (starting in the town: no banner)
@@ -495,11 +512,17 @@ func _process(_dt: float) -> void:
 	var near_inn := Vector2(p.global_position.x - bt.x, p.global_position.z - bt.z).length() < BOARD_TURN_IN
 	# The merchant: buy and sell in the bags window (B) while standing by him.
 	var mg := to_global(MERCHANT_AT)
-	var near_merchant := Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length() < MERCHANT_REACH
+	var md := Vector2(p.global_position.x - mg.x, p.global_position.z - mg.z).length()
+	var near_merchant := md < MERCHANT_REACH
+	var greet_merchant := _greet("merchant", md, MERCHANT_REACH)
 	if near_merchant:
-		if not _at_merchant:              # (arriving; a long frame, a save, made it look like a new visit)
-			if p.figure_at(Quests.key_of((get_parent() as Zone).cell)) >= 0:
+		if greet_merchant:
+			if p.lamp_at() >= 0:
+				p.sell_lamp(merchant_name)                                  # (the djinn's golden lamp sold: GoldenLamp)
+			elif p.figure_at(Quests.key_of((get_parent() as Zone).cell)) >= 0:
 				p.hand_in_figure(get_parent() as Zone, merchant_name)      # (the golden figure back: GoldenFigure)
+			elif SideQuests.greet(self, p, "merchant", merchant_name):
+				pass                                                        # (his caravan: SideQuests)
 			else:
 				p.npc_say(merchant_name, MERCHANT_SAYS.pick_random())
 		p.merchant_until = Combatant.now() + 0.5
@@ -520,7 +543,9 @@ func _process(_dt: float) -> void:
 		_bind(p)                              # (starting in the town too: no banner, but the inn)
 	_in_town = in_town
 	var wg := to_global(WIZARD_AT)
-	var near_wizard := wizard_name != "" and Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length() < WIZARD_REACH
+	var wd := Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length()
+	var near_wizard := wizard_name != "" and wd < WIZARD_REACH
+	var greet_wizard := _greet("wizard", wd, WIZARD_REACH)
 	if near_wizard:
 		# A book from a dungeon's library: he takes it (on arriving; again once there is room
 		# in the bags for the reward).
@@ -529,7 +554,7 @@ func _process(_dt: float) -> void:
 		if not books.is_empty() and (not _at_wizard or p.bag.size() < Items.BAG_SIZE):
 			handed = true
 			p.hand_in_book(books[0], get_parent() as Zone, wizard_name)
-		if not _at_wizard and not handed:
+		if greet_wizard and not handed and not SideQuests.greet(self, p, "wizard", wizard_name):
 			p.npc_say(wizard_name, WIZARD_SAYS.pick_random())
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
@@ -545,21 +570,25 @@ func _process(_dt: float) -> void:
 	var at_board := Vector2(p.global_position.x - bg.x, p.global_position.z - bg.z).length() < BOARD_REACH
 	if at_board and not _at_board:
 		var key := Quests.key_of((get_parent() as Zone).cell)
-		if not p.quests.closed and not p.quests.active.any(func(q): return q.zone == key and not q.has("farm") and not q.has("figure")):      # (outgrown: the board's own message)
+		if not p.quests.closed and not p.quests.active.any(func(q): return q.zone == key and not q.has("farm") and not q.has("figure") and not q.has("lamp") and not q.has("find")):      # (outgrown: the board's own message)
 			p.message.emit("The notice board is empty: no work posted here for now.")
 	_at_board = at_board
 	var gg := to_global(GAMBLER_AT)
-	var near_gambler := gambler_name != "" and Vector2(p.global_position.x - gg.x, p.global_position.z - gg.z).length() < GAMBLER_REACH
+	var gd := Vector2(p.global_position.x - gg.x, p.global_position.z - gg.z).length()
+	var near_gambler := gambler_name != "" and gd < GAMBLER_REACH
+	var greet_gambler := _greet("gambler", gd, GAMBLER_REACH)
 	if near_gambler:
-		if not _at_gambler:
+		if greet_gambler:
 			p.npc_say(gambler_name, GAMBLER_SAYS.pick_random())
 		p.gambler_until = Combatant.now() + 0.5
 		p.gambler_name = gambler_name
 	_at_gambler = near_gambler
 	var tg := to_global(TANNER_AT)
-	var near_tanner := tanner_name != "" and Vector2(p.global_position.x - tg.x, p.global_position.z - tg.z).length() < TANNER_REACH
+	var td := Vector2(p.global_position.x - tg.x, p.global_position.z - tg.z).length()
+	var near_tanner := tanner_name != "" and td < TANNER_REACH
+	var greet_tanner := _greet("tanner", td, TANNER_REACH)
 	if near_tanner:
-		if not _at_tanner:
+		if greet_tanner and not SideQuests.greet(self, p, "tanner", tanner_name):
 			p.npc_say(tanner_name, TANNER_SAYS.pick_random())
 		p.tanner_until = Combatant.now() + 0.5
 		p.tanner_name = tanner_name
@@ -567,15 +596,16 @@ func _process(_dt: float) -> void:
 	var at_crafter := ""
 	for cr: Dictionary in crafters:
 		var cg := to_global(cr.at)
-		if Vector2(p.global_position.x - cg.x, p.global_position.z - cg.z).length() < CRAFTER_REACH:
+		var cd := Vector2(p.global_position.x - cg.x, p.global_position.z - cg.z).length()
+		if _greet(String(cr.trade), cd, CRAFTER_REACH) and not SideQuests.greet(self, p, String(cr.trade), String(cr.name)):
+			p.npc_say(cr.name, (CRAFTER_SAYS[cr.trade] as Array).pick_random())
+		if cd < CRAFTER_REACH and at_crafter == "":
 			at_crafter = cr.trade
-			if _at_crafter != cr.trade:
-				p.npc_say(cr.name, (CRAFTER_SAYS[cr.trade] as Array).pick_random())
 			p.crafter_until = Combatant.now() + 0.5
 			p.crafter_name = cr.name
 			p.crafter_trade = cr.trade
-			break
 	_at_crafter = at_crafter
+	SideQuests.town_process(self, p)      # (the soldier's wife, the kidnapped child's mother)
 	if p.stats.in_combat():
 		return
 	for i in checkpoints.size():

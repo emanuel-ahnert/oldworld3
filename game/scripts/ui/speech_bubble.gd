@@ -50,6 +50,9 @@ func _init() -> void:
 	visible = false
 
 
+const LINGER := 1.3               ## every line shown this much longer than its reading time
+
+
 ## Says `text` for `seconds` (by default long enough to read it).
 func show_text(text: String, seconds := 0.0) -> void:
 	_label.text = text
@@ -58,7 +61,8 @@ func show_text(text: String, seconds := 0.0) -> void:
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if w > MAX_W else TextServer.AUTOWRAP_OFF
 	_label.custom_minimum_size.x = MAX_W if w > MAX_W else 0.0
 	_panel.reset_size()
-	_until = Combatant.now() + (seconds if seconds > 0.0 else clampf(2.5 + text.length() * 0.06, 3.0, 9.0))
+	# (all 30% longer than they were: the longer lines were gone before they were read)
+	_until = Combatant.now() + LINGER * (seconds if seconds > 0.0 else clampf(2.5 + text.length() * 0.06, 3.0, 9.0))
 	# Hidden for its first frames, until its size and place have settled: it showed off its
 	# place for a frame and slid onto the speaker.
 	_size_at = Engine.get_process_frames()

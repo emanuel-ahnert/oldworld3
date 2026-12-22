@@ -3740,6 +3740,9 @@ func _strike_near(at: Vector3, skip: Enemy, power: float, extra: float) -> void:
 
 
 func on_kill(e: Enemy) -> void:
+	if e.lamp and is_instance_valid(e.lamp):
+		(e.lamp as GoldenLamp).djinn_slain()          # (the golden lamp is his: GoldenLamp)
+	SideQuests.on_kill(self, e)                       # (side quests' enemies, the tanner's hides)
 	if has_passive("Mass Psychosis") and float(cooldowns.get("mind_control", 0.0)) > Combatant.now():
 		cooldowns.erase("mind_control")              # Mass Psychosis: a kill makes Mind Control ready again
 	if has_passive("Dark Domain"):
@@ -4408,6 +4411,7 @@ func _process(dt: float) -> void:
 		stats.damage_bonus = LONE_WOLF_DAMAGE if lone else 1.0
 		stats.crit_bonus = LONE_WOLF_CRIT if lone else 0.0
 	_cc_process()
+	SideQuests.tick(self)                      # (the cursed idol's drain)
 	_hover_process(dt)
 	_ground_tilt(dt)
 	model.anim.set_cast(not casting.is_empty(), dt)
@@ -4531,7 +4535,7 @@ func equip(i: int) -> void:
 		use_orb(i)
 		return
 	if it.slot == "quest":
-		message.emit("Somebody who knows its value might want it back.")
+		message.emit(String(it.text) if it.has("text") else ("A merchant would pay well for this." if String(it.get("kind", "")) == "golden_lamp" else "Somebody who knows its value might want it back."))
 		return
 	var p := Items.problem(it, cls, stats.level)
 	if p != "":
@@ -4795,6 +4799,67 @@ func hand_in_figure(z: Zone, who: String) -> void:
 	saved_point.emit()
 
 
+## Zone z's golden lamp picked up (GoldenLamp, its djinn beaten): into the bags, the quest on.
+## False when the bags are full (it stays where it lies).
+func take_lamp(z: Zone, level: int) -> bool:
+	if bag.size() >= Items.BAG_SIZE:
+		message.emit("Your bags are full: make room to take the golden lamp")
+		return false
+	var it := Items.golden_lamp(level)
+	add_item(it)
+	looted.emit(String(it.name), Items.color(it), 0)
+	quests.take_lamp(z, level)
+	say("Solid gold, and old. A merchant in town would pay a fortune for this.", 5.0)
+	Audio.sfx("stat_up")
+	quests_changed.emit()
+	saved_point.emit()
+	return true
+
+
+## The bag index of the golden lamp, -1 if he hasn't one.
+func lamp_at() -> int:
+	for i in bag.size():
+		if String(bag[i].get("kind", "")) == "golden_lamp":
+			return i
+	return -1
+
+
+## The golden lamp sold to a merchant (`who` says so; Settlement on walking up to him, or sold
+## from the bags): out of the bags, a high price (Quests.LAMP_PRICE) and the quest's XP; no item.
+func sell_lamp(who: String) -> void:
+	var i := lamp_at()
+	if i < 0:
+		return
+	var it: Dictionary = bag[i]
+	bag.remove_at(i)
+	var q := quests.lamp_quest()
+	if q.is_empty():
+		q = {"lamp": true, "title": "The golden lamp", "level": int(it.ilvl)}
+	else:
+		quests.active.erase(q)
+	var cash := Quests.reward_money(q)
+	if who != "":
+		npc_say(who, LAMP_SAYS.pick_random() % Items.money_text(cash))
+	money += cash
+	var gained := Quests.reward_xp(q, stats.level)
+	var z := World.zones.zone_at(global_position) if World.zones else null
+	var shown := int(gained * Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if z and ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0))
+	message.emit("%s sold: %d XP, %s" % [q.title, shown, Items.money_text(cash)])
+	Audio.sfx("coins")
+	Audio.sfx("level_up", -4.0)
+	_gain_xp(gained)
+	inventory_changed.emit()
+	quests_changed.emit()
+	saved_point.emit()
+
+
+const LAMP_SAYS := [
+	"By my beard... a djinn's lamp, and empty too! I'll give you %s for it, not a copper less.",
+	"Gold, and older than this town! %s, friend, and we both walk away happy.",
+	"Is it... quiet in there now? Good. %s, and I'll keep it in the back.",
+]
+
+
 const FIGURE_THANKS := [
 	"Where did you find this? Thieves took it from my stall last spring! Here, a reward for its return.",
 	"My golden sleeper! I never thought I'd see it again. You've earned this, friend.",
@@ -5000,6 +5065,12 @@ func sell(i: int) -> void:
 	if i < 0 or i >= bag.size() or not near_vendor():
 		return
 	var it: Dictionary = bag[i]
+	if String(it.get("kind", "")) == "golden_lamp":
+		if near_merchant():
+			sell_lamp(merchant_name)
+		else:
+			message.emit("Only a merchant can pay what this is worth.")
+		return
 	if it.slot == "quest":
 		message.emit("Not this one: it should go back to someone who knows its value.")
 		return
@@ -5237,6 +5308,8 @@ func _quest_reward(q: Dictionary, z: Zone) -> void:
 		rarity = "epic" if rng.randf() < 0.34 else "rare"
 	if q.has("book") or q.has("figure"):
 		rarity = "rare"
+	if q.has("find"):
+		rarity = String(q.get("reward", "rare"))
 	var item := Items.generate(int(q.level), rarity, cls, rng)
 	add_item(item)
 	var shown := int(gained * Rules.XP_RATE * (ZoneTypes.OUTGROWN_XP if ZoneTypes.outgrown(z.difficulty, stats.level) else 1.0))

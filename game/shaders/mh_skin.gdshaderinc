@@ -15,6 +15,8 @@ uniform vec3 pallor : source_color = vec3(0.85, 0.83, 0.85);
 uniform float pale = 0.0;
 uniform float rough = 0.74;
 uniform float fade_alpha = 1.0;
+// A spirit's own light (the djinn: Enemy._djinn_body): the skin glowing in its colour.
+uniform float glow = 0.0;
 // A top worn (Humanoid.set_dress): the torso's skin under it (COLOR.b, mh_body.py) isn't drawn,
 // so none clips through (at the waist, between a robe and its sash).
 uniform bool covered = false;
@@ -68,6 +70,7 @@ void fragment() {
 		NORMAL_MAP_DEPTH = 1.0;
 	}
 	SSS_STRENGTH = 0.35 * (1.0 - pale);
+	EMISSION = ALBEDO * glow;
 	if (detail_debug) {
 		ALBEDO = vec3(d.r, d.g, fine);
 	}

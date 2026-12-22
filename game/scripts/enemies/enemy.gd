@@ -206,6 +206,8 @@ func prepare() -> void:
 			humanoid.attach_node("Head", Crown.make(cr), cr.get("at", Vector3(0, 0.17, 0)), Vector3(-float(cr.get("tilt", 8.0)), 0, 0))
 		if data.get("fire_body", false):
 			_fire_body()
+		if data.get("djinn", false):
+			_djinn_body()
 		if data.get("statue", false):
 			# The statue's club and shield of the same marble.
 			var stone := StandardMaterial3D.new()
@@ -218,6 +220,8 @@ func prepare() -> void:
 		_model.scale = Vector3.ONE * float(data.get("scale", 1.0)) * (data.get("build", Vector3.ONE) as Vector3)
 	nameplate = Node3D.new()
 	nameplate.position.y = (2.1 * float(data.get("scale", 1.0))) if humanoid else 1.6
+	if data.get("djinn", false):
+		nameplate.position.y += DJINN_HOVER * float(data.get("scale", 1.0))      # (hovering)
 	if not humanoid and _visual and float(data.get("float", 0.0)) <= 0.0 and _visual_top() > 2.0:
 		nameplate.position.y = _visual_top() + 0.3          # (a giant: over his head, not his knees)
 	if float(data.get("float", 0.0)) > 0.0 and not humanoid and _visual:
@@ -1803,6 +1807,12 @@ const RAISE_MAX := 6
 const RAISE_KIND := "skeleton"
 var _raised := 0                   ## skeletons this necromancer raised (since it last rose)
 var _minions: Array = []
+var lamp: Node                     ## the djinn's lamp (GoldenLamp): told when he falls to the hero
+## A side quest's own enemy (SideQuests: the caravan's raiders, a farm's attackers, the
+## kidnappers, the mine's guards...): "type@x,z", counted by its quest (Quests "tag").
+var quest_tag := ""
+## Told when it falls to the hero (SideQuests: the mummy's servant leaves the scarab).
+var on_slain: Callable
 var summoned := false              ## raised by a necromancer: never respawns
 
 
@@ -2143,6 +2153,83 @@ func _fire_body() -> void:
 	glow.omni_range = 6.0
 	glow.position.y = 1.0
 	add_child(glow)
+
+
+## The djinn (GoldenLamp): a spirit from the waist down. The legs shrink into the hips
+## (SpiritLegs) and a wisp of blue smoke tapers down from the waist in their place, curling back
+## (shaders/djinn_tail); blue wisps rise off it, the skin glows a little, a blue light round him.
+## He hovers DJINN_HOVER m up, bobbing (_animate), and comes apart in blue shards when he falls.
+const DJINN_HOVER := 0.4
+const DJINN_BLUE := Color(0.4, 0.65, 1.0)
+var _tail: MeshInstance3D
+
+
+func _djinn_body() -> void:
+	var sk := humanoid._skel
+	var legs := SpiritLegs.new()
+	sk.add_child(legs)
+	if humanoid._skin_mat:
+		humanoid._skin_mat.set_shader_parameter("glow", 0.35)
+	# The hips in the humanoid's own space (rest pose): where the smoke starts.
+	var xf := Transform3D()
+	var n: Node = sk
+	while n and n != humanoid:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	var hip := xf * sk.get_bone_global_rest(sk.find_bone("Hips")).origin
+	_tail = MeshInstance3D.new()
+	_tail.mesh = _djinn_tail_mesh()
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/djinn_tail.gdshader")
+	_tail.material_override = m
+	_tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tail.position = hip
+	humanoid.add_child(_tail)
+	for k in 2:
+		var f := DungeonEntrance.flames(0.32 - 0.08 * k, [Color(0.18, 0.4, 0.95), Color(0.05, 0.12, 0.5)])
+		f.local_coords = false
+		f.amount = 10
+		f.position = Vector3(0, -0.35 - 0.3 * k, 0.05 + 0.08 * k)
+		_tail.add_child(f)
+	var glow := OmniLight3D.new()
+	glow.light_color = DJINN_BLUE
+	glow.light_energy = 1.4
+	glow.omni_range = 5.0
+	glow.position.y = 1.2
+	add_child(glow)
+
+
+## The tail's tube: rings from the waist (a little above the hips, under the sash) down and
+## back, narrowing to a point. UV.x round, UV.y down it (0..1).
+static func _djinn_tail_mesh() -> ArrayMesh:
+	const RINGS := 18
+	const SIDES := 14
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in RINGS + 1:
+		var t := float(i) / RINGS
+		var c := Vector3(sin(t * PI) * 0.05, 0.02 - t * 0.95, t * t * 0.42)      # (down, then curling back)
+		var r := 0.23 * pow(1.0 - t, 0.8) + 0.01
+		if t < 0.15:
+			r *= 0.92 + 0.08 * sin(t / 0.15 * PI * 0.5)                     # (rounded in at the waist)
+		for j in SIDES + 1:
+			var a := TAU * float(j) / SIDES
+			var dir := Vector3(cos(a), 0, sin(a))
+			st.set_normal(dir)
+			st.set_uv(Vector2(float(j) / SIDES, t))
+			st.add_vertex(c + dir * r * Vector3(1.0, 1.0, 0.85))
+	for i in RINGS:
+		for j in SIDES:
+			var a0 := i * (SIDES + 1) + j
+			var b0 := a0 + SIDES + 1
+			st.add_index(a0)
+			st.add_index(b0)
+			st.add_index(a0 + 1)
+			st.add_index(a0 + 1)
+			st.add_index(b0)
+			st.add_index(b0 + 1)
+	return st.commit()
 
 
 func _avalanche() -> void:
@@ -2565,7 +2652,11 @@ func _on_died(killer: Combatant) -> void:
 	_died_at = Combatant.now()
 	nameplate.visible = false
 	collision_layer = 0
-	if humanoid:
+	if humanoid and _tail:
+		# The djinn comes apart: blue shards, nothing left lying.
+		SpellFx.Shatter.burst(global_position + Vector3(0, 1.4, 0), DJINN_BLUE, 1.6)
+		_model.visible = false
+	elif humanoid:
 		humanoid.anim.set_move("death")
 	if _canim:
 		_canim.die()
@@ -3167,6 +3258,9 @@ func _park_check() -> void:
 
 func _dead_process(t: float) -> void:
 	var since := t - _died_at
+	if _tail:
+		_model.visible = false             # (the djinn came apart: unparked, he stood there again)
+		return
 	# Lying on a hill: the body tilted with the slope (upright, its downhill side hung in the air).
 	# The slope taken over the body's length (a long corpse lies on the hill, not on a bump under
 	# its middle), up to 55 degrees (at most 34, a corpse on a steep hillside half floated).
@@ -3330,6 +3424,13 @@ func _animate(dt: float, speed: float) -> void:
 			humanoid.anim.set_move("idle", 0.6)
 			return
 	_slope_pitch(dt)
+	if humanoid and _tail:
+		# The djinn glides: hovering and bobbing, the smoke swaying under him, no steps.
+		var tn := Combatant.now() + float(get_instance_id() % 13)
+		humanoid.position.y = DJINN_HOVER + sin(tn * 1.7) * 0.07
+		_tail.rotation = Vector3(-minf(speed, 7.0) * 0.05 + sin(tn * 1.1) * 0.06, 0, sin(tn * 1.4) * 0.08)
+		humanoid.anim.set_move("ready" if state == State.CHASE else "idle")
+		return
 	if humanoid:
 		var st := "idle"
 		var rate := 1.0

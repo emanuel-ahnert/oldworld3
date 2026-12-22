@@ -3,14 +3,16 @@
 > Implemented in `game/scripts/items/quests.gd`, `player/player.gd` (`visit_inn`) and the
 > tracker in `ui/hud.gd`. A first, simple version of the "quests" item in game-design.md, 10.
 
-- Every inn has a **notice board** with three hunting quests for the enemies of its zone
+- Every inn has a **notice board** with at most three hunting quests open at once for the enemies of its zone
   ("Thin out the Wolves 0/8", "Bounty: Bandits 0/4"). Arriving at the board (within 10 m of it) takes them on, so
   there are no dialogs; the tracker under the minimap shows them.
 - Kills count anywhere. A finished quest says "complete! Ready to turn in".
 - Arriving at the notice board of that zone (within 10 m) hands in the finished quests. Reward: XP like five kills of
   the quest's level (at most half a level), `25 × quest level` bronze, and an uncommon item
-  (15% rare) for the hero's class. When all three are handed in, the board posts the next round
-  (quest level +1 per round).
+  (15% rare) for the hero's class. Each visit tops the hunts back up to three, from the zone's
+  kinds not yet hunted (each kind once only); every three handed in make a new round (quest
+  level +1 per round). The champion's bounty, the dungeon quest and the farmers' quests don't
+  count towards the three.
 - Every reward brings an item, so only as many quests are handed in as the bags have room for; the
   rest stay finished (a message says how many places to clear) and are handed in as soon as room
   is made while still at the inn. Nothing is lost.
@@ -49,6 +51,55 @@
   goes along everywhere and ends at **the merchant of that zone's town**, on walking up to him
   ("Thieves took it from my stall last spring!"): the figure out of the bags, a hunt's XP, a
   little more than three hunts' money, a rare item.
+- **The golden lamp** (`GoldenLamp`, `Quests.take_lamp`; once per Desert zone, `lamps`): out in
+  the open sand, well away from the town, the roads and the camps, an old oil lamp of gold lies
+  in the sand (40 cm, a glint now and then). Coming within 6 m wakes its **djinn** (`djinn`, an
+  elite a level over the zone's: a blue spirit with a dark beard and topknot and a gold sash,
+  hovering, a wisp of blue smoke for legs; he whirls up a sandstorm) out of it in blue smoke.
+  Beaten, he comes apart in blue shards and the lamp goes into the bags ("Golden Lamp", a quest
+  item; with full bags it stays where it lies until there is room): "Solid gold, and old. A
+  merchant in town would pay a fortune for this." The quest "The golden lamp" goes along
+  everywhere and ends at **any merchant**, on walking up to him (or selling it from the bags by
+  him): he pays `300 × quest level` bronze (a dozen hunts' money) and a hunt's XP, no item. The
+  djinn stays beaten once slain (`lamps` "freed"); fled from, he waits by his lamp.
+
+## Side quests (`SideQuests`, `world/side_quests.gd`)
+
+Each once per zone (`Quests.finds`, "type@x,z"; "done" once handed in). Their pieces are placed
+with the zone (`SideQuests.place`, from `Spawner.generate`); quests with an item in the bags go
+along everywhere (`carry`), the others drop on leaving the zone and start over there. The
+minimap points to a quest's place (`goal`: a cyan diamond, an arrow at the rim) and marks its
+own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunts.
+
+- **A message in a bottle**: a green bottle with a scroll on a river bank or lake shore.
+  Picked up: a treasure map; at the place it shows (a little cairn), a rich chest rises out of
+  the ground (`Treasure`; "dug": it stays). Money and XP; the chest has the rest.
+- **The soldier's sword**: most zones have a dying soldier in mail by a road, in his blood.
+  Coming within 3 m, he asks the hero to take his sword to his wife in the town ("Soldier's
+  Sword" into the bags) and dies. His wife (named, "Soldier's wife") stands on the plaza while
+  the sword is on its way; walking up to her hands it in: a rare item.
+- **The cursed idol** (the Unholy and Undead lands' ruins): a stone idol with green eyes on a
+  plinth. Picked up, four skeletons rise round it; in the bags it drains 2% health every 4 s
+  (never below 30%) until any town's wizard destroys it: a rare item, a champion's XP.
+- **The scarab amulet** (Ancient Desert): wrappings on an altar by the pyramids. Taking them
+  wakes a "Cursed Servant" (a champion mummy) out of the sand; slain, he leaves a scarab amulet,
+  which any wizard buys (`120 × level`, no item).
+- **The tanner's pelts**: the tanner asks for 6 pelts (4 of an elite beast) of the zone's
+  first beast (wolves, bears, boars, snakes, scorpions, crabs...); while it is open, 60% of those
+  killed leave one (counted, not carried). Handed in to him: an uncommon item.
+- **The old mine**: the blacksmith's ore stopped coming; raiders (the land's own) hold the old
+  mine out in the wild, with "<Name> the Foreman" (a champion). With them slain the hero takes a
+  sack of ore from the heap; the blacksmith forges him an epic piece for his class.
+- **The lost caravan**: the merchant's caravan was waylaid: a cart on its side on a road,
+  four crates strewn round it, three raiders still there. The crates (walked onto) back to him:
+  a rare item.
+- **Defend the farm**: the first time the hero comes onto a farm (no pig quest open), four
+  raiders come running at it from the far side; the farmers run for the house door. Slain, the
+  farmer pays (a rare item); the pig quest comes after.
+- **Ransom for the child**: in a town with a camp of people near, a mother stands on the
+  plaza: raiders took her daughter for a ransom. The camp's people slain, the girl (a small
+  figure by the fire, calling for help) follows the hero home, running to keep up and waiting
+  if he goes too far ahead; by her mother it is done: a rare item, a champion's XP.
 
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
 quest markers on the minimap.

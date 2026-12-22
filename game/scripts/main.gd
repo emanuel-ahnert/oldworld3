@@ -110,6 +110,12 @@ extends Node3D
 ##                     (frame 45); "BOOKQ" the quests after (--print-speech: what he says)
 ##   --book-wizard     test: a book's quest at frame 30, the hero by the start town's wizard (frame
 ##                     60); "BOOKQ" the quests and money after
+##   --at-lamp         test (--start desert): start 14 m from the zone's golden lamp, facing it
+##   --side-test T     test: side quest T (bottle, soldier, idol, wrappings, hides, ore, caravan, raid,
+##                     kidnap) in the start zone, driven through; "SIDEQ" the quests, bags, money
+##   --lamp-test       test (--start desert): the zone's golden lamp: its djinn woken, slain, the
+##                     lamp sold to the merchant; "LAMPQ" the quests and bags (--lamp-log: where it lies;
+##                     --lamp-close: the djinn beaten, the camera close over the lamp)
 ##   --figure-test     test: the hero 4 m from the zone's golden figure, facing it (frame 40), on it
 ##                     (frame 100), then by the merchant (frame 200); "FIGUREQ" the quests and bags
 ##                     (--figure-calm: the camp's people stunned; --figure-full: the bags full first;
@@ -1031,7 +1037,7 @@ func _on_entered_zone(z: Zone) -> void:
 	player.visited[Quests.key_of(z.cell)] = true
 	# Quests belong to their zone: leaving it drops them (its board posts them again on return).
 	var key := Quests.key_of(z.cell)
-	var gone: Array = player.quests.active.filter(func(q): return q.zone != key and not q.has("book") and not q.has("figure"))      # (a book, the figure go along)
+	var gone: Array = player.quests.active.filter(func(q): return q.zone != key and not q.has("book") and not q.has("figure") and not q.has("lamp") and not q.get("carry", false))      # (a book, the figure, the lamp, a side quest's find go along)
 	if not gone.is_empty():
 		for q in gone:
 			player.quests.active.erase(q)
@@ -1549,6 +1555,40 @@ func _process(_dt: float) -> void:
 			player.global_position = z.settlement.to_global(Settlement.MERCHANT_AT + Vector3(2.0, 0.5, 1.0))
 		print("FIGUREQ %d: figure %s; quests %s; bag %s; money %d" % [_frame, "there" if fg else "gone", player.quests.active.filter(func(q): return q.has("figure")).map(func(q): return q.title),
 			player.bag.map(func(it): return it.name), player.money])
+	if args.has("at-lamp") and player and _frame == 30:
+		# Test (--start desert): the hero 14 m from the zone's golden lamp, facing it.
+		var z := zones.zone_at(player.global_position)
+		var lp: GoldenLamp = z.spawner.lamp if z and z.spawner and is_instance_valid(z.spawner.lamp) else null
+		if lp:
+			var back := lp.global_position + Vector3(1.0, 0, 0.6).normalized() * 14.0
+			back.y = World.height_at(back.x, back.z) + 0.5
+			player.global_position = back
+			player.rotation.y = atan2(back.x - lp.global_position.x, back.z - lp.global_position.z)
+			player.cam_yaw = 0.0
+	if args.has("lamp-test") and player and _frame in [40, 70, 160, 220, 300, 380]:
+		# Test (--start desert): the hero 10 m from the zone's golden lamp (frame 40), 4 m (70: the
+		# djinn wakes), the djinn struck down by him (160), the lamp picked up, by the merchant (300).
+		var z := zones.zone_at(player.global_position)
+		var lp: GoldenLamp = z.spawner.lamp if z and z.spawner and is_instance_valid(z.spawner.lamp) else null
+		if _frame == 40 and lp and args.has("lamp-close"):
+			player.quests.lamps[Quests.key_of(z.cell)] = "freed"      # test: the camera close over it (no djinn)
+			player.zoom = 1.2
+			player.cam_pitch = deg_to_rad(-40.0)
+		if _frame in [40, 70] and lp and not (_frame == 70 and args.has("lamp-close")):
+			var back := lp.global_position + Vector3(1.0, 0, 0.6).normalized() * ((2.1 if args.has("lamp-close") else 10.0) if _frame == 40 else 4.0)
+			back.y = World.height_at(back.x, back.z) + 0.5
+			player.global_position = back
+			player.rotation.y = atan2(back.x - lp.global_position.x, back.z - lp.global_position.z)
+			player.cam_yaw = 1.1 if args.has("lamp-close") else 0.0
+		if _frame == 160 and lp and lp.djinn:
+			lp.djinn.stats.take_damage(1000000, false, player.stats)
+		if _frame == 300 and z and z.settlement:
+			player.global_position = z.settlement.to_global(Settlement.MERCHANT_AT + Vector3(2.0, 0.5, 1.0))
+		print("LAMPQ %d: lamp %s; djinn %s; quests %s; bag %s; money %d" % [_frame, "there" if lp else "gone",
+			("hp %d" % lp.djinn.stats.hp) if lp and lp.djinn else "none", player.quests.active.filter(func(q): return q.has("lamp")).map(func(q): return q.title),
+			player.bag.map(func(it): return it.name), player.money])
+	if args.has("side-test") and player:
+		_side_test(String(args["side-test"]))
 	if args.has("stance-test") and player and _frame in [60, 200]:
 		if _frame == 60:
 			for e in World.enemies:
@@ -3460,3 +3500,87 @@ func _kite_test() -> void:
 			print("UNSEEN-FROZEN f%d at %s dist %.1f" % [_frame, dg.to_local(e.global_position).snapped(Vector3.ONE * 0.1), e.global_position.distance_to(hp)])
 	if _frame % 300 == 0:
 		print("KITE f%d chasing %d stuck %d hero %s frozen %d of them unseen %d" % [_frame, chasing, _kite_stuck, dg.to_local(hp).snapped(Vector3.ONE), _kite_frozen, _kite_false])
+
+
+## Test (--side-test T): drives a side quest through in the start zone (SideQuests).
+func _side_test(t: String) -> void:
+	var z := zones.zone_at(Vector3(Game.home.x * Terrain.SIZE, 0, Game.home.y * Terrain.SIZE))
+	if z == null or z.spawner == null:
+		return
+	var sp := z.spawner
+	var st := z.settlement
+	var tp := func(w: Vector3) -> void:
+		w.y = World.height_at(w.x, w.z) + 0.5
+		player.global_position = w
+	var kill := func(tag: String) -> void:
+		for e in World.enemies:
+			if is_instance_valid(e) and e.quest_tag == tag and not e.stats.dead:
+				e.stats.take_damage(10000000, false, player.stats)
+	var key := Quests.key_of(z.cell)
+	var node := func(n: String) -> Node3D: return sp.side.get(n) as Node3D
+	var f := _frame
+	match t:
+		"bottle":
+			if f == 40: tp.call(node.call("bottle").global_position + Vector3(0.3, 0, 0))
+			if f == 90: tp.call(node.call("treasure").global_position + Vector3(1.5, 0, 1.5))
+			if f == 170 and (node.call("treasure") as SideQuests.Treasure).chest: tp.call((node.call("treasure") as SideQuests.Treasure).chest.global_position + Vector3(0, 0, 1.6))
+		"soldier":
+			if f == 40: tp.call(node.call("soldier").global_position + Vector3(2.0, 0, 0))
+			if f == 110: tp.call(st.to_global(Vector3(9.5, 0, -1.0)))
+		"idol":
+			if f == 40: tp.call(node.call("idol").global_position + Vector3(0.6, 0, 0))
+			if f == 120: kill.call("idol@" + key)
+			if f == 160: tp.call(st.to_global(Settlement.WIZARD_AT + Vector3(1.5, 0, 0)))
+		"wrappings":
+			if f == 40: tp.call(node.call("altar").global_position + Vector3(0, 0, 1.6))
+			if f == 120 and (node.call("altar") as SideQuests.Altar).servant: (node.call("altar") as SideQuests.Altar).servant.stats.take_damage(10000000, false, player.stats)
+			if f == 160: tp.call(st.to_global(Settlement.WIZARD_AT + Vector3(1.5, 0, 0)))
+		"hides":
+			if f == 40: tp.call(st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, 0)))
+			if f == 100:
+				var q := player.quests.find_quest("hides", key)
+				for k in 20:
+					if not q.is_empty() and int(q.have) < int(q.need):
+						var e := SideQuests.spawn(z, String(q.kind), 3, player.global_position + Vector3(12, 0, 0), "")
+						e.stats.take_damage(10000000, false, player.stats)
+			if f == 140: tp.call(st.to_global(Settlement.TANNER_AT + Vector3(12, 0, 0)))
+			if f == 170: tp.call(st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, 0)))
+		"ore":
+			var bs := st.crafters.filter(func(c): return c.trade == "blacksmith")
+			if f == 40 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(1.0, 0, 1.0)))
+			if f == 90: tp.call(node.call("mine").global_position + Vector3(12, 0, 0))
+			if f == 150: kill.call("ore@" + key)
+			if f == 190: tp.call((node.call("mine") as SideQuests.Mine)._ore.global_position + Vector3(0.8, 0, 0))
+			if f == 230 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(12, 0, 0)))
+			if f == 260 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(1.0, 0, 1.0)))
+		"caravan":
+			if f == 40: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(1.5, 0, 1.0)))
+			if f == 90: tp.call(node.call("wreck").global_position + Vector3(10, 0, 0))
+			if f == 150: kill.call("caravan@" + key)
+			if f in [170, 185, 200, 215]:
+				var w := node.call("wreck") as SideQuests.Wreck
+				tp.call(w.crates[(f - 170) / 15].global_position + Vector3(0.5, 0, 0))
+			if f == 240: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(12, 0, 0)))
+			if f == 270: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(1.5, 0, 1.0)))
+		"raid":
+			if f == 40 and not z.farms.is_empty():
+				var fp: Vector3 = z.to_global(Vector3(z.farms[0].pos))
+				tp.call(fp + (Vector3(z.position.x, 0, z.position.z) - fp).normalized() * 22.0)
+			if f == 130: kill.call("raid@%s:0" % key)
+			if f == 170:
+				for n in get_tree().get_nodes_in_group("farms"):
+					if n is Farm and (n as Farm).index == 0 and (n as Farm)._zone() == z:
+						tp.call((n as Farm)._man.global_position + Vector3(2.0, 0, 0))
+		"kidnap":
+			var kc := node.call("kidnap") as SideQuests.KidnapCamp
+			if f == 40: tp.call(st.to_global(Vector3(-5.0, 0, 7.0)))
+			if f == 90 and kc: tp.call(kc.global_position + Vector3(20, 0, 0))
+			if f == 150: kill.call("kidnap@" + key)
+			if f == 180 and kc and kc.child: tp.call(kc.child.global_position + Vector3(1.5, 0, 0))
+			if f == 240 and kc and kc.child:
+				tp.call(st.to_global(Vector3(-5.0, 0, 12.0)))
+				kc.child.position = st.to_local(player.global_position + Vector3(1.5, 0, 0))
+				kc.child.position.y = z.terrain.height_at(kc.child.position.x, kc.child.position.z)
+	if f in [80, 140, 200, 260, 330, 400]:
+		print("SIDEQ %d: quests %s; bag %s; money %d; hp %d/%d" % [f, player.quests.active.filter(func(q): return q.has("find")).map(func(q): return "%s %d/%d %s" % [q.title, int(q.have), int(q.need), q.get("stage", "")]),
+			player.bag.map(func(it): return it.name), player.money, player.stats.hp, player.stats.max_hp])

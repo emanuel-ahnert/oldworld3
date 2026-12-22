@@ -958,7 +958,15 @@ func _update_quests() -> void:
 	var lines := []
 	for q in player.quests.active:
 		var title := String(q.title).replace("[", "[lb]")
-		if q.has("figure"):
+		if q.has("find"):
+			# A side quest (SideQuests): its count while it has one, and where it goes next.
+			var done := int(q.have) >= int(q.need)
+			var hint := String(q.get("done_hint" if done else "hint", ""))
+			var prog := ("  %d/%d" % [int(q.have), int(q.need)]) if int(q.need) > 1 and not done else ""
+			lines.append("[color=#%s]%s%s%s[/color]" % ["7fe06a" if done else Minimap.QUEST_COLOR.to_html(false), title, prog, ("  — " + hint) if hint != "" else ""])
+		elif q.has("lamp"):
+			lines.append("[color=#%s]%s  — sell it to a merchant[/color]" % [Items.QUEST_COLOR.to_html(false), title])
+		elif q.has("figure"):
 			lines.append("[color=#%s]%s  — to someone who knows its value[/color]" % [Items.QUEST_COLOR.to_html(false), title])
 		elif q.has("book"):
 			lines.append("[color=#7fe06a]%s  — to a wizard[/color]" % title)

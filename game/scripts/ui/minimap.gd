@@ -184,6 +184,16 @@ func _draw_map() -> void:
 			for e in z.enemies:
 				if e.champion != "" and need.champions.has(Quests.champion_key(e)) and e.is_inside_tree() and not e.stats.dead:
 					_rim_arrow(v, Vector2(e.global_position.x, e.global_position.z), QUEST_COLOR)
+	# The side quests' places (SideQuests: "goal"): a cyan diamond there, an arrow at the rim
+	# while it is off the map.
+	for q in player.quests.active:
+		if q.has("goal") and (int(q.have) < int(q.need) or q.get("goal_done", false)):
+			var gw := Vector2(float(q.goal[0]), float(q.goal[1]))
+			var gm := _w(gw)
+			var dia := PackedVector2Array([gm + Vector2(0, -6), gm + Vector2(5, 0), gm + Vector2(0, 6), gm + Vector2(-5, 0)])
+			v.draw_colored_polygon(dia, QUEST_COLOR)
+			v.draw_polyline(dia + PackedVector2Array([dia[0]]), Color(0, 0, 0, 0.8), 1.5)
+			_rim_arrow(v, gw, QUEST_COLOR)
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
 	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
@@ -335,21 +345,26 @@ func _needed() -> Dictionary:
 	var kinds := {}
 	var champs := {}
 	var lair := false
+	var tags := {}
 	for q in player.quests.active:
 		if int(q.have) >= int(q.need):
 			continue
-		if q.has("champion"):
+		if q.has("tag"):
+			tags[String(q.tag)] = true               # (a side quest's own enemies: Enemy.quest_tag)
+		elif q.has("champion"):
 			champs["%s|%s" % [q.zone, q.champion]] = true          # (Quests.champion_key)
 		elif q.has("lair"):
 			lair = true
 		else:
 			kinds[String(q.kind)] = true
-	return {"kinds": kinds, "champions": champs, "lair": lair}
+	return {"kinds": kinds, "champions": champs, "lair": lair, "tags": tags}
 
 
 func _wanted(e: Enemy, need: Dictionary) -> bool:
 	if e.data.get("dragon", false):
 		return false                     # (no quest on a dragon: its own mark)
+	if e.quest_tag != "":
+		return need.tags.has(e.quest_tag)
 	if e.rank == "boss":
 		return need.lair
 	if e.champion != "":

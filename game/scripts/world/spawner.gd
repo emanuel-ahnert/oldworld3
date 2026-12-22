@@ -148,6 +148,9 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 		print("SPAWN %s: %d normal groups within %d m, nearest elite group %d m; %d groups, %d on mountains" % [zone.info.get("name", zone.cell), near, ELITE_SAFE, elite_d, groups.size(), high])
 	_place_chests(rng, terrain)
 	_place_figure(seed, terrain)
+	if zone.type == "desert":
+		_place_lamp(seed, terrain)
+	SideQuests.place(self, seed, terrain)
 
 
 ## Treasure chests: mostly in elite camps (one in each of up to three, guarded), one in front
@@ -575,6 +578,37 @@ func _place_figure(seed: int, terrain: Terrain) -> void:
 		zone.bare.append(Vector2(q.x, q.z))      # (the grass round it short: it was lost in it)
 		if OS.get_cmdline_user_args().has("--figure-log"):
 			print("FIGURE %s in the %s camp at %s" % [Quests.key_of(zone.cell), g.kind, (q + zone.position).snapped(Vector3.ONE)])      # test
+		return
+
+
+var lamp: GoldenLamp              ## the Desert zone's golden lamp (null: none, or taken)
+var side := {}                    ## the side quests' pieces here, by name (SideQuests.place)
+
+
+## The golden lamp: out in the open sand of a Desert zone (its own draw from the zone's seed),
+## well away from the town, the roads, the camps and the dungeon, on flat ground one can walk to.
+func _place_lamp(seed: int, terrain: Terrain) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "golden lamp"])
+	for k in 400:
+		var x := rng.randf_range(-Terrain.HALF + 40, Terrain.HALF - 40)
+		var z := rng.randf_range(-Terrain.HALF + 40, Terrain.HALF - 40)
+		if Vector2(x, z).length() < 110.0 or _near_dungeon(x, z):
+			continue
+		if terrain.normal_at(x, z).y < 0.93 or terrain.lake_distance(x, z) < 10.0 or terrain.road_distance(x, z) < 14.0:
+			continue
+		if not terrain.open_ground(x, z, 4.0) or not _walkable_to(terrain, x, z):
+			continue
+		if groups.any(func(g): return Vector2(x - g.pos.x, z - g.pos.z).length() < 30.0):
+			continue
+		lamp = GoldenLamp.new()
+		lamp.setup(zone, 5 * zone.difficulty)
+		lamp.position = Vector3(x, terrain.height_at(x, z), z)
+		lamp.rotation.y = rng.randf() * TAU
+		add_child(lamp)
+		zone.bare.append(Vector2(x, z))
+		if OS.get_cmdline_user_args().has("--lamp-log"):
+			print("LAMP %s at %s" % [Quests.key_of(zone.cell), (lamp.position + zone.position).snapped(Vector3.ONE)])      # test
 		return
 
 
