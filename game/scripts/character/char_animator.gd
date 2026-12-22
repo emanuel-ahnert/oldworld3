@@ -31,6 +31,7 @@ static var WHIRL_AT := 0.6
 signal shot_started(name: String)
 
 var tree: AnimationTree
+var lib: AnimationLibrary       ## the body's clips
 var _state := "idle"
 var _loco: AnimationNodeTransition
 var _shot := ""             ## the last one-shot started
@@ -41,7 +42,7 @@ var keep_arms_in_air := false ## staff wielders: no arm swing in the jump (Human
 func _init(body: Node3D) -> void:
 	var ap: AnimationPlayer = body.find_children("*", "AnimationPlayer", true, false)[0]
 	var skel: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
-	var lib := ap.get_animation_library("")
+	lib = ap.get_animation_library("")
 	SwimClips.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	DanceClip.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	for n in lib.get_animation_list():
@@ -273,7 +274,7 @@ func play_shot(name: String) -> void:
 
 ## When a swing's blow lands (s after its start): the frame where the blade meets the target
 ## (tools/pipeline/skeleton.py, 25 fps; as keyed, before SHOT_RATE). Damage and the hit sound wait for it.
-const IMPACT := {"attack1": 0.44, "attack2": 0.44, "attack3": 0.36, "strike": 0.54}
+const IMPACT := {"attack1": 0.44, "attack2": 0.44, "attack3": 0.36, "strike": 0.54, "offhand": 0.35}      # (offhand: OffhandStab)
 
 
 static func impact(name: String) -> float:

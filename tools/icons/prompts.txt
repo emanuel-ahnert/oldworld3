@@ -204,3 +204,5 @@ water_shield | three glowing globes of clear blue water circling in a ring, spla
 lightning_shield | three crackling balls of white-blue lightning circling in a ring, electric arcs jumping between them, dark violet background
 ancestral_recall | a glowing translucent blue spirit eagle with wide spread wings flying down toward a small tipi tent with a warm campfire under a starry night sky, swirling pale blue spirit wind, deep blue background
 slow_fall | a hooded rogue in black leather falling slowly feet first through the air, his cloak spread wide above him like a parachute, white wind swirls rising beside him, a stone tower edge high above, deep blue night background
+windfury_weapon | a stone axe raised upright wrapped in a fierce spiralling white and pale cyan whirlwind, swift wind streaks tearing round its blade, stormy teal sky background
+flametongue_weapon | a hand axe wreathed in roaring flames, dark night sky full of embers behind it filling the whole picture edge to edge, full bleed

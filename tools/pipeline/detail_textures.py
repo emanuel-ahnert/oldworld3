@@ -6,6 +6,8 @@ plastic from a couple of metres): written as 8-bit grey PNGs through ImageMagick
 
 - mail_rings.png: mail, 4 rings x 4 rows, each row half a ring over; the height of the ring wire
   (0 between rings). The shader tiles it at UV * (170, 250) / 4.
+- beadwork.png: the shaman's beadwork, 28 x 14 beads: how much of each bead colour is there (R white,
+  G the second colour, B yellow, A dark; the rest the ground's), so its mipmaps blend the colours.
 - metal_grit.png: worn steel for plate: R brushed streaks, G pits and scratches, B wear blotches.
 - skin_detail.png: skin for shaders/mh_skin (it looked like smooth plastic): R pores (small
   round dents, 1 = deepest), G fine creases (ridged noise), B blotches (uneven
@@ -30,6 +32,13 @@ def save_rgb(name, rgb):
     print("wrote", OUT / name, w, h)
 
 
+def save_rgba(name, a):
+    h, w, _ = a.shape
+    raw = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8).tobytes()
+    subprocess.run(["magick", "-size", f"{w}x{h}", "-depth", "8", "rgba:-", "PNG32:" + str(OUT / name)], input=raw, check=True)
+    print("wrote", OUT / name, w, h)
+
+
 def save(name, a):
     """a: float array in 0..1, (h, w)."""
     h, w = a.shape
@@ -45,6 +54,27 @@ def mail(size=256, cells=4):
     d = np.hypot(rx % 1.0 - 0.5, ry % 1.0 - 0.5)
     wire = np.clip(1 - ((d - 0.3) / 0.115) ** 2, 0, 1)   # round wire profile
     return np.sqrt(wire)
+
+
+def beadwork(px=8):
+    """Stepped triangles, every other one turned over, a white and dark row at both edges."""
+    a = np.zeros((14 * px, 28 * px, 4))
+    for row in range(14):
+        for x in range(28):
+            d = abs(x % 14 - 6.5) - 0.5                       # 0..6 from a triangle's middle
+            up = 12 - row if x >= 14 else row - 1              # 0 at the triangle's foot
+            ch = None
+            if up * 0.55 + d < 6.4:
+                ch = 0
+            if up * 0.60 + d < 5.0:
+                ch = 1
+            if up * 0.75 + d < 2.6:
+                ch = 2
+            if row < 1 or row > 12:
+                ch = 0 if x % 4 < 2 else 3
+            if ch is not None:
+                a[row * px:(row + 1) * px, x * px:(x + 1) * px, ch] = 1
+    return a
 
 
 def periodic_noise(w, h, cx, cy, rng):
@@ -158,5 +188,6 @@ def hair_layers(size=512, hairs=5200):
 if __name__ == "__main__":
     save_rgb("metal_grit.png", grit())
     save("mail_rings.png", mail())
+    save_rgba("beadwork.png", beadwork())
     save_rgb("skin_detail.png", skin())
     save_rgb("hair_layers.png", hair_layers())

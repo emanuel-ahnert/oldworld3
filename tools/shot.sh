@@ -28,5 +28,8 @@ case " $* " in *" --quality "*) ;; *) set -- "$@" --quality Medium ;; esac
 # SHOT_AUDIO=1 tools/shot.sh ... keeps it, for a test that needs the sound.
 audio=(--audio-driver Dummy)
 [ "${SHOT_AUDIO:-0}" = 1 ] && audio=()
-timeout ${SHOT_TIMEOUT:-180} godot "${audio[@]}" --path "$game" -- --shot "$out" --frame "$frame" "$@" 2>&1 | grep -vE '^(Godot Engine|Vulkan|$)' || true
+# SHOT_FPS=30: every frame counts as 1/30 s however long it takes (pictures of an animation: --burst).
+fps=()
+[ -n "${SHOT_FPS:-}" ] && fps=(--fixed-fps "$SHOT_FPS")
+timeout ${SHOT_TIMEOUT:-180} godot "${audio[@]}" "${fps[@]}" --path "$game" -- --shot "$out" --frame "$frame" "$@" 2>&1 | grep -vE '^(Godot Engine|Vulkan|$)' || true
 [ -f "$out" ] && echo "ok: $out"

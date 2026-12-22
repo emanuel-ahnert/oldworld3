@@ -120,6 +120,20 @@ extends Node3D
 ##   --mail-test       test: at the mailbox, things sent and received; --mail-look: only a look at it
 ##   --staff-test      test: a staff's stats against a one-handed weapon's and an orb's
 ##   --cc-icons A,B   test: these abilities on an enemy in front of him, one every 150 frames; "CCICON" what it shows
+##   --hunt-order      test: the zone's hunts in their order ("HUNTS": elites +1000)
+##   --round-test X,Z  test: a bandit chases the hero round what stands at X,Z, from all sides ("ROUND")
+##   --stab-test T    test: the off hand's strikes (thrust, chop, chop,both), one every 60 frames
+##   --watch-near M    test: the enemies within M m each second ("NEAR"), and the solid bodies there
+##   --doll-drag PX    test (with --bags): the paper doll dragged PX pixels to the right at frame 90 ("DOLL")
+##   --shimmer-test    test (with --shot): how much the hero's clothes flicker, the camera creeping round the
+##                     hero at six distances ("SHIMMER", less is calmer); a picture of each beside the shot
+##   --totem-spots     test (with --dungeon): where totems would rise from 150 places in there: how many in the rock
+##                     or a prop, or out of his sight ("SPOTS")
+##   --cast-test KINDS test: foes "kind[:champion|:boss],..." before a hero who doesn't die; with --cast-log their
+##                     spells and mana ("CAST"); --cast-break: the last one's casts broken off three ways
+##   --weapon-test     test (a shaman, level 16): Windfury and Flametongue Weapon, one at a time, their procs over many
+##                     blows and spells ("WEAPON"; --weapon-look windfury|flametongue|proc: only the look, from frame 90)
+##   --autorun-test    test: autorun switched on with Shift held, Shift let go, tapped again ("AUTORUN")
 ##   --seal-test       test (a paladin): the seals, one at a time, their mana; a Holy Light ("SEAL")
 ##   --travel-test X,Z test: teleported to that zone, with the loading picture; --by-death: waking there
 ##   --side-test T     test: side quest T (bottle, soldier, idol, wrappings, hides, ore, caravan, raid,
@@ -1435,6 +1449,88 @@ func _shield_test() -> void:
 			p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
 			p.stats.take_damage(50, false, _st_foe.stats)
 		print("SHIELDTEST water: mana %.1f of %.0f after %.1f s (cost %.0f)" % [p.stats.mana, p.stats.max_mana, Combatant.now() - _st_at, p._base_mana(p.ability_by_id("water_shield"))])
+
+
+## Test (--weapon-test): see the switch above.
+func _weapon_test() -> void:
+	var p := player
+	var press := func(id: String) -> void:
+		p.gcd_until = 0.0
+		p.loadout[0] = id
+		p.use_ability(1)
+	if _frame == 60:
+		_shield_test()
+		p.stats.buffs.erase("lightning_shield")
+		_st_foe.modifier = ""
+		_st_foe.stats.max_hp = 100000000
+		_st_foe.stats.hp = 100000000
+		_st_foe.stats.stun_until = Combatant.now() + 60.0
+		p.stats.mana = p.stats.max_mana
+		var m := p.stats.mana
+		press.call("windfury_weapon")
+		print("WEAPON first %s, mana -%d, cooldowns %s, looks %s" % [p.stats.buffs.keys(), m - p.stats.mana, p.cooldowns, _weapon_looks()])
+	elif _frame == 90:
+		_st_foe.global_position = p.global_position - p.global_transform.basis.z * 1.5
+		p.set_target(_st_foe)
+		for i in 500:
+			p._melee_land(_st_foe, 25.0, "attack1" if i % 2 == 0 else "offhand", 1.0, true, 0.0, "Physical", Callable())
+		print("WEAPON 500 blows struck: the extra attacks follow")
+	elif _frame == 200:
+		print("WEAPON left before the change: %.1f s" % (float(p.stats.buffs.get("windfury_weapon", {}).get("until", 0.0)) - Combatant.now()))
+		press.call("flametongue_weapon")
+		print("WEAPON second %s, spells x%.2f, looks %s" % [p.stats.buffs.keys(), p.stats.buff_mult("spell"), _weapon_looks()])
+	elif _frame == 230:
+		for i in 500:
+			p._cast_enchant(_st_foe)
+		p.stats.buffs.flametongue_weapon.until = Combatant.now() + 1.0
+		print("WEAPON 500 spells cast: the bolts follow")
+	elif _frame == 360:
+		print("WEAPON run out %s, spells x%.2f, looks %s" % [p.stats.buffs.keys(), p.stats.buff_mult("spell"), _weapon_looks()])
+
+
+## Test (--cast-test KINDS): see the switch above.
+var _ct_foes: Array = []
+var _ct_step := 0
+
+
+func _cast_test(kinds: String) -> void:
+	var p := player
+	if _frame == 60:
+		for e in World.enemies:
+			e.stats.stun_until = Combatant.now() + 600.0
+		p.stats.max_hp = 10000000
+		p.stats.hp = 10000000
+		var list := kinds.split(",")
+		for i in list.size():
+			var spec := list[i].split(":")
+			var r := spec[1] if spec.size() > 1 else ""
+			var at := p.global_position - p.global_basis.z * 8.0 + p.global_basis.x * (i - (list.size() - 1) * 0.5) * 3.6
+			at.y = World.height_at(at.x, at.z)
+			var e := Enemy.new()
+			e.setup(spec[0], 12, at, "Test Champion" if r == "champion" else "", "", "boss" if r == "boss" else "")
+			e.no_respawn = true
+			e.prepare()
+			p.get_parent().add_child(e)
+			e.global_position = at
+			e.engage()
+			_ct_foes.append(e)
+		print("CAST foes: %s" % [_ct_foes.map(func(e): return "%s %s mana %d" % [e.kind, e.stats.tier, e.stats.max_mana])])
+	var last: Enemy = _ct_foes.back()
+	if args.has("cast-break") and not last._cast.is_empty() and Combatant.now() - float(last._cast.start) > 0.5 and _ct_step < 3:
+		_ct_step += 1
+		print("CAST break %d (%s)" % [_ct_step, ["stun", "silence", "fear"][_ct_step - 1]])
+		match _ct_step:
+			1: last.stats.stun(1.0)
+			2: last.silence(2.0, "Stone Shock")
+			3: last.stats.add_buff("fear", 1.0, {})
+	if _frame % 300 == 0:
+		print("CAST now: %s" % [_ct_foes.map(func(e): return "%s %d m, mana %d, shoots %s" % [e.stats.tier, e.global_position.distance_to(p.global_position), e.stats.mana, e.shoots()])])
+
+
+func _weapon_looks() -> Array:
+	return ["weapon", "offhand"].map(func(k):
+		var fx = player.model._held[k].get_node_or_null("Enchant") if player.model._held.has(k) else null
+		return "%s %s" % [k, fx.kind if fx else "-"])
 
 
 ## Test (--seal-test, a paladin): the Holy Seal, then the Seal of Wisdom over it, its mana with no
@@ -3144,6 +3240,131 @@ func _process(_dt: float) -> void:
 		print("EYE f%d at %s, hero at %s, cam %s" % [_frame, player.eye.global_position.snapped(Vector3.ONE * 0.1), player.global_position.snapped(Vector3.ONE * 0.1), player.camera.global_position.snapped(Vector3.ONE * 0.1)])     # test
 	if args.has("recall-test") and player and _frame >= 60:
 		_recall_test()
+	if args.has("hunt-order") and player and _frame == 60:
+		var hz := zones.zone_at(player.global_position)
+		var hk: Array = hz.info.enemies.keys()
+		hk.sort_custom(func(a, b): return Quests._hardness(hz, a) < Quests._hardness(hz, b))
+		print("HUNTS %s: %s; on the board: %s" % [hz.type, ", ".join(hk.map(func(k): return "%s %.1f" % [k, Quests._hardness(hz, k)])), player.quests.active.map(func(q): return q.title)])
+	if args.has("doll-drag") and _frame == 90:
+		var df: Control = _bags._doll_vp.get_parent().get_parent()
+		var dp := df.get_global_rect().get_center()
+		var cam_was := get_viewport().get_camera_3d().global_basis
+		for k in 12:
+			var dev: InputEvent
+			if k == 0 or k == 11:
+				dev = InputEventMouseButton.new()
+				dev.button_index = MOUSE_BUTTON_LEFT
+				dev.pressed = k == 0
+			else:
+				dev = InputEventMouseMotion.new()
+				dev.relative = Vector2(float(args["doll-drag"]) / 10.0, 0)
+				dp += dev.relative
+			dev.button_mask = MOUSE_BUTTON_MASK_LEFT if k < 11 else 0
+			dev.position = dp
+			dev.global_position = dp
+			get_viewport().push_input(dev, true)
+			await get_tree().process_frame
+		print("DOLL yaw=%.2f mouse=%d world camera turned %.3f" % [_bags._doll_yaw, Input.mouse_mode, cam_was.get_rotation_quaternion().angle_to(get_viewport().get_camera_3d().global_basis.get_rotation_quaternion())])
+	if args.has("weapon-look") and player and _frame == 90:
+		if String(args["weapon-look"]) == "proc":
+			WhirlFx.gust(player, false)
+		else:
+			player.gcd_until = 0.0
+			player.loadout[0] = String(args["weapon-look"]) + "_weapon"
+			player.use_ability(1)
+	if args.has("weapon-test") and player and _frame in [60, 90, 200, 230, 360]:
+		_weapon_test()
+	if args.has("cast-test") and player and _frame >= 60:
+		_cast_test(String(args["cast-test"]))
+	if args.has("shimmer-test") and player and _frame == 90:
+		_shimmer_test()
+	if args.has("totem-spots") and player and World.dungeon and _frame == 90:
+		var dg = World.dungeon
+		dg.open_spot_near(player.global_position)              # (builds the route grid)
+		var cells: Array[Vector2i] = []
+		for cx in dg._nav.region.size.x:
+			for cz in dg._nav.region.size.y:
+				if not dg._nav.is_point_solid(Vector2i(cx, cz)):
+					cells.append(Vector2i(cx, cz))
+		var bad := [0, 0, 0, 0, 0]
+		for k in 150:
+			var cq2: Vector2 = dg._nav_org + Vector2(cells.pick_random()) * dg.NAV_CELL
+			var cp: Vector3 = dg.to_global(Vector3(cq2.x, 0, cq2.y))
+			cp.y = dg.floor_at(cp.x, cp.z) + 0.05
+			player.global_position = cp
+			for j in 8:
+				var sp: Vector3 = player._totem_spot()
+				var sl: Vector3 = dg.to_local(sp)
+				var sd: float = dg.sdf(Vector2(sl.x, sl.z))
+				bad[0] += 1
+				bad[1] += int(sd > 0.0)
+				bad[2] += int(sd > -0.35)
+				bad[3] += int(dg._nav.is_point_solid(dg._nav_id(Vector2(sl.x, sl.z))))
+				bad[4] += int(sp.distance_to(cp) < 0.7)
+		print("SPOTS %d: in the rock %d, within 35 cm of it %d, on a blocked cell %d, at his feet %d" % bad)
+	if args.has("stab-test") and player and _frame >= 90 and (_frame - 90) % 60 == 0:
+		# Test: the off hand's strikes by themselves (chop: an axe's), one every 60 frames; with "both"
+		# the main hand's swing half a swing before.
+		if String(args["stab-test"]).contains("both"):
+			player.model.anim.play_shot("attack1")
+			await get_tree().create_timer(0.55).timeout
+		player.model.offhand_stab(String(args["stab-test"]).contains("chop"))
+	if args.has("round-test") and player and _frame >= 60:
+		# Test: a bandit chases the hero across the point X,Z from 12 sides (--round-test X,Z), the hero
+		# 4 m, then 1.8 m behind it; "ROUND" where it still stood out of reach after 3 s.
+		var rc: PackedStringArray = String(args["round-test"]).split(",")
+		var step2 := (_frame - 60) / 100
+		var ang := TAU * (step2 % 12) / 12.0
+		var far := 4.0 if step2 < 12 else 1.8
+		var mid := Vector2(float(rc[0]), float(rc[1]))
+		var hp2 := mid + Vector2.from_angle(ang) * far
+		if _frame == 60:
+			_st_foe = World.enemies.filter(func(e): return e.kind == "bandit" and not e.stats.dead).reduce(func(a, b): return a if a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b)
+			for e: Enemy in World.enemies:
+				if e != _st_foe:
+					e.stats.stun_until = Combatant.now() + 9999.0
+					e.global_position += Vector3(0, 0, 60)
+			_st_foe.stats.max_hp = 1000000
+			player.stats.max_hp = 1000000
+		if step2 < 24:
+			player.auto_attacking = false
+			player.global_position = Vector3(hp2.x, World.height_at(hp2.x, hp2.y) + 0.05, hp2.y)
+			player.stats.hp = player.stats.max_hp
+			_st_foe.stats.hp = _st_foe.stats.max_hp
+			if (_frame - 60) % 100 == 0:
+				var fp := mid - Vector2.from_angle(ang) * 4.0
+				_st_foe.global_position = Vector3(fp.x, World.height_at(fp.x, fp.y) + 0.05, fp.y)
+				_st_foe.velocity = Vector3.ZERO
+				_st_foe._path.clear()
+				_st_foe.engage()
+			if (_frame - 60) % 100 == 99:
+				var gap := Vector2(_st_foe.global_position.x - hp2.x, _st_foe.global_position.z - hp2.y).length()
+				print("ROUND %.0f m %3.0f deg: %s, %.1f m off at %s, state %s" % [far, rad_to_deg(ang), "ok" if gap < 2.6 else "STUCK", gap, _st_foe.global_position.snapped(Vector3.ONE * 0.1), Enemy.State.keys()[_st_foe.state]])
+	if args.has("watch-near") and player and _frame >= 60 and _frame % 60 == 0:
+		if _frame == 60:
+			for b: Node in get_tree().root.find_children("*", "StaticBody3D", true, false):
+				if (b as Node3D).global_position.distance_to(player.global_position) < float(args["watch-near"]):
+					print("NEAR body %s of %s at %s" % [b.name, b.get_parent().name if b.get_parent() else "-", (b as Node3D).global_position.snapped(Vector3.ONE * 0.1)])
+		for e: Enemy in World.enemies:
+			if e.global_position.distance_to(player.global_position) < float(args["watch-near"]):
+				print("NEAR f%d %s %s at %s home %s v %.1f anim %s on %s" % [_frame, e.get_instance_id() % 10007, e.kind, e.global_position.snapped(Vector3.ONE * 0.1), e.home.snapped(Vector3.ONE * 0.1),
+					Vector2(e.velocity.x, e.velocity.z).length(), Enemy.State.keys()[e.state], range(e.get_slide_collision_count()).map(func(i): return String((e.get_slide_collision(i).get_collider() as Node).get_parent().name) if e.get_slide_collision(i).get_collider() else "?")])
+	if args.has("autorun-test") and player:
+		var key := func(code: Key, down: bool) -> void:
+			var k := InputEventKey.new()
+			k.physical_keycode = code
+			k.keycode = code
+			k.pressed = down
+			k.shift_pressed = Input.is_action_pressed("sprint") and code != KEY_SHIFT
+			Input.parse_input_event(k)
+		match _frame:
+			60, 180: key.call(KEY_SHIFT, true)
+			80, 240: key.call(KEY_NUMLOCK, true)
+			82, 242: key.call(KEY_NUMLOCK, false)
+			100, 190: key.call(KEY_SHIFT, false)
+		if _frame in [70, 95, 170, 185, 230, 260]:
+			print("AUTORUN f%d: shift %s, autorun %s, sprinting %s, %.1f m/s, stamina %.2f" % [_frame, Input.is_action_pressed("sprint"), player.autorun, player.sprinting,
+				Vector2(player.velocity.x, player.velocity.z).length(), player.stamina])
 	if args.has("cc-icons") and player and _frame >= 60:
 		var ids := String(args["cc-icons"]).split(",")
 		var step := _frame - 60
@@ -4263,3 +4484,48 @@ func _side_test(t: String) -> void:
 	if f in [80, 140, 200, 260, 330, 400]:
 		print("SIDEQ %d: quests %s; bag %s; money %d; hp %d/%d" % [f, player.quests.active.filter(func(q): return q.has("find")).map(func(q): return "%s %d/%d %s" % [q.title, int(q.have), int(q.need), q.get("stage", "")]),
 			player.bag.map(func(it): return it.name), player.money, player.stats.hp, player.stats.max_hp])
+
+
+## Test: the flicker of the hero's clothes (--shimmer-test): the hero frozen, the camera turning a
+## fraction of a pixel a picture; what changes back and forth from picture to picture (the second
+## difference: steady movement cancels out) on the torso, in 1/255 of brightness.
+func _shimmer_test() -> void:
+	player.model.process_mode = Node.PROCESS_MODE_DISABLED
+	player.cam_follow = false
+	var yaw0 := player.cam_yaw
+	for dist: float in [2.5, 4.0, 6.0, 8.0, 11.0, 15.0]:
+		player.zoom = dist
+		player.cam_yaw = yaw0
+		for i in 25:
+			await get_tree().process_frame
+		var pics: Array[PackedByteArray] = []
+		for i in 14:
+			player.cam_yaw = yaw0 + deg_to_rad(0.35 * i)
+			await RenderingServer.frame_post_draw
+			var cam := get_viewport().get_camera_3d()
+			var mid := cam.unproject_position(player.global_position + Vector3(0, 1.2, 0))
+			var up := cam.unproject_position(player.global_position + Vector3(0, 1.45, 0))
+			var r := absf(mid.y - up.y)
+			var img := get_viewport().get_texture().get_image()
+			var crop := img.get_region(Rect2i(int(mid.x - r * 0.7), int(mid.y - r), int(r * 1.4), int(r * 2.0)))
+			if i == 0:
+				_shimmer_size = crop.get_size()
+				crop.save_png(String(args.shot).get_basename() + "_d%d.png" % int(dist * 10.0))
+			else:
+				crop = img.get_region(Rect2i(Vector2i(int(mid.x - r * 0.7), int(mid.y - r)), _shimmer_size))
+			crop.convert(Image.FORMAT_L8)
+			pics.append(crop.get_data())
+		var sum := 0.0
+		var big := 0
+		var n := 0
+		for i in range(1, pics.size() - 1):
+			for k in mini(pics[i].size(), 60000):
+				var d := absi(pics[i - 1][k] - 2 * pics[i][k] + pics[i + 1][k])
+				sum += d
+				big += int(d > 40)
+				n += 1
+		print("SHIMMER %.1f m: %.2f, strong %.2f%% (%dx%d)" % [dist, sum / n, 100.0 * big / n, _shimmer_size.x, _shimmer_size.y])
+	print("SHIMMER done")
+
+
+var _shimmer_size := Vector2i.ONE

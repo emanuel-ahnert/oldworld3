@@ -25,6 +25,7 @@ uniform vec4 tint2 : source_color = vec4(0.7, 0.55, 0.25, 1.0);
 // Detail textures (tools/pipeline/detail_textures.py), mipmapped: the fine patterns stay right at
 // every distance (computed per pixel they shimmered, or, faded out, looked like plastic).
 uniform sampler2D mail_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bead_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grit_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D strand_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 
@@ -33,9 +34,25 @@ float hash(vec2 p) {
 }
 
 // How much of a pattern of this frequency survives at this pixel's footprint: whole down to about
-// three pixels a cycle, gone at a little over one (no shimmer; earlier it looked flat).
+// five pixels a cycle, gone at two (finer than that a pixel can't show it, only flicker).
 float keep(vec2 p) {
-	return 1.0 - smoothstep(0.35, 0.8, max(fwidth(p.x), fwidth(p.y)));
+	return 1.0 - smoothstep(0.2, 0.5, max(fwidth(p.x), fwidth(p.y)));
+}
+
+// Textures of fine patterns are read a little blurrier than the renderer would: below full
+// resolution it picks sharper mipmaps (for the upscaling), which flicker on these.
+const float SOFTER = 0.7;
+
+void vertex() {
+	if (kind == 9) {
+		// The breastplate: its pipes up close; from where a pipe is under four pixels high the sheet
+		// (UV.x >= 2), the other one folded up.
+		float px = -(MODELVIEW_MATRIX * vec4(0.0, 1.3, 0.0, 1.0)).z * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
+		bool far = px > 0.0132 / 4.0;
+		if ((UV.x >= 2.0 && !far) || (UV.x < 1.0 && far)) {
+			VERTEX = vec3(0.0, 1.3, 0.0);
+		}
+	}
 }
 
 // Value noise, periodic in x with period `per` lattice cells (hair: no seam round the head).
@@ -110,14 +127,14 @@ void fragment() {
 		// Mail: rows of rings, each row offset by half a ring; dark between them (mail_tex, its
 		// mipmaps average the rings further off).
 		vec2 rp = UV * vec2(170.0, 250.0);
-		float r = texture(mail_tex, rp / 4.0).r;
+		float r = texture(mail_tex, rp / 4.0, SOFTER).r;
 		c *= 0.28 + 0.9 * r;
 		float mdark = 1.0 - smoothstep(0.12, 0.4, dot(tint.rgb, vec3(0.3, 0.5, 0.2)));
 		c *= mix(vec3(1.0), vec3(1.12, 1.04, 0.86), mdark);
 		METALLIC = mix(0.45, 0.12, mdark);          // (dark rings dull: they mirrored the sky blue)
 		SPECULAR = mix(0.5, 0.22, mdark);
 		ROUGHNESS = 0.55 + 0.3 * mdark;
-		NORMAL = bump(n, VERTEX, r, 0.12 * keep(rp));     // (the relief only while a ring has a few pixels: it glittered)
+		NORMAL = bump(n, VERTEX, r, 0.12 * keep(rp * 1.6));     // (the relief only while a ring has several pixels: it glittered)
 	} else if (kind == 4) {
 		// Plate: steel with a rolled rim along every edge and a groove inside it; on the skirt
 		// (lames) overlapping bands, from the rest height (COLOR.b).
@@ -222,26 +239,13 @@ void fragment() {
 	} else if (kind == 7) {
 		// Beadwork: rows of round glass beads (UV in beads, 28 to a repeat): stepped triangles in
 		// tint2 and yellow on the ground (tint), white between, a dark row at both edges.
-		vec2 cell = floor(vec2(UV.x, 1.0 - UV.y));
+		// The colours from bead_tex, mipmapped: picked bead by bead they flickered from a few metres on.
 		vec2 f = fract(UV) - 0.5;
 		float k = keep(UV);
-		float px = abs(mod(cell.x, 14.0) - 6.5) - 0.5;             // 0..6 from a triangle's middle
-		float row = mod(cell.y, 14.0);
-		bool turned = mod(cell.x, 28.0) >= 14.0;
-		float up = turned ? 12.0 - row : row - 1.0;                  // 0 at the triangle's foot
-		c = tint.rgb;
-		if (up * 0.55 + px < 6.4) {
-			c = vec3(0.80, 0.77, 0.68);
-		}
-		if (up * 0.60 + px < 5.0) {
-			c = tint2.rgb;
-		}
-		if (up * 0.75 + px < 2.6) {
-			c = vec3(0.80, 0.50, 0.08);
-		}
-		if (row < 1.0 || row > 12.5) {
-			c = mod(cell.x, 4.0) < 2.0 ? vec3(0.80, 0.77, 0.68) : vec3(0.05, 0.05, 0.07);
-		}
+		vec4 w = texture(bead_tex, vec2(UV.x, 1.0 - UV.y) / vec2(28.0, 14.0), SOFTER * 0.4);
+		float white = mix(0.45, 1.0, keep(UV / 7.0));     // (blended with the white the colours went a pale pink)
+		c = tint.rgb * max(0.0, 1.0 - w.r - w.g - w.b - w.a) + vec3(0.80, 0.77, 0.68) * w.r * white + tint2.rgb * w.g
+			+ vec3(0.80, 0.50, 0.08) * w.b + vec3(0.05, 0.05, 0.07) * w.a;
 		float bead = clamp(1.0 - dot(f, f) * 3.4, 0.0, 1.0);
 		c *= mix(0.80, 0.35 + 0.75 * bead, k);
 		ROUGHNESS = 0.32;
@@ -283,11 +287,26 @@ void fragment() {
 			c *= mix(vec3(0.42, 0.32, 0.22), vec3(1.0), smoothstep(0.0, 0.09, e));
 			ROUGHNESS = 0.42;
 			SPECULAR = 0.4;
+		} else if (UV.x >= 2.0) {
+			// The sheet: the same pipes painted on, round, the dark gaps between; fading to their
+			// mean.
+			float e = min(UV.x - 2.0, 3.0 - UV.x);
+			float y = abs(fract(UV.y) - 0.5);
+			float k = keep(vec2(UV.y, 0.0));
+			float tone = mix(0.95, 0.86 + 0.18 * hash(vec2(floor(UV.y), 3.0)), k);
+			float round_ = sqrt(max(0.0, 1.0 - y * y / 0.15));
+			float gap = smoothstep(0.34, 0.42, y);
+			c = tint.rgb * tone * mix(0.74, mix(0.55 + 0.5 * round_, 0.16, gap), k);
+			c *= mix(vec3(0.42, 0.32, 0.22), vec3(1.0), smoothstep(0.0, 0.09, e));
+			ROUGHNESS = 0.55;
+			SPECULAR = 0.3;
+			NORMAL = bump(n, VERTEX, round_, 0.004 * k);
 		} else {
 			c = tint2.rgb;
 			vec2 q = vec2((UV.x - 1.5) * 1.05, fract(UV.y + 0.5) - 0.5);
 			float brass = (1.0 - smoothstep(0.30, 0.36, length(q))) * step(UV.y, 99.0);
-			c = mix(c, vec3(0.66, 0.45, 0.16) * (1.1 - 1.4 * length(q)), brass);
+			brass = mix(0.33 * step(UV.y, 99.0), brass, keep(vec2(UV.y, 0.0)));
+			c = mix(c, vec3(0.66, 0.45, 0.16) * (1.1 - 1.4 * min(length(q), 0.36)), brass);
 			ROUGHNESS = mix(0.85, 0.35, brass);
 			METALLIC = 0.6 * brass;
 			SPECULAR = 0.3;

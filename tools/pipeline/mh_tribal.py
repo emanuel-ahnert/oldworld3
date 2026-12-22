@@ -7,7 +7,8 @@ a breechcloth, gauntlets with beaded cuffs, moccasins.
 Made on the shells of mh_body.py (leather_coat, leather_legs, leather_hands, shoes): the strips and
 fringes are laid on their surface and take its bone weights. Drawn by shaders/cloth.gdshaderinc:
 kind 8 buckskin (UV.x >= 10: fringe, UV.x - 10 in strands, UV.y from root to tip), kind 7 beadwork
-(UV in beads), kind 9 the breastplate (floor(UV.x) 0 bone, 1 thong), kind 0 the breechcloth.
+(UV in beads), kind 9 the breastplate (floor(UV.x) 0 bone, 1 thong, 2 the sheet drawn
+instead of the pipes from further off), kind 0 the breechcloth.
 """
 import math
 import sys
@@ -311,6 +312,11 @@ for r in range(ROWS):
             rows.append([(c + FRONT * (math.sin(q) * rad) + UP * (math.cos(q) * rad), (0.02 + 0.96 * t, r + 0.02 + 0.96 * j / 7), w)
                          for j, q in enumerate(np.linspace(0, 2 * math.pi, 8))])
         plate.grid(rows)
+# From further off (the pipes a few pixels high, the gaps between them less: they flickered) the shader
+# draws this sheet instead, the pipes painted on it.
+for sg in (1, -1):
+    plate.grid([[(pt(r, sg * (0.0065 + 0.07 * t), 0.0105)[0], (2.02 + 0.96 * t, r + 0.5), pt(r, sg * (0.0065 + 0.07 * t), 0)[1])
+                 for t in np.linspace(0, 1, 8)[::-sg]] for r in np.linspace(-0.4, ROWS - 0.6, 2 * ROWS)])
 for x0 in (-0.081, 0.0, 0.081):                          # the thongs they are strung on
     rows = []
     for r in np.linspace(-0.8, ROWS - 0.2, 24):

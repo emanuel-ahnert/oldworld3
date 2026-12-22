@@ -1,7 +1,7 @@
 class_name RainDanceFx
 extends Node3D
 ## Rain Dance (shaman): a big dark cloud gathering HEIGHT m above him (lower under a dungeon's
-## roof), RADIUS m round, its shadow on the land, and rain falling from it with splashes where
+## roof), RADIUS m round, its shadow on the land (SHADE), and rain falling from it with splashes where
 ## it lands. start() at the channel's beginning, stop() lets the rain end and the cloud thin out.
 
 const RADIUS := 40.0
@@ -10,6 +10,9 @@ const PUFFS := 270
 const DROPS := 11000
 const SPLASHES := 700
 const FALL := 12.0                    ## m/s
+## How much of the sun its shadow takes: in a dim light (night, the dark lands), in full daylight.
+## (All of it taken, the ground went nearly black.)
+const SHADE := [0.3, 0.6]
 
 var _cloud: ShaderMaterial
 var _streaks: ShaderMaterial
@@ -183,6 +186,8 @@ func _process(dt: float) -> void:
 	# (toward the sun or moon, so that the shadow lies round him and not off to one side)
 	var lamp: DirectionalLight3D = DayNight.instance.sun if DayNight.instance else null
 	if lamp:
+		# (all shadows, not only its own: under it there are no others)
+		lamp.shadow_opacity = lerpf(1.0, lerpf(SHADE[0], SHADE[1], smoothstep(0.5, 1.3, lamp.light_energy)), _grown)
 		var ray := -lamp.global_transform.basis.z
 		var off := Vector3(ray.x, 0, ray.z) * (_shade.position.y / maxf(-ray.y, 0.2))
 		_shade.position = Vector3(-off.x, _shade.position.y, -off.z)
@@ -199,6 +204,8 @@ func stop() -> void:
 
 
 func _exit_tree() -> void:
+	if DayNight.instance and DayNight.instance.sun:
+		DayNight.instance.sun.shadow_opacity = 1.0
 	if _sound:
 		_sound.stop()
 		_sound.stream = null

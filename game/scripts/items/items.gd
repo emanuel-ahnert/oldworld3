@@ -922,7 +922,7 @@ static func problem(item: Dictionary, cls: String, level: int) -> String:
 	if item.slot == "potion" or item.slot == "quest":
 		return ""
 	if level < required_level(item):
-		return "Requires level %d" % required_level(item)
+		return "Requires level %d (you are %d)" % [required_level(item), level]        # ("(you are": red in the tooltip, Tip.BLOCKED)
 	if item.slot == "orb":
 		return ""
 	var kind: String = item.kind

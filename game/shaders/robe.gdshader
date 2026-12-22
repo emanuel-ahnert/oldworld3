@@ -32,7 +32,8 @@ float embroidery(float x, float y, float reps) {
 	float wave = step(abs(c.y - 0.22 * sin(fract(x * reps) * 6.2832)), 0.07);
 	float dot_ = step(length(c * vec2(1.0, 1.4)), 0.13);
 	float edge = step(abs(y - 0.1), 0.035) + step(abs(y - 0.9), 0.035);
-	return clamp(wave * 0.8 + dot_ + edge, 0.0, 1.0);
+	// (Further off its mean: finer than two pixels it flickered.)
+	return mix(0.35, clamp(wave * 0.8 + dot_ + edge, 0.0, 1.0), 1.0 - smoothstep(0.15, 0.4, max(fwidth(x * reps), fwidth(y))));
 }
 
 void fragment() {

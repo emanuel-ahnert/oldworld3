@@ -5,6 +5,7 @@ extends Node3D
 ## - flame: small flames burning evenly along the blade, and a warm glow;
 ## - lightning: jagged sparks crawling along the blade, flickering, with a pale blue light;
 ## - poison: green drops bead on the blade, now and then one falls (subtle);
+## - wind (Windfury Weapon): pale streaks of wind racing round the blade;
 ## - drain (Life Steal): a dark crimson haze clinging to the blade, red motes in it.
 
 var kind := ""
@@ -12,7 +13,9 @@ var base := Vector3.ZERO
 var tip := Vector3(0, 0.8, 0)
 var _arcs: MeshInstance3D
 var _light: OmniLight3D
+var _winds: Array[ShaderMaterial] = []
 var _next := 0.0
+var glow := 1.0                    ## its light's strength (one in each hand: dimmer, they coloured the whole hero)
 var _fall: CPUParticles3D          ## poison: the falling drops (hidden while the blade moves)
 var _last := Vector3.INF
 var _speed := 0.0                  ## m/s the blade moves, smoothed
@@ -72,6 +75,33 @@ func _build() -> void:
 			core.color_ramp = _flame_ramp(0.5)
 			add_child(core)
 			_light = _glow(Color(1.0, 0.35, 0.15), 0.9, 3.0, mid)
+		"wind":
+			var along := tip - base
+			for k in 3:
+				# (sheaths of streaks as Whirlwind's, small, the outer ones fainter)
+				var cyl := CylinderMesh.new()
+				cyl.bottom_radius = 0.05 + 0.035 * k
+				cyl.top_radius = 0.07 + 0.05 * k
+				cyl.height = along.length() * (1.15 - 0.1 * k)
+				cyl.cap_top = false
+				cyl.cap_bottom = false
+				cyl.radial_segments = 20
+				cyl.rings = 3
+				var wm := ShaderMaterial.new()
+				wm.shader = load("res://shaders/whirl.gdshader")
+				wm.set_shader_parameter("tint", Color(0.8, 0.96, 1.0, 1.0 - 0.2 * k))
+				wm.set_shader_parameter("strength", 1.0)
+				wm.set_shader_parameter("bands", 3.0)
+				wm.set_shader_parameter("tilt", 1.3)
+				wm.set_shader_parameter("seed", randf() * 100.0)
+				cyl.material = wm
+				var wi := MeshInstance3D.new()
+				wi.mesh = cyl
+				wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				wi.transform = Transform3D(Basis(Quaternion(Vector3.UP, along.normalized())), base.lerp(tip, 0.55))
+				add_child(wi)
+				_winds.append(wm)
+			_light = _glow(Color(0.7, 0.92, 1.0), 0.4, 2.2, mid)
 		"lightning":
 			_arcs = MeshInstance3D.new()
 			_arcs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -241,7 +271,10 @@ func _process(dt: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	match kind:
 		"flame":
-			_light.light_energy = 0.85 + 0.08 * sin(t * 7.0) * sin(t * 2.3)     # a slow, gentle waver
+			_light.light_energy = glow * (0.85 + 0.08 * sin(t * 7.0) * sin(t * 2.3))     # a slow, gentle waver
+		"wind":
+			for k in _winds.size():
+				_winds[k].set_shader_parameter("turn", -t * (2.6 - 0.5 * k))
 		"lightning":
 			if t >= _next:
 				# New sparks every few frames: one or two arcs between points of the blade, and

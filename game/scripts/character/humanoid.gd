@@ -173,6 +173,7 @@ func _matte_bone(n: Node) -> void:
 ## cfg: {mh: "male"|"female", dress: {shirt, trousers, shoes, hair: Color}, weapon...}
 const MH := "res://assets/characters/mh/%s/"
 ## The cloth shader's detail textures (tools/pipeline/detail_textures.py).
+const BEAD_TEX := preload("res://assets/characters/mh/beadwork.png")
 const MAIL_TEX := preload("res://assets/characters/mh/mail_rings.png")
 const HAIR_TEX := preload("res://assets/characters/mh/hair_layers.png")
 const GRIT_TEX := preload("res://assets/characters/mh/metal_grit.png")
@@ -332,6 +333,7 @@ func set_dress(dress: Dictionary) -> void:
 			m = ShaderMaterial.new()
 			m.shader = preload("res://shaders/cloth.gdshader")
 			m.set_shader_parameter("mail_tex", MAIL_TEX)
+			m.set_shader_parameter("bead_tex", BEAD_TEX)
 			m.set_shader_parameter("strand_tex", HAIR_TEX)
 			m.set_shader_parameter("grit_tex", GRIT_TEX)
 			mi.material_override = m
@@ -604,14 +606,21 @@ func attach_to_bone(bone: String, node: Node3D, offset := Vector3.ZERO) -> BoneA
 var enchant := ""
 
 
-func set_enchant(kind: String) -> void:
+## `off`: the off-hand weapon's (only the shaman's weapon enchants show there).
+func set_enchant(kind: String, off := "") -> void:
 	enchant = kind
-	var old: Node = _held["weapon"].get_node_or_null("Enchant") if _held.has("weapon") else null
+	var glow := 0.25 if kind == "flame" and off == "flame" else 1.0
+	_enchant_on("weapon", kind, glow)
+	_enchant_on("offhand", off, glow)
+
+
+func _enchant_on(key: String, kind: String, glow := 1.0) -> void:
+	var old: Node = _held[key].get_node_or_null("Enchant") if _held.has(key) else null
 	if old:
+		old.name = "Old"                      # (freed at the frame's end: its name for the new one)
 		old.queue_free()
-	if kind == "" or not _held.has("weapon"):
+	if kind == "" or not _held.has(key):
 		return
-	var key := "weapon"
 	var att := _held[key] as Node3D
 	var m := att.get_child(0) as Node3D
 	# The blade from the model's bounds (as WeaponTrail.fit): the far end from the grip is the
@@ -636,7 +645,9 @@ func set_enchant(kind: String) -> void:
 		lo = hi
 		hi = t
 	var from := lo.lerp(hi, maxf(0.22, _guard_end(m, ax, lo[ax], hi[ax], c)))
-	att.add_child(EnchantFx.make(kind, m.transform * from, m.transform * hi))
+	var fx := EnchantFx.make(kind, m.transform * from, m.transform * hi)
+	fx.glow = glow
+	att.add_child(fx)
 
 
 ## Where the grip and guard end, as a share of the way from grip end `g0` to tip `g1` along
@@ -1247,28 +1258,24 @@ func set_fade(f: float) -> void:
 			mi.set_surface_override_material(k, m2)
 
 
-## The off hand's jab (dual wield): OffhandStab eased in and out.
+## The off hand's strike (dual wield): OffhandStab, two blows in turn. An axe or a mace (`chop`)
+## slashes one way and the other, a dagger thrusts and slashes.
 var _stab: OffhandStab
-var _stab_tw: Tween
+var _stab_n := 0
 
 
-## chop: an axe or a mace swung down from over the shoulder instead of a dagger's thrust.
 func offhand_stab(chop := false) -> void:
 	if _stab == null:
 		_stab = OffhandStab.new()
 		_stab.name = "OffhandStab"
-		_stab.influence = 0.0
+		_stab.busy = func() -> bool: return anim.swinging()
 		_skel.add_child(_stab)
 	_skel.move_child(_stab, -1)
-	if _stab_tw:
-		_stab_tw.kill()
-	_stab_tw = create_tween()
-	_stab.chop = chop
-	_stab.swing = 0.0
-	_stab_tw.tween_property(_stab, "influence", 1.0, 0.12)
-	if chop:
-		_stab_tw.tween_property(_stab, "swing", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)      # (down as the blow lands: CharAnimator.impact)
-	_stab_tw.tween_property(_stab, "influence", 0.0, 0.25)
+	var clip: String = (["attack1", "attack2"] if chop else ["attack3", "attack1"])[_stab_n % 2]
+	_stab_n += 1
+	if not anim.lib.has_animation(clip):
+		clip = "attack1"
+	_stab.strike(anim.lib, clip, float(CharAnimator.IMPACT[clip]), CharAnimator.shot_rate(clip), CharAnimator.impact("offhand"))
 
 
 ## Panic (Fear): both arms up over the head, flailing (PanicArms, after every other change to the

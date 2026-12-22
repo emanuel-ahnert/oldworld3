@@ -146,7 +146,7 @@ const ANCIENT := {
 		"name": "Cobra", "types": ["Nature"], "resistance": 9, "tier": "trash", "hp": 180, "attack": 9, "magic": 9, "defense": 8,
 		"behavior": "normal", "speed": 6.5, "swing": 2.2, "reach": 1.4, "radius": 0.45,
 		"model": "creature:res://assets/creatures/cobra.glb", "fallback": "res://assets/creatures/sandsnake.glb",     # (rigged, stretched out: creature_rig.py serpent)
-		"group": Vector2i(1, 2), "abilities": ["venom_bite"], "ranged": 12.0, "element": "Nature",
+		"group": Vector2i(1, 2), "abilities": ["venom_bite"], "ranged": 12.0, "element": "Nature", "spit": true,     # (venom, no spell)
 	},
 	"mummy": {"dodge": 0.0, 
 		"name": "Mummy", "types": ["Physical", "Dark"], "resistance": 6, "tier": "trash", "hp": 240, "attack": 10, "magic": 8, "defense": 12,

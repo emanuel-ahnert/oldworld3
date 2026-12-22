@@ -21,14 +21,14 @@ const BIND_NAME := "Earthbind Totem"
 const DRAW_NEAR := 6.0             ## an enemy this near may turn on it...
 const DRAW := 0.05                 ## ... with this chance a tick
 const DRAW_HIT := 0.1              ## ... and one its fire bolt strikes with this
-const HEIGHT := 0.53               ## m, 3 cm of it in the ground
+const HEIGHT := 0.69               ## m, 3 cm of it in the ground
 const RISE := 0.35                 ## s it takes to come up
 
 ## name -> school, model, the look's element (SpellFx) and what it gives the shaman while it
 ## stands (a buff under its icon's name; empty: only shown).
 const KINDS := {
-	"Strength of Earth Totem": {"school": "earth", "model": "strength_of_earth", "tall": 0.47, "element": "Physical", "color": Color(0.8, 0.55, 0.28), "buff": {"melee": 1.2}},
-	"Earthbind Totem": {"school": "earth", "model": "earthbind", "tall": 0.47, "element": "Nature", "color": Color(0.45, 0.6, 0.25), "buff": {}},
+	"Strength of Earth Totem": {"school": "earth", "model": "strength_of_earth", "tall": 0.61, "element": "Physical", "color": Color(0.8, 0.55, 0.28), "buff": {"melee": 1.2}},
+	"Earthbind Totem": {"school": "earth", "model": "earthbind", "tall": 0.61, "element": "Nature", "color": Color(0.45, 0.6, 0.25), "buff": {}},
 	"Grace of Air Totem": {"school": "air", "model": "grace_of_air", "element": "Air", "color": Color(0.75, 0.9, 1.0), "buff": {"attack_speed": 1.25}},
 	"Wrath of Air Totem": {"school": "air", "model": "wrath_of_air", "element": "Air", "color": Color(0.65, 0.5, 1.0), "buff": {"spell": 1.2}},
 	"Flame Totem": {"school": "fire", "model": "wrath", "element": "Fire", "color": Color(1.0, 0.45, 0.12), "buff": {}},

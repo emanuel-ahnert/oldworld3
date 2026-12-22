@@ -91,11 +91,11 @@ Extra arguments go to the game after `--` (see `game/scripts/main.gd`): `--class
 | 1–6 (F, R: 5, 6) | abilities on the main action bar |
 | Shift+1–4, F1, F2 | abilities on the upper action bar (Alt+1–6: the third bar) (every slot's key can be set in the abilities menu: Set keys) |
 | G | healing potion |
-| B or I / M | bags (and the merchant near an inn) / world map |
+| B or I / M | bags (and the merchant near an inn; drag your figure with the left button to turn it) / world map |
 | N | abilities menu: both action bars (6 slots each), 3 passive slots, Set keys (K) |
 | C | camp: light a fire and rest |
 | Middle mouse | re-center the camera behind the hero, autorun |
-| Num Lock, mouse 4 | autorun |
+| Num Lock, mouse 4 | autorun (switched on while sprinting it keeps sprinting; Shift again: back to running) |
 | H | hide the controls |
 | Esc | clear the target, then the menu (graphics quality, save, quit) |
 

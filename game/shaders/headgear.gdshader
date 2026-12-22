@@ -24,6 +24,11 @@ float vnoise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
+// How much of a pattern of this frequency (cycles) a pixel can still show (as in cloth.gdshaderinc).
+float keep(vec2 p) {
+	return 1.0 - smoothstep(0.2, 0.5, max(fwidth(p.x), fwidth(p.y)));
+}
+
 void fragment() {
 	float lat = radians(mix(E0, E1, UV.y));
 	// Surface coordinates in meters (about: the head's radius ~0.13 m), squeezed toward the top.
@@ -36,7 +41,7 @@ void fragment() {
 	float rough = 0.9;
 	if (kind == 0) {
 		// Cloth: a fine weave, soft folds, a hem around the edges, a seam over the top.
-		float weave = 0.5 + 0.5 * sin(m.x * 2400.0) * sin(m.y * 2400.0);
+		float weave = 0.5 + 0.5 * sin(m.x * 2400.0) * sin(m.y * 2400.0) * keep(m * 382.0);
 		float folds = vnoise(m * vec2(30.0, 12.0));
 		c = tint * (0.86 + 0.1 * weave + 0.12 * folds);
 		float hem = 1.0 - smoothstep(0.016 - aa, 0.016 + aa, edge);
@@ -47,11 +52,13 @@ void fragment() {
 	} else if (kind == 1) {
 		// Mail: rows of rings, every other row shifted half a ring; a leather band at the edges.
 		vec2 g = m / vec2(0.0045, 0.0036);
+		float k = keep(g);
 		g.x += 0.5 * mod(floor(g.y), 2.0);
 		vec2 f = fract(g) - 0.5;
 		float r = length(f * vec2(1.0, 1.25));
 		float ring = smoothstep(0.22, 0.3, r) * (1.0 - smoothstep(0.38, 0.48, r));
-		c = mix(vec3(0.1, 0.1, 0.11), vec3(0.42, 0.43, 0.45) * (0.85 + 0.3 * f.y), ring * 0.85);
+		ring = mix(0.42, ring, k);                    // (further off the rings' mean: they flickered)
+		c = mix(vec3(0.1, 0.1, 0.11), vec3(0.42, 0.43, 0.45) * (0.85 + 0.3 * f.y * k), ring * 0.85);
 		metal = 0.8 * ring;
 		rough = mix(0.8, 0.45, ring);
 		float band = 1.0 - smoothstep(0.012 - aa, 0.012 + aa, edge);
@@ -65,7 +72,7 @@ void fragment() {
 		c = tint * (0.8 + 0.35 * n);                    // (dyed: the item's color; plain brown by default)
 		c *= mix(0.7, 1.0, smoothstep(0.0, 0.02, edge));
 		float stitch_line = 1.0 - smoothstep(0.0, 0.0012, abs(edge - 0.008));
-		float dash = step(0.5, fract((m.x + m.y) * 160.0));
+		float dash = mix(0.5, step(0.5, fract((m.x + m.y) * 160.0)), keep(vec2((m.x + m.y) * 160.0)));
 		c = mix(c, vec3(0.78, 0.68, 0.5), stitch_line * dash);
 		float seam = (1.0 - smoothstep(0.0, 0.0015, abs(m.x))) * step(0.02, m.y);
 		c *= 1.0 - 0.4 * seam;

@@ -18,8 +18,9 @@ done
 # Textures loaded from scripts (terrain, outfits) are never seen in a 3D material by the
 # importer, so they stay uncompressed without mipmaps (distant ground: the full 1024 px texture
 # per pixel, slow and shimmering). All 3D textures (not the UI's): VRAM compressed, mipmaps.
-# The head map (*_head.png, positions on the head) stays lossless.
-for f in $(find "$game/assets" -name '*.png.import' -not -path '*/ui/*' -not -name '*_head.png.import'); do
+# The head map (*_head.png, positions on the head) stays lossless, and beadwork.png (four separate
+# masks: block compression mixed them up).
+for f in $(find "$game/assets" -name '*.png.import' -not -path '*/ui/*' -not -name '*_head.png.import' -not -name 'beadwork.png.import'); do
   if grep -q '^mipmaps/generate=false' "$f"; then
     sed -i -e 's/^mipmaps\/generate=false/mipmaps\/generate=true/' -e 's/^compress\/mode=[0-9]/compress\/mode=2/' "$f"
     changed=1
@@ -31,7 +32,7 @@ done
 # - the characters' surface and normal maps (*_mr, *_normal) at most 1024 px (the colour stays
 #   2048): -230 MB, not to be seen at the game's camera distance;
 # - the title paintings lossy (WebP 0.85) instead of lossless: 90 -> ~15 MB.
-for f in $(find "$game/assets" -name '*.png.import' -not -path '*/ui/*' -not -name '*_head.png.import'); do
+for f in $(find "$game/assets" -name '*.png.import' -not -path '*/ui/*' -not -name '*_head.png.import' -not -name 'beadwork.png.import'); do
   if grep -q '^compress/mode=0' "$f"; then
     sed -i 's/^compress\/mode=0/compress\/mode=2/' "$f"
     changed=1

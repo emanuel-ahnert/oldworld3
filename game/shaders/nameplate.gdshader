@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, shadows_disabled, depth_test_disabled, dept
 
 instance uniform vec2 size = vec2(1.4, 0.2);    // m, the quad's size
 uniform float border = 0.022;           // m
+instance uniform float shift = 0.0;     // m up the screen from the plate's middle (mana and cast bar)
 instance uniform float fill = 1.0;
 instance uniform vec4 color : source_color = vec4(0.85, 0.12, 0.08, 1.0);
 
@@ -13,6 +14,7 @@ void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX[0] *= length(MODEL_MATRIX[0].xyz);
 	MODELVIEW_MATRIX[1] *= length(MODEL_MATRIX[1].xyz);
+	MODELVIEW_MATRIX[3].xyz += MODELVIEW_MATRIX[1].xyz * shift;
 }
 
 void fragment() {

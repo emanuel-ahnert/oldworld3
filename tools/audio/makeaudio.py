@@ -788,6 +788,18 @@ def sfx():
     wave = sweep_filter(noise(0.35, sr_), np.linspace(4200, 600, wave_n // 1024 + 1)) * env(wave_n, 0.01, 0.1, 0.35, 0.2)
     rumble = fft_filter(sr_.uniform(-1, 1, n), low=200, high=35) * np.exp(-t / 0.25) * np.clip(t / 0.03, 0, 1)
     S["stormstrike"] = reverb(mix((0, crack), (0, zaps), (0, thump(140, 38, dur, 0.18) * 0.6), (0, body), (0.01, wave * 0.6), (0, rumble * 0.7)), 0.9, 0.18, seed=47)
+    # Windfury Weapon (shaman): a gust whirling round him twice, swelling and dying away, a thin
+    # whistle in it.
+    wr = np.random.default_rng(53)
+    dur = 1.3
+    n = int(dur * SR)
+    t = t_of(dur)
+    turns = 0.55 + 0.45 * np.sin(2 * np.pi * 2.6 * t ** 0.85 - 1.2)
+    swell = np.clip(t / 0.12, 0, 1) * np.clip((dur - t) / 0.75, 0, 1) ** 1.4
+    air = sweep_filter(noise(dur, wr), 900 + 2300 * turns[::1024] * swell[::1024] ** 0.5)
+    air = fft_filter(air, high=180) * (0.35 + 0.65 * turns) * swell
+    whistle = fft_filter(noise(dur, wr), low=1500, high=1150, order=4) * turns ** 2 * swell
+    S["whirl_gust"] = reverb(mix((0, air), (0, whistle * 0.5)), 0.7, 0.16, seed=53)
     # A house door (Farmhouse): the hinge's dry creak, then the boards' knock against the frame.
     dr = np.random.default_rng(61)
     dur = 0.6

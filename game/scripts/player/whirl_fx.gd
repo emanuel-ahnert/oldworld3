@@ -91,6 +91,41 @@ func _add_band(shader: Shader, k: Array, scale: float, opacity: float, tip: floa
 	_phase.append(randf())
 
 
+## A gust of wind round `body` that dies away by itself (the shaman's Windfury Weapon): `big` as he
+## puts it on (tall and thick, a second long, dust and a flash of light with it), else the short
+## faint one of each extra attack.
+static func gust(body: Node3D, big: bool) -> void:
+	var w := WhirlFx.new()
+	w.tint = Color(0.82, 0.95, 1.0)
+	w.alpha = 1.5 if big else 0.75
+	w.tall = 1.35 if big else 1.0
+	body.add_child(w)
+	w.set_on(true)
+	var hold := 1.0 if big else 0.3
+	var tw := w.create_tween()
+	tw.tween_property(w, "turn", -4.2 if big else -1.5, hold + 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.parallel().tween_callback(w.set_on.bind(false)).set_delay(hold)
+	tw.tween_interval(0.1)
+	tw.tween_callback(w.queue_free)
+	if not big:
+		w.scale = Vector3(0.9, 0.9, 0.9)
+		return
+	w.scale = Vector3(0.7, 0.8, 0.7)
+	w.create_tween().tween_property(w, "scale", Vector3(1.25, 1.1, 1.25), hold + 0.4).set_ease(Tween.EASE_OUT)
+	var motes := SpellFx.particles(60, 0.9, 0.06, Color(0.9, 0.98, 1.0, 0.9), Color(0.7, 0.9, 1.0), true, 25.0, Vector2(1.5, 3.2), Vector3(0, 0.5, 0), 0.7)
+	(motes.process_material as ParticleProcessMaterial).direction = Vector3.UP
+	motes.one_shot = true
+	motes.explosiveness = 0.5
+	motes.position.y = 0.2
+	w.add_child(motes)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.7, 0.92, 1.0)
+	light.omni_range = 4.0
+	light.position.y = 1.2
+	w.add_child(light)
+	w.create_tween().tween_property(light, "light_energy", 0.0, hold + 0.4).from(1.6)
+
+
 func set_on(on: bool) -> void:
 	_on = on
 

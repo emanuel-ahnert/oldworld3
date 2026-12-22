@@ -122,7 +122,7 @@ const TOKENS := "(?<pos>(?<![\\w.])\\+\\d+(?:\\.\\d+)?%?(?: ?[A-Z][a-z]+(?: [A-Z
 	+ "|(?<mana>\\b\\d+%? (?:of max )?mana\\b)|(?<rage>\\b\\d+ rage\\b)|(?<energy>\\b\\d+ energy\\b)" \
 	+ "|(?<num>\\b\\d+(?:\\.\\d+)?(?:–\\d+)?(?: ?%| s\\b| m\\b| min\\b))"
 ## Whole lines in red: what keeps the hero from using it.
-const BLOCKED := ["Requires level", "can't use", "can't wear", "can't do", "Learned at level"]
+const BLOCKED := ["(you are", "can't use", "can't wear", "can't do", "Learned at level"]
 static var _re: RegEx
 
 

@@ -311,6 +311,10 @@ static func find(from: Vector3, goal: Vector3, r: float) -> Dictionary:
 	if ids.size() < 2:
 		return {"ok": true, "found": false, "pts": out}
 	var found := ids[ids.size() - 1] == e and not clipped
+	# Pressed against something (its own cell is in the widened footprint): out to the free cell
+	# first. Straight for the next point it cut the corner of the crate it stood at, and stuck.
+	if s != _to_cell(g, from):
+		out.append(_to_world(g, s))
 	# Smoothed: from each cell, on along the way while the straight line stays free.
 	var i := 0
 	while i < ids.size() - 1:

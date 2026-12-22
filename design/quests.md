@@ -10,7 +10,8 @@
 - Arriving at the notice board of that zone (within 10 m) hands in the finished quests. Reward: XP like five kills of
   the quest's level (at most half a level), `25 × quest level` bronze, and an uncommon item
   (15% rare) for the hero's class. Each visit tops the hunts back up to three, from the zone's
-  kinds not yet hunted (each kind once only); every three handed in make a new round (quest
+  kinds not yet hunted (each kind once only), the easiest first: common enemies before elites, then
+  by the level they stand at there (`Quests._hardness`: wolves before bandits); every three handed in make a new round (quest
   level +1 per round). The champion's bounty, the dungeon quest and the farmers' quests don't
   count towards the three.
 - Every reward brings an item, so only as many quests are handed in as the bags have room for; the

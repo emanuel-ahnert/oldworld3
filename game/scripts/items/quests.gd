@@ -277,6 +277,11 @@ func _post(z: Zone) -> void:
 		var tmp = kinds[i]
 		kinds[i] = kinds[j]
 		kinds[j] = tmp
+	# The easy ones first (wolves before bandits); the shuffled order only between equals.
+	var order := {}
+	for i in kinds.size():
+		order[kinds[i]] = _hardness(z, kinds[i]) + i * 0.0001
+	kinds.sort_custom(func(a, b): return float(order[a]) < float(order[b]))
 	var lo := 5 * z.difficulty - 4
 	for k in kinds.slice(0, room):
 		rng.seed = hash([key, k, round])
@@ -289,6 +294,19 @@ func _post(z: Zone) -> void:
 			"need": rng.randi_range(3, 5) if elite else rng.randi_range(6, 10),
 			"have": 0, "level": lo + 2 + round, "round": round, "plural": plural,
 		})
+
+
+## How hard a kind of enemy is in zone z, for the order of its hunts: the common kinds before
+## the elites, then by the mean level they stand at there (champions and the like left out).
+## (To a tenth of a level: about the same counts as equal.)
+static func _hardness(z: Zone, kind: String) -> float:
+	var sum := 0.0
+	var n := 0
+	for e: Variant in z.enemies:
+		if is_instance_valid(e) and (e as Enemy).kind == kind and (e as Enemy).champion == "" and (e as Enemy).rank == "":
+			sum += (e as Enemy).stats.level
+			n += 1
+	return (1000.0 if EnemyData.get_kind(kind).tier != "trash" else 0.0) + (snappedf(sum / n, 0.1) if n > 0 else 500.0)
 
 
 ## The champions' bounties, one at a time: while none is open in the zone, one on the champion

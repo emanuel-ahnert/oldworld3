@@ -12,10 +12,12 @@ var _slots := {}                ## slot -> its Button on the paper doll
 var _doll_vp: SubViewport
 var _name: Label                ## the hero's name over the doll
 var _doll_cam: Camera3D
+var _doll_yaw := 0.0            ## how far the doll is turned (dragging it with the left button)
 var _layer_at := 0.0
 ## The hero on the paper doll: a second camera that sees only this render layer (the hero's
 ## meshes get it too), lit by its own ambient light so it reads at night.
 const DOLL_LAYER := 20
+const DOLL_TURN := 0.012        ## radians per pixel dragged (its frame's width: about a third of a turn)
 const DOLL_LEFT := ["head", "neck", "chest"]
 const DOLL_RIGHT := ["hands", "legs", "feet", "ring"]
 const DOLL_BOTTOM := ["main", "off", "ranged"]
@@ -256,6 +258,13 @@ func _make_doll() -> Control:
 	fs.set_border_width_all(1)
 	fs.set_corner_radius_all(4)
 	frame.add_theme_stylebox_override("panel", fs)
+	# Held with the left button and dragged, the doll turns with the mouse. (The frame keeps the mouse
+	# while the button is held, so the drag may leave it, and the world's camera stays still.)
+	frame.mouse_default_cursor_shape = Control.CURSOR_HSIZE
+	frame.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_doll_yaw = wrapf(_doll_yaw - ev.relative.x * DOLL_TURN, -PI, PI)
+			frame.accept_event())
 	var svc := SubViewportContainer.new()
 	svc.custom_minimum_size = Vector2(190, 300)
 	svc.stretch = true
@@ -310,14 +319,14 @@ func _make_doll() -> Control:
 	return doll
 
 
-## The paper doll's camera in front of the hero; the hero's meshes (weapons change) on its layer.
+## The paper doll's camera in front of the hero, or round it as far as the doll is turned; the hero's meshes (weapons change) on its layer.
 func _doll_process() -> void:
 	var t := Combatant.now()
 	if t >= _layer_at:
 		_layer_at = t + 0.5
 		for v: VisualInstance3D in player.find_children("*", "VisualInstance3D", true, false):
 			v.set_layer_mask_value(DOLL_LAYER, true)
-	var at := player.global_transform * Vector3(0, 1.0, -3.9)
+	var at := player.global_transform * Vector3(0, 1.0, -3.9).rotated(Vector3.UP, _doll_yaw)
 	_doll_cam.global_transform = Transform3D(Basis(), at).looking_at(player.global_position + Vector3(0, 0.98, 0), Vector3.UP)
 
 
@@ -594,6 +603,7 @@ func toggle() -> void:
 	visible = not visible
 	_dirty = true
 	if visible:
+		_doll_yaw = 0.0                # (opened again, it faces you)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 

@@ -1448,6 +1448,21 @@ func open_spot_near(p: Vector3) -> Vector3:
 	return to_global(Vector3(q.x, l.y, q.y))
 
 
+## Whether something can stand at p (global): clear of the rock, and of the props too (the route grid; not
+## in the maze, whose ways don't use it).
+func can_stand(p: Vector3) -> bool:
+	var l := to_local(p)
+	var q := Vector2(l.x, l.z)
+	if sdf(q) > -NAV_CLEAR:
+		return false
+	if plan.has("links"):
+		return true
+	if _nav == null:
+		_nav_build()
+	var c := _nav_id(q)
+	return _nav.is_in_boundsv(c) and not _nav.is_point_solid(c)
+
+
 ## Whether the straight way between two points (global) keeps to the route grid's open floor:
 ## clear of the rock and the props by a body's width.
 func open_way(a: Vector3, b: Vector3) -> bool:

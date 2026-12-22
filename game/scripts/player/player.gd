@@ -218,10 +218,12 @@ const ABILITIES_SHAMAN := [
 	{"id": "healing_wave", "name": "Healing Wave", "key": 7, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
 	{"id": "stone_shock", "name": "Stone Shock", "key": 5, "level": 4, "mana": 25, "cd": 12.0, "power": 25.0, "element": "Nature", "range": 25.0},
 	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 5, "mana": 25, "cd": 8.0, "power": 25.0, "element": "Ice", "range": 25.0},
-	{"id": "rain_dance", "name": "Rain Dance", "key": 4, "level": 3, "mana": 0, "cd": 0.0, "channel": 1.0, "endless": true, "tick": 1.0, "self": true, "glow": "Ice"},
+	{"id": "rain_dance", "name": "Rain Dance", "key": 4, "level": 8, "mana": 0, "cd": 0.0, "channel": 1.0, "endless": true, "tick": 1.0, "self": true, "glow": "Ice"},
 	{"id": "stormstrike", "name": "Stormstrike", "key": 8, "level": 1, "mana": 15, "cd": 0.0},
-	{"id": "water_shield", "name": "Water Shield", "key": 9, "level": 5, "mana": 0, "cd": 0.0, "self": true, "shield": true},
+	{"id": "water_shield", "name": "Water Shield", "key": 9, "level": 3, "mana": 0, "cd": 0.0, "self": true, "shield": true},
 	{"id": "lightning_shield", "name": "Lightning Shield", "key": 10, "level": 7, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "shield": true},
+	{"id": "windfury_weapon", "name": "Windfury Weapon", "key": 11, "level": 14, "mana": 20, "cd": 0.0, "self": true, "weapon_enchant": true},
+	{"id": "flametongue_weapon", "name": "Flametongue Weapon", "key": 12, "level": 16, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "weapon_enchant": true},
 	{"id": "ancestral_recall", "name": "Ancestral Recall", "key": 18, "level": 10, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Air"},
 ]
 
@@ -963,21 +965,33 @@ var autorun := false
 const AUTORUN_KEEPS := ["strafe_left", "strafe_right", "turn_left", "turn_right", "jump", "sprint", "bags", "map", "spellbook", "help"]
 
 
+## Autorun switched on with the sprint key held: it sprints on after the key is let go, until the
+## key is pressed anew or the autorun ends.
+var autorun_sprint := false
+
+
+func _toggle_autorun() -> void:
+	autorun = not autorun
+	autorun_sprint = autorun and Input.is_action_pressed("sprint")
+
+
 func _autorun_input(event: InputEvent) -> void:
 	# Mouse button 4 (the back side button) toggles it too, and the middle button (which also
 	# puts the camera back behind the hero); other mouse buttons leave it be.
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index in [MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_MIDDLE]:
-			autorun = not autorun
+			_toggle_autorun()
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.is_action("autorun") and KeyBinds.slot_for(event as InputEventKey) < 0:
-		autorun = not autorun
+		_toggle_autorun()
 		return
 	if not autorun:
 		return
+	if event.is_action("sprint"):
+		autorun_sprint = false                  # (Shift anew: sprinting while it is held, then running)
 	for a in AUTORUN_KEEPS:
 		if event.is_action(a):
 			return
@@ -1666,7 +1680,7 @@ func use_ability(key: int) -> void:
 ## Casters don't swing while they cast: a spell (cast, channel or instant) holds the auto-attack
 ## until a full swing after it ends, so the staff is only the fallback when the mana runs out.
 func _hold_swing(a: Dictionary, t: float) -> void:
-	if not (cls in CASTERS) or bear or _base_mana(a) <= 0.0 or a.id == "stormstrike":      # (a weapon blow itself)
+	if not (cls in CASTERS) or bear or _base_mana(a) <= 0.0 or a.id == "stormstrike" or a.get("weapon_enchant", false):      # (for the weapon blows themselves)
 		return
 	var ends := t + float(a.get("channel", a.get("cast", 0.0)))
 	_swing_at = maxf(_swing_at, ends + stats.swing_time)
@@ -1934,6 +1948,16 @@ func _execute(a: Dictionary) -> void:
 			_raise_shield("lightning_shield", {})
 			model.anim.play_shot("release")
 			Audio.sfx("arcane_zap", -4.0, 0.8)
+		"windfury_weapon":
+			_enchant_weapons("windfury_weapon", {})
+			model.anim.play_shot("release")
+			WhirlFx.gust(self, true)
+			Audio.sfx("whirl_gust", -3.0)
+		"flametongue_weapon":
+			_enchant_weapons("flametongue_weapon", {"spell": FLAMETONGUE_SPELL})
+			model.anim.play_shot("release")
+			SpellFx.impact(_weapon_tip(), "Fire", 0.8)
+			Audio.sfx("fire_crackle1", -2.0)
 		"multishot":
 			# Multishot (level 3): three arrows at once, at the target and the two enemies nearest
 			# it (within MULTISHOT_REACH of it, in range and sight of the hunter).
@@ -2853,13 +2877,16 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 	e.engage()
 	stats.mark_combat()
 	var auto := stats.auto_hit                  # an auto-attack swing (white numbers) or an ability
+	var fury := _fury_blow                      # Windfury's own extra attack
 	var swung := Combatant.now()
 	get_tree().create_timer(CharAnimator.impact(anim), false).timeout.connect(func():
 		# (A white swing begun before a Gouge or Sap on its target is held back: it broke the
 		# Gouge the moment it landed.)
 		if is_instance_valid(e) and not e.stats.dead and not stats.dead and not (auto and e.cc_at >= swung):
 			stats.auto_hit = auto
+			_fury_blow = fury
 			_melee_land(e, power, anim, extra, no_miss, extra_crit, element, on_hit, crit_dmg)
+			_fury_blow = false
 			stats.auto_hit = false)
 
 
@@ -2962,6 +2989,79 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		on_hit.call(e)
 	if stats.has_buff("lightning_shield") and not e.stats.dead and randf() < LIGHTNING_PROC:
 		_lightning_orb(e, "melee hit")
+	if stats.has_buff("windfury_weapon") and not _fury_blow and randf() < WINDFURY_CHANCE:
+		# (its own extra attack never brings another)
+		get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(_windfury.bind(anim == "offhand"))
+
+
+## The shaman's weapon enchants, ENCHANT_TIME s each, on both weapons (beside an orb's enchantment
+## of the weapon itself, whose look they cover). Windfury Weapon: WINDFURY_CHANCE of his melee
+## hits bring an extra attack with the weapon that struck. Flametongue Weapon: his spells
+## FLAMETONGUE_SPELL as strong, and FLAMETONGUE_CHANCE of the spells he casts at an enemy send a
+## fire bolt (its "power") after it.
+const ENCHANT_TIME := 20.0
+const WINDFURY_CHANCE := 0.2
+const FLAMETONGUE_SPELL := 1.1
+const FLAMETONGUE_CHANCE := 0.2
+const ENCHANT_LOOKS := {"windfury_weapon": "wind", "flametongue_weapon": "flame"}
+var _fury_blow := false             ## the blow being struck or landing is Windfury's extra one
+var _weapon_look := ""              ## the weapon enchant shown on the weapons now
+
+
+## Puts the weapon enchant `id` on. Only one at a time: any other ability marked "weapon_enchant"
+## ends (a new one needs only that mark, its ENCHANT_LOOKS entry and a call here).
+func _enchant_weapons(id: String, gives: Dictionary) -> void:
+	for o: Dictionary in abilities():
+		if o.get("weapon_enchant", false) and o.id != id:
+			stats.buffs.erase(o.id)
+	stats.add_buff(id, ENCHANT_TIME, gives)
+	_show_enchants()
+
+
+## The weapons' looks: the shaman's weapon enchant on both, else the main weapon's own.
+func _show_enchants(anew := false) -> void:
+	var look := ""
+	for id: String in ENCHANT_LOOKS:
+		if stats.has_buff(id):
+			look = ENCHANT_LOOKS[id]
+	if look == _weapon_look and not anew:
+		return
+	_weapon_look = look
+	model.set_enchant(look if look != "" else String(Items.shown(equipped).get("main", {}).get("enchant", "")), look)
+
+
+func _windfury(off: bool) -> void:
+	if stats.dead or target == null or not is_instance_valid(target) or target.stats.dead or stats.stunned() or not casting.is_empty() \
+			or (off and not _dual_wield()) or _target_distance() > _melee_reach(target) + 0.5:
+		return
+	World.float_text(World.text_point(target), "Windfury", Color(0.75, 0.95, 1.0), 28, target)
+	WhirlFx.gust(self, false)
+	Audio.sfx("whirl_gust", -10.0, randf_range(1.25, 1.4))
+	stats.auto_hit = true
+	_fury_blow = true
+	if off:
+		_melee_hit(Rules.swing_power(stats.swing_time) * OFFHAND, "offhand", Rules.weapon_mult(_off_damage) / maxf(stats.weapon_mult, 0.01))
+	else:
+		_melee_hit(Rules.swing_power(stats.swing_time), _next_attack, 1.0)
+		_next_attack = {"attack1": "attack2", "attack2": "attack3"}.get(_next_attack, "attack1")
+	_fury_blow = false
+	stats.auto_hit = false
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("WINDFURY extra attack, %s hand" % ("off" if off else "main"))      # test
+
+
+## A spell cast at an enemy (not a totem's bolt nor an orb's lightning) with Flametongue Weapon on.
+func _flametongue(e: Enemy) -> void:
+	if not stats.has_buff("flametongue_weapon") or e == null or e.stats.dead or randf() >= FLAMETONGUE_CHANCE:
+		return
+	Projectile.spell(_weapon_tip(), e, "Fire", func():
+		if is_instance_valid(e) and not e.stats.dead and not stats.dead:
+			var hp0 := e.stats.hp
+			_spell_hit(e, float(ability_by_id("flametongue_weapon").power), "Fire", false)
+			if OS.get_cmdline_user_args().has("--dmg-log"):
+				print("FLAMETONGUE bolt for %d" % (hp0 - e.stats.hp))      # test
+			, 0.7)
+	Audio.sfx("magic", -9.0, 1.15)
 
 
 ## Stormstrike's flash on whom it hits.
@@ -3292,7 +3392,7 @@ func _totem_process() -> void:
 				or _totems.any(func(n): return n.kind == name and not n.stats.dead):
 			continue
 		_totem_back.erase(name)
-		_totems.append(Totem.place(self, name, _totem_spot()))
+		_totems.append(Totem.place(self, name, _totem_spot(name)))
 		if OS.get_cmdline_user_args().has("--totem-log"):
 			print("TOTEMRISE %s at %.2f" % [name, Combatant.now()])      # test
 		rose = true
@@ -3301,13 +3401,20 @@ func _totem_process() -> void:
 
 
 ## A free spot within Totem.SPOT m: on the ground he stands on (a floor, a bridge), nothing
-## between, not in deep water, not on him or another totem.
-func _totem_spot() -> Vector3:
+## between, clear of walls and props, not in deep water, not on him or another totem; the fire totem
+## with his target in its sight. Hemmed in, nearer to him and to each other; at worst at his feet.
+func _totem_spot(totem := "") -> Vector3:
 	var space := get_world_3d().direct_space_state
-	var last := global_position - global_transform.basis.z * 1.5
-	for i in 30:
+	var last := global_position
+	var room := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.35
+	room.shape = ball
+	room.exclude = [get_rid()]
+	room.collision_mask = 1
+	for i in 40:
 		var a := randf() * TAU
-		var d := lerpf(1.3, Totem.SPOT, sqrt(randf()))
+		var d := lerpf(1.3 if i < 25 else 0.8, Totem.SPOT if i < 25 else 2.5, sqrt(randf()))
 		var at := global_position + Vector3(cos(a) * d, 0, sin(a) * d)
 		var down := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.6, 0), at - Vector3(0, 2.5, 0), 1, [get_rid()])
 		var hit := space.intersect_ray(down)
@@ -3317,15 +3424,21 @@ func _totem_spot() -> Vector3:
 		var from := global_position + Vector3(0, 1.0, 0)
 		var to := at + Vector3(0, 1.0, 0)
 		if World.dungeon:
-			if not World.dungeon.open_between(from, to):
+			if not World.dungeon.open_between(from, to) or not World.dungeon.can_stand(at):
 				continue
 		elif not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])).is_empty():
 			continue
-		last = at
+		room.transform.origin = at + Vector3(0, 0.65, 0)
+		if not space.intersect_shape(room, 1).is_empty():
+			continue
 		var water: float = World.zones.water_level(at.x, at.z) if World.zones and not World.dungeon else NAN
 		if not is_nan(water) and water > at.y + 0.6:
 			continue
-		if _totems.all(func(n): return n.global_position.distance_to(at) > 1.4):
+		last = at
+		if i < 30 and Totem.school(totem) == "fire" and is_instance_valid(target) and target is Enemy \
+				and not in_sight(at + Vector3(0, 0.3, 0), target):
+			continue
+		if _totems.all(func(n): return n.global_position.distance_to(at) > (1.4 if i < 25 else 0.8)):
 			return at
 	return last
 
@@ -3501,6 +3614,8 @@ func _combat_process(t: float) -> void:
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * WATER_REGEN)
 		if OS.get_cmdline_user_args().has("--dmg-log"):
 			print("SHIELD water beat at %.1f: mana %.1f" % [Combatant.now(), stats.mana])      # test
+	if _weapon_look != "":
+		_show_enchants()                 # (run out: the look goes)
 	if aura != "":
 		_keep_aura()
 	if stats.has_buff("seal_of_wisdom") and Combatant.now() >= _wisdom_tick_at:
@@ -4592,7 +4707,7 @@ func _physics_process(dt: float) -> void:
 	# In the air (a jump, on his wings over the water) the sprint goes on only while he keeps
 	# moving with the key held: over the water there is no floor, and stopped there he went on
 	# hovering on his wings till the stamina ran out instead of dropping into the water.
-	var sprint_key := Input.is_action_pressed("sprint") or auto_sprint
+	var sprint_key := Input.is_action_pressed("sprint") or auto_sprint or (autorun and autorun_sprint)
 	sprinting = (sprint_key and moving and can_sprint and is_on_floor()) or (sprinting and not is_on_floor() and stamina > 0.0 and moving and sprint_key)
 	if sprinting:
 		speed *= SPRINT_FACTOR
@@ -5125,6 +5240,7 @@ func _enchant_hit(e: Enemy, slot := "main") -> void:
 ## a lightning strike from the weapon (storm), Ignite (ember), Vampiric Touch (shadow) or an
 ## icicle (frost), in fixed amounts by the enchantment's level like the melee ones.
 func _cast_enchant(e: Enemy) -> void:
+	_flametongue(e)
 	var main: Dictionary = equipped.get("main", {})
 	var en := String(main.get("enchant", ""))
 	if en == "" or not Items.ENCHANTS.get(en, {}).get("cast", false) or e == null or e.stats.dead:
@@ -5825,13 +5941,12 @@ func _show_weapons() -> void:
 		model.equip_model("weapon", "")
 		model.set_two_handed(false)
 	model.equip_model("bow", "res://assets/weapons/bow.glb" if String(worn.get("ranged", {}).get("kind", "")) == "bow" else "")
-	model.set_enchant(String(main.get("enchant", "")))
 	var off_kind := String(worn.get("off", {}).get("kind", ""))
 	model.equip_model("shield", CLASS_WEAPONS.get(cls, {}).get("shield", "res://assets/weapons/shield.glb") if off_kind == "shield" else "")
 	var off_like := String(Items.OFFHANDS[off_kind].like) if off_kind in Items.OFF_WEAPONS else ""
 	var off_model: String = CLASS_WEAPONS.get(cls, {}).get(off_like, WEAPON_MODELS[off_like]) if off_like != "" else ""
-	# (the off hand's look like the main hand's, a little smaller)
-	model.equip_model("offhand", off_model, null, float(WEAPON_SIZE.get(off_like, 1.0)) * (1.0 if off_like == "dagger" else OFF_SIZE))
+	model.equip_model("offhand", off_model, null, float(WEAPON_SIZE.get(off_like, 1.0)) * (1.0 if off_like == "dagger" else OFF_SIZE))     # (like the main hand's, a little smaller)
+	_show_enchants(true)
 	if model.mh != "":
 		model.set_dress(mh_dress(cls, worn))      # the MakeHuman body: its own gear
 		return
