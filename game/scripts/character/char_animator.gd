@@ -10,7 +10,7 @@ extends RefCounted
 const UPPER := ["Spine", "Chest", "UpperChest", "Neck", "Head",
 	"LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
-const LOOPING := ["idle", "walk", "run", "ready", "cast_loop", "hold2h", "swim", "tread"]
+const LOOPING := ["idle", "walk", "run", "ready", "cast_loop", "hold2h", "swim", "tread", "rain_dance"]
 const ARMS := ["LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
 ## Ground speed (m/s) each locomotion clip covers at playback rate 1, so feet don't slide:
@@ -42,6 +42,7 @@ func _init(body: Node3D) -> void:
 	var skel: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
 	var lib := ap.get_animation_library("")
 	SwimClips.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
+	DanceClip.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	for n in lib.get_animation_list():
 		_has[String(n)] = true
 	for n in lib.get_animation_list():
@@ -117,6 +118,7 @@ func _init(body: Node3D) -> void:
 	# under the one-shots so the release plays over it.
 	if lib.has_animation("cast_loop"):
 		var ca := AnimationNodeAnimation.new()
+		_cast_node = ca
 		ca.animation = "cast_loop"
 		bt.add_node("cast_loop", ca)
 		bt.add_node("cast_mix", AnimationNodeBlend2.new())
@@ -178,12 +180,16 @@ static func _pose_of(src: Animation, frac: float) -> Animation:
 
 var _whirl := 0.0
 var _cast := 0.0
+var _cast_node: AnimationNodeAnimation
 
 
 ## Casting a spell: the channelling loop fades in (0.15 s) and out again (call every frame).
-func set_cast(on: bool, dt: float) -> void:
+## `clip`: another loop in its place (the shaman's rain_dance).
+func set_cast(on: bool, dt: float, clip := "cast_loop") -> void:
 	if not _has.get("cast_loop", false):
 		return
+	if on and _has.get(clip, false) and _cast_node.animation != StringName(clip):
+		_cast_node.animation = clip
 	var goal := 1.0 if on else 0.0
 	if _cast == goal:
 		return

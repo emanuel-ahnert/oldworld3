@@ -75,10 +75,11 @@ const TEXT := {
 	"rogue:Vanish": "Usable in combat, even stunned: you vanish into the shadows. Every debuff on you is gone (poisons, bleeds, curses, stuns, roots, slows), the enemies lose you and go back, the fight ends, and you are in stealth",
 	"rogue:Sap": "Only in stealth, and you stay hidden: the target is knocked out for 25 s without noticing you (no fight starts). Any damage wakes it",
 	"shaman:Chain Lightning": "Cast 2.0 s, 30 m: lightning hits the target and jumps to up to 2 more enemies within 10 m of it, Air damage (power 45{spell:45:Air}) each",
-	"shaman:Flame Shock": "Instant, 25 m: Fire damage (power 25{spell:25:Fire}) and a burn, 4% of the target's max health every 3 s for 24 s (32% in all)",
-	"shaman:Frost Shock": "Instant, 25 m: Ice damage (power 45{spell:45:Ice}) and the target is slowed by 50% for 8 s",
+	"shaman:Flame Shock": "Instant, 25 m: Fire damage (power 25{spell:25:Fire}) and a burn, 4% of the target's max health every 3 s for 24 s (32% in all). It puts all shocks on cooldown for 6 s",
+	"shaman:Frost Shock": "Instant, 25 m: Ice damage (power 40{spell:40:Ice}) and the target is slowed by 60% for 8 s. It puts all shocks on cooldown for 8 s",
 	"shaman:Healing Wave": "Cast 2.0 s: heals 25% of your max health{hp:0.25}",
-	"shaman:Stone Shock": "Instant, 25 m: Nature damage (power 40{spell:40:Nature}) and the target is silenced: no special abilities for 4 s",
+	"shaman:Rain Dance": "Out of combat, no mana, no cooldown: you dance for up to 10 s and call a dark cloud with rain over the land 40 m round you, restoring 10% of your max health{hp:0.1} and 20% of your max mana every second. Moving, a stun or a fight ends it",
+	"shaman:Stone Shock": "Instant, 25 m: Nature damage (power 40{spell:40:Nature}) and the target is silenced: no special abilities for 4 s. It puts all shocks on cooldown for 12 s",
 	"shaman:Storm Bolt": "Cast 1.6 s, 30 m, no mana: an Air bolt (power 45{spell:45:Air})",
 	"warlock:Curse of Weakness": "Instant, 30 m: the target's Attack −25% for 30 s. Only one of your curses can be on a target at a time: a new one replaces the other",
 	"warlock:Curse of Exhaustion": "Instant, 30 m: the target moves 50% slower for 8 s. Only one of your curses can be on a target at a time: a new one replaces the other",
@@ -103,6 +104,9 @@ const TEXT := {
 	"warrior:Whirlwind": "Spin with the blade out: power 40{phys:40} to every enemy within 4 m once a second, 10 rage a second (the first on use) until rage runs out or you press it again. Every kill (by any attack) takes 5 s off its cooldown. You can move and can't be dazed; no other abilities but Battle Horn, no auto-attack meanwhile",
 }
 
+## What all the shaman's totems share (Totem).
+const TOTEM_NOTE := " It rises by itself near you when a fight starts and stands until the fight ends. It has 10% of your health{hp:0.1}; destroyed, it rises again after 5 s. Only one totem of each school (earth, air, fire, water) at a time."
+
 ## class -> [[level, name, text]]
 const PASSIVES := {
 	"warrior": [[4, "Juggernaut", "Charge has no cooldown and works in combat (no rage from it there); 1 rage per second while fighting, and every kill gives you 15 rage"], [9, "Master of Arms", "+15% critical strike chance, and another 2% for each level the enemy is below you. Each of your auto-attacks has a 10% chance of an extra attack right after it."], [12, "Sudden Death", "Any hit on a target already below 20% of its health kills it at once (champions and bosses: below 10%); your hits also have a chance to deal a share of the target's max health on top: against ordinary enemies 30% of your hits deal 30%, against elites, champions and bosses 10% deal 10%."], [16, "Rampage", "Each of your attacks has a 35% chance to strike another enemy nearby as well; every kill makes Charge ready again and strikes the nearest other enemy at once; critical strikes give twice as much rage."]],
@@ -110,7 +114,13 @@ const PASSIVES := {
 		[12, "Firestarter", "Every enemy a fire spell hits is set alight (Ignite's burn)."],
 		[14, "Arcane Domination", "All the damage you deal is 10% higher, and every killing blow lengthens Arcane Power by 5 s. In a fight, a 10% chance every second that a bolt of arcane lightning leaps from you into an enemy fighting you within 15 m: Arcane damage (power 60{spell:60:Arcane}), no mana."]],
 	"warlock": [[6, "Plaguebringer", "When an enemy dies with your Wither or Siphon Life on it, each spreads to up to 2 enemies near it, at full duration."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s (not one that carries your Curse of Exhaustion: one curse at a time)."], [12, "Imp Swarm", "In combat an imp comes to your side every 5 s (at most 3 at a time, each for up to 20 s). It follows you and throws Hex Bolts at the enemies fighting you; they may turn on it, but bosses never do."], [14, "Apocalypse", "When a fight starts, Hellfire Rain comes down on the nearest enemy in it, with no cast and no mana (if Hellfire Rain is ready); as long as the fight lasts, each rain ending brings the next one down on the enemy nearest then."], [16, "Soulreaper", "Every killing blow gives back 5% of your health and +15% damage for 10 s. Your Shadow Bolt also puts Wither on its target."]],
-	"shaman": [[4, "Totems", "Entering combat places a Wrath Totem and a Healing Stream Totem for 30 s. Within 20 m of them your Magic is +25% and you heal 4% of your max health{hp:0.04} every 3 s."]],
+	"shaman": [[2, "Grace of Air Totem", "Air totem: your melee attacks are 25% faster while it stands." + TOTEM_NOTE],
+		[2, "Wrath of Air Totem", "Air totem: your spells deal 20% more damage while it stands." + TOTEM_NOTE],
+		[2, "Mana Spring Totem", "Water totem: gives you 2% of your max mana every 2 s." + TOTEM_NOTE],
+		[2, "Healing Stream Totem", "Water totem: heals you for 2% of your max health{hp:0.02} every 2 s." + TOTEM_NOTE],
+		[4, "Strength of Earth Totem", "Earth totem: your melee damage is 20% higher while it stands." + TOTEM_NOTE],
+		[4, "Earthbind Totem", "Earth totem: enemies within 20 m of it move 50% slower and attack 20% slower." + TOTEM_NOTE],
+		[6, "Flame Totem", "Fire totem: hurls a fire bolt at an enemy fighting you every 2 s (power 30{spell:30:Fire})." + TOTEM_NOTE]],
 	"rogue": [[2, "Combat Specialization", "When an enemy dodges your attack you gain 20 energy; a kill gives 40. Your auto-attacks are 15% faster."], [6, "Master of Subtlety", "In stealth you move at 120% speed instead of 70%, and Stealth has no cooldown. Sap costs no energy. Each killing blow takes 10 s off Vanish's cooldown. Breaking stealth gives +30% damage for 5 s."], [10, "Cheat Death", "Once every 2 minutes, a lethal hit leaves 10% health instead and removes all your debuffs (poisons, bleeds, curses, stuns, roots, slows); then you dodge every attack for 3 s."],
 		[8, "Prey on the Weak", "+5% critical hit chance for each level above the enemy, up to 100%."],
 		[12, "Killing Spree", "Killing an enemy fills your energy, gives back 5% of your health and gives you +50% speed and +30% damage for 5 s."],
@@ -142,6 +152,8 @@ const PERKS := {
 	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Steady Shot, Aimed Shot, Venom Arrow, Multishot, Volley) slows its target by 60% for 4 s. More arrows add 4 s each to the time left, up to 12 s; the slow stays at 60%."], [5, "Thrill of the Hunt", "Getting hit by a melee attack makes you move 40% faster for 15 s, and sprinting uses only 20% of the stamina meanwhile. Every kill gives back 15% of your max mana."]],
 	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
 	"priest": [[2, "Calm Mind", "Out of combat your mana comes back 100% faster."], [4, "Levitate", "Out of combat you move 30% faster; sprinting, you levitate a little above the ground and use up no stamina. A hit drops you to the ground."], [8, "Spirit Tap", "Killing an enemy that gives experience gives you 3% of your max mana at once and another 10% over the next 10 s."]],
+	"shaman": [[4, "Spirit Wolf", "Out of combat, sprinting turns you into a ghostly spirit wolf: you run 50% faster than in a normal sprint, and it uses 70% less stamina. You can't use abilities as a wolf. You turn back the moment you stop sprinting or a fight starts."],
+		[4, "Mental Strength", "You gain 50% of your Attack as Magic."]],
 }
 
 
@@ -199,8 +211,6 @@ const EFFECTS := {
 	"bull_rush": ["Bull Rush", "A Minotaur paws the ground, then charges along the marked way: whoever stands in it is thrown aside and stunned. Step out of the way; a column at its end leaves him dazed."],
 	"lamp_bound": ["Lamp-Bound", "An Efreet weakened by the lamps lit in his chamber: attack and defense lower for each."],
 	"sandstorm": ["Sandstorm", "Caught in an Anubite Warden's whirling sand: moves 40% slower and takes damage every second. Get out of it."],
-	"healing_stream": ["Healing Stream", "Heals 4% of max health{hp:0.04} every 3 s near the Healing Stream Totem."],
-	"wrath_totem": ["Wrath Totem", "Magic +25% near the totem."],
 	"berserk": ["Berserk", "Enraged: deals more damage."],
 	"howl": ["Howl", "The pack's howl: wolves nearby hit harder."],
 	"enrage": ["Enrage", "Your damage +25%."],
@@ -232,6 +242,9 @@ static func describe_aura(id: String, name: String, left: float, tick := 0) -> S
 				return "%s\n%s\n%s" % [a.name, small, fill(TEXT.get("%s:%s" % [c, a.name], ""))]
 	if EFFECTS.has(id):
 		return "%s\n%s\n%s" % [EFFECTS[id][0], small, fill(EFFECTS[id][1])]
+	for ps: Array in PASSIVES.shaman:
+		if Icons.id_of(ps[1]) == id:
+			return "%s\n%s\n%s" % [ps[1], small, fill(String(ps[2]).trim_suffix(TOTEM_NOTE))]      # (a standing totem)
 	return "%s\n%s" % [name, small]
 
 
@@ -262,7 +275,7 @@ static func fill(text: String) -> String:
 static func estimate(st: Combatant, spell: bool, power: float, element: String, mult := 1.0) -> Vector2i:
 	var aff := 1.5 if element in st.affinities else 1.0
 	if spell:
-		return Rules.damage_range(st.level, power, st.magic * st.buff_mult("magic"), Rules.grow(8.0, st.level), aff, st.buff_mult("damage") * mult)
+		return Rules.damage_range(st.level, power, st.magic * st.buff_mult("magic"), Rules.grow(8.0, st.level), aff, st.buff_mult("damage") * st.buff_mult("spell") * mult)
 	var lvl := 1 if st.weapon_damage >= 0.0 else st.level
 	if element == "Physical":
 		aff = st.affinity

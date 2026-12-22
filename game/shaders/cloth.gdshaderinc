@@ -3,7 +3,8 @@
 // it), COLOR.r = distance to the border (0..1 over 6 cm: hems, cuffs), COLOR.g =
 // how open the spot is (ambient occlusion against the body), COLOR.a = the
 // angle round the torso (0.5 the front middle). Hair brings its own (kind 2 below).
-// kind 0 cloth, 1 leather, 2 hair, 3 mail, 4 plate, 5 scale.
+// kind 0 cloth, 1 leather, 2 hair, 3 mail, 4 plate, 5 scale, 6 feathers, 7 beadwork, 8 buckskin
+// (and its fringe), 9 a breastplate of bone pipes.
 // (Hull pieces, boots, gauntlets and plate, have no UVs: their pattern stays plain.)
 // Bumps without tangents (some shells have none): the normal is tilted by the height's screen
 // derivatives (Mikkelsen's bump mapping).
@@ -101,7 +102,8 @@ void fragment() {
 		c *= mix(0.42, 1.2, smoothstep(0.0, 0.8, h)) * (0.72 + 0.56 * b.g) * (0.82 + 0.36 * b.b) * (0.86 + 0.28 * lock) * open;
 		c *= mix(vec3(1.0), vec3(1.12, 0.98, 0.86), b.g * h);
 		ROUGHNESS = 0.62;
-		SPECULAR = 0.12 + 0.2 * h * b.g;
+		// (Black hair shines less: it mirrored the sky and looked blue.)
+		SPECULAR = (0.12 + 0.2 * h * b.g) * mix(0.3, 1.0, smoothstep(0.03, 0.12, dot(tint.rgb, vec3(0.3, 0.5, 0.2))));
 		// (Each hair catches the light its own way.)
 		NORMAL = normalize(n + vec3(1.0, 0.0, 0.0) * (b.g - 0.5) * 0.7 + (b.b - 0.5) * 0.3 * vec3(0.0, 1.0, 0.0));
 	} else if (kind == 3) {
@@ -175,6 +177,121 @@ void fragment() {
 		METALLIC = 0.35;                       // (more: the sky's blue on every scale)
 		ROUGHNESS = 0.5;
 		NORMAL = bump(n, VERTEX, h - outline * 0.5, 0.2 * fade);
+	} else if (kind == 6) {
+		// Eagle feathers (tools/pipeline/mh_headdress.py, its UVs): white (tint) with dark tips
+		// (tint2), barbs slanting up from the quill, parted here and there; red cloth round the
+		// foot. Beside them the down at their feet and the ermine tails.
+		vec2 fuv = vec2(UV.x, 1.0 - UV.y);                   // (glTF's v runs the other way)
+		float part = floor(fuv.x);
+		float x = fract(fuv.x) * 2.0 - 1.0;
+		float v = fract(fuv.y);
+		float num = floor(fuv.y);
+		float ax = abs(x);
+		if (part < 0.5) {
+			float s = v * 62.0 - ax * 7.0;                     // along the barbs
+			float barb = mix(0.5, vnoise(vec2(s * 2.2, num * 7.0 + sign(x) * 2.0), 1e6), keep(vec2(s * 2.2, 0.0)));
+			float edge_n = vnoise(vec2(s * 0.55, num * 3.0 + sign(x)), 1e6);
+			// A split in the vane or two, on one side.
+			float at = 0.35 + 0.5 * hash(vec2(num, 3.0));
+			float split = step(0.0, x * (hash(vec2(num, 9.0)) - 0.5)) * step(0.62, ax) * (1.0 - step(0.045 * (ax - 0.5), abs(s / 62.0 - at + 0.06)));
+			if (v > 0.12 && (ax > 0.93 + 0.12 * edge_n || split > 0.5)) {
+				discard;
+			}
+			float tip = smoothstep(0.655, 0.70, v + 0.05 * (vnoise(vec2(x * 4.0, num * 5.0), 1e6) - 0.5) - 0.05 * ax);
+			c = mix(tint.rgb * (0.80 + 0.24 * barb), tint2.rgb * (0.7 + 0.6 * barb), tip);
+			c *= mix(1.0, 0.80, smoothstep(0.35, 0.0, v));
+			c *= mix(vec3(1.0), vec3(0.66, 0.62, 0.56), smoothstep(0.45, 1.0, ax));   // (its edge in the next one's shade)
+			float quill = 1.0 - smoothstep(0.035, 0.075, ax);
+			c = mix(c, mix(vec3(0.70, 0.62, 0.48), vec3(0.16, 0.10, 0.07), tip), quill * 0.8);
+			float wrap = 1.0 - step(0.125, v);
+			c = mix(c, vec3(0.42, 0.035, 0.03) * (0.75 + 0.35 * abs(sin(v * 260.0))), wrap);
+			NORMAL = n;                                        // (no relief: a quill is under a pixel, it glittered)
+		} else if (part < 1.5) {
+			float f = vnoise(vec2(x * 9.0 + num * 13.0, v * 5.0), 1e6) * 0.7 + 0.3 * vnoise(vec2(x * 23.0, v * 11.0 + num), 1e6);
+			if (f < 0.10 + 0.75 * max(ax * ax, v * v * 0.95)) {
+				discard;
+			}
+			c = tint.rgb * (0.86 + 0.2 * f);
+		} else {
+			float fur = vnoise(vec2(x * 7.0, v * 26.0 + num * 5.0), 1e6);
+			c = mix(tint.rgb * (0.78 + 0.28 * fur), vec3(0.03, 0.025, 0.02), smoothstep(0.80, 0.84, v + 0.03 * (fur - 0.5)));
+			c = mix(c, vec3(0.42, 0.035, 0.03), 1.0 - step(0.07, v));
+		}
+		ROUGHNESS = 0.75;
+		SPECULAR = 0.2;
+	} else if (kind == 7) {
+		// Beadwork: rows of round glass beads (UV in beads, 28 to a repeat): stepped triangles in
+		// tint2 and yellow on the ground (tint), white between, a dark row at both edges.
+		vec2 cell = floor(vec2(UV.x, 1.0 - UV.y));
+		vec2 f = fract(UV) - 0.5;
+		float k = keep(UV);
+		float px = abs(mod(cell.x, 14.0) - 6.5) - 0.5;             // 0..6 from a triangle's middle
+		float row = mod(cell.y, 14.0);
+		bool turned = mod(cell.x, 28.0) >= 14.0;
+		float up = turned ? 12.0 - row : row - 1.0;                  // 0 at the triangle's foot
+		c = tint.rgb;
+		if (up * 0.55 + px < 6.4) {
+			c = vec3(0.80, 0.77, 0.68);
+		}
+		if (up * 0.60 + px < 5.0) {
+			c = tint2.rgb;
+		}
+		if (up * 0.75 + px < 2.6) {
+			c = vec3(0.80, 0.50, 0.08);
+		}
+		if (row < 1.0 || row > 12.5) {
+			c = mod(cell.x, 4.0) < 2.0 ? vec3(0.80, 0.77, 0.68) : vec3(0.05, 0.05, 0.07);
+		}
+		float bead = clamp(1.0 - dot(f, f) * 3.4, 0.0, 1.0);
+		c *= mix(0.80, 0.35 + 0.75 * bead, k);
+		ROUGHNESS = 0.32;
+		SPECULAR = 0.5;
+		NORMAL = bump(n, VERTEX, sqrt(bead), 0.03 * k);
+	} else if (kind == 8) {
+		// Buckskin (tools/pipeline/mh_tribal.py): soft smoked hide, matte, a little uneven. Its
+		// fringe (UV.x >= 10, then in strands; UV.y root to tip): cut strips, each its own shade
+		// and length.
+		if (UV.x > 9.0) {
+			float s = UV.x + 0.35 * (vnoise(vec2(UV.x * 0.45, UV.y * 2.5), 1e6) - 0.5) * UV.y * 3.0;
+			float id = floor(s);
+			float x = abs(fract(s) - 0.5);
+			float k = keep(vec2(s, 0.0));
+			if (UV.y > 1.0 - 0.22 * hash(vec2(id, 4.0)) * k || (k > 0.05 && UV.y > 0.05 && x > mix(0.5, 0.34, k))) {
+				discard;
+			}
+			c *= mix(0.86, 0.70 + 0.42 * hash(vec2(id, 1.0)) - 0.5 * x, k);
+			c *= mix(0.72, 1.04, smoothstep(0.0, 0.25, UV.y));
+		} else {
+			vec2 gp = UV * 300.0;
+			float nap = mix(0.5, fbm(gp, 1e6), keep(gp));
+			float cloud = fbm(UV * 6.0 + 2.0, 1e6);
+			float fold = fbm(UV * vec2(13.0, 8.0) + 5.0, 1e6);
+			c *= (0.88 + 0.20 * nap) * (0.72 + 0.50 * cloud);
+			c = mix(c, c * vec3(1.10, 1.08, 1.05) + vec3(0.02), smoothstep(0.55, 0.8, fbm(UV * 17.0, 1e6)));      // worn pale here and there
+			c *= mix(vec3(1.0), vec3(0.94, 0.88, 0.80), smoothstep(0.5, 0.8, fold));
+			c *= mix(0.78, 1.0, smoothstep(0.0, 0.16, edge));
+			NORMAL = bump(n, VERTEX, fold * 1.2 + nap * 0.06, 0.07);
+		}
+		ROUGHNESS = 0.95;
+		SPECULAR = 0.12;
+	} else if (kind == 9) {
+		// Hair pipes: long beads of polished bone, darker at their bored ends; thongs with brass
+		// beads between them (a row to a pipe).
+		if (UV.x < 1.0) {
+			float e = min(UV.x, 1.0 - UV.x);
+			c = tint.rgb * (0.86 + 0.18 * vnoise(vec2(UV.x * 5.0 + floor(UV.y) * 9.0, floor(UV.y)), 1e6));
+			c *= mix(vec3(0.42, 0.32, 0.22), vec3(1.0), smoothstep(0.0, 0.09, e));
+			ROUGHNESS = 0.42;
+			SPECULAR = 0.4;
+		} else {
+			c = tint2.rgb;
+			vec2 q = vec2((UV.x - 1.5) * 1.05, fract(UV.y + 0.5) - 0.5);
+			float brass = (1.0 - smoothstep(0.30, 0.36, length(q))) * step(UV.y, 99.0);
+			c = mix(c, vec3(0.66, 0.45, 0.16) * (1.1 - 1.4 * length(q)), brass);
+			ROUGHNESS = mix(0.85, 0.35, brass);
+			METALLIC = 0.6 * brass;
+			SPECULAR = 0.3;
+		}
 	} else if (kind == 1) {
 		// Leather: tanned hide, not a smooth skin: a pebbled grain, darker creases, lighter worn
 		// patches, panels with stitched seams, darker at the edges; matte.
@@ -280,7 +397,7 @@ void fragment() {
 	}
 	c *= mix(0.55, 1.0, open);             // shut-in spots (armpits, inner arms) darker
 	if (!FRONT_FACING) {
-		c *= 0.5;                          // the inside of a sleeve or collar
+		c *= (kind == 6 || (kind == 8 && UV.x > 9.0)) ? 0.85 : 0.5;     // the inside of a sleeve or collar (feathers and fringe: just their back)
 	}
 	ALBEDO = c;
 #ifdef FADE

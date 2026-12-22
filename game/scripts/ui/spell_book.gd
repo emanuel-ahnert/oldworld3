@@ -381,6 +381,12 @@ func _select() -> void:
 			_status.text = "%s is learned at level %d." % [p[1], int(p[0])]
 			return
 		var pl := player.passive_loadout.duplicate()
+		for k in pl.size():
+			if not p[1] in pl and Totem.school(p[1]) != "" and Totem.school(pl[k]) == Totem.school(p[1]):
+				_status.text = "%s takes the place of %s: one %s totem at a time." % [p[1], pl[k], Totem.school(p[1])]
+				pl[k] = p[1]
+				player.set_passive_loadout(pl)
+				return
 		var pfree := pl.find("")
 		if not p[1] in pl and pfree >= 0:
 			pl[pfree] = p[1]

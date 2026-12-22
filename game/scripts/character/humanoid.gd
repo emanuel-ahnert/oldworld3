@@ -180,7 +180,12 @@ var _eye_mat: ShaderMaterial          ## the MakeHuman body's eyes (shaders/mh_e
 const SKIN_TEX := preload("res://assets/characters/mh/skin_detail.png")
 const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
 	# The class headgear (Player.CLASS_HEAD_LOOKS): helms as plate, the rest cloth and leather.
-	"gear/paladin_head": 4, "gear/priest_trim": 4, "gear/rogue_head": 1, "gear/warlock_horns": 1, "gear/shaman_band": 1}
+	"gear/paladin_head": 4, "gear/priest_trim": 4, "gear/rogue_head": 1, "gear/warlock_horns": 1, "gear/shaman_band": 1,
+	"gear/shaman_feathers": 6, "gear/shaman_brow": 7, "hair_ties": 1,
+	# The shaman's own gear (tools/pipeline/mh_tribal.py): buckskin, beadwork, bone, a cloth.
+	"gear/shaman_shirt": 8, "gear/shaman_leggings": 8, "gear/shaman_leg_fringe": 8, "gear/shaman_gauntlets": 8, "gear/shaman_moccasins": 8,
+	"gear/shaman_shirt_beads": 7, "gear/shaman_belt": 7, "gear/shaman_leg_beads": 7, "gear/shaman_cuffs": 7, "gear/shaman_moccasin_beads": 7,
+	"gear/shaman_breastplate": 9}
 
 
 ## The cloth shader's look for a part (its file name: "gear/plate_chest", "shirt").
@@ -220,6 +225,9 @@ func _build_mh(cfg: Dictionary) -> void:
 			_skin_mat.set_shader_parameter("tex", sm.albedo_texture)
 			_skin_mat.set_shader_parameter("detail", SKIN_TEX)
 			_skin_mat.set_shader_parameter("detail_debug", OS.get_cmdline_user_args().has("--skin-debug"))
+			if cfg.has("mh_face"):
+				_skin_mat.set_shader_parameter("tex", load(MH % mh + String(cfg.mh_face) + "_color.png"))
+				_skin_mat.set_shader_parameter("scatter", 0.1)
 			if cfg.has("mh_skin"):
 				_skin_mat.set_shader_parameter("pallor", cfg.mh_skin)
 				_skin_mat.set_shader_parameter("pale", 0.85)
@@ -234,6 +242,11 @@ func _build_mh(cfg: Dictionary) -> void:
 			_eye_mat.set_shader_parameter("void_eyes", bool(cfg.get("mh_void_eyes", false)))
 			me.surface_set_material(i, _eye_mat)
 	_mesh.mesh = me
+	if cfg.has("mh_face"):
+		# A face of his own (Player.FACES): the body's blend shape.
+		var bs := _mesh.find_blend_shape_by_name(StringName(String(cfg.mh_face)))
+		if bs >= 0:
+			_mesh.set_blend_shape_value(bs, 1.0)
 	_mesh.sorting_use_aabb_center = false       # (see-through: drawn before the parts, set_dress)
 	_skel.skeleton_updated.connect(_staff_update)     # (the staff's hold every frame: it never ran on these bodies)
 	set_dress(cfg.get("dress", {}))
@@ -279,7 +292,7 @@ func _arm_clear() -> ArmClear:
 
 
 const TOPS := ["shirt", "gear/cloth_chest", "gear/cloth_robe", "gear/leather_chest", "gear/leather_coat", "gear/mail_chest",
-	"gear/plate_chest", "gear/scale_chest"]
+	"gear/plate_chest", "gear/scale_chest", "gear/shaman_shirt"]
 
 
 func set_dress(dress: Dictionary) -> void:
@@ -1233,7 +1246,8 @@ var _stab: OffhandStab
 var _stab_tw: Tween
 
 
-func offhand_stab() -> void:
+## chop: an axe or a mace swung down from over the shoulder instead of a dagger's thrust.
+func offhand_stab(chop := false) -> void:
 	if _stab == null:
 		_stab = OffhandStab.new()
 		_stab.name = "OffhandStab"
@@ -1243,7 +1257,11 @@ func offhand_stab() -> void:
 	if _stab_tw:
 		_stab_tw.kill()
 	_stab_tw = create_tween()
+	_stab.chop = chop
+	_stab.swing = 0.0
 	_stab_tw.tween_property(_stab, "influence", 1.0, 0.12)
+	if chop:
+		_stab_tw.tween_property(_stab, "swing", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)      # (down as the blow lands: CharAnimator.impact)
 	_stab_tw.tween_property(_stab, "influence", 0.0, 0.25)
 
 

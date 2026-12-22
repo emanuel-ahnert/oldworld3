@@ -926,7 +926,7 @@ func _process(_dt: float) -> void:
 				own = 0.0                 # (one left: usable, no sweep for the next one)
 		var gcd := (player.gcd_until - t) if not a.id in Player.OFF_GCD else 0.0
 		var left := maxf(own, gcd)
-		var total := player.cooldown_of(a) if own >= gcd else player.gcd_len
+		var total := player.cooldown_running(a) if own >= gcd else player.gcd_len
 		var learned := s.level >= int(a.level)
 		sl.sweep.frac = clampf(left / maxf(total, 0.01), 0.0, 1.0) if left > 0.0 and learned else 0.0
 		sl.cd.text = ("%d" % ceili(left)) if left > 1.5 else ""

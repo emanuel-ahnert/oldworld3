@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bm3t3gtbpfarc"
-path="res://.godot/imported/hair_banded.glb-b8ad9d38cda41c11c1063c8f6202039e.scn"
+uid="uid://dd31bo3qlogmd"
+path="res://.godot/imported/shield_shaman.glb-bf9f5adb3d69b97dfb49665a1edd47c3.scn"
 
 [deps]
 
-source_file="res://assets/characters/mh/male/hair_banded.glb"
-dest_files=["res://.godot/imported/hair_banded.glb-b8ad9d38cda41c11c1063c8f6202039e.scn"]
+source_file="res://assets/weapons/shield_shaman.glb"
+dest_files=["res://.godot/imported/shield_shaman.glb-bf9f5adb3d69b97dfb49665a1edd47c3.scn"]
 
 [params]
 

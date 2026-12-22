@@ -14,6 +14,7 @@ uniform bool detail_debug = false;          // test (--skin-debug): the detail i
 uniform vec3 pallor : source_color = vec3(0.85, 0.83, 0.85);
 uniform float pale = 0.0;
 uniform float rough = 0.74;
+uniform float scatter = 0.35;               // light under the skin; darker skin less (a pale line along the jaw)
 uniform float fade_alpha = 1.0;
 // A spirit's own light (the djinn: Enemy._djinn_body): the skin glowing in its colour.
 uniform float glow = 0.0;
@@ -79,7 +80,7 @@ void fragment() {
 		NORMAL_MAP = normalize(vec3(slope, 1.0)) * 0.5 + 0.5;
 		NORMAL_MAP_DEPTH = 1.0;
 	}
-	SSS_STRENGTH = 0.35 * (1.0 - pale);
+	SSS_STRENGTH = scatter * (1.0 - pale);
 	EMISSION = ALBEDO * glow;
 	if (detail_debug) {
 		ALBEDO = vec3(d.r, d.g, fine);

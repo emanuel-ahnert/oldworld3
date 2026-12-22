@@ -838,7 +838,8 @@ func _class_heads() -> void:
 ## one after the other in one run, a picture of each from every angle in --heads-turns (degrees,
 ## 180 the face) as DIR/<class>_<distance>_<turn>.png. --heads-dists M,M: from each of these
 ## distances. --heads-folk male|female: as townsfolk (their hair).
-## --heads-band: in the shaman's headband, over the long wild hair.
+## --heads-chest KIND: with it, a chest piece of this armour type.
+## --heads-own [style]: in the class's own headgear (Items.CLASS_HEADS, CLASS_HEADS_TOO).
 func _heads_series(classes: PackedStringArray) -> void:
 	player.visible = false
 	for i in 40:
@@ -849,10 +850,14 @@ func _heads_series(classes: PackedStringArray) -> void:
 		var look := Player.look_of(c)
 		look.erase("helmet")
 		for part: String in (look.get("dress", {}) as Dictionary).keys():
-			if "head" in part or "mantle" in part or "horns" in part or "veil" in part or "trim" in part:
+			if "head" in part or "mantle" in part or "horns" in part or "veil" in part or "trim" in part or part in ["gear/shaman_band", "gear/shaman_brow", "gear/shaman_feathers"]:
 				look.dress.erase(part)
-		if args.has("heads-band"):
-			look.dress = {"shirt": Color(0.4, 0.3, 0.2), "hair_banded": Player.HEADS[c][0], "beard_full": Player.HEADS[c][2], "gear/shaman_band": Color(0.55, 0.16, 0.1)}
+		if args.has("heads-own"):
+			var kit := Items.starter_kit(c)
+			kit["head"] = {"name": "x", "slot": "head", "kind": Items.CLASS_ARMOR[c], "class": c, "ilvl": 1, "rarity": "common", "stats": {}, "style": str(args["heads-own"])}
+			if args.has("heads-chest"):          # (his own leggings under another armour's chest piece)
+				kit["chest"] = {"name": "x", "slot": "chest", "kind": str(args["heads-chest"]), "ilvl": 1, "rarity": "common", "stats": {}}
+			look.dress = Player.mh_dress(c, kit)
 		if args.has("heads-folk"):
 			look.mh = String(args["heads-folk"])
 			look.dress = {"hair": Color(0.35, 0.2, 0.1), "gear/cloth_robe": Color(0.3, 0.35, 0.3)}
@@ -1105,6 +1110,17 @@ func _apply_save(d: Dictionary) -> void:
 	player.bag = bag if bag is Array else []
 	var eq = d.get("equipped", {})
 	player.equipped = eq if eq is Dictionary else {}
+	for it: Variant in player.bag + player.equipped.values():
+		# (a class's own gear found while it was still of the class's armour type)
+		if it is Dictionary and it.has("class"):
+			it["kind"] = Items.CLASS_ARMOR[String(it["class"])]
+	if String(player.equipped.get("off", {}).get("slot", "off")) == "main":
+		player.equipped["off"] = Items.as_offhand(player.equipped.off)      # (a main-hand weapon held there for a while)
+	for slot: String in player.equipped.keys():
+		# (worn while the class could still use it, a shaman's mail or greataxe: into the bags)
+		if Items.problem(player.equipped[slot], player.cls, 999) != "":
+			player.bag.append(player.equipped[slot])
+			player.equipped.erase(slot)
 	# Tips seen; a save from before tips counts as seen them all (it's no new player).
 	var tips = d.get("tips", ["camp"])
 	for k in (tips if tips is Array else []):
@@ -1356,6 +1372,45 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_tree().quit()
 		elif not _menu.visible:
 			_menu.open()
+
+
+## Test (--class shaman --level 6 --fight KIND --totem-log): the passive slots' rule of one totem a
+## school, a second weapon put on, Mental Strength, then the fight: what the totems give (frame
+## 70 on, every 60), the damage with and without them (500 rolls), one destroyed (frame 190: back 5 s later).
+func _totem_test() -> void:
+	var st := player.stats
+	if _frame == 62:
+		print("TOTEMTEST slots at first %s" % [player.passive_loadout])
+		player.set_passive_loadout(["Grace of Air Totem", "Wrath of Air Totem", "Mana Spring Totem"])
+		print("TOTEMTEST two air totems asked for: %s" % [player.passive_loadout])
+		player.set_passive_loadout(Array(String(args.get("totems", "Grace of Air Totem,Strength of Earth Totem,Flame Totem")).split(",")))
+		player.equipped.erase("off")
+		for k: Array in [["main", "mace"], ["off", "offaxe"], ["main", "axe"], ["main", "mace"]]:      # (the last two only change the main hand)
+			player.bag.append(Items.make(k[0], st.level, "common", "shaman", RandomNumberGenerator.new(), false, k[1]))
+			player.equip(player.bag.size() - 1)
+		print("TOTEMTEST main %s, off %s, dual wield %s, bags %s" % [player.equipped.main.name, player.equipped.get("off", {}).get("name", "-"), player._dual_wield(), player.bag.map(func(i): return i.name)])
+		print("TOTEMTEST attack %.1f magic %.1f (%.1f without Mental Strength)" % [st.attack, st.magic, st.magic - st.attack * st.attack_to_magic])
+	if args.has("melee") and _frame > 64 and player.target:
+		player.auto_attacking = true                  # test: only the weapons
+	if _frame < 70 or _frame % 60 != 10:
+		return
+	var up := player._totems.filter(func(n): return is_instance_valid(n))
+	print("TOTEMTEST f%d t=%.1f combat %s totems %s buffs %s hp %d/%d mana %d swing %.2f (weapon %.2f)" % [_frame, Combatant.now(), st.in_combat(), up.map(func(n): return "%s %d" % [n.kind, n.stats.hp]), st.buffs.keys(), st.hp, st.max_hp, int(st.mana), player._swing(), st.swing_time])
+	var e := player.target
+	if e:
+		print("TOTEMTEST   target %s hp %d/%d move x%.2f attack speed x%.2f on %s" % [e.kind, e.stats.hp, e.stats.max_hp, e.stats.move_factor(), e.stats.buff_mult("attack_speed"), e.guard_foe])
+		if st.has_buff("wrath_of_air_totem"):
+			var keep: Dictionary = st.buffs.duplicate()
+			var sum := [0, 0]
+			for k in 2:
+				for i in 500:
+					sum[k] += int(st.roll_spell(e.stats, 45.0, "Air").amount)
+				st.buffs.erase("wrath_of_air_totem")
+			st.buffs = keep
+			print("TOTEMTEST   spell damage with the totem x%.2f" % [float(sum[0]) / sum[1]])
+	if _frame == 190 and not up.is_empty():
+		up[0].stats.take_damage(100000, false, e.stats if e else null)
+		print("TOTEMTEST destroyed %s: buffs %s" % [up[0].kind, st.buffs.keys()])
 
 
 func _process(_dt: float) -> void:
@@ -2786,6 +2841,12 @@ func _process(_dt: float) -> void:
 				if player.target:
 					var ts: Combatant = player.target.stats
 					print("CAST target %s: slow %s x%.2f for %.1f s, buffs %s" % [player.target.name, ts.slow_name, ts.slow_factor, ts.slow_until - Combatant.now(), ts.buffs.keys()])
+	if args.has("shock-log") and _frame >= 90 and _frame % 15 == 0:
+		print("SHOCKS t=%.1f %s" % [Combatant.now(), Player.SHOCKS.map(func(id): return "%s %.1f of %.0f '%s'" % [id, maxf(0.0, float(player.cooldowns.get(id, 0.0)) - Combatant.now()),
+			player.cooldown_running(player.ability_by_id(id)), player.ability_problem(player.ability_by_id(id), true)])])     # test
+	if args.has("combat-at") and _frame == int(args["combat-at"]):
+		player.stats.mark_combat()                    # test: a fight starting now (it ends Rain Dance)
+		print("COMBAT-AT f%d t=%.1f, casting %s" % [_frame, Combatant.now(), player.casting.get("a", {}).get("id", "-")])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
@@ -2793,6 +2854,8 @@ func _process(_dt: float) -> void:
 			and float(player.cooldowns.get(String(args["press-id"]), 0.0)) <= Combatant.now():
 		if args.has("no-mana"):
 			player.stats.mana = 0.0                      # test: out of mana first (Evocation)
+		if args.has("low-hp"):
+			player.stats.hp = maxi(1, player.stats.max_hp / 20)      # test: hurt first (Rain Dance)
 		if player.target == null and not _lineup_e.is_empty():
 			player.set_target(_lineup_e[0])              # test: the line-up's first as the target
 		player.loadout[0] = String(args["press-id"])     # test: this ability on key 1, pressed (until it goes)
@@ -3152,6 +3215,8 @@ func _process(_dt: float) -> void:
 		for i in 3:
 			player.stats.take_damage(40, false, ce.stats)
 		print("CHEAT DEATH: alive %s hp %d -> after 3 hits %d, dodging %s" % [not player.stats.dead, hp0, player.stats.hp, player.stats.has_buff("cheat_death")])
+	if args.has("totem-test") and player:
+		_totem_test()
 	if args.has("rupture-test") and player and _frame == 85 and not World.enemies.is_empty():
 		player.set_target(World.enemies.reduce(func(a, b): return a if a.global_position.distance_to(player.global_position) < b.global_position.distance_to(player.global_position) else b))
 	if args.has("rupture-test") and player and player.target:

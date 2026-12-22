@@ -21,7 +21,11 @@ import numpy as np
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 GLB, FLAT, SEX = Path(argv[0]), Path(argv[1]), argv[2]
-PNG = GLB.parent / "body_body_color.png"
+# A fourth argument: another skin for the same body, only as a texture (<name>_color.png beside the
+# glb, which stays as it is): its tone over the flat one's, stubble or not (Player.FACES).
+SKINS = {"native": {"tone": (0.86, 0.755, 0.655), "stubble": False}}
+SKIN = argv[3] if len(argv) > 3 else ""
+PNG = GLB.parent / (SKIN + "_color.png" if SKIN else "body_body_color.png")
 AO_SIZE = 1024
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -191,6 +195,8 @@ if SEX == "male":
     jaw = jaw * (1 - np.clip((pinker - np.median(pinker) - 0.004) / 0.01, 0, 1) * (side_d < 0.036))      # (not the lips)
     grain = 0.75 + 0.25 * vnoise(Pc / 0.003)
     s = jaw * grain
+    if SKIN and not SKINS[SKIN]["stubble"]:
+        jaw, s = jaw * 0, s * 0
     c = c * (1 - 0.21 * s[:, None] * np.array([1.0, 0.94, 0.82], dtype=np.float32))
 
 # The mottle: a few scales of light and dark, and of redder and yellower.
@@ -289,6 +295,9 @@ occ = np.clip(1 - ao[cov], 0, 1)
 occ = np.clip(occ * 1.3, 0, 1)
 c = c * (1 - 0.55 * occ[:, None] * np.array([0.78, 1.0, 1.08], dtype=np.float32))
 
+if SKIN:
+    c = c * np.array(SKINS[SKIN]["tone"], dtype=np.float32)
+    base = base * np.array(SKINS[SKIN]["tone"], dtype=np.float32)
 # A touch less saturated (the flat tone was orange in the warm sun).
 l = c @ np.array([0.3, 0.59, 0.11], dtype=np.float32)
 c = c * 0.92 + l[:, None] * 0.08
@@ -307,6 +316,9 @@ img.filepath_raw = str(PNG)
 img.file_format = "PNG"
 img.save()
 print("wrote", PNG)
+
+if SKIN:
+    raise SystemExit(0)
 
 # --- into the glb: its body_color image replaced ---------------------------------------------------
 data = GLB.read_bytes()

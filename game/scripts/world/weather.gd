@@ -172,7 +172,7 @@ func _particles(amount: int, life: float, extent: Vector3, size: float, color: C
 		pm.particle_flag_align_y = true          # (the quad's length along the flight)
 		quad.size = Vector2(size * 0.4, size * 9.0)
 		var sm := ShaderMaterial.new()
-		sm.shader = _streak_shader()
+		sm.shader = streak_shader()
 		sm.set_shader_parameter("tint", color)
 		sm.render_priority = 101                 # (over the overlay's air, not under it)
 		quad.material = sm
@@ -202,7 +202,7 @@ func _particles(amount: int, life: float, extent: Vector3, size: float, color: C
 
 
 ## A quad stood along the particle's flight (its Y), turned round that axis to face the camera.
-func _streak_shader() -> Shader:
+static func streak_shader() -> Shader:
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform;

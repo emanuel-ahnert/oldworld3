@@ -28,7 +28,7 @@ const ODDS := {"trash": [80, 18, 2, 0], "elite": [55, 35, 9, 1], "champion": [0,
 
 ## Armor types: a class wears its own and lighter ones.
 const ARMOR_RANK := {"cloth": 0, "leather": 1, "mail": 2, "plate": 3}
-const CLASS_ARMOR := {"warrior": "plate", "paladin": "plate", "hunter": "mail", "shaman": "mail",
+const CLASS_ARMOR := {"warrior": "plate", "paladin": "plate", "hunter": "mail", "shaman": "leather",
 	"rogue": "leather", "druid": "leather", "mage": "cloth", "warlock": "cloth", "priest": "cloth"}
 ## Defense and Resistance per point of budget by armor type (cloth protects against magic).
 const ARMOR_STATS := {"cloth": [0.5, 1.0], "leather": [0.8, 0.6], "mail": [0.95, 0.45], "plate": [1.15, 0.3]}
@@ -40,7 +40,7 @@ const ARMOR_NOUNS := {
 }
 ## What each class starts with, worn: plain common items (1 point of their stat) that are what
 ## the hero is seen wearing, the weapon in the hand, the casters' robe, the warrior's plate. They
-## are replaced as better ones drop. [slot, kind, name, stat]
+## are replaced as better ones drop. [slot, kind, name, stat, (the class's own gear, CLASS_HEADS and CLASS_GEAR: its style)]
 ## The armor pieces are the class's outfit: without them the hero is in the plain shirt, cloth
 ## trousers and shoes under it (Player._show_weapons, Humanoid.set_pick).
 const STARTER := {
@@ -65,9 +65,10 @@ const STARTER := {
 	"hunter": [["main", "axe", "Woodsman's Hatchet", "damage"], ["ranged", "bow", "Hunting Bow", "damage"],
 		["chest", "leather", "Ranger's Jerkin", "defense"], ["legs", "leather", "Ranger's Breeches", "defense"],
 		["hands", "leather", "Ranger's Gloves", "defense"], ["feet", "leather", "Ranger's Boots", "defense"]],
-	"shaman": [["main", "mace", "Tribal Mace", "damage"], ["off", "shield", "Hide Shield", "defense"],
-		["chest", "leather", "Hide Vest", "defense"], ["legs", "leather", "Hide Breeches", "defense"],
-		["hands", "leather", "Hide Gloves", "defense"], ["feet", "leather", "Hide Boots", "defense"]],
+	"shaman": [["main", "mace", "Stone War Club", "damage"], ["off", "shield", "Painted Shield", "defense"],
+		["head", "leather", "Feather Headdress", "defense", "headdress"],
+		["chest", "leather", "War Shirt", "defense", ""], ["legs", "leather", "Fringed Leggings", "defense", ""],
+		["hands", "leather", "Beaded Gauntlets", "defense", ""], ["feet", "leather", "Moccasins", "defense", ""]],
 	"druid": [["main", "staff", "Grove Staff", "magic"], ["chest", "cloth", "Grove Robe", "resistance"],
 		["legs", "cloth", "Grove Trousers", "resistance"], ["hands", "cloth", "Grove Handwraps", "resistance"],
 		["feet", "cloth", "Grove Sandals", "resistance"]],
@@ -92,9 +93,28 @@ static func starter_kit(cls: String) -> Dictionary:
 			if e[3] == "magic":
 				st["magic"] = 1
 		out[e[0]] = {"name": e[2], "slot": e[0], "kind": e[1], "ilvl": 1, "rarity": "common", "stats": st}
-		if e[1] == "leather" and CLASS_LEATHER.has(cls):
+		if e.size() > 4:
+			out[e[0]]["class"] = cls                     # the class's own gear from the start
+			if e[4] != "":
+				out[e[0]]["style"] = e[4]
+		elif e[1] == "leather" and CLASS_LEATHER.has(cls):
 			out[e[0]]["dye"] = CLASS_LEATHER[cls]          # the rogue starts in black
 	return out
+
+
+## A main-hand weapon in the off hand (an older save's shaman) made over into the off-hand
+## weapon of its type: same level, Damage and enchantment. {} for anything without one.
+static func as_offhand(item: Dictionary) -> Dictionary:
+	for k: String in OFF_WEAPONS:
+		if OFFHANDS[k].like == String(item.get("kind", "")):
+			var out := make("off", int(item.ilvl), String(item.rarity), "", RandomNumberGenerator.new(), false, k)
+			var stats: Dictionary = item.stats.duplicate()
+			if not stats.has("attack") and out.stats.has("attack"):
+				stats["attack"] = out.stats.attack
+			out = item.duplicate(true)
+			out.merge({"slot": "off", "kind": k, "stats": stats, "name": String(item.name).replace(WEAPONS[item.kind].noun, OFFHANDS[k].noun)}, true)
+			return out
+	return {}
 
 
 static func two_handed(kind: String) -> bool:
@@ -128,11 +148,11 @@ const MATERIALS := {
 
 ## Weapons: the classes that use them. Every weapon has Damage (weapon_damage_for, Rules
 ## WEAPON_*); caster weapons also Magic and some Mana. hands 2: two-handed (30% more damage, no
-## off-hand). Off-hand kinds: shield (Defense), orb (Magic), dagger (Attack).
+## off-hand). Off-hand kinds: shield (Defense), orb (Magic), the off-hand weapons (Attack).
 const WEAPONS := {
 	"greatsword": {"classes": ["warrior", "paladin", "hunter"], "stat": "attack", "noun": "Greatsword", "mat": "weapon", "hands": 2},
-	"greataxe": {"classes": ["warrior", "shaman", "hunter"], "stat": "attack", "noun": "Greataxe", "mat": "weapon", "hands": 2},
-	"maul": {"classes": ["warrior", "paladin", "shaman"], "stat": "attack", "noun": "Maul", "mat": "weapon", "hands": 2},
+	"greataxe": {"classes": ["warrior", "paladin"], "stat": "attack", "noun": "Greataxe", "mat": "weapon", "hands": 2},
+	"maul": {"classes": ["warrior", "paladin"], "stat": "attack", "noun": "Maul", "mat": "weapon", "hands": 2},
 	"sword": {"classes": ["warrior", "paladin", "rogue", "hunter"], "stat": "attack", "noun": "Sword", "mat": "weapon"},
 	"axe": {"classes": ["warrior", "paladin", "hunter", "shaman"], "stat": "attack", "noun": "Axe", "mat": "weapon"},
 	"mace": {"classes": ["warrior", "paladin", "priest", "shaman", "druid"], "stat": "attack", "noun": "Mace", "mat": "weapon"},
@@ -143,11 +163,15 @@ const WEAPONS := {
 const OFFHANDS := {
 	"shield": {"classes": ["warrior", "paladin", "shaman"], "stat": "defense", "noun": "Shield", "mat": "weapon"},
 	"orb": {"classes": ["mage", "warlock", "priest", "druid"], "stat": "magic", "noun": "Orb", "mat": "jewel"},
-	"offdagger": {"classes": ["rogue", "warrior", "hunter"], "stat": "attack", "noun": "Parrying Dagger", "mat": "weapon"},
+	"offdagger": {"classes": ["rogue", "warrior", "hunter"], "stat": "attack", "noun": "Parrying Dagger", "mat": "weapon", "like": "dagger"},
+	"offsword": {"classes": ["rogue", "warrior", "hunter"], "stat": "attack", "noun": "Short Sword", "mat": "weapon", "like": "sword"},
+	"offaxe": {"classes": ["warrior", "hunter", "shaman"], "stat": "attack", "noun": "Hand Axe", "mat": "weapon", "like": "axe"},
+	"offmace": {"classes": ["warrior", "shaman"], "stat": "attack", "noun": "Cudgel", "mat": "weapon", "like": "mace"},
 }
-## Off-hand weapons (dual wield): Damage like a main-hand dagger of their level and rarity (the
+## Off-hand weapons (dual wield), one for each one-handed type ("like" in OFFHANDS); they go in
+## the off hand only, main-hand weapons in the main hand only. Damage like a main-hand dagger of their level and rarity (the
 ## off hand's strikes), and half the usual off-hand Attack.
-const OFF_WEAPONS := ["offdagger"]
+const OFF_WEAPONS := ["offdagger", "offsword", "offaxe", "offmace"]
 ## Which main-hand kinds hit with Magic: casters' weapons put their budget into Magic.
 const CASTERS := ["mage", "warlock", "priest", "druid"]
 
@@ -285,8 +309,42 @@ const CLASS_HEADS := {
 	"warlock": "Horned Hood", "rogue": "Shadow Cowl", "hunter": "Ranger's Hood", "shaman": "Spirit Band",
 	"druid": "Grove Cowl",
 }
+## A second one of the class's own (item "style" -> its name), found as often as the first.
+const CLASS_HEADS_TOO := {"shaman": {"headdress": "Feather Headdress"}}
 const CLASS_HEAD_CHANCE := 0.35
 const CLASS_HEAD_TIERS := ["", "Fine ", "Exalted "]
+
+
+## Armour of the class's own besides the headgear (slot -> name), found, gambled for and worn by
+## it alone in the same way: the shaman's fringed buckskins and beadwork (Player.CLASS_GEAR_LOOKS).
+const CLASS_GEAR := {"shaman": {"chest": "War Shirt", "legs": "Fringed Leggings", "hands": "Beaded Gauntlets", "feet": "Moccasins"}}
+
+
+## The name of the class's own piece for a slot ("" none).
+static func class_piece(cls: String, slot: String) -> String:
+	return String(CLASS_HEADS.get(cls, "") if slot == "head" else CLASS_GEAR.get(cls, {}).get(slot, ""))
+
+
+## One of the class's own headgear at random: its style ("" the first, CLASS_HEADS).
+static func roll_class_head(cls: String, rng: RandomNumberGenerator) -> String:
+	var too: Dictionary = CLASS_HEADS_TOO.get(cls, {})
+	return "" if too.is_empty() or rng.randf() < 0.5 else String(too.keys()[rng.randi() % too.size()])
+
+
+static func class_head_name(cls: String, style: String) -> String:
+	return String(CLASS_HEADS_TOO.get(cls, {}).get(style, CLASS_HEADS.get(cls, "")))
+
+
+## Makes a piece of class headgear this style of it, its name with it.
+static func style_class_head(item: Dictionary, style: String) -> void:
+	if item.slot != "head":
+		return                         # (the other pieces of a class have one look)
+	var cls := String(item["class"])
+	item.name = String(item.name).replace(class_head_name(cls, String(item.get("style", ""))), class_head_name(cls, style))
+	if style == "":
+		item.erase("style")
+	else:
+		item["style"] = style
 
 
 ## Cloth headwear: mostly jelly bag caps (the rest hoods), each in its own colors: [cloth, hem]
@@ -450,7 +508,7 @@ static func dyeable(item: Dictionary) -> bool:
 	return String(item.get("slot", "")) in ARMOR_SLOTS and ARMOR_RANK.has(String(item.get("kind", "")))
 
 
-## The classes' own headgear dyes by what it is made of (a hunter's hood is cloth, though he
+## The classes' own gear dyes by what it is made of (a hunter's hood is cloth, though he
 ## wears it as mail); everything else by its armour type.
 const CLASS_HEAD_DYE := {"warrior": "plate", "paladin": "plate", "mage": "cloth", "priest": "cloth", "warlock": "cloth",
 	"rogue": "leather", "hunter": "cloth", "shaman": "leather", "druid": "cloth"}
@@ -656,6 +714,7 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 	var stats := {}
 	var kind := ""
 	var name := ""
+	var own := false                       # the class's own piece (class_piece)
 	var bonus_share := 0.0 if rarity == "common" else 0.45
 	var main_b := b * (1.0 - bonus_share)
 	match slot:
@@ -684,6 +743,8 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			if cls == "" or kinds.is_empty():
 				kinds = OFFHANDS.keys()
 			kind = kinds[rng.randi() % kinds.size()]
+			if "shield" in kinds and rng.randf() < 0.5:
+				kind = "shield"                # (half of them shields, however many weapons there are)
 			if OFFHANDS.has(want_kind):
 				kind = want_kind
 			var o: Dictionary = OFFHANDS[kind]
@@ -705,6 +766,11 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 				armor = ARMOR_RANK.keys()[rng.randi() % 4]
 			if ARMOR_RANK.has(want_kind):
 				armor = want_kind
+			# The class's own headgear or armour, some of the time it is of the class's armour type
+			# (found only: never at a merchant).
+			if cls != "" and not shop and armor == CLASS_ARMOR.get(cls, "") and class_piece(cls, slot) != "" \
+					and rng.randf() < CLASS_HEAD_CHANCE:
+				own = true
 			kind = armor
 			_add(stats, "defense", main_b * ARMOR_STATS[armor][0])
 			_add(stats, "resistance", main_b * ARMOR_STATS[armor][1])
@@ -720,15 +786,15 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			_add(stats, "crit", b * 0.3)
 		name += " " + suffix
 	var item := {"name": name, "slot": slot, "kind": kind, "ilvl": ilvl, "rarity": rarity, "stats": stats}
-	if slot == "head" and cls != "" and not shop and kind == CLASS_ARMOR.get(cls, "") and CLASS_HEADS.has(cls) \
-			and rng.randf() < CLASS_HEAD_CHANCE:
-		# The class's own headgear (found only: never at a merchant).
+	if own:
 		item["class"] = cls
 		var suffix_part := String(name).substr(String(name).find(" of ")) if " of " in name else ""
-		item.name = CLASS_HEAD_TIERS[tier] + String(CLASS_HEADS[cls]) + suffix_part
+		item.name = CLASS_HEAD_TIERS[tier] + class_piece(cls, slot) + suffix_part
 		if rng.randf() < 0.5:
 			var cds := dyes_for(dye_kind(item))
 			item["dye"] = String(cds[rng.randi() % cds.size()])        # (half of them in another colour)
+		if slot == "head":
+			style_class_head(item, roll_class_head(cls, rng))
 		return item
 	if slot == "head" and kind == "cloth":
 		item["style"] = "jellycap" if rng.randf() < 0.75 else "hood"
@@ -767,6 +833,12 @@ static func _add(stats: Dictionary, stat: String, points: float) -> void:
 	stats[stat] = int(stats.get(stat, 0)) + maxi(1, roundi(v))
 
 
+## Armour heavier than the class wears (CLASS_ARMOR).
+static func too_heavy(item: Dictionary, cls: String) -> bool:
+	var kind := String(item.get("kind", ""))
+	return ARMOR_RANK.has(kind) and int(ARMOR_RANK[kind]) > int(ARMOR_RANK[CLASS_ARMOR[cls]])
+
+
 ## Can this class use the item? Returns "" or the reason.
 static func problem(item: Dictionary, cls: String, level: int) -> String:
 	if item.slot == "potion" or item.slot == "orb" or item.slot == "quest":
@@ -776,7 +848,7 @@ static func problem(item: Dictionary, cls: String, level: int) -> String:
 	var kind: String = item.kind
 	if item.has("class") and String(item["class"]) != cls:
 		return "%s only" % String(item["class"]).capitalize()
-	if ARMOR_RANK.has(kind) and int(ARMOR_RANK[kind]) > int(ARMOR_RANK[CLASS_ARMOR[cls]]):
+	if too_heavy(item, cls):
 		return "%s can't wear %s" % [cls.capitalize(), kind]
 	if (item.slot == "main" or item.slot == "ranged") and WEAPONS.has(kind) and not (cls in WEAPONS[kind].classes):
 		return "%s can't use a %s" % [cls.capitalize(), kind]
@@ -836,11 +908,15 @@ static func class_has_slot(cls: String, slot: String) -> bool:
 
 ## A base item to gamble on: its plain name, slot, kind and level, nothing more known.
 static func gamble_base(slot: String, ilvl: int, cls: String, rng: RandomNumberGenerator) -> Dictionary:
-	if slot == "head" and CLASS_HEADS.has(cls) and CLASS_ARMOR.has(cls) and rng.randf() < 0.4:
-		# The class's own headgear, by name (a Pointed Hat for a mage): gambled for itself.
+	if class_piece(cls, slot) != "" and CLASS_ARMOR.has(cls) and rng.randf() < 0.4:
+		# The class's own headgear or armour, by name (a Pointed Hat for a mage): gambled for itself.
 		var tier := 0 if ilvl < 8 else (1 if ilvl < 16 else 2)
-		return {"name": CLASS_HEAD_TIERS[tier] + String(CLASS_HEADS[cls]), "slot": slot, "kind": CLASS_ARMOR[cls], "ilvl": ilvl,
-			"rarity": "common", "stats": {}, "gamble": true, "class_head": true}
+		var own := {"name": CLASS_HEAD_TIERS[tier] + class_piece(cls, slot), "slot": slot, "kind": CLASS_ARMOR[cls], "ilvl": ilvl,
+			"rarity": "common", "stats": {}, "gamble": true, "class_head": true, "class": cls}
+		if slot == "head":
+			style_class_head(own, roll_class_head(cls, rng))
+		own.erase("class")
+		return own
 	var it := make(slot, ilvl, "common", cls, rng, true)
 	var base := {"name": it.name, "slot": slot, "kind": it.kind, "ilvl": ilvl, "rarity": "common", "stats": {}, "gamble": true}
 	if it.has("style"):
@@ -870,7 +946,9 @@ static func gamble(base: Dictionary, cls: String, rng: RandomNumberGenerator) ->
 		it = make(String(base.slot), int(base.ilvl), rarity, cls, rng, false, String(base.kind))
 		if it.has("class") == want_class:
 			break
-	if base.slot == "chest" and base.has("style"):
+	if want_class and it.has("class"):
+		style_class_head(it, String(base.get("style", "")))      # (the one offered)
+	elif base.slot == "chest" and base.has("style"):
 		restyle(it, String(base.style))           # the cut gambled on
 		if base.style == "brigandine":
 			it["pattern"] = "studded"
@@ -915,7 +993,8 @@ static func slot_name(item: Dictionary) -> String:
 
 
 static func kind_name(item: Dictionary) -> String:
-	return String(item.get("kind", "")).replace("offdagger", "dagger").capitalize()
+	var kind := String(item.get("kind", ""))
+	return String(OFFHANDS[kind].like if kind in OFF_WEAPONS else kind).capitalize()
 
 
 ## Tooltip text: name, slot and kind, stats, level requirement, price.

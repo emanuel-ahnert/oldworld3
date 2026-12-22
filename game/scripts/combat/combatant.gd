@@ -29,6 +29,7 @@ var affinities: Array = ["Physical"] ## elements that get the 1.5x bonus
 var mana := 0.0
 var max_mana := 0.0
 var mana_mult := 1.0                 ## the max mana times this (Student of the Arcane: 1.5)
+var attack_to_magic := 0.0           ## this share of the Attack counts as Magic too (Mental Strength: 0.5)
 var damage_bonus := 1.0              ## all damage dealt times this, for good (Arcane Domination: 1.1)
 var crit_bonus := 0.0                ## + crit chance on every hit (Lone Wolf: 0.15 without a beast)
 var crit_dmg := 1.0                  ## crits deal this much more (set round a ranged roll: Master Marksman)
@@ -102,7 +103,7 @@ func recompute() -> void:
 		max_hp = test_hp                 # test (main.gd --hp): a hero who lasts a long fight
 	attack = Rules.grow(base.attack, level) + float(gear.get("attack", 0))
 	defense = Rules.grow(base.defense, level) + float(gear.get("defense", 0))
-	magic = Rules.grow(float(base.get("magic", 4.0)), level) + float(gear.get("magic", 0))
+	magic = Rules.grow(float(base.get("magic", 4.0)), level) + float(gear.get("magic", 0)) + attack * attack_to_magic
 	resistance = Rules.grow(float(base.get("resistance", base.defense * 0.7)), level) + float(gear.get("resistance", 0))
 	max_mana = float(base.get("mana", 0.0))      # mana doesn't grow with level (Oldworld2)
 	if max_mana > 0.0:
@@ -257,7 +258,7 @@ func auras() -> Array:
 		out.append({"name": stun_name, "id": "stunned", "left": stun_until - t, "debuff": true})
 	if t < root_until:
 		out.append({"name": root_name, "id": "rooted", "left": root_until - t, "debuff": true})
-	if t < slow_until:
+	if t < slow_until and not buffs.has(Icons.id_of(slow_name)):      # (Earthbind Totem: shown once, as its buff)
 		# A snare shows the icon of what put it on (Hamstring, Mind Flay, Concussive Shots...);
 		# a plain slow or a daze the generic one.
 		var sid := Icons.id_of(slow_name)
@@ -411,7 +412,7 @@ func roll_spell(target: Combatant, power: float, element: String, mult := 1.0) -
 	var em := Rules.element_mult(element, target.types)
 	if element == "Dark" and has_buff("shadowform"):
 		em = maxf(em, 1.0)           # Shadow Form: no resisting its shadow (undead, demons...)
-	var other: float = buff_mult("damage") * em * (buff_mult("dark") if element == "Dark" else 1.0) * mult
+	var other: float = buff_mult("damage") * buff_mult("spell") * em * (buff_mult("dark") if element == "Dark" else 1.0) * mult
 	var amount := Rules.damage(level, power, magic * buff_mult("magic"), target.resistance, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit, "mult": em}
 

@@ -2,20 +2,24 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://rwx5jfvjexrn"
-path="res://.godot/imported/healing_stream.png-a551a19916e892c72fc708beda786344.ctex"
+uid="uid://f2jynn80m7gl"
+path.s3tc="res://.godot/imported/totem_strength_of_earth_Image_0.png-babce70f734389a01068179d54b4ee50.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+generator_parameters={
+"md5": "f2e5db93ccc6f8aea265410716eaa2ac"
 }
 
 [deps]
 
-source_file="res://assets/ui/icons/healing_stream.png"
-dest_files=["res://.godot/imported/healing_stream.png-a551a19916e892c72fc708beda786344.ctex"]
+source_file="res://assets/props/totem_strength_of_earth_Image_0.png"
+dest_files=["res://.godot/imported/totem_strength_of_earth_Image_0.png-babce70f734389a01068179d54b4ee50.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -23,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

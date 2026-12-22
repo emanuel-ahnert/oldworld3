@@ -23,6 +23,7 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
+from mathutils.bvhtree import BVHTree  # noqa: E402
 from mathutils.kdtree import KDTree  # noqa: E402
 
 import common  # noqa: E402
@@ -185,7 +186,8 @@ def comb(p, n):
 def grow(name, dens_at, place, layers, thin, box, flow=None, uv_at=None, part=None, cell=0.0085):
     """One part: dens_at(p) where hair grows, place(p, n, d, h) -> the point of layer h (0..1) over
     the skin's p; hairs lie along flow(p, n) (their UVs fitted to it) or uv_at(p) gives the UVs;
-    part(h) -> (verts, tris, uvs) more hair of its own, on the head bone (a bun)."""
+    part(h) -> (verts, tris, uvs[, weights]) more hair of its own, on the head bone (a bun) or
+    with a {bone: weight} a point."""
     if ONLY and name not in ONLY:
         return
     ob = body.copy()
@@ -250,7 +252,7 @@ def grow(name, dens_at, place, layers, thin, box, flow=None, uv_at=None, part=No
     else:
         UV = [uv_at(p) for p in P]
 
-    verts, faces, col, uv2, own = [], [], [], [], []
+    verts, faces, col, uv2, own, own_w = [], [], [], [], [], []
     thick = [(Vector(place(tuple(p), n, d, 1.0)) - p).length for p, n, d in zip(P, N, D)]
     for k in range(layers - 1, -1, -1):                    # (the outermost first: what it covers isn't shaded)
         h = k / (layers - 1)
@@ -263,7 +265,8 @@ def grow(name, dens_at, place, layers, thin, box, flow=None, uv_at=None, part=No
         faces += [[i + o for i in t] for t in tris if k < 2 or max(thick[i] for i in t) > 0.004]
         if part:
             o = len(verts)
-            pv, pt, pu = part(h)
+            pv, pt, pu, *pw = part(h)
+            own_w += pw[0] if pw else [{"Head": 1.0}] * len(pv)
             own += range(o, o + len(pv))
             verts += [Vector(v) for v in pv]
             col += [(1.0, 1.0, h, thin)] * len(pv)
@@ -295,8 +298,10 @@ def grow(name, dens_at, place, layers, thin, box, flow=None, uv_at=None, part=No
         for g, x in w.items():
             if x > 1e-4:
                 ob.vertex_groups[g].add([i + per * k for k in range(layers)], x, "REPLACE")
-    if own:
-        ob.vertex_groups["Head"].add(own, 1.0, "REPLACE")
+    for i, w in zip(own, own_w):
+        for g, x in w.items():
+            if x > 1e-4:
+                ob.vertex_groups[g].add([i], x, "REPLACE")
     common.export_glb([rig, ob], OUT / f"{name}.glb", animations=False)
     print("HAIR", name, "%d verts a layer, %d layers, %d tris" % (per, layers, len(faces)))
     bpy.data.objects.remove(ob)
@@ -409,7 +414,7 @@ def tuft(p, size, seed=0.0):
     return wobble((p[0] + seed, p[1], p[2]), size)
 
 
-def hair(name, layers, thin, lift, slide=1.0, sides=0.8, nape=0.0, down=False, fall=False, limit=None, part=None, cell=0.0165):
+def hair(name, layers, thin, lift, slide=1.0, sides=0.8, nape=0.0, down=False, fall=False, limit=None, part=None, cell=0.0165, way_at=None):
     """lift(p): how far the hair stands off the head (m); slide: how far its tips lie on along the
     hairs (times lift); fall: at the front they lie forward onto the forehead, not back."""
     def dens_at(p, n):
@@ -418,7 +423,7 @@ def hair(name, layers, thin, lift, slide=1.0, sides=0.8, nape=0.0, down=False, f
 
     def place(p, n, d, h):
         l_ = lift(p) * (0.25 + 0.75 * d)
-        way = lie(p, n, sides)
+        way = way_at(p, n) if way_at else lie(p, n, sides)
         if fall:
             way = way * (1 - 2 * ss(-0.02, 0.05, MID_Y - 0.01 - p[1]) * (1 - 0.8 * ss(0.5, 0.95, abs(n.x))))
         q = Vector(p) + n * (0.0006 + l_ * h ** 0.8) + way * (l_ * slide * h ** 1.5)
@@ -436,7 +441,7 @@ def hair(name, layers, thin, lift, slide=1.0, sides=0.8, nape=0.0, down=False, f
             q += Vector((0.25 * p[0] / 0.08, 0.95, 0.25)) * (0.034 * low * h ** 0.22)
         return q
     grow(name, dens_at, place, layers, thin, lambda c: c.z > (NECK.z - LONG - 0.05 if down else NOSE[2] - 0.09) and abs(c.x) < 0.13 and (c.z > NOSE[2] - 0.07 or c.y > NECK.y - 0.03),
-         flow=lambda p, n: lie(p, n, sides), part=part, cell=cell)
+         flow=(lambda p, n: way_at(p, n) * (1 if p[0] >= 0 else -1)) if way_at else (lambda p, n: lie(p, n, sides)), part=part, cell=cell)     # (parted: the line across, one way on both sides)
 
 
 def bun(h):
@@ -470,11 +475,6 @@ else:
     hair("hair_swept", 11, 0.55, lambda p: 0.006 + 0.012 * top(p) + 0.012 * top(p) * fore(p) + 0.002 * tuft(p, 0.014), 0.9, sides=0.6)
     hair("hair_messy", 11, 0.85, lambda p: 0.009 + 0.012 * top(p) + 0.007 * tuft(p, 0.009), 1.0, sides=1.2, fall=True)
     hair("hair_wild", 13, 0.75, lambda p: 0.014 + 0.012 * top(p) + 0.006 * tuft(p, 0.010), 1.1, sides=1.1, nape=0.022)
-    # The same tied down by the shaman's headband (gear/shaman_band, 7 to 10 cm above the nose).
-    def tied(p):
-        z = p[2] - NOSE[2]
-        return 1 - ss(0.050, 0.064, z) * (1 - ss(0.108, 0.126, z))
-    hair("hair_banded", 13, 0.75, lambda p: 0.0045 + tied(p) * (0.0095 + 0.012 * top(p) + 0.006 * tuft(p, 0.010)), 1.0, sides=1.1, nape=0.022)
     hair("hair_long", 11, 0.5, lambda p: 0.009 + 0.006 * top(p) + 0.0015 * tuft(p, 0.014), 0.9, down=True)
     hair("hair_knot", 8, 0.35, lambda p: 0.006 + 0.003 * top(p), 0.8, sides=-0.1, part=bun)
 
@@ -483,3 +483,131 @@ else:
         return 1 - ss(0.013, 0.022, abs(p[0]) + 0.0015 * wobble(p, 0.01))
     hair("hair_mohawk", 14, 0.6, lambda p: 0.003 + crest(p) * (0.018 + 0.024 * top(p) + 0.004 * tuft(p, 0.008)), 0.75,
          limit=lambda p, d: d * crest(p), cell=0.012)
+
+    # The shaman's: long, parted in the middle, flat on the head (a band or a feather headdress
+    # goes round it) and drawn into two braids that hang from behind the ears down over the chest.
+    skin_tree = BVHTree.FromPolygons([Vector(v) for v in V], [tuple(p.vertices) for p in me.polygons])
+
+    def braid_line(sg):
+        """The braid's middle, from behind the ear down: in front of the shoulder, off the chest."""
+        pts = []
+        for k in range(61):
+            t = k / 60
+            z = NOSE[2] - 0.004 - 0.330 * t
+            x = 0.074 + 0.022 * ss(0, 0.45, t) - 0.006 * ss(0.5, 1, t)
+            y = 0.034 - 0.10 * ss(0.05, 0.42, t)
+            hit = skin_tree.ray_cast(Vector((x, -0.6, z)), Vector((0, 1, 0)))[0]
+            if hit is not None and z < NOSE[2] - 0.085:
+                y = min(y, hit.y - 0.036)                    # (room for a vest or mail)
+            pts.append([sg * x, y, z])
+        a_ = np.array(pts)
+        for _ in range(14):
+            a_[1:-1] = (a_[:-2] + 2 * a_[1:-1] + a_[2:]) / 4
+        return a_
+
+    def hang(z):
+        """A braid's weights at height z: it starts on the head and lies on the chest."""
+        up = ss(NOSE[2] - 0.13, NOSE[2] - 0.03, z)
+        neck = (1 - up) * ss(NOSE[2] - 0.20, NOSE[2] - 0.11, z)
+        return {"Head": up, "Neck": neck, "UpperChest": 1 - up - neck}
+
+    def sweep(line, radius, around, off=lambda t: (0.0, 0.0)):
+        """A tube along line, moved off(t) (sideways, forward) from it."""
+        vs, ts, us = [], [], []
+        m = len(line)
+        dl_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        for k in range(m):
+            d = Vector(line[min(k + 1, m - 1)] - line[max(k - 1, 0)]).normalized()
+            f = Vector((0, -1, 0))
+            f = (f - d * f.dot(d)).normalized()
+            sd = d.cross(f)
+            ox, oy = off(k / (m - 1))
+            c = Vector(line[k]) + sd * ox + f * oy
+            for j in range(around + 1):
+                a_ = 2 * math.pi * j / around
+                r = radius(k / (m - 1))
+                vs.append(c + (sd * math.cos(a_) + f * math.sin(a_)) * r)
+                us.append((j / around * 0.9 + 2.0, dl_[k] / (TILE * 2.4) + 2.0))
+        for k in range(m - 1):
+            for j in range(around):
+                q = k * (around + 1) + j
+                ts += [[q, q + 1, q + around + 1], [q + 1, q + around + 2, q + around + 1]]
+        return vs, ts, us
+
+    TIE = 0.90                                               # where the braid is bound, the tuft below
+
+    def braids(h):
+        vs, ts, us, ws = [], [], [], []
+        for sg in (1, -1):
+            line = braid_line(sg)
+            for s_ in range(3):
+                ph = 2 * math.pi * s_ / 3
+
+                def off(t, ph=ph):
+                    w = 0.0098 * ss(0.0, 0.07, t) * (1 - 0.25 * t) * (1 - ss(TIE - 0.05, TIE, t) * 0.75)
+                    q = t * 2 * math.pi * 5.0 + ph
+                    return (w * math.sin(q), 0.62 * w * math.sin(2 * q))
+                rad = lambda t: (0.0098 * (1 - 0.22 * t) * (1 - 0.38 * math.exp(-((t - TIE) / 0.02) ** 2)) * (1 - 0.65 * ss(0.94, 1.0, t))     # noqa: E731
+                                 + 0.0022 * h)
+                v_, t_, u_ = sweep(line, rad, 7, off)
+                o = len(vs)
+                vs += v_
+                us += u_
+                ws += [hang(q.z) for q in v_]
+                if h in (0.0, 1.0) or abs(h - 0.5) < 0.09:   # (three layers are enough on a braid)
+                    ts += [[i + o for i in q] for q in t_]
+        return vs, ts, us, ws
+
+    def parted(p, n):
+        """From the parting down over the ear to where the braid begins."""
+        sg = 1 if p[0] >= 0 else -1
+        side = Vector((sg * 0.080, 0.036, NOSE[2] - 0.012)) - Vector(p)
+        d = side.normalized() + Vector((sg * 1.2, 0, 0)) * ss(0.045, 0.0, abs(p[0]))
+        d -= n * d.dot(n)
+        return d.normalized() if d.length > 1e-4 else Vector((0, 0, -1))
+
+    def part_line(p, d):
+        return d * (1 - 0.92 * math.exp(-(p[0] / 0.0028) ** 2) * ss(NOSE[2] + 0.02, NOSE[2] + 0.09, p[2]))
+    hair("hair_braids", 7, 0.35, lambda p: 0.0062 * (1 - 0.6 * math.exp(-(p[0] / 0.007) ** 2)), 0.7,
+         limit=part_line, part=braids, cell=0.0125, way_at=parted)
+
+    def ties():
+        """Red cloth wound round the braids' ends: a part of its own (its colour), hidden with the hair."""
+        vs, ts, ws = [], [], []
+        for sg in (1, -1):
+            line = braid_line(sg)
+            k0 = int(60 * (TIE - 0.055))
+            v_, t_, _ = sweep(line[k0:int(60 * (TIE + 0.03)) + 1], lambda t: 0.0142 + 0.0012 * abs(math.sin(t * math.pi * 4)), 12)
+            o = len(vs)
+            vs += v_
+            ts += [[i + o for i in q] for q in t_]
+            ws += [hang(q.z) for q in v_]
+        return vs, ts, ws
+    if not ONLY or "hair_ties" in ONLY:
+        vs, ts, ws = ties()
+        m3 = bpy.data.meshes.new("hair_ties")
+        m3.from_pydata([body.matrix_world.inverted() @ v for v in vs], [], ts)
+        uv = m3.uv_layers.new(name="UVMap")
+        for lp in m3.loops:
+            q = vs[lp.vertex_index]
+            uv.data[lp.index].uv = (q.x * 3, q.z * 3)
+        at = m3.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+        for c in at.data:
+            c.color = (1, 1, 0.5, 0.5)
+        m3.color_attributes.active_color = at
+        for poly in m3.polygons:
+            poly.use_smooth = True
+        m3.materials.append(bpy.data.materials.new("hair_ties"))
+        ob = body.copy()
+        ob.data = m3
+        ob.name = "hair_ties"
+        bpy.context.scene.collection.objects.link(ob)
+        ob.vertex_groups.clear()
+        for vg in body.vertex_groups:
+            ob.vertex_groups.new(name=vg.name)
+        for i, w in enumerate(ws):
+            for g, x in w.items():
+                if x > 1e-4:
+                    ob.vertex_groups[g].add([i], x, "REPLACE")
+        common.export_glb([rig, ob], OUT / "hair_ties.glb", animations=False)
+        print("HAIR hair_ties", len(vs), "verts")

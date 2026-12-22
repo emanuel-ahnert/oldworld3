@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://xa112qv7xsp7"
-path="res://.godot/imported/totems.png-ba1ca1944e0e35bfcbe7f3bf488f0432.ctex"
+uid="uid://cpwcibo4xosum"
+path="res://.godot/imported/strength_of_earth_totem.png-f5f0b3b59f6712f049bf64c149fe37b1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/icons/totems.png"
-dest_files=["res://.godot/imported/totems.png-ba1ca1944e0e35bfcbe7f3bf488f0432.ctex"]
+source_file="res://assets/ui/icons/strength_of_earth_totem.png"
+dest_files=["res://.godot/imported/strength_of_earth_totem.png-f5f0b3b59f6712f049bf64c149fe37b1.ctex"]
 
 [params]
 

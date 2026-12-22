@@ -17,6 +17,8 @@ quad weights: wings=1 (with core: the wings rigid on the chest), limb_r=share (t
               only that near the leg), soft=share (a bone's region fading out over that much of
               the length, not ending at a hard line), neck2=1 / neck3=1 (the neck in two or
               three bones)
+hock=1: hind legs with a knee and a hock, walk and run made from the paws' paths (the wolves).
+straighten=1: a head and tail modelled turned to one side set straight first (the wolf).
 options: turn=deg (rotate first: the crab's claws pointed sideways), preview=<dir> (strips of
 every clip), blend=<path> (save the .blend).
 Writes <out>.json beside the glb: the walk and run speeds (m/s at playback rate 1).
@@ -116,6 +118,204 @@ def geodesic(members, sources):
     return dist[members]
 
 
+# --- straighten=1: a quad modelled looking to one side ---------------------------------------
+
+def smoothstep(x, lo, hi):
+    t = np.clip((x - lo) / (hi - lo), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def turned(P, pivot, axis, ang):
+    """P turned about the axis (0 X, 1 Y, 2 Z) through pivot by a per-point angle (radians)."""
+    i, j = (axis + 1) % 3, (axis + 2) % 3
+    c, s = np.cos(ang), np.sin(ang)
+    out, q = P.copy(), P - pivot
+    out[:, i] = pivot[i] + c * q[:, i] - s * q[:, j]
+    out[:, j] = pivot[j] + s * q[:, i] + c * q[:, j]
+    return out
+
+
+TAIL = None          # welded vertices of the tail, where straighten() told it from the leg
+# The wolf's tail lies against its left hind leg, grown together with it here and there. Between
+# them, by height: a point (x, y) on the dividing line and its slope (0: straight across).
+TAIL_CUT = np.array([[0.17, 0.200, 0.600, 1.7], [0.25, 0.200, 0.580, 1.7], [0.30, 0.162, 0.560, 1.7],
+                     [0.35, 0.160, 0.517, 0.0], [0.40, 0.160, 0.490, 0.0], [0.45, 0.160, 0.476, 0.0],
+                     [0.50, 0.160, 0.474, 0.0], [0.55, 0.160, 0.470, 0.0], [0.60, 0.160, 0.475, 0.0],
+                     [0.65, 0.160, 0.480, 0.0], [0.70, 0.160, 0.490, 0.0]])
+
+
+TAIL_UP = (60.0, 28.0)          # degrees it is raised at the root and again halfway
+
+
+def straighten():
+    """The generated wolf looks to its left and its tail hangs to the left, in every clip. The
+    head is turned back until it is its own mirror image (yaw and roll, the turn spread along
+    the neck), then set on the body's middle; the tail swung in behind the body from its root."""
+    global CO, WCO, LO, HI, H, LEN, WID, TAIL, E0, E1, WELD, NW
+    from mathutils.kdtree import KDTree
+    P = WCO.copy()
+    y0, L, top = LO[1], LEN, H
+    torso = P[(np.abs(P[:, 1] - (y0 + 0.55 * L)) < 0.12 * L) & (P[:, 2] > 0.4 * top)]
+    cx = 0.5 * (torso[:, 0].min() + torso[:, 0].max())
+    # How far along the neck (shoulders to head, forward and up): 0 at its root, 1 at the head.
+    root = np.array([cx, y0 + 0.36 * L, 0.60 * top])
+    d = np.array([0.0, -0.79, 0.61])
+    along = (P - root) @ d
+    front = P[:, 1] < y0 + 0.45 * L
+    w = np.where(front, smoothstep(along, 0.08 * L, 0.25 * L), 0.0)
+    head = P[w > 0.98]
+    pivot = np.array([cx, y0 + 0.20 * L, 0.78 * top])
+
+    def lopsided(yaw, roll):
+        q = turned(turned(head, pivot, 2, np.full(len(head), yaw)), pivot, 1, np.full(len(head), roll))
+        best = (1e9, 0.0)
+        tree = KDTree(len(q))
+        for i, v in enumerate(q):
+            tree.insert(v, i)
+        tree.balance()
+        mid = 0.5 * (np.quantile(q[:, 0], 0.02) + np.quantile(q[:, 0], 0.98))
+        for m in mid + np.linspace(-0.03, 0.03, 7) * L:
+            err = np.mean([min(tree.find((2 * m - v[0], v[1], v[2]))[2], 0.05 * L) for v in q[::3]])
+            best = min(best, (err, m))
+        return best
+    yaw = roll = 0.0
+    for step, n in ((8.0, 6), (2.0, 4), (0.5, 4)):
+        y_c, r_c = yaw, roll
+        tries = [(lopsided(math.radians(y_c + i * step), math.radians(r_c)), y_c + i * step) for i in range(-n, n + 1)]
+        yaw = min(tries)[1]
+        k = min(step, 2.0)
+        tries = [(lopsided(math.radians(yaw), math.radians(r_c + i * k)), r_c + i * k) for i in range(-n, n + 1)]
+        roll = min(tries)[1]
+    err, mid = lopsided(math.radians(yaw), math.radians(roll))
+    print(f"QUAD straighten head: yaw {yaw:.1f} roll {roll:.1f} aside {cx - mid:.3f} "
+          f"asymmetry {lopsided(0, 0)[0]:.4f} -> {err:.4f}")
+    P = turned(turned(P, pivot, 2, math.radians(yaw) * w), pivot, 1, math.radians(roll) * w)
+    P[:, 0] += (cx - mid) * w
+    # The tail, behind the cut (TAIL_CUT): it hangs straight to its root and leans from there on.
+    z = P[:, 2]
+    x0, yc, slope = (np.interp(z, TAIL_CUT[:, 0], TAIL_CUT[:, k]) for k in (1, 2, 3))
+    TAIL = (z > TAIL_CUT[0, 0]) & (z < TAIL_CUT[-1, 0]) & ((P[:, 1] - yc) + slope * (P[:, 0] - x0) > 0)
+    wt = np.where(TAIL, 1.0 - smoothstep(z, 0.56, 0.66), 0.0)
+    base = np.array([0.0, 0.53, 0.62])          # (its root, in the middle between the hips)
+    tip = P[TAIL & (z < 0.32)].mean(axis=0) - base
+    lean = math.atan2(tip[0], -tip[2])
+    P = turned(P, base, 1, lean * wt)
+    # Carried high, as the leader of a pack does: out from the root and on up along its length.
+    low_len = np.ptp(P[:, 1])                   # (the length everything is measured by: not the tail's)
+    up1, up2 = math.radians(TAIL_UP[0]), math.radians(TAIL_UP[1])
+    mid_ = TAIL & (np.abs(z - 0.46) < 0.03)
+    joint_ = P[mid_].mean(axis=0)[None, :]
+    P = turned(P, base, 0, np.where(TAIL, up1 * (1.0 - smoothstep(z, 0.54, 0.68)), 0.0))
+    P = turned(P, turned(joint_, base, 0, up1)[0], 0, np.where(TAIL, up2 * (1.0 - smoothstep(z, 0.38, 0.54)), 0.0))
+    # The webs that joined it to the hind leg go: they would be drawn out into sheets.
+    lone = TAIL & (WCO[:, 2] < 0.60)
+    other = ~TAIL & (WCO[:, 2] < 0.60)
+    webs = []
+    for poly in mesh_obj.data.polygons:
+        v = WELD[list(poly.vertices)]
+        if lone[v].any() and other[v].any():
+            webs.append(poly.index)
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(mesh_obj.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[k] for k in webs], context="FACES_ONLY")
+    cut = (lone[E0] & other[E1]) | (lone[E1] & other[E0])
+    for a_, b_ in zip(E0[cut], E1[cut]):
+        ADJ[a_] = [n for n in ADJ[a_] if n != b_]
+        ADJ[b_] = [n for n in ADJ[b_] if n != a_]
+    E0, E1 = E0[~cut], E1[~cut]
+    # The holes they leave on both sides closed: every open edge there gets a triangle to the
+    # middle of the hole at its height (one point per CAP of height, so a long slit isn't
+    # spanned by one fan). Open: used by one face only, counted on the welded surface.
+    CAP = 0.035
+    uses = {}
+    for f in bm.faces:
+        for lp in f.loops:
+            va, vb = lp.vert, lp.link_loop_next.vert
+            uses.setdefault(frozenset((WELD[va.index], WELD[vb.index])), []).append((va, vb, f))
+    old = {frozenset((WELD[x], WELD[y])) for k in webs
+           for x, y in mesh_obj.data.polygons[k].edge_keys}
+    rims = {}
+    for e in old:
+        if len(uses.get(e, [])) == 1:
+            va, vb, f = uses[e][0]
+            wa, wb = WELD[va.index], WELD[vb.index]
+            zm = 0.5 * (WCO[wa, 2] + WCO[wb, 2])
+            rims.setdefault((bool(TAIL[wa]), int(zm / CAP)), []).append((va, vb, f, wa, wb))
+    uv = bm.loops.layers.uv.active
+    nw, nv, more, n_caps = NW, len(bm.verts), [], 0
+    new_p, new_weld, new_tail = [], [], []
+    for (is_tail, _), rim in rims.items():
+        if len(rim) < 3:
+            continue
+        c = np.mean([P[wa] + P[wb] for *_, wa, wb in rim], axis=0) / 2
+        vc = bm.verts.new(c)
+        new_p.append(c)
+        new_weld.append(nw)
+        new_tail.append(is_tail)
+        ADJ.append([])
+        for va, vb, f, wa, wb in rim:
+            try:
+                g = bm.faces.new((vb, va, vc))
+            except ValueError:
+                continue
+            n_caps += 1
+            g.smooth, g.material_index = True, f.material_index
+            uva = next(lp[uv].uv.copy() for lp in f.loops if lp.vert == va)
+            uvb = next(lp[uv].uv.copy() for lp in f.loops if lp.vert == vb)
+            g.loops[0][uv].uv, g.loops[1][uv].uv, g.loops[2][uv].uv = uvb, uva, (uva + uvb) / 2
+            for q in (wa, wb):
+                if q not in ADJ[nw]:
+                    ADJ[nw].append(q)
+                    ADJ[q].append(nw)
+                    more.append((q, nw))
+        nw += 1
+    bm.verts.index_update()
+    bm.to_mesh(mesh_obj.data)
+    bm.free()
+    P = np.vstack([P, new_p])
+    WELD = np.concatenate([WELD, np.array(new_weld, int)])
+    TAIL = np.concatenate([TAIL, np.array(new_tail, bool)])
+    NW = nw
+    more = np.array(more)
+    E0, E1 = np.concatenate([E0, more[:, 0]]), np.concatenate([E1, more[:, 1]])
+    print(f"QUAD straighten tail: lean {math.degrees(lean):.1f} deg, {int(TAIL.sum())} vertices, {len(webs)} web faces cut, {n_caps} to close the holes")
+    # The spine onto the middle (it curved from the right at the chest to the left at the hips),
+    # and the feet evenly under it: from behind the wolf stood leaning to its right.
+    def middle(y):
+        ring = P[(np.abs(P[:, 1] - y) < 0.03 * L) & (P[:, 2] > 0.5 * top) & (np.arange(len(P)) < len(TAIL)) & ~TAIL]
+        return 0.5 * (ring[:, 0].min() + ring[:, 0].max())
+    ys = y0 + np.linspace(0.2, 0.9, 15) * L
+    mids = np.array([middle(y) for y in ys])
+    mids = np.convolve(np.pad(mids, 2, mode="edge"), np.ones(5) / 5, "valid")
+    P[:, 0] -= np.interp(P[:, 1], ys, mids)
+    ground = (P[:, 2] < 0.05 * top) & ~TAIL
+    half_y = y0 + 0.45 * L
+    for front_ in (True, False):
+        g_ = ground & ((P[:, 1] < half_y) == front_)
+        split = 0.5 * (P[g_, 0].min() + P[g_, 0].max())
+        for side in (1, -1):
+            f_ = g_ & ((P[:, 0] - split) * side > 0)
+            by = side * 0.105 * L - P[f_, 0].mean()
+            # (the dividing line goes over from between the feet to the body's middle, going up)
+            up_ = np.clip(P[:, 2] / (0.42 * top), 0, 1)
+            leg_ = ~TAIL & ((P[:, 1] < half_y) == front_) & ((P[:, 0] - split * (1 - up_)) * side > 0)
+            P[:, 0] += np.where(leg_, by * (1 - smoothstep(P[:, 2], 0.04 * top, 0.42 * top)), 0.0)
+            print(f"QUAD straighten foot {'F' if front_ else 'H'}{'L' if side > 0 else 'R'}: {by:+.3f} m")
+    print(f"QUAD straighten spine: {np.round(mids, 3).tolist()}")
+    WCO = P
+    CO = P[WELD]
+    mesh_obj.data.vertices.foreach_set("co", CO.ravel())
+    mesh_obj.data.update()
+    LO, HI = CO.min(axis=0), CO.max(axis=0)
+    H, LEN, WID = HI[2], low_len, HI[0] - LO[0]
+
+
+if OPT.get("straighten") == "1":
+    straighten()
+
+
 # --- skeleton and skin -----------------------------------------------------------------------
 
 def build_armature(bones):
@@ -145,7 +345,7 @@ def seg_dist(P, h, t):
     return np.linalg.norm(P - (h + s[:, None] * ab), axis=1)
 
 
-def skin(rig, bones, allowed, smooth=4, power=4.0, solid=None):
+def skin(rig, bones, allowed, smooth=4, power=4.0, solid=None, soft_bones=None):
     """Weights per welded vertex from the distance to each bone segment (only bones the vertex
     is allowed on), the 3 strongest kept, smoothed over the surface, then written as vertex
     groups with an Armature modifier."""
@@ -153,6 +353,14 @@ def skin(rig, bones, allowed, smooth=4, power=4.0, solid=None):
     D = np.stack([seg_dist(WCO, b[1], b[2]) for b in bones], axis=1)
     A = np.stack([allowed.get(n, np.ones(NW, bool)) for n in names], axis=1)
     fade = None
+    if soft_bones:
+        # (these bones alone fade out over soft_bones[name] meters past their region)
+        fade = A.astype(float)
+        for bi, n in enumerate(names):
+            if n in soft_bones and A[:, bi].any():
+                d = geodesic(np.arange(NW), np.nonzero(A[:, bi])[0])
+                fade[:, bi] = np.clip(1.0 - d / soft_bones[n], 0.0, 1.0)
+        A = fade > 0.0
     if "soft" in OPT:
         # soft=<share of the length>: a bone's region fades out over that far across the surface
         # instead of ending at a hard line (a bone at half weight on one vertex and none on the
@@ -509,8 +717,10 @@ def quad():
     hv = WCO[(WCO[:, 1] < ymin + 0.15 * LEN) & (WCO[:, 2] > 0.6 * zb)]
     hc = hv.mean(axis=0) if len(hv) else snout
     hbase = hc + (hc - snout) * 0.6
+    # (hock=1: the neck from between the shoulder blades, so it lifts and lowers the head)
+    neck0 = sp_f + np.array([0, 0.08 * LEN, 0.25 * (back_top(yf) - sp_f[2])]) if OPT.get("hock") == "1" else sp_f
     bones = [("Hips", sp_h, midp, None), ("Chest", midp, sp_f, "Hips"),
-             ("Neck", sp_f, hbase, "Chest"), ("Head", hbase, snout, "Neck")]
+             ("Neck", neck0, hbase, "Chest"), ("Head", hbase, snout, "Neck")]
     if OPT.get("neck2") == "1":
         # A long neck in two (neck2=1, the dragons'): bent in the middle it arcs down to bite in
         # front of its forelegs; one straight bone could only fold the head back under itself.
@@ -563,6 +773,8 @@ def quad():
         tm = (tb + tt) / 2
         bones += [("Tail1", tb, tm, "Hips"), ("Tail2", tm, tt, "Tail1")]
     leg_top = {}
+    joints, ankles = {}, {}
+    TAIL_FREE = lambda: ~TAIL if TAIL is not None else np.ones(NW, bool)
     for name in legs:
         top_z = zb + 0.3 * (back_top(yf if name[0] == "F" else yh) - zb)
         top = at(name, zb).copy()
@@ -571,7 +783,37 @@ def quad():
         foot = at(name, 0.04 * H).copy()
         foot[2] = 0.02 * H
         parent = "Chest" if name[0] == "F" else "Hips"
-        bones += [(name + "_up", top, knee, parent), (name + "_lo", knee, foot, name + "_up")]
+        if OPT.get("hock") == "1" and name[0] == "H":
+            # hock=1: a hind leg of three bones as a dog's: hip to knee (forward, at the belly's
+            # height), knee to hock (back), hock to paw. In two (hip to hock) it had no knee, and
+            # running it hooked its shins forward under the belly.
+            t = track[name]
+            low = t[(t[:, 2] > 0.14 * H) & (t[:, 2] < 0.3 * H)]
+            hock = low[np.argmax(low[:, 1])].copy()
+            sx = 1 if name[1] == "L" else -1
+            zk = 0.95 * zb
+            th = WCO[(np.abs(WCO[:, 2] - zk) < 0.03 * H) & ((WCO[:, 0] - cx) * sx > 0.03 * LEN)
+                     & (WCO[:, 1] > (yf + yh) / 2 + 0.02 * LEN) & (TAIL_FREE())]
+            th = th[np.abs(th[:, 1] - at(name, zk)[1]) < 0.16 * LEN]
+            stifle = np.array([np.median(th[:, 0]), np.quantile(th[:, 1], 0.1) + 0.04 * LEN, zk])
+            top = np.array([0.5 * (top[0] + stifle[0]), stifle[1] + 0.5 * (hock[1] - stifle[1]),
+                            zb + 0.5 * (back_top(yh) - zb)])
+            bones += [(name + "_up", top, stifle, parent), (name + "_sh", stifle, hock, name + "_up"),
+                      (name + "_lo", hock, foot, name + "_sh")]
+            joints[name] = (stifle, hock)
+            print(f"HOCK {name} hip {np.round(top, 2).tolist()} knee {np.round(stifle, 2).tolist()} "
+                  f"hock {np.round(hock, 2).tolist()} paw {np.round(foot, 2).tolist()}")
+        elif OPT.get("hock") == "1":
+            # The forepaw on a bone of its own, so it can stand flat under a leaning leg.
+            ankle = at(name, 0.09 * H).copy()
+            toes = WCO[(WCO[:, 2] < 0.05 * H) & (np.linalg.norm(WCO[:, :2] - foot[:2], axis=1) < 0.12 * LEN)]
+            tip_ = np.array([foot[0], np.quantile(toes[:, 1], 0.1), 0.02 * H])
+            ankle[1] = max(ankle[1], tip_[1] + 0.05 * LEN)
+            bones += [(name + "_up", top, knee, parent), (name + "_lo", knee, ankle, name + "_up"),
+                      (name + "_pw", ankle, tip_, name + "_lo")]
+            ankles[name] = ankle
+        else:
+            bones += [(name + "_up", top, knee, parent), (name + "_lo", knee, foot, name + "_up")]
         leg_top[name] = top
     wing = None
     if OPT.get("wings") == "1" and "core" in OPT:
@@ -598,7 +840,7 @@ def quad():
             print(f"WING{side} root {np.round(root, 2).tolist()} tip {np.round(tip, 2).tolist()}")
     rig = build_armature(bones)
     ROOT = "Hips"
-    FEET = [n + "_lo" for n in legs]
+    FEET = [n + ("_pw" if n in ankles else "_lo") for n in legs]
     FEET_Z = min(b[2][2] for b in bones if b[0] in FEET)
 
     # Leg bones only on their own quarter of the body, below the leg's top (plus a margin).
@@ -618,6 +860,24 @@ def quad():
             m &= near | (WCO[:, 2] < at(name, 0.5 * zb)[2])          # (the toes spread wider)
         allowed[name + "_up"] = m
         allowed[name + "_lo"] = m & (WCO[:, 2] < at(name, 0.5 * zb)[2] + 0.12 * H)
+        if name in ankles:
+            az = ankles[name][2]
+            allowed[name + "_pw"] = m & (WCO[:, 2] < az + 0.03 * H)
+            allowed[name + "_lo"] &= WCO[:, 2] > az - 0.03 * H
+        if name in joints:
+            stifle, hock = joints[name]
+            if TAIL is None:
+                # Fur or a tail hanging behind the leg, grown together with it, stays on the body.
+                rear = np.interp(WCO[:, 2], [hock[2], stifle[2], leg_top[name][2]],
+                                 [hock[1] + 0.045 * LEN, 0.5 * (stifle[1] + hock[1]) + 0.10 * LEN, hock[1] + 0.10 * LEN])
+                m = m & ((WCO[:, 1] < rear) | (WCO[:, 2] < hock[2]))
+            # (the thigh: not the belly in front of it, nor what lies between the legs)
+            hipz = leg_top[name][2]
+            fwd = stifle[1] - 0.05 * LEN + 0.12 * LEN * np.clip((WCO[:, 2] - stifle[2]) / (hipz - stifle[2]), 0, 1)
+            allowed[name + "_up"] = m & (WCO[:, 2] > hock[2] + 0.03 * H) & (WCO[:, 1] > fwd) \
+                & (np.abs(WCO[:, 0] - cx) > 0.02 * LEN) & (WCO[:, 2] < hipz)
+            allowed[name + "_sh"] = m & (WCO[:, 2] < stifle[2] + 0.06 * H) & (WCO[:, 2] > hock[2] - 0.05 * H)
+            allowed[name + "_lo"] = m & (WCO[:, 2] < hock[2] + 0.05 * H)
     allowed["Head"] = WCO[:, 1] < sp_f[1] - 0.02 * LEN
     if has_jaw:
         # The jaw: in front of the hinge and below the mouth line (rising a little toward the
@@ -655,6 +915,15 @@ def quad():
             low = WCO[:, 2] < back_top(yh) + 0.08 * H
             allowed["Tail1"] &= low
             allowed["Tail2"] &= low
+    if TAIL is not None:
+        for name in legs:
+            allowed[name + "_up"] = allowed[name + "_up"] & ~TAIL
+            allowed[name + "_lo"] = allowed[name + "_lo"] & ~TAIL
+            if name in joints:
+                allowed[name + "_sh"] = allowed[name + "_sh"] & ~TAIL
+        for n in ("Tail1", "Tail2"):
+            allowed[n] = allowed[n] & (TAIL | (WCO[:, 2] > 0.62))
+        allowed["Hips"] = ~TAIL | (WCO[:, 2] > 0.55)
     if wing is not None:
         wing_bones = ("Chest", "WingL1", "WingL2", "WingR1", "WingR2")
         for n in [b[0] for b in bones]:
@@ -673,7 +942,8 @@ def quad():
         for n in ("Neck", "Neck2", "Neck3"):
             if n in allowed:
                 allowed[n] &= WCO[:, 1] < sp_f[1] + 0.03 * LEN
-    W = skin(rig, bones, allowed, solid=(wing, wing_bones) if wing is not None else None)
+    W = skin(rig, bones, allowed, solid=(wing, wing_bones) if wing is not None else None,
+             smooth=10 if joints else 4, soft_bones={n + "_up": 0.09 * LEN for n in joints})
     global SKIN
     SKIN = (W, [b[0] for b in bones])
     if has_jaw:
@@ -755,6 +1025,139 @@ def quad_gait(rig, name, frames, amp, lift, phases, bob, has_tail, head=3.0, sta
     return stride / (frames / FPS * stance)
 
 
+def paw_gait(rig, name, frames, phases, stance, fore, hind, lift, push, flex, bob, dip, head, roll, sway, has_tail,
+             gather=0.3, beats=1, neck=0.0, face=0.0, tail=8.0):
+    """A gait made from the paws (hock=1: the wolves). Each paw's path is laid down first: on the
+    ground it travels straight back at the running speed, in the air it swings forward in an arc;
+    the joints follow from it (knee and wrist by IK, the hock's angle given over the step).
+    phases: where in the loop each paw comes down is 1 - phase. fore, hind: (reach ahead, reach
+    behind) of the shoulder and hip, shares of LEN. lift: (fore, hind) of the paw, shares of H.
+    push: degrees the hind foot tips up onto its toes as it pushes off. flex: the back rounding
+    (hind paws reaching under) and stretching, roundest at `gather`; dip: the body carried that
+    much lower than standing (bent legs reach further). neck: degrees the neck is carried below
+    its standing slope, face: the head's own tilt (+ nose down). head, tail: degrees the neck
+    dips and lifts (the head staying level on it, nodding a little) and the tail swings after
+    the back's bending."""
+    b = rig.data.bones
+    restq = {n: (Vector(b[n].head_local), Vector(b[n].tail_local)) for n in [x.name for x in b]}
+    ang = lambda v: math.atan2(v.z, v.y)
+    wrap = lambda a: (a + math.pi) % (2 * math.pi) - math.pi
+    toe = 0.07 * LEN
+
+    def two(root, target, l1, l2):
+        """Root, middle joint bent forward (-Y), target: the middle joint's place."""
+        d = target - root
+        dist = min(max(d.length, abs(l1 - l2) + 1e-4), 0.999 * (l1 + l2))
+        u = d.normalized()
+        k = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
+        h = math.sqrt(max(l1 * l1 - k * k, 0.0))
+        side = Vector((0, u.z, -u.y))                      # across the line, forward for a hanging leg
+        if side.y > 0:
+            side = -side
+        return root + u * k + side * h, root + u * dist
+
+    def curve(x, pts):
+        """Smooth periodic curve through (x, value) points (Catmull-Rom over the loop)."""
+        n = len(pts)
+        for i in range(n):
+            x0, v0 = pts[i]
+            x1, v1 = pts[(i + 1) % n]
+            if i == n - 1:
+                x1 += 1.0
+            xx = x if x >= pts[0][0] else x + 1.0
+            if x0 <= xx <= x1:
+                xm, vm = pts[i - 1]
+                xp, vp = pts[(i + 2) % n]
+                xm -= 1.0 if i == 0 else 0.0
+                xp += 1.0 if i + 2 >= n else 0.0
+                xp += 1.0 if xp <= x1 else 0.0
+                h = x1 - x0
+                m0, m1 = (v1 - vm) / (x1 - xm) * h, (vp - v0) / (xp - x0) * h
+                s = (xx - x0) / h
+                return ((2 * s**3 - 3 * s**2 + 1) * v0 + (s**3 - 2 * s**2 + s) * m0
+                        + (-2 * s**3 + 3 * s**2) * v1 + (s**3 - s**2) * m1)
+        return pts[0][1]
+    # The hock's tilt over a step (degrees, + the paw behind the hock): set down a little ahead,
+    # rolled up onto the toes to push off, the paw trailing as it leaves, tucked, reaching out.
+    q = 1.0 - stance
+    tilt = [(0.0, -6.0), (0.5 * stance, 6.0), (stance, push), (stance + 0.18 * q, 1.25 * push),
+            (stance + 0.5 * q, 0.35 * push), (stance + 0.8 * q, -0.5 * push)]
+    keys = []
+    for f in range(frames + 1):
+        ph = f / frames
+        t = ph * 2 * math.pi
+        g = math.cos((ph - gather) * beats * 2 * math.pi)
+        # The back's wave, so much of a loop later: it runs out through the neck into the head and
+        # through the tail to its tip (held still against the back they looked stuck on).
+        late = lambda by: math.cos((ph - gather - by) * beats * 2 * math.pi)
+        p = {"Hips": [(Y, roll * math.sin(t)), (Z, sway * math.sin(t)), (X, -flex * g)],
+             "Chest": [(Y, -roll * 1.3 * math.sin(t + 0.5)), (Z, -sway * 1.2 * math.sin(t + 0.4)), (X, 1.7 * flex * g)],
+             "Neck": [(X, neck - 0.3 * flex * g + head * late(0.08)), (Z, sway * 0.6 * math.sin(t + 0.9))],
+             "Head": [(X, face - neck - 0.1 * flex * g - head * late(0.08) + 0.3 * head * late(0.22)),
+                      (Z, sway * 0.5 * math.sin(t + 1.4))]}
+        if has_tail:
+            p["Tail1"] = [(Z, 0.5 * tail * math.sin(t - 0.6)), (X, (8 if beats == 1 else 3) - tail * late(0.12))]
+            p["Tail2"] = [(Z, 0.9 * tail * math.sin(t - 1.5)), (X, (6 if beats == 1 else 2) - 1.4 * tail * late(0.27))]
+        loc = Vector((0, 0, -dip * H + bob * H * g))
+        set_pose(rig, p, loc)
+        for leg, off in phases.items():
+            x = (ph + off) % 1.0
+            isf = leg[0] == "F"
+            ahead, behind = fore if isf else hind
+            up, lo = leg + "_up", leg + "_lo"
+            root = rig.pose.bones[up].head.copy()
+            # (both of a pair from the same place, however the model stands)
+            home = 0.5 * (restq[leg[0] + "L_up"][0] + restq[leg[0] + "R_up"][0])      # (the paws keep to the ground, not to the swaying body)
+            z0 = restq[lo][1].z
+            rest_met = restq[lo][1] - restq[lo][0]
+            if x < stance:
+                y = -ahead + (ahead + behind) * (x / stance)
+                z = 0.0
+            else:
+                s = (x - stance) / q
+                # Leaving and landing at the ground's own speed (no jerk), in between eased.
+                v = (ahead + behind) / stance * q
+                h00, h10, h11 = 2 * s**3 - 3 * s**2 + 1, s**3 - 2 * s**2 + s, s**3 - s**2
+                y = behind * h00 - ahead * (1 - h00) + 0.55 * v * (h10 + h11)
+                z = lift[0 if isf else 1] * H * math.sin(math.pi * s ** 0.85) ** 1.2
+            paw = Vector((root.x, home.y + y * LEN, z0 + z))
+            pitch = (p["Hips"][2][1] + (p["Chest"][2][1] if isf else 0.0)) * math.pi / 180
+            l1 = (restq[up][1] - restq[up][0]).yz.length
+            if isf:
+                # The paw flat on the ground, rolling up onto its toes at the end of the step and
+                # hanging from the wrist in the air.
+                pw = leg + "_pw"
+                rest_pw = restq[pw][1] - restq[pw][0]
+                e = math.radians(curve(x, [(0.0, -4.0), (0.55 * stance, 0.0), (stance, 0.75 * push), (stance + 0.3 * q, 1.5 * push),
+                                           (stance + 0.65 * q, 0.9 * push), (stance + 0.9 * q, -4.0)]))
+                paw.y += 0.25 * (restq["FL_pw"][1].y + restq["FR_pw"][1].y) - 0.5 * home.y
+                paw.z = restq[pw][1].z + z
+                paw = paw - Matrix.Rotation(e, 3, "X") @ Vector((0, rest_pw.y, rest_pw.z))
+                paw.x = root.x
+                l2 = rest_met.yz.length
+                mid, end = two(root, paw, l1, l2)
+                p[pw] = [(X, math.degrees(wrap(e - wrap(ang(end - mid) - ang(rest_met)))))]
+                a = wrap(ang(mid - root) - ang(restq[up][1] - restq[up][0]))
+                c = wrap(ang(end - mid) - ang(rest_met))
+                p[up] = [(X, math.degrees(a - pitch))]
+                p[lo] = [(X, math.degrees(wrap(c - a)))]
+                continue
+            sh = leg + "_sh"
+            c = math.radians(curve(x, tilt))
+            paw.z += toe * max(0.0, math.sin(c))             # (up on its toes: they stay on the ground)
+            met = Matrix.Rotation(c, 3, "X") @ Vector((0, rest_met.y, rest_met.z))
+            l2 = (restq[sh][1] - restq[sh][0]).yz.length
+            mid, end = two(root, paw - met, l1, l2)
+            a = wrap(ang(mid - root) - ang(restq[up][1] - restq[up][0]))
+            k = wrap(ang(end - mid) - ang(restq[sh][1] - restq[sh][0]))
+            p[up] = [(X, math.degrees(a - pitch))]
+            p[sh] = [(X, math.degrees(wrap(k - a)))]
+            p[lo] = [(X, math.degrees(wrap(c - k)))]
+        keys.append((f, p, tuple(loc)))
+    clip(rig, name, keys, ground=None)
+    return (fore[0] + fore[1] + hind[0] + hind[1]) / 2 * LEN / (frames / FPS * stance)
+
+
 def quad_clips(rig, has_tail, style, has_jaw=False):
     global LEG_LEN
     b = rig.data.bones
@@ -777,6 +1180,18 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
     # stride later), the spine bending and stretching, the body bounding once a stride.
     run = quad_gait(rig, "run", 16, 30, 75, {"FL": 0.0, "FR": 0.2, "HL": 0.5, "HR": 0.68}, 0.035 * H, has_tail,
                     head=7.0, stance=0.42, roll=2.0, sway=2.0, flex=7.0, gallop=True)
+    if OPT.get("hock") == "1":
+        for n in ("walk", "run"):
+            bpy.data.actions.remove(bpy.data.actions[n])
+        walk = paw_gait(rig, "walk", 24, {"HL": 0.0, "FL": 0.75, "HR": 0.5, "FR": 0.25}, 0.62, (0.17, 0.13), (0.13, 0.17),
+                        (0.02, 0.07), 22, 1.0, 0.006, 0.015, 5.0, 2.0, 3.0, has_tail, beats=2, neck=11.0, face=3.0, tail=6.0)
+        # A wolf's gallop, not a horse's: the feet come down round in a circle (right hind, left
+        # hind, left fore, right fore; a horse crosses over), the back bends and stretches like a
+        # spring, twice in the air a stride (stretched out, and gathered with the hind paws
+        # landing ahead of where the forepaws stood), the head low, level with the
+        # back and nodding after it, the forepaws skimming the ground.
+        run = paw_gait(rig, "run", 16, {"FL": 0.17, "FR": 0.05, "HL": 0.52, "HR": 0.60}, 0.22, (0.30, 0.24), (0.30, 0.33),
+                       (0.02, 0.07), 50, 9.0, 0.012, 0.045, 13.0, 1.0, 2.0, has_tail, gather=0.28, neck=17.0, face=4.0, tail=11.0)
     L = LEN
     rest = {}
     jaw = (lambda d: {"Jaw": [(X, d)], "_mouth": [(None, 1.0 if d >= 10 else MOUTH_SHUT)]}) if has_jaw else (lambda d: {})

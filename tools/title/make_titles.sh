@@ -34,9 +34,43 @@ declare -A HERO=(
   [paladin]="a paladin in golden plate armor with a white tabard and a cape, radiant holy aura"
   [warlock]="a warlock in black and purple robes with horned shoulder pads, green fel fire in the hand, a shadowy demon familiar"
   [hunter]="a hunter in green leather and fur with a hooded cloak, a small falcon perched on the shoulder"
-  [shaman]="a bearded human shaman in tribal furs and leather with bone ornaments and a painted face and a fur cap, crackling lightning around the open hands"
   [druid]="a bearded human druid in a plain brown hooded robe with a wreath of leaves on the head, a small glowing seed of light in the open hand"
 )
+# The shaman is Native American and dressed for each zone after a people from similar country:
+# Great Plains, Arctic, Southwest, Maya, California coast, Northeast Woodlands, Pacific
+# Northwest. Own short texts with the style first (a longer one lost the style or the clothes),
+# a larger and broader pose (pose_large.png: without a cloak he looked small next to the other
+# heroes) and the seed each picture was picked from.
+SHAMAN_STYLE="comic book illustration, bold ink outlines, vibrant cel shading, one large rugged middle-aged"
+SHAMAN_NEG="woman, female, photo, two people, second figure, back view, weapon, staff, text, frame, deformed hands, beard"
+declare -A SHAMAN=(
+  [grassland]="Native American Plains man, square jaw, black braids, eagle feather headdress, fringed tan buckskin shirt with beadwork, buckskin leggings, moccasins"
+  [north]="Native Alaskan Inuit man, brown skin, square jaw, long black hair, brown caribou fur parka with fur hood and white zigzag trim, fur trousers, fur mittens, sealskin boots, bone necklace"
+  [desert]="Navajo man, square jaw, red cloth headband, long black hair, dark red velvet long-sleeved shirt, turquoise necklaces, silver concho belt, white trousers, moccasins"
+  [ancient]="muscular Maya man, square jaw, green quetzal feather headdress, jade collar, short red woven cloak, white patterned kilt, sandals"
+  [mediterranean]="muscular Native Californian man, square jaw, long black hair, white shell bead necklaces, brown otter fur cape on the shoulders, deerskin kilt, sandals"
+  [unholy]="Native American Iroquois man, copper skin, square jaw, black braids, small feathered cap, fringed tan buckskin shirt, red blanket over one shoulder, beaded belt, leggings, moccasins"
+  [undead]="Native American Tlingit man, copper skin, square jaw, long black braids, woven cedar bark headband, red and black totem pattern blanket cloak with fringe, bone necklace, trousers, leather boots"
+)
+declare -A SHAMAN_LAND=(
+  [grassland]="green meadows, half-timbered houses with red roofs, beech trees, summer"
+  [north]="snowy mountains, pine forest, old log houses, falling snow, blue sky"
+  [desert]="golden sand dunes, white domed adobe huts, palm trees, blue sky"
+  [ancient]="great pyramids, obelisks, sandstone temple ruins, oasis, sunset"
+  [mediterranean]="turquoise sea, cypress trees, old stone houses with terracotta roofs, smoking volcano"
+  [unholy]="dark haunted forest at night, black twisted trees, gothic chapel ruin, gravestones, thick green fog, full moon"
+  [undead]="giant pale mushrooms, swamp, dark tower with green glowing windows, yellow-green fog"
+)
+declare -A SHAMAN_NOT=(
+  [grassland]="bare chest, bare legs"
+  [north]="modern jacket, zipper, buttons, pockets, open coat, blue clothes, animal"
+  [desert]="hat, jeans, short sleeves, modern house, glass windows"
+  [ancient]="dress, gown, long skirt"
+  [mediterranean]="blue robe, feathers, dress, modern house"
+  [unholy]="desert, orange sky, comic panels, pale skin, green skin, zombie, bare chest"
+  [undead]="pale skin, european, hat, dress, bare feet, hidden face"
+)
+declare -A SHAMAN_SEED=([grassland]=33 [north]=65 [desert]=44 [ancient]=52 [mediterranean]=42 [unholy]=71 [undead]=52)
 ZONES=(grassland north desert ancient mediterranean unholy undead)
 CLASSES=(warrior mage rogue priest paladin warlock hunter shaman druid)
 [ $# -ge 1 ] && ZONES=("$1")
@@ -55,9 +89,14 @@ for z in "${ZONES[@]}"; do
     # mediterranean are the earlier three-quarter ones. Hunters (but unholy): seed 4043, with
     # NEG + "large bird, eagle, flying bird, spread wings" (the falcon was too big).
     if [ "$c" = warrior ]; then style=${STYLE/three-quarter view/front view}; neg="$NEG, back view, seen from behind, two knights, second figure"; fi
-    gen3d image -q -o "$png" --seed $((1000 + i + ${SEED_SHIFT:-0})) --negative "$neg" \
-      --control "$here/pose.png" --control-type openpose --control-scale 0.75 --control-end 0.6 \
-      "${HERO[$c]}, ${ZONE[$z]}, $style"
+    seed=$((1000 + i + ${SEED_SHIFT:-0})) pose=pose.png text="${HERO[$c]:-}, ${ZONE[$z]}, $style"
+    if [ "$c" = shaman ]; then
+      seed=$((SHAMAN_SEED[$z] + ${SEED_SHIFT:-0})) pose=pose_large.png neg="${SHAMAN_NOT[$z]}, $SHAMAN_NEG"
+      text="$SHAMAN_STYLE ${SHAMAN[$z]}, standing on the left, ${SHAMAN_LAND[$z]}, wide landscape"
+    fi
+    gen3d image -q -o "$png" --seed "$seed" --negative "$neg" \
+      --control "$here/$pose" --control-type openpose --control-scale 0.75 --control-end 0.6 \
+      "$text"
     magick "$png" -resize 1920x1080^ -gravity center -extent 1920x1080 -quality 88 "$dst"
     echo "made $dst"
   done

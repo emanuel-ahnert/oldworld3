@@ -70,8 +70,10 @@ void fragment() {
 	} else {
 		// Wet: glossy all over, the cornea over the iris glossier still.
 		ROUGHNESS = mix(0.04, 0.12, smoothstep(IRIS, IRIS + 0.05, r));
-		SPECULAR = 0.65;
-		CLEARCOAT = 1.0;
+		// (Over a dark iris less: the sky in it turned brown eyes grey.)
+		float wet = mix(mix(0.3, 1.0, smoothstep(0.12, 0.35, dot(iris, vec3(0.3, 0.5, 0.2)))), 1.0, smoothstep(IRIS, IRIS + 0.03, r));
+		SPECULAR = 0.65 * wet;
+		CLEARCOAT = wet;
 		CLEARCOAT_ROUGHNESS = 0.02;
 	}
 }

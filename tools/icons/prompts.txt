@@ -87,7 +87,6 @@ enrage | a snarling red berserker rage aura with flames around clenched teeth, d
 second_wind | a swirl of fresh green wind with a glowing heart, light green background
 juggernaut | a heavy wooden battering ram with a spiked iron head smashing forward, steel grey background
 demon_armor | an empty spiked black breastplate armor wreathed in green demonic flames, black-green background
-totems | a carved wooden tribal totem pole with glowing runes, earthy orange background
 improved_sprint | a single leather boot with small feathered wings and speed lines, sky blue background
 cheat_death | a cracked skull with a glowing white spark of life, black background
 prey_on_the_weak | a predator's fanged jaw closing on a bleeding mark, dark red background
@@ -104,10 +103,8 @@ poison | a dripping green skull poison drop, dark green background
 burn | flames licking up from burning embers, dark orange background
 venom | three glossy bright green venom drops stacked one above another on a sticky green strand, dark green background
 life_drain | a red heart being drained into dark purple smoke, dark crimson background
-healing_stream | a flowing stream of glowing blue healing water, teal background
 berserk | a roaring red rage face mask with glowing eyes, blood red background
 howl | a wolf howling at the moon with sound waves, midnight blue background
-wrath_totem | a carved wooden totem pole with an angry red glowing carved face and red sparks, dark red background
 life_tap | a glowing red drop of blood turning into a swirl of blue mana energy above an open palm, dark purple background
 dark_ward | a dark purple rune shield with a withered skull sigil, ghostly purple chains around it, black background
 plaguebringer | a rotting green plague skull breathing sickly green miasma that splits into three swirling tendrils, black-green background
@@ -188,3 +185,13 @@ beast_enrage | a snarling beast's jaws with red steam and fiery red veins, rage,
 raptor_strike | a hunter's axe slashing down with raptor claw marks and a green flash, roots gripping the ground, dark green background
 mongoose_bite | two blades striking in a fast crossing double slash with speed streaks, a lunging mongoose silhouette, orange-brown background
 eye_of_kilrog | a single glowing green demonic eye with a slit pupil floating in the air, faint green mist trailing behind it, dark purple background
+spirit_wolf | a glowing translucent pale blue ghost wolf running, its body of blue spirit mist trailing off into wisps, bright white-blue eyes, dark midnight blue background
+strength_of_earth_totem | a massive stone and wood tribal totem with a roaring fierce grizzly head, sharp teeth, glowing amber eyes, jagged rocks bursting from the ground, warm brown earth background
+earthbind_totem | a carved wooden totem pole wrapped in thick roots and stone chains gripping the ground, dark green-brown background
+grace_of_air_totem | a slim carved wooden totem pole with an eagle head and spread wings, swift white wind swirls round it, light sky blue background
+wrath_of_air_totem | a carved wooden totem pole with a screaming thunderbird face, crackling violet lightning round it, dark violet storm background
+flame_totem | a carved wooden totem pole with a fierce red face, crowned with roaring fire, dark red background
+mana_spring_totem | a carved wooden totem pole with a fish face, bright blue glowing water springing up round it, deep blue background
+healing_stream_totem | a carved wooden totem pole with a calm turtle face, a stream of glowing green healing water flowing round it, dark teal background
+mental_strength | a clenched fist of rock in front of a glowing blue brain-shaped spirit light, energy flowing from the fist up into it, deep indigo background
+rain_dance | one big dark grey storm cloud with large blue raindrops pouring down from it and a small lightning bolt, deep blue night background

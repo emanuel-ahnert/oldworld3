@@ -42,16 +42,16 @@ ItemLevel − 2.
 
 - **Armor** gives Defense and Resistance by type: cloth 0.5/1.0, leather 0.8/0.6,
   mail 0.95/0.45, plate 1.15/0.3 per budget point. A class wears its own armor type or lighter
-  (warrior/paladin plate, hunter/shaman mail, rogue/druid leather, mage/warlock/priest cloth).
+  (warrior/paladin plate, hunter mail, rogue/druid/shaman leather, mage/warlock/priest cloth).
 - **Weapons** carry **Damage** (always): 8 × (1 + 0.1 × (item level − 1)) × the rarity's factor,
   two-handed weapons ×1.3. It multiplies the hero's physical hits (mechanics.md, 4): the weapon
   is the biggest damage piece. Physical weapons carry no Attack any more (suffixes still add
   stats); casters' staves, maces and daggers also put 2.2× their budget into Magic plus some
   Mana. Kinds per class as in Oldworld2 (sword, axe, mace, dagger, staff, bow) and the
-  two-handed **greatsword** (warrior, paladin, hunter), **greataxe** (warrior, shaman, hunter) and **maul**
-  (warrior, paladin, shaman): 30% more damage, no off hand (equipping one puts the off-hand
+  two-handed **greatsword** (warrior, paladin, hunter), **greataxe** and **maul**
+  (warrior, paladin): 30% more damage, no off hand (equipping one puts the off-hand
   item in the bag, and the other way round). **Off hands:** shield (Defense; warrior, paladin,
-  shaman), orb (Magic; casters), parrying dagger (Attack; rogue, warrior, hunter: dual wield).
+  shaman), orb (Magic; casters), and the off-hand weapons (Damage and Attack: dual wield; `Items.OFF_WEAPONS`), one for each one-handed type: Parrying Dagger and Short Sword (rogue, warrior, hunter), Hand Axe (warrior, hunter, shaman), Cudgel (warrior, shaman). Main-hand weapons go in the main hand only.
 - **Jewelry** (neck, ring): one random stat.
 - **Suffixes:** of the Bear (Attack, Health), Owl (Magic, Mana), Fox (Crit, Attack), Turtle
   (Defense, Resistance), Serpent (Magic, Crit), Boar (Attack, Defense), Wolf (Attack, Crit),
@@ -114,6 +114,21 @@ the Tanner's price). Its stats, dye and pattern stay; what a class can wear stay
   cuisses.
 - Pieces with a single look (gloves, boots, mail and leather headgear, the classes' own
   headgear) are not offered.
+
+**The shaman's two headgears** (`Items.CLASS_HEADS`, `CLASS_HEADS_TOO`): the Spirit Band and the
+Feather Headdress, each half of the shaman's class headgear found or gambled for. A new shaman
+starts in a Feather Headdress; a shaman from an older save gets one once (`Player.KIT`), into
+the bag if something is already worn on the head.
+
+**The shaman's own armour** (`Items.CLASS_GEAR`, looks in `Player.CLASS_GEAR_LOOKS`, models from
+`tools/pipeline/mh_tribal.py`), in the style of the Plains nations: War Shirt (fringed buckskin,
+beaded strips, a bone breastplate), Fringed Leggings with a breechcloth, Beaded Gauntlets and
+Moccasins. They are what a shaman starts in, and 35% of the time a leather piece
+would drop for those slots one of these does instead
+(like class headgear: shaman only, gambled for by name, dyed in the leather dyes, not reforged).
+Any mace in a shaman's hands is a stone war club, any axe a tomahawk, any shield a
+painted hide one (`Player.CLASS_WEAPONS`, `tools/pipeline/tribal_weapons.py`). The old starting
+hides of earlier saves are made over into these (`Player.KIT` 4).
 
 ## 5. Enchantments
 

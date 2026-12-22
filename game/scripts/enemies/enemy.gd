@@ -862,11 +862,11 @@ func _physics_process(dt: float) -> void:
 					speed = 0.0
 					_face(tg, dt, 10.0)
 					if t >= _swing_at:
-						_swing_at = t + stats.swing_time
+						_swing_at = t + stats.swing_time / maxf(stats.buff_mult("attack_speed"), 0.1)
 						var lands := _strike()
-						if guard_foe is Imp:
-							# An imp has health: the blow lands on it.
-							var imp := guard_foe as Imp
+						if guard_foe is Imp or guard_foe is Totem:
+							# An imp or a totem has health: the blow lands on it.
+							var imp: Node3D = guard_foe
 							get_tree().create_timer(lands, false).timeout.connect(func():
 								if is_instance_valid(imp) and not imp.stats.dead and not stats.dead:
 									var r := stats.roll_damage(imp.stats, Rules.swing_power(stats.swing_time), true)
@@ -2587,7 +2587,7 @@ func _swarm_count() -> void:
 ## A town guard struck it: its death gives the hero nothing (Villager guards). Its health bar
 ## turns grey to show it.
 var guard_hit := false
-var guard_foe: Node3D             ## the guard it fights instead of the hero (Villager), or a warlock's imp, or null
+var guard_foe: Node3D             ## the guard it fights instead of the hero (Villager), or a warlock's imp, a shaman's totem, or null
 
 
 func turn_on_guard(g: Node3D) -> void:

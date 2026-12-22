@@ -200,14 +200,15 @@ const ABILITIES_HUNTER := [
 	{"id": "abandon_beast", "name": "Abandon Beast", "key": 19, "level": 6, "mana": 0, "cd": 0.0, "self": true, "book": true},
 ]
 
-## Shaman: elemental shocks, chain lightning, healing; totems in combat (level 4).
+## Shaman: elemental shocks, chain lightning, healing; his totems are passives (Totem).
 const ABILITIES_SHAMAN := [
 	{"id": "storm_bolt", "name": "Storm Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 45.0, "element": "Air", "range": 30.0},
-	{"id": "flame_shock", "name": "Flame Shock", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "power": 25.0, "element": "Fire", "range": 25.0},
+	{"id": "flame_shock", "name": "Flame Shock", "key": 3, "level": 1, "mana": 20, "cd": 6.0, "power": 25.0, "element": "Fire", "range": 25.0},
 	{"id": "chain_lightning", "name": "Chain Lightning", "key": 2, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 45.0, "element": "Air", "range": 30.0},
 	{"id": "healing_wave", "name": "Healing Wave", "key": 7, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
 	{"id": "stone_shock", "name": "Stone Shock", "key": 5, "level": 4, "mana": 25, "cd": 12.0, "power": 40.0, "element": "Nature", "range": 25.0},
-	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 6, "mana": 25, "cd": 8.0, "power": 45.0, "element": "Ice", "range": 25.0},
+	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 5, "mana": 25, "cd": 8.0, "power": 40.0, "element": "Ice", "range": 25.0},
+	{"id": "rain_dance", "name": "Rain Dance", "key": 4, "level": 3, "mana": 0, "cd": 0.0, "channel": 10.0, "tick": 1.0, "self": true, "glow": "Ice"},
 ]
 
 ## Druid: nature spells, healing over time, roots, and Bear Form (level 6).
@@ -248,7 +249,7 @@ const CLASSES := {
 		"bow": "res://assets/weapons/bow.glb", "swing": 2.4, "affinities": ["Physical", "Nature"]},
 	"shaman": {"name": "Shaman", "desc": "Caller of storm, flame and water.", "base": {"hp": 420.0, "attack": 9.0, "defense": 9.0, "magic": 9.0, "resistance": 10.0, "mana": 300.0},
 		"outfit": "res://assets/characters/shaman/shaman", "pick": [1, 1, 1, 1, 1], "helmet": false,
-		"weapon": "res://assets/weapons/mace.glb", "shield": "res://assets/weapons/shield.glb", "swing": 2.4,
+		"weapon": "res://assets/weapons/mace_shaman.glb", "shield": "res://assets/weapons/shield_shaman.glb", "swing": 2.4,
 		"affinities": ["Air", "Fire", "Water"]},
 	"druid": {"name": "Druid", "desc": "Synergizes with nature and shapeshifts into animal forms.", "base": {"hp": 400.0, "attack": 9.0, "defense": 10.0, "magic": 13.0, "resistance": 11.0, "mana": 300.0},
 		"outfit": "res://assets/characters/druid/druid", "pick": [1, 1, 1, 1, 1], "helmet": false,
@@ -281,7 +282,7 @@ const RUPTURE_TICKS := 5               ## Rupture bleeds over 5 ticks of 3 s: 15
 const RUPTURE_MULT := 4.0              ## of the Eviscerate it rolls (doubled in 0.32)
 const COMBO_GEN := ["quick_stab", "knife_throw", "poisoned_blade", "cheap_shot", "gut_slash", "ambush"]
 var _combo_t := 0.0
-## Dual wield (a parrying dagger in the off hand): the off hand strikes on its own swing timer,
+## Dual wield (an off-hand weapon, Items.OFF_WEAPONS): the off hand strikes on its own swing timer,
 ## between the main hand's, for OFFHAND of a swing's power.
 const OFFHAND := 0.5
 var _off_swing_at := 0.0
@@ -294,8 +295,7 @@ const HORN_TIME := 5.0
 var bear := false                  ## druid in Bear Form
 var _bear_model: Node3D
 var _bear_anim: CreatureAnim            ## the bear's clips (walk, run, idle, swipes, a flinch)
-var _totems: Array[Node3D] = []
-var _totem_until := 0.0
+var _totems: Array[Totem] = []
 var xp := 0
 var money := 0                      ## in bronze (Items.money_text)
 var bag: Array = []                 ## items (Dictionaries, see Items), at most Items.BAG_SIZE
@@ -487,7 +487,15 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 	var plain: Array = MH_PLAIN_ROGUE if rogue else MH_PLAIN
 	var chest: Dictionary = equipped.get("chest", {})
 	var cc := _cloth_of(chest, robe)
-	match kind.call("chest"):
+	var buck := func(slot: String) -> Array:          # (a piece of the class's own: its buckskin in its dye)
+		var it: Dictionary = equipped.get(slot, {})
+		var c: Color = Items.LEATHER_DYES.get(String(it.get("dye", "")), BUCKSKIN)
+		return [c if slot == "chest" else c.darkened(0.25), 0, BUCKSKIN]
+	var own := func(slot: String) -> bool:
+		return CLASS_GEAR_LOOKS.get(String(equipped.get(slot, {}).get("class", "")), {}).has(slot)
+	match "own" if own.call("chest") else String(kind.call("chest")):
+		"own":
+			_own_gear(d, chest, buck.call("chest"))
 		"cloth":
 			var st := Items.chest_style(chest)
 			d["gear/cloth_chest" if st == "tunic" else "gear/cloth_robe"] = _patterned(chest, cc[0], cc[1])
@@ -522,7 +530,12 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["gear/belt"] = belt
 	var robed: bool = kind.call("chest") == "cloth"
 	var legs: Dictionary = equipped.get("legs", {})
-	match kind.call("legs"):
+	match "own" if own.call("legs") else String(kind.call("legs")):
+		"own":
+			_own_gear(d, legs, buck.call("legs"))
+			if robed:
+				d.erase("gear/shaman_leg_fringe")          # (they came through a robe)
+				d.erase("gear/shaman_breechcloth")
 		"leather":
 			d["gear/leather_legs"] = _patterned(legs, Items.leather_color(legs, class_id).darkened(0.25), LEATHER_SECOND)
 		"mail":
@@ -540,7 +553,9 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 		_:
 			d["trousers"] = (cc[0] as Color).darkened(0.15) if robed else plain[1]
 	var hands: Dictionary = equipped.get("hands", {})
-	match kind.call("hands"):
+	match "own" if own.call("hands") else String(kind.call("hands")):
+		"own":
+			_own_gear(d, hands, buck.call("hands"))
 		"cloth":
 			# Handwraps: strips of cloth round hands and wrists (pattern 5), in their dye, else the
 			# robe's trim.
@@ -553,7 +568,9 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 		"plate":
 			d["gear/plate_hands"] = _plate_of(hands)
 	var feet: Dictionary = equipped.get("feet", {})
-	match kind.call("feet"):
+	match "own" if own.call("feet") else String(kind.call("feet")):
+		"own":
+			_own_gear(d, feet, buck.call("feet"))
 		"leather":
 			d["gear/leather_feet"] = Items.leather_color(feet, class_id).darkened(0.3)
 		"mail":
@@ -567,13 +584,18 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["shoes"] = plain[2]
 	var head: Dictionary = equipped.get("head", {})
 	var hc := Items.cloth_colors(head)
-	var class_head: Dictionary = CLASS_HEAD_LOOKS.get(String(head.get("class", "")), {})
+	var own_head := String(head.get("class", ""))
+	if own_head != "" and CLASS_HEAD_LOOKS.has(own_head + "_" + String(head.get("style", ""))):
+		own_head += "_" + String(head.style)         # (the second one of the class: Items.CLASS_HEADS_TOO)
+	var class_head: Dictionary = CLASS_HEAD_LOOKS.get(own_head, {})
 	for part: String in class_head:
 		d[part] = class_head[part] if class_head[part] != null else robe[0]
 	if not class_head.is_empty() and head.has("dye"):
 		# Dyed (found so, or at the Tanner): its main part in the dye, the trims as they are.
-		var main_part: String = CLASS_HEAD_MAIN.get(String(head["class"]), class_head.keys()[0])
+		var main_part: String = CLASS_HEAD_MAIN.get(own_head, class_head.keys()[0])
 		d[main_part] = _dye_color_of(head)
+		if class_head[main_part] is Array:
+			d[main_part] = [d[main_part]] + (class_head[main_part] as Array).slice(1)       # (its pattern kept)
 	match "" if not class_head.is_empty() else String(head.get("kind", "")):
 		"cloth":
 			var part := "gear/cloth_cap" if Items.cloth_style(head) == "jellycap" else "gear/cloth_head"
@@ -587,12 +609,34 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["gear/" + String(Items.PLATE_HELMS[Items.plate_helm(head)][2])] = _plate_of(head)
 	# The class's hairstyle and beard (HAIRSTYLES, HEADS), made for the MakeHuman head.
 	var hd: Array = HEADS.get(class_id, [])
-	var style := "banded" if d.has("gear/shaman_band") else String(HAIRSTYLES.get(class_id, "neat"))   # (the band over wild hair, as painted, pressed flat under it)
+	var style := String(HAIRSTYLES.get(class_id, "neat"))
 	d["hair_" + style] = hd[0] if not hd.is_empty() and hd[0] != null else Color(0.2, 0.12, 0.07)
+	if style == "braids":
+		d["hair_ties"] = Color(0.42, 0.05, 0.04)         # (red cloth round their ends)
 	if not hd.is_empty() and float(hd[1]) > 0.0:
 		# (The rogue: a short full beard, kept to the jaw and meeting his hair.)
 		d[("beard_short" if class_id == "rogue" else "beard_full") if float(hd[1]) >= 0.8 else "beard_chin"] = hd[2]
 	return d
+
+
+## The looks of the classes' own armour (Items.CLASS_GEAR): slot -> part -> its colours; null: the
+## piece's leather (its dye, else buckskin).
+const BUCKSKIN := Color(0.68, 0.50, 0.32)
+const BEADS := [Color(0.5, 0.045, 0.035), 0, Color(0.03, 0.16, 0.42)]
+const CLASS_GEAR_LOOKS := {"shaman": {
+	"chest": {"gear/shaman_shirt": null, "gear/shaman_shirt_beads": BEADS, "gear/shaman_belt": BEADS,
+		"gear/shaman_breastplate": [Color(0.80, 0.74, 0.60), 0, Color(0.13, 0.07, 0.04)]},
+	"legs": {"gear/shaman_leggings": null, "gear/shaman_leg_fringe": null, "gear/shaman_leg_beads": BEADS,
+		"gear/shaman_breechcloth": [Color(0.36, 0.04, 0.035), 3, Color(0.04, 0.09, 0.22)]},
+	"hands": {"gear/shaman_gauntlets": null, "gear/shaman_cuffs": BEADS},
+	"feet": {"gear/shaman_moccasins": null, "gear/shaman_moccasin_beads": BEADS},
+}}
+
+
+static func _own_gear(d: Dictionary, item: Dictionary, leather: Array) -> void:
+	var look: Dictionary = CLASS_GEAR_LOOKS[String(item["class"])][String(item.slot)]
+	for part: String in look:
+		d[part] = look[part] if look[part] != null else leather
 
 
 ## The second colours of the patterns: brass studs on leather, brass rows among the scales,
@@ -669,16 +713,25 @@ const EYE_COLORS := {
 	"priest": Color(0.6, 0.64, 0.68),      # silver grey
 	"paladin": Color(0.27, 0.38, 0.72),    # deep blue
 	"hunter": Color(0.33, 0.52, 0.22),     # green
-	"shaman": Color(0.18, 0.45, 0.62),     # sea blue
+	"shaman": Color(0.36, 0.18, 0.07),     # dark brown
 	"druid": Color(0.7, 0.45, 0.16),       # orange amber
 }
 
 
-## The class's eyes for Humanoid.build: the iris in EYE_COLORS, the warlock's black through and through.
+## The class's eyes (and face, FACES) for Humanoid.build: the iris in EYE_COLORS, the warlock's black through and through.
 static func eyes_of(class_id: String) -> Dictionary:
 	if class_id == "warlock":
 		return {"mh_void_eyes": true}
-	return {"mh_eyes": EYE_COLORS[class_id]} if EYE_COLORS.has(class_id) else {}
+	var out := {"mh_eyes": EYE_COLORS[class_id]} if EYE_COLORS.has(class_id) else {}
+	if FACES.has(class_id):
+		out["mh_face"] = FACES[class_id]
+	return out
+
+
+## A face and skin of the class's own on the shared body (Humanoid._build_mh): the body's blend
+## shape (tools/pipeline/mh_face.py) and <name>_color.png (skin_bake.py). The shaman is Native
+## American.
+const FACES := {"shaman": "native"}
 
 
 ## The class's look for Humanoid.build (also the title screen's hero preview).
@@ -718,7 +771,7 @@ static func look_of(class_id: String) -> Dictionary:
 ## Each class's hairstyle (tools/pipeline/hair.py, Humanoid.set_hairstyle).
 const HAIRSTYLES := {
 	"warrior": "crop", "mage": "long", "rogue": "knot", "priest": "neat", "paladin": "swept",
-	"warlock": "slick", "hunter": "messy", "shaman": "mohawk", "druid": "wild",
+	"warlock": "slick", "hunter": "messy", "shaman": "braids", "druid": "wild",
 }
 
 
@@ -733,7 +786,7 @@ const HEADS := {
 	"paladin": [Color(0.62, 0.45, 0.24), 0.55, Color(0.55, 0.4, 0.21), Color(0.84, 0.64, 0.5), Color(0.38, 0.42, 0.44)],
 	"warlock": [Color(0.04, 0.035, 0.035), 1.0, Color(0.035, 0.03, 0.03), Color(0.8, 0.63, 0.53), Color(0.3, 0.38, 0.2)],
 	"hunter": [Color(0.66, 0.27, 0.08), 0.55, Color(0.58, 0.25, 0.09), Color(0.86, 0.66, 0.52), Color(0.3, 0.42, 0.22)],
-	"shaman": [Color(0.16, 0.11, 0.08), 1.0, Color(0.15, 0.1, 0.07), Color(0.64, 0.45, 0.32), Color(0.25, 0.16, 0.08)],
+	"shaman": [Color(0.035, 0.028, 0.026), 0.0, Color.BLACK, Color(0.55, 0.37, 0.26), Color(0.25, 0.16, 0.08)],
 	"druid": [Color(0.38, 0.26, 0.15), 1.0, Color(0.34, 0.24, 0.14), Color(0.74, 0.54, 0.4), Color(0.34, 0.4, 0.2)],
 }
 
@@ -750,6 +803,8 @@ const CLASS_HEAD_LOOKS := {
 	"rogue": {"gear/rogue_head": Color(0.1, 0.1, 0.1), "gear/rogue_veil": Color(0.015, 0.015, 0.018)},
 	"hunter": {"gear/cloth_head": Color(0.18, 0.3, 0.14)},     # (the plain hood: its own one ballooned round the head)
 	"shaman": {"gear/shaman_band": Color(0.55, 0.16, 0.1)},
+	"shaman_headdress": {"gear/shaman_brow": [Color(0.5, 0.045, 0.035), 0, Color(0.03, 0.16, 0.42)],
+		"gear/shaman_feathers": [Color(0.86, 0.84, 0.79), 0, Color(0.075, 0.05, 0.036)]},
 	"druid": {"gear/druid_head": Color(0.36, 0.25, 0.14), "gear/druid_leaves": Color(0.3, 0.45, 0.16)},
 }
 const ROBE_PLAIN := [Color(0.35, 0.3, 0.24), Color(0.6, 0.53, 0.4), Color(0.16, 0.13, 0.1)]
@@ -780,8 +835,10 @@ func _level_passives() -> void:
 	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage passive (level 14)
 	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
 	var mm := 1.5 if has_passive("Student of the Arcane") else 1.0      # mage perk: 50% more mana
-	if mm != stats.mana_mult:
+	var mental := 0.5 if has_passive("Mental Strength") else 0.0      # shaman perk: half his Attack as Magic too
+	if mm != stats.mana_mult or mental != stats.attack_to_magic:
 		stats.mana_mult = mm
+		stats.attack_to_magic = mental
 		stats.recompute()
 	if bear:
 		stats.attack = stats.magic      # Bear Form fights with Magic as Attack
@@ -1194,6 +1251,8 @@ func has_passive(name: String) -> bool:
 func _slot_passive(name: String) -> void:
 	if name in passive_loadout:
 		return
+	if Totem.school(name) != "" and passive_loadout.any(func(n): return Totem.school(n) == Totem.school(name)):
+		return                            # (one totem of a school at a time)
 	var free := passive_loadout.find("")
 	if free >= 0:
 		passive_loadout[free] = name
@@ -1205,6 +1264,8 @@ func set_passive_loadout(names: Array) -> void:
 		return
 	for i in PASSIVE_SLOTS:
 		var n := String(names[i])
+		if Totem.school(n) != "" and passive_loadout.slice(0, i).any(func(o): return Totem.school(o) == Totem.school(n)):
+			n = ""                          # (one totem of a school at a time)
 		passive_loadout[i] = n if passive_level(n) < 999 else ""
 	# Passives added to the game after the save was made: learned ones take a free slot.
 	for ps: Array in passives():
@@ -1274,6 +1335,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "Not ready yet"
 	if bear and a.id != "bear_form":
 		return "Not in Bear Form"
+	if wolf:
+		return WOLF_NO_SPELLS
 	if whirling and a.id not in ["whirlwind", "battle_horn"]:
 		return "Whirlwinding"
 	if not casting.is_empty():
@@ -1290,6 +1353,11 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "No combo points"
 	if a.id == "evocation" and stats.mana >= stats.max_mana:
 		return "Mana is full"
+	if a.id == "rain_dance":
+		if stats.in_combat():
+			return "Not while in combat"
+		if stats.mana >= stats.max_mana and stats.hp >= stats.max_hp:
+			return "Health and mana are full"
 	if a.id == "life_tap":
 		if stats.mana >= stats.max_mana:
 			return "Mana is full"
@@ -1360,6 +1428,17 @@ func gcd_of(a: Dictionary) -> float:
 	return MARKSMAN_GCD if a.get("id", "") in SHOTS and has_passive("Master Marksman") else GCD
 
 
+## The shaman's shocks share their cooldown: any of them used, none is ready until it is over.
+const SHOCKS := ["flame_shock", "stone_shock", "frost_shock"]
+var _shock_len := 0.0                ## how long the running one is
+
+
+## The whole length of the cooldown `a` is on now (the action bar's clock): a shock's may be
+## another shock's.
+func cooldown_running(a: Dictionary) -> float:
+	return _shock_len if a.get("id", "") in SHOCKS and _shock_len > 0.0 else cooldown_of(a)
+
+
 ## `a`'s own cooldown (Survivalist: Bear Trap and First Aid shorter).
 func cooldown_of(a: Dictionary) -> float:
 	if a.get("id", "") in ["bear_trap", "first_aid"] and has_passive("Survivalist"):
@@ -1409,6 +1488,9 @@ const NO_AUTO := ["gouge", "sap", "tame_beast", "pet_attack"]
 func use_ability(key: int) -> void:
 	var a := ability_by_key(key)
 	if a.is_empty():
+		return
+	if wolf:
+		message.emit(WOLF_NO_SPELLS)     # (before anything of it happens: no target taken, no auto-attack)
 		return
 	if a.id == "mind_control" and has_passive("Mass Psychosis"):
 		a = a.duplicate()
@@ -1497,6 +1579,9 @@ func use_ability(key: int) -> void:
 			casting.next = t + float(a.tick)
 			casting.n = 0
 			_channel_fx = SpellFx.Evocation.start(self)
+		elif a.id == "rain_dance":
+			casting.next = t + float(a.tick)
+			_channel_fx = RainDanceFx.start(self)
 		elif a.id == "first_aid":
 			casting.next = t + float(a.tick)  # (ticks at 1, 2 and 3 s, the last as it ends)
 		return
@@ -1576,6 +1661,11 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 			charges[a.id] = n - 1
 		else:
 			cooldowns[a.id] = t + cooldown_of(a)
+			if a.id in SHOCKS:
+				# (one cooldown for all three: the used one's, long or short)
+				_shock_len = cooldown_of(a)
+				for id: String in SHOCKS:
+					cooldowns[id] = t + _shock_len
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
 	if not a.id in OFF_GCD and float(a.get("cast", 0.0)) <= 0.0:
@@ -1790,7 +1880,7 @@ func _execute(a: Dictionary) -> void:
 					if sil > 0.0:
 						target.silenced_until = maxf(target.silenced_until, Combatant.now() + sil)
 				"frost_shock":
-					target.stats.slow(8.0, 0.5, "Frost Shock")
+					target.stats.slow(8.0, 0.4, "Frost Shock")     # (60% slower)
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"chain_lightning":
@@ -2258,7 +2348,7 @@ func _cast_process(t: float, moving: bool) -> void:
 	if casting.is_empty():
 		return
 	if casting.get("channel", false):
-		if moving or stats.stunned():
+		if moving or stats.stunned() or (casting.a.id == "rain_dance" and stats.in_combat()):
 			_end_channel()
 			message.emit("Interrupted")
 		elif t >= float(casting.end):
@@ -2308,6 +2398,8 @@ func _cast_process(t: float, moving: bool) -> void:
 		casting = {}
 
 
+const RAIN_HEALTH := 0.1         ## Rain Dance: share of the max health a second
+const RAIN_MANA := 0.2           ## and of the max mana
 var _channel_fx: Node            ## a channel's effect (SpellFx.Blizzard), stopped when it ends
 
 
@@ -2320,6 +2412,18 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			stats.heal(fa)
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % fa, Color(0.4, 1, 0.4), 40, self)
 			Audio.sfx("heal", -6.0)
+		"rain_dance":
+			# Rain Dance (shaman): 10% of the max health and 20% of the max mana a second; it ends
+			# by itself once both are full.
+			var rh := mini(roundi(stats.max_hp * RAIN_HEALTH), stats.max_hp - stats.hp)
+			stats.heal(rh)
+			stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * RAIN_MANA)
+			if rh > 0:
+				World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % rh, Color(0.4, 1, 0.4), 34, self)
+			if OS.get_cmdline_user_args().has("--dmg-log"):
+				print("RAINDANCE tick at %.1f: hp %d / %d, mana %d / %d" % [Combatant.now(), stats.hp, stats.max_hp, roundi(stats.mana), roundi(stats.max_mana)])      # test
+			if stats.hp >= stats.max_hp and stats.mana >= stats.max_mana:
+				_end_channel()
 		"evocation":
 			# Tick k of 8 gives k/36 of EVOCATION (36 = 1+2+...+8): little at first, most at the end.
 			casting.n = int(casting.get("n", 0)) + 1
@@ -2571,7 +2675,7 @@ func _cast_fx_process() -> void:
 			_area = null
 		return
 	var a: Dictionary = casting.a
-	if _cast_glow == null:
+	if _cast_glow == null and a.id != "rain_dance":     # (the dance has its cloud, no light in the hand)
 		var el := String(a.get("glow", a.get("element", HEAL_ELEMENT.get(cls, "Holy"))))
 		_cast_glow = model.attach_to_bone("LeftHand", SpellFx.hand_glow(el), Vector3(0, -0.08, 0.04))
 		# The rune at the feet only for the big ones: channels and casts of 2.5 s or more. Never
@@ -2613,6 +2717,8 @@ func surface() -> String:
 func weapon_sound() -> String:
 	if bear:
 		return "claw"
+	if wolf:
+		return "bite"
 	var kind := ""
 	var main: Dictionary = equipped.get("main", {})
 	if not main.is_empty():
@@ -2634,7 +2740,7 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 	if bear and _bear_anim:
 		_bear_anim.shot("attack")          # a swipe or a bite
 	elif anim == "offhand":
-		model.offhand_stab()              # the left arm thrusts (no clip of its own)
+		model.offhand_stab(String(equipped.get("off", {}).get("kind", "")) != "offdagger")     # the left arm thrusts, or chops (no clip of its own)
 	else:
 		model.anim.play_shot(anim)
 	extra *= _ambush()
@@ -2717,6 +2823,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	stats.crit_dmg = crit_dmg
 	var white := (anim.begins_with("attack") or anim == "offhand") and power < 40.0
 	var r := stats.roll_damage(e.stats, power, white, extra * _enrage()) if element == "Physical" else stats.roll_damage_elem(e.stats, power, element)
+	r.amount = roundi(r.amount * stats.buff_mult("melee"))      # (Strength of Earth Totem)
 	stats.crit_chance -= extra_crit
 	stats.crit_dmg = 1.0
 	# Glancing blow (a white swing on a monster of his level or above): weaker, never a crit.
@@ -2733,8 +2840,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
 	_sudden_death(e)
 	_blade_flurry(e, power, extra)
-	if anim != "offhand":
-		_enchant_hit(e)                   # the main-hand weapon's enchantment
+	_enchant_hit(e, "off" if anim == "offhand" else "main")      # that hand's weapon's enchantment
 	if power >= 40.0:
 		Audio.sfx("slash", -6.0)          # strong blows: the blade's swish over the impact
 	# Rage: 8 a hit, 16 a crit (32 with Rampage); none from the big rage-spending blows.
@@ -2895,42 +3001,93 @@ func _inner_fire_process() -> void:
 	_inner_was_combat = fight
 
 
-## Shaman (level 4): entering combat puts down a Wrath Totem (Magic +25% nearby) and a Healing
-## Stream Totem (heals 4% of max HP every 3 s), for 30 s (Oldworld2's totems).
-func _totem_process(t: float) -> void:
-	if not has_passive("Totems"):
-		return
-	if stats.in_combat() and t > _totem_until:
-		_totem_until = t + 30.0
-		for n in _totems:
-			n.queue_free()
-		_totems.clear()
-		var side := global_transform.basis.x
-		for k in [["res://assets/props/totem_wrath.glb", -1.6], ["res://assets/props/totem_healing.glb", 1.6]]:
-			if not ResourceLoader.exists(k[0]):
-				continue
-			var n: Node3D = load(k[0]).instantiate()
-			World.root.add_child(n)
-			var p: Vector3 = global_position + side * float(k[1]) - global_transform.basis.z * 1.0
-			var aabb := Placement._aabb(n)
-			var s := 1.6 / maxf(aabb.size.y, 0.01)
-			n.scale = Vector3.ONE * s
-			n.global_position = Vector3(p.x, World.height_at(p.x, p.z) - aabb.position.y * s, p.z)
-			_totems.append(n)
-		Audio.sfx("magic", -6.0)
-		World.float_text(global_position + Vector3(0, 2.4, 0), "Totems", Color(0.6, 0.8, 1.0), 36, self)
-	var near := false
+## Shaman: his totems (Totem), every slotted one put down when a fight starts, each at a random
+## spot round him; gone when it ends. One destroyed rises again Totem.BACK s later. The slots hold
+## only one of each school (set_passive_loadout).
+var _totem_fight := false
+var _totem_back := {}               ## a destroyed totem -> when it rises again (Totem)
+
+
+func _totem_process() -> void:
+	var fight := stats.in_combat() and not stats.dead
+	_totems = _totems.filter(func(n): return is_instance_valid(n) and not n.is_queued_for_deletion())
 	for n in _totems:
-		if is_instance_valid(n) and n.global_position.distance_to(global_position) < 20.0:
-			near = true
-	if near and t < _totem_until:
-		stats.add_buff("wrath_totem", 1.0, {"magic": 1.25})
-		if not stats.dots.has("healing_stream"):
-			stats.add_dot("healing_stream", 6.0, 0.04, stats, true)
-	elif t > _totem_until and not _totems.is_empty():
-		for n in _totems:
-			n.queue_free()
-		_totems.clear()
+		if not fight or not has_passive(n.kind):
+			n.vanish()
+	if fight != _totem_fight:
+		_totem_back.clear()
+	_totem_fight = fight
+	if not fight:
+		return
+	# All at once as the fight starts, one chosen in the middle of it at once too; a destroyed
+	# one when its time has come (_totem_back).
+	var rose := false
+	for name: String in passive_loadout:
+		if not Totem.KINDS.has(name) or not has_passive(name) or Combatant.now() < float(_totem_back.get(name, 0.0)) \
+				or _totems.any(func(n): return n.kind == name and not n.stats.dead):
+			continue
+		_totem_back.erase(name)
+		_totems.append(Totem.place(self, name, _totem_spot()))
+		rose = true
+	if rose:
+		Audio.sfx("magic", -6.0)
+
+
+## A free spot within Totem.SPOT m: on the ground he stands on (a floor, a bridge), nothing
+## between, not in deep water, not on him or another totem.
+func _totem_spot() -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var last := global_position - global_transform.basis.z * 1.5
+	for i in 30:
+		var a := randf() * TAU
+		var d := lerpf(1.3, Totem.SPOT, sqrt(randf()))
+		var at := global_position + Vector3(cos(a) * d, 0, sin(a) * d)
+		var down := PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.6, 0), at - Vector3(0, 2.5, 0), 1, [get_rid()])
+		var hit := space.intersect_ray(down)
+		at.y = float(hit.position.y) if hit else World.height_at(at.x, at.z)
+		if absf(at.y - global_position.y) > 1.5:
+			continue
+		var from := global_position + Vector3(0, 1.0, 0)
+		var to := at + Vector3(0, 1.0, 0)
+		if World.dungeon:
+			if not World.dungeon.open_between(from, to):
+				continue
+		elif not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])).is_empty():
+			continue
+		last = at
+		var water: float = World.zones.water_level(at.x, at.z) if World.zones and not World.dungeon else NAN
+		if not is_nan(water) and water > at.y + 0.6:
+			continue
+		if _totems.all(func(n): return n.global_position.distance_to(at) > 1.4):
+			return at
+	return last
+
+
+## Spirit Wolf (shaman perk, level 4): sprinting he is a ghostly wolf (SpiritWolf), WOLF_SPEED as
+## fast as a sprint on foot at WOLF_STAMINA of the stamina; himself again the moment the sprint
+## ends (a stop, a stun, deep water, no stamina left, death). Out of combat only: the first blow
+## given or taken turns him back, sprinting on as anyone. As a wolf he can't use his abilities.
+const WOLF_NO_SPELLS := "Not as a spirit wolf"
+const WOLF_SPEED := 1.5
+const WOLF_STAMINA := 0.3
+var wolf := false
+var _wolf: SpiritWolf
+
+
+func _wolf_allowed() -> bool:
+	return has_passive("Spirit Wolf") and not stats.in_combat()
+
+
+func _set_wolf(on: bool) -> void:
+	if on == wolf:
+		return
+	wolf = on
+	model.visible = not on
+	if _wolf == null:
+		_wolf = SpiritWolf.new()
+		add_child(_wolf)
+		model.anim.shot_started.connect(_wolf.act)       # (his blows and spells: the wolf's lunge and bite)
+	_wolf.show_wolf(on)
 
 
 ## Druid Bear Form: the hero becomes a bear (melee, Defense ×2, uses Magic as Attack), heals
@@ -2998,7 +3155,8 @@ func _from_stealth() -> bool:
 ## The time between auto-attack swings: Combat Specialization (rogue, level 2) swings 15% faster
 ## (each blow as strong: more damage a second).
 func _swing() -> float:
-	return stats.swing_time / (1.15 if has_passive("Combat Specialization") else 1.0) / (MONGOOSE_HASTE if stats.has_buff("mongoose_bite") else 1.0)
+	return stats.swing_time / (1.15 if has_passive("Combat Specialization") else 1.0) / (MONGOOSE_HASTE if stats.has_buff("mongoose_bite") else 1.0) \
+		/ stats.buff_mult("attack_speed")                # (Grace of Air Totem)
 
 
 func _break_stealth() -> void:
@@ -3037,7 +3195,7 @@ func _combat_end_check(t: float) -> void:
 		return
 	for e in World.enemies:
 		if e.state == Enemy.State.CHASE and not e.stats.dead and e.controller == null:     # (one of his under Mind Control: not against him)
-			if e.guard_foe == null:
+			if e.guard_foe == null or e.guard_foe is Totem:
 				stats.mark_combat()           # still after the hero: still fighting
 			return
 	stats.last_combat = -100.0
@@ -3091,7 +3249,7 @@ func _combat_process(t: float) -> void:
 		_ring.scale = Vector3(s, 1, s)
 	else:
 		_ring.visible = false
-	_totem_process(t)
+	_totem_process()
 	_inner_fire_process()
 	_spirit_process(get_physics_process_delta_time())
 	if stats.in_combat():
@@ -3167,9 +3325,9 @@ func _combat_spec(gain: float) -> void:
 		stats.energy = minf(100.0, stats.energy + gain)
 
 
-## A dagger in the off hand (and not a bear): both hands strike.
+## A weapon in the off hand (and not a bear): both hands strike.
 func _dual_wield() -> bool:
-	return not bear and String(equipped.get("off", {}).get("kind", "")) == "offdagger"
+	return not bear and Items.weapon_damage(equipped.get("off", {})) > 0
 
 
 ## One Whirlwind sweep: every live enemy within reach takes a hit (no rage from these hits).
@@ -3626,6 +3784,8 @@ func _on_died(killer: Combatant) -> void:
 	auto_attacking = false
 	_end_channel()
 	_stop_whirl()
+	sprinting = false
+	_set_wolf(false)                      # (he falls as himself)
 	model.anim.set_move("death")
 	if bear and _bear_anim:
 		_bear_anim.die()                  # (the bear falls; he wakes as himself: _respawn)
@@ -4158,6 +4318,9 @@ func _physics_process(dt: float) -> void:
 			drain *= CHEETAH_STAMINA    # Aspect of the Cheetah: a tenth
 		if levitate():
 			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
+		if _wolf_allowed():
+			speed *= WOLF_SPEED         # shaman perk (level 4): as a wolf, faster still
+			drain *= WOLF_STAMINA
 		stamina = maxf(0.0, stamina - dt / (STAMINA_TIME * pool) * drain)
 		_fel_stamina()
 	else:
@@ -4171,6 +4334,7 @@ func _physics_process(dt: float) -> void:
 	if swimming:
 		speed *= SWIM_FACTOR
 		sprinting = false
+	_set_wolf(sprinting and _wolf_allowed())
 	_cast_process(t, local.length() > 0.01 or not is_on_floor() or Input.is_action_just_pressed("jump"))
 	_queue_process()
 	if camp and (local.length() > 0.01 or Input.is_action_just_pressed("jump") or turn != 0.0):
@@ -4321,6 +4485,8 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 	elif st == "idle" and (auto_attacking or stats.in_combat()) and not stealthed and not flying():
 		st = "ready"            # combat stance: sword up, knees bent (not borne up: levitating, he floats calmly)
 	model.anim.set_move(st, rate)
+	if wolf:
+		_wolf.run(model.rotation.y, speed * local.length(), dt)
 	if bear and _bear_model:
 		_bear_model.rotation.y = PI + model.rotation.y
 		if _bear_anim:
@@ -4414,7 +4580,7 @@ func _process(dt: float) -> void:
 	SideQuests.tick(self)                      # (the cursed idol's drain)
 	_hover_process(dt)
 	_ground_tilt(dt)
-	model.anim.set_cast(not casting.is_empty(), dt)
+	model.anim.set_cast(not casting.is_empty(), dt, "rain_dance" if casting.get("a", {}).get("id", "") == "rain_dance" else "cast_loop")
 	_cast_fx_process()
 	_weapon_mode_process()
 	if cls == "hunter":
@@ -4543,21 +4709,24 @@ func equip(i: int) -> void:
 		return
 	# Two hands: a two-handed weapon takes the off-hand item off (into the bag), an off-hand item
 	# the two-handed weapon.
+	var to: String = it.slot
 	var clash := ""
-	if it.slot == "main" and Items.two_handed(String(it.kind)) and equipped.has("off"):
+	if it.slot == "main" and equipped.has("off") and (Items.two_handed(String(it.kind)) \
+			or (it.kind == "staff" and equipped.off.kind in Items.OFF_WEAPONS)):      # (nor a staff with a weapon in the other hand)
 		clash = "off"
-	elif it.slot == "off" and Items.two_handed(String(equipped.get("main", {}).get("kind", ""))):
+	elif it.slot == "off" and (Items.two_handed(String(equipped.get("main", {}).get("kind", ""))) \
+			or (it.kind in Items.OFF_WEAPONS and equipped.get("main", {}).get("kind", "") == "staff")):
 		clash = "main"
-	if clash != "" and bag.size() >= Items.BAG_SIZE and not equipped.has(it.slot):
+	if clash != "" and bag.size() >= Items.BAG_SIZE and not equipped.has(to):
 		message.emit("Your bags are full.")
 		return
 	bag.remove_at(i)
-	if equipped.has(it.slot):
-		bag.insert(i, equipped[it.slot])
+	if equipped.has(to):
+		bag.insert(i, equipped[to])
 	if clash != "":
 		bag.append(equipped[clash])
 		equipped.erase(clash)
-	equipped[it.slot] = it
+	equipped[to] = it
 	Audio.sfx("stat_up", -6.0)
 	apply_gear()
 
@@ -5158,14 +5327,37 @@ func buy(item: Dictionary) -> bool:
 ## Puts the class's starting items (Items.starter_kit) into the empty slots: a new hero, or a
 ## save from before there were starting items (once: kit_given).
 var kit_given := 0                    ## the version of the starting kit given (KIT)
-const KIT := 2                         ## 2: gloves, boots, trousers etc. joined the kits
+const KIT := 4                         ## 2: gloves, boots, trousers etc. joined the kits; 3: the shaman's headdress; 4: his buckskins
+## The shaman's first starting pieces, by name: made over into his own (Items.CLASS_GEAR).
+const OLD_HIDES := {"Hide Vest": "chest", "Hide Breeches": "legs", "Hide Gloves": "hands", "Hide Boots": "feet", "Tribal Mace": "main", "Hide Shield": "off"}
 
 
 func give_starter_kit() -> void:
 	if kit_given >= KIT:
 		return
+	var had := kit_given
 	kit_given = KIT
 	var kit := Items.starter_kit(cls)
+	if had > 0 and cls == "shaman":
+		# His old starting pieces, worn or in the bag, are the new ones now; their stats stay (and
+		# an enchantment, a dye put on them).
+		for it: Dictionary in equipped.values() + bag:
+			var slot := String(OLD_HIDES.get(String(it.get("name", "")), ""))
+			if slot != "" and slot == String(it.get("slot", "")) and int(it.get("ilvl", 0)) == 1:
+				it.name = kit[slot].name
+				if kit[slot].has("class"):
+					it["class"] = kit[slot]["class"]
+					if String(it.get("dye", "")) == String(Items.CLASS_LEATHER[cls]):
+						it.erase("dye")
+	if had >= 2:
+		# Only what is new since: the shaman's headdress, into the bag if his head is covered.
+		if cls == "shaman":
+			if had == 2 and equipped.has("head"):
+				add_item(kit.head)
+			elif had == 2:
+				equipped["head"] = kit.head
+			apply_gear()
+		return
 	for slot in kit:
 		if not equipped.has(slot):
 			equipped[slot] = kit[slot]
@@ -5208,12 +5400,17 @@ const WEAPON_MODELS := {
 }
 ## Two-handed weapons are the one-handed models, larger (a 1H sword a bit smaller than the
 ## warrior's greatsword model).
+## Models of a class's own in place of these (tools/pipeline/tribal_weapons.py).
+const CLASS_WEAPONS := {"shaman": {
+	"mace": "res://assets/weapons/mace_shaman.glb", "axe": "res://assets/weapons/axe_shaman.glb",
+	"shield": "res://assets/weapons/shield_shaman.glb"}}
+const OFF_SIZE := 0.85
 const WEAPON_SIZE := {"sword": 0.85, "greatsword": 1.2, "greataxe": 1.62, "maul": 1.68}
 
 
 ## The hero's look follows what is worn (the starting items explain the class look): the main
 ## hand's weapon (empty hands without one; the class's own model when it is of the same kind),
-## a bow, the off hand's shield or dagger, headgear by armor type, plate legs and pauldrons with
+## a bow, the off hand's shield or weapon, headgear by armor type, plate legs and pauldrons with
 ## plate pieces, a robe with a cloth chest.
 func _show_weapons() -> void:
 	var c: Dictionary = CLASSES[cls]
@@ -5224,6 +5421,7 @@ func _show_weapons() -> void:
 		var path: String = WEAPON_MODELS[kind]
 		if c.has("weapon") and String(c.weapon).get_file().begins_with(kind):
 			path = c.weapon
+		path = CLASS_WEAPONS.get(cls, {}).get(kind, path)
 		model.equip_model("weapon", path, Vector3.ZERO if kind == "staff" else null, float(WEAPON_SIZE.get(kind, 1.0)))
 		model.set_two_handed(Items.two_handed(kind))
 	else:
@@ -5232,8 +5430,11 @@ func _show_weapons() -> void:
 	model.equip_model("bow", "res://assets/weapons/bow.glb" if String(worn.get("ranged", {}).get("kind", "")) == "bow" else "")
 	model.set_enchant(String(main.get("enchant", "")))
 	var off_kind := String(worn.get("off", {}).get("kind", ""))
-	model.equip_model("shield", "res://assets/weapons/shield.glb" if off_kind == "shield" else "")
-	model.equip_model("offhand", "res://assets/weapons/dagger.glb" if off_kind == "offdagger" else "")
+	model.equip_model("shield", CLASS_WEAPONS.get(cls, {}).get("shield", "res://assets/weapons/shield.glb") if off_kind == "shield" else "")
+	var off_like := String(Items.OFFHANDS[off_kind].like) if off_kind in Items.OFF_WEAPONS else ""
+	var off_model: String = CLASS_WEAPONS.get(cls, {}).get(off_like, WEAPON_MODELS[off_like]) if off_like != "" else ""
+	# (the off hand's look like the main hand's, a little smaller)
+	model.equip_model("offhand", off_model, null, float(WEAPON_SIZE.get(off_like, 1.0)) * (1.0 if off_like == "dagger" else OFF_SIZE))
 	if model.mh != "":
 		model.set_dress(mh_dress(cls, worn))      # the MakeHuman body: its own gear
 		return
