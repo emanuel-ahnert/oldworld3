@@ -24,10 +24,16 @@ const DAZE_TIME := 4.0              ## s of half speed after being dazed (hit fr
 const STAMINA_TIME := 10.0          ## seconds of sprinting on a full bar
 const SPRINT_MIN := 0.2             ## of the bar needed to start a sprint
 const STAMINA_REFILL := 20.0        ## seconds to refill while moving; twice as fast standing still
-const BACK_FACTOR := 0.5
+const BACK_FACTOR := 0.64           ## (WoW: 4.5 of 7)
 const TURN_SPEED := deg_to_rad(180.0)
-const JUMP_VELOCITY := 6.5
-const GRAVITY := 20.0
+## The jump, after WoW's: about 1.5 m high, 0.8 s in the air. In the air he keeps the way and speed
+## he left the ground with, whatever is pressed (he can turn); from standing he drifts AIR_STEER m/s.
+const JUMP_VELOCITY := 7.2
+const GRAVITY := 18.0
+const AIR_STEER := 2.5
+const AIR_GRACE := 0.1              ## s off the ground (bumps, an edge) that don't count as in the air yet: he steers and can still jump
+const JUMP_EARLY := 0.12            ## s before landing a jump key counts: he jumps again as he lands
+const CAM_FOLLOW := 4.0             ## how fast the camera swings back behind him once he moves (1/s)
 const MOUSE_SENS := 0.004
 const ZOOM_MIN := 2.0
 const ZOOM_MAX := 15.0
@@ -203,12 +209,15 @@ const ABILITIES_HUNTER := [
 ## Shaman: elemental shocks, chain lightning, healing; his totems are passives (Totem).
 const ABILITIES_SHAMAN := [
 	{"id": "storm_bolt", "name": "Storm Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 45.0, "element": "Air", "range": 30.0},
-	{"id": "flame_shock", "name": "Flame Shock", "key": 3, "level": 1, "mana": 20, "cd": 6.0, "power": 25.0, "element": "Fire", "range": 25.0},
+	{"id": "flame_shock", "name": "Flame Shock", "key": 3, "level": 1, "mana": 20, "cd": 6.0, "power": 25.0, "burn": 28.0, "element": "Fire", "range": 25.0},
 	{"id": "chain_lightning", "name": "Chain Lightning", "key": 2, "level": 2, "mana": 30, "cd": 8.0, "cast": 2.0, "power": 45.0, "element": "Air", "range": 30.0},
 	{"id": "healing_wave", "name": "Healing Wave", "key": 7, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
-	{"id": "stone_shock", "name": "Stone Shock", "key": 5, "level": 4, "mana": 25, "cd": 12.0, "power": 40.0, "element": "Nature", "range": 25.0},
-	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 5, "mana": 25, "cd": 8.0, "power": 40.0, "element": "Ice", "range": 25.0},
-	{"id": "rain_dance", "name": "Rain Dance", "key": 4, "level": 3, "mana": 0, "cd": 0.0, "channel": 10.0, "tick": 1.0, "self": true, "glow": "Ice"},
+	{"id": "stone_shock", "name": "Stone Shock", "key": 5, "level": 4, "mana": 25, "cd": 12.0, "power": 25.0, "element": "Nature", "range": 25.0},
+	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 5, "mana": 25, "cd": 8.0, "power": 25.0, "element": "Ice", "range": 25.0},
+	{"id": "rain_dance", "name": "Rain Dance", "key": 4, "level": 3, "mana": 0, "cd": 0.0, "channel": 1.0, "endless": true, "tick": 1.0, "self": true, "glow": "Ice"},
+	{"id": "stormstrike", "name": "Stormstrike", "key": 8, "level": 1, "mana": 15, "cd": 0.0},
+	{"id": "water_shield", "name": "Water Shield", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "self": true},
+	{"id": "lightning_shield", "name": "Lightning Shield", "key": 10, "level": 7, "mana": 20, "cd": 0.0, "power": 20.0, "self": true},
 ]
 
 ## Druid: nature spells, healing over time, roots, and Bear Form (level 6).
@@ -1258,8 +1267,11 @@ func _slot_passive(name: String) -> void:
 		passive_loadout[free] = name
 
 
-## From a save (unknown names dropped).
-func set_passive_loadout(names: Array) -> void:
+## The abilities menu's choice, or a save's (unknown names dropped). `fill` (a save's): learned
+## passives added to the game since then take free slots; `known`: the class's passives when it
+## was saved (null, a save from before this was kept: any missing one counts as new). A slot
+## emptied by the player stays empty.
+func set_passive_loadout(names: Array, fill := false, known: Variant = null) -> void:
 	if names.size() != PASSIVE_SLOTS:
 		return
 	for i in PASSIVE_SLOTS:
@@ -1267,10 +1279,10 @@ func set_passive_loadout(names: Array) -> void:
 		if Totem.school(n) != "" and passive_loadout.slice(0, i).any(func(o): return Totem.school(o) == Totem.school(n)):
 			n = ""                          # (one totem of a school at a time)
 		passive_loadout[i] = n if passive_level(n) < 999 else ""
-	# Passives added to the game after the save was made: learned ones take a free slot.
-	for ps: Array in passives():
-		if stats.level >= int(ps[0]) and not String(ps[1]) in names:
-			_slot_passive(ps[1])
+	if fill:
+		for ps: Array in passives():
+			if stats.level >= int(ps[0]) and not String(ps[1]) in names and not (known is Array and String(ps[1]) in known):
+				_slot_passive(ps[1])
 	_level_passives()
 	loadout_changed.emit()
 
@@ -1356,8 +1368,6 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	if a.id == "rain_dance":
 		if stats.in_combat():
 			return "Not while in combat"
-		if stats.mana >= stats.max_mana and stats.hp >= stats.max_hp:
-			return "Health and mana are full"
 	if a.id == "life_tap":
 		if stats.mana >= stats.max_mana:
 			return "Mana is full"
@@ -1430,6 +1440,7 @@ func gcd_of(a: Dictionary) -> float:
 
 ## The shaman's shocks share their cooldown: any of them used, none is ready until it is over.
 const SHOCKS := ["flame_shock", "stone_shock", "frost_shock"]
+const SHOCK_BURN_TICKS := 5          ## Flame Shock: every 3 s for 15 s
 var _shock_len := 0.0                ## how long the running one is
 
 
@@ -1516,6 +1527,10 @@ func use_ability(key: int) -> void:
 	if a.id == "aspect_cheetah" and stats.has_buff("aspect_cheetah"):
 		stats.buffs.erase("aspect_cheetah")      # pressed again: off
 		return
+	if a.id == "rain_dance" and casting.get("a", {}).get("id", "") == "rain_dance":
+		if Combatant.now() - float(casting.start) >= RAIN_LOCK:
+			_end_channel()                       # pressed again: he stops dancing (no tap-cancel)
+		return
 	if a.id == "whirlwind" and whirling:
 		# Pressed again: stop spinning, but not in the first WHIRL_LOCK s (no tap-cancel).
 		if Combatant.now() - _whirl_started >= WHIRL_LOCK:
@@ -1562,7 +1577,7 @@ func use_ability(key: int) -> void:
 		# A channel: paid when it starts, then it works every tick while the hero stands still.
 		_spend_and_cooldown(a, t)
 		var c := target.global_position if target and not a.get("self", false) else global_position
-		casting = {"a": a, "start": t, "end": t + float(a.channel), "target": target, "channel": true,
+		casting = {"a": a, "start": t, "end": INF if a.get("endless", false) else t + float(a.channel), "target": target, "channel": true,
 			"next": t + 0.4, "center": c}
 		if a.id == "blizzard":
 			_channel_fx = SpellFx.Blizzard.start(Vector3(c.x, World.height_at(c.x, c.z), c.z), BLIZZARD_RADIUS)
@@ -1602,7 +1617,7 @@ func use_ability(key: int) -> void:
 ## Casters don't swing while they cast: a spell (cast, channel or instant) holds the auto-attack
 ## until a full swing after it ends, so the staff is only the fallback when the mana runs out.
 func _hold_swing(a: Dictionary, t: float) -> void:
-	if not (cls in CASTERS) or bear or _base_mana(a) <= 0.0:
+	if not (cls in CASTERS) or bear or _base_mana(a) <= 0.0 or a.id == "stormstrike":      # (a weapon blow itself)
 		return
 	var ends := t + float(a.get("channel", a.get("cast", 0.0)))
 	_swing_at = maxf(_swing_at, ends + stats.swing_time)
@@ -1849,6 +1864,26 @@ func _execute(a: Dictionary) -> void:
 					if target and not target.stats.dead and not stats.dead:
 						_melee_hit(Rules.swing_power(stats.swing_time) * OFFHAND, "offhand", off_mult))
 			stats.add_buff("mongoose_bite", MONGOOSE_TIME, {})
+		"stormstrike":
+			# Stormstrike (shaman): a swing with each hand at once (the off hand's with its own
+			# Damage), lightning flashing where they land.
+			_melee_hit(Rules.swing_power(stats.swing_time), "strike", 1.0, false, 0.0, "Physical", _storm_spark)
+			Audio.sfx("arcane_zap", -8.0, randf_range(0.85, 0.95))
+			if _dual_wield():
+				var so_mult := Rules.weapon_mult(_off_damage) / maxf(stats.weapon_mult, 0.01)
+				get_tree().create_timer(0.15, false).timeout.connect(func():
+					if target and not target.stats.dead and not stats.dead:
+						_melee_hit(Rules.swing_power(stats.swing_time) * OFFHAND, "offhand", so_mult, false, 0.0, "Physical", _storm_spark))
+		"water_shield":
+			stats.add_buff("water_shield", SHIELD_TIME, {"spell": WATER_SPELL, "charges": SHIELD_ORBS})
+			SpellFx.ShieldOrbs.start(self, stats, "water_shield")
+			model.anim.play_shot("release")
+			Audio.sfx("water", -4.0)
+		"lightning_shield":
+			stats.add_buff("lightning_shield", SHIELD_TIME, {"charges": SHIELD_ORBS})
+			SpellFx.ShieldOrbs.start(self, stats, "lightning_shield")
+			model.anim.play_shot("release")
+			Audio.sfx("arcane_zap", -4.0, 0.8)
 		"multishot":
 			# Multishot (level 3): three arrows at once, at the target and the two enemies nearest
 			# it (within MULTISHOT_REACH of it, in range and sight of the hunter).
@@ -1874,11 +1909,11 @@ func _execute(a: Dictionary) -> void:
 			_spell_hit(target, float(a.power), String(a.element))
 			match a.id:
 				"flame_shock":
-					target.stats.add_dot("burn", 24.0, 0.04, stats)
+					# (a hit of its own power "burn", rolled now and dealt over SHOCK_BURN_TICKS ticks)
+					var burn := int(stats.roll_spell(target.stats, float(a.burn), "Fire").amount)
+					target.stats.add_dot_amount("burn", SHOCK_BURN_TICKS, roundi(float(burn) / SHOCK_BURN_TICKS), stats)
 				"stone_shock":
-					var sil := target.stats.diminish("silence", 4.0, "Stone Shock")
-					if sil > 0.0:
-						target.silenced_until = maxf(target.silenced_until, Combatant.now() + sil)
+					target.silence(4.0, "Stone Shock")
 				"frost_shock":
 					target.stats.slow(8.0, 0.4, "Frost Shock")     # (60% slower)
 			Audio.sfx("magic", -4.0)
@@ -2400,6 +2435,7 @@ func _cast_process(t: float, moving: bool) -> void:
 
 const RAIN_HEALTH := 0.1         ## Rain Dance: share of the max health a second
 const RAIN_MANA := 0.2           ## and of the max mana
+const RAIN_LOCK := 1.0           ## s before the key pressed again ends it
 var _channel_fx: Node            ## a channel's effect (SpellFx.Blizzard), stopped when it ends
 
 
@@ -2413,8 +2449,8 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % fa, Color(0.4, 1, 0.4), 40, self)
 			Audio.sfx("heal", -6.0)
 		"rain_dance":
-			# Rain Dance (shaman): 10% of the max health and 20% of the max mana a second; it ends
-			# by itself once both are full.
+			# Rain Dance (shaman): 10% of the max health and 20% of the max mana a second, for as
+			# long as he dances (moving, the key again or Esc ends it).
 			var rh := mini(roundi(stats.max_hp * RAIN_HEALTH), stats.max_hp - stats.hp)
 			stats.heal(rh)
 			stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * RAIN_MANA)
@@ -2422,8 +2458,6 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 				World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % rh, Color(0.4, 1, 0.4), 34, self)
 			if OS.get_cmdline_user_args().has("--dmg-log"):
 				print("RAINDANCE tick at %.1f: hp %d / %d, mana %d / %d" % [Combatant.now(), stats.hp, stats.max_hp, roundi(stats.mana), roundi(stats.max_mana)])      # test
-			if stats.hp >= stats.max_hp and stats.mana >= stats.max_mana:
-				_end_channel()
 		"evocation":
 			# Tick k of 8 gives k/36 of EVOCATION (36 = 1+2+...+8): little at first, most at the end.
 			casting.n = int(casting.get("n", 0)) + 1
@@ -2508,6 +2542,14 @@ func _drain_holds(e: Variant) -> bool:
 	return e is Enemy and is_instance_valid(e) and not e.stats.dead \
 		and e.global_position.distance_to(global_position) < 33.0 and in_sight(global_position, e) \
 		and not World.smoke_blocks(global_position, e.global_position)
+
+
+## Esc: stops the Rain Dance; false if he isn't dancing.
+func stop_dance() -> bool:
+	if casting.get("a", {}).get("id", "") != "rain_dance":
+		return false
+	_end_channel()
+	return true
 
 
 var _flay_head: SpellFx.MindHead      ## the Mind Flay target's head effect, while channelling
@@ -2848,6 +2890,68 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	stats.rage = minf(100.0, stats.rage + (crit_rage if r.crit else 8.0) * (1.0 if power < 40.0 else 0.0))
 	if on_hit.is_valid() and not e.stats.dead:
 		on_hit.call(e)
+	if stats.has_buff("lightning_shield") and not e.stats.dead and randf() < LIGHTNING_PROC:
+		_lightning_orb(e, "melee hit")
+
+
+## Stormstrike's flash on whom it hits.
+func _storm_spark(e: Enemy) -> void:
+	SpellFx.impact(e.aim_point(), "Air", 0.7)
+
+
+## The shaman's shields, SHIELD_ORBS orbs circling him (SpellFx.ShieldOrbs) until they are spent:
+## Water Shield: a hit taken spends one for WATER_MANA of his max mana, at most every WATER_CD s
+## (hits between spend none); spells stronger by WATER_SPELL while it holds.
+## Lightning Shield: a hit taken spends one that strikes the attacker (its "power"); so do
+## LIGHTNING_PROC of his own melee hits, on the enemy struck.
+const SHIELD_ORBS := 3
+const SHIELD_TIME := 600.0
+const WATER_MANA := 0.03
+const WATER_CD := 3.0
+const WATER_SPELL := 1.15
+const LIGHTNING_PROC := 0.2
+var _water_ready := 0.0
+
+
+## Takes an orb off the shield `id`, the one nearest `toward`; where it was.
+func _spend_orb(id: String, toward: Vector3) -> Vector3:
+	var b: Dictionary = stats.buffs[id]
+	b.charges = int(b.charges) - 1
+	if int(b.charges) <= 0:
+		stats.buffs.erase(id)
+	var fx := get_node_or_null(NodePath(SpellFx.ShieldOrbs.NAMES[id])) as SpellFx.ShieldOrbs
+	return fx.spend(toward) if fx else global_position + Vector3(0, 1.1, 0)
+
+
+func _lightning_orb(e: Enemy, why: String) -> void:
+	var auto := stats.auto_hit
+	stats.auto_hit = false                    # (a spell's damage number, not a swing's)
+	SpellFx.lightning_arc(_spend_orb("lightning_shield", e.global_position), e.aim_point())
+	Audio.sfx("arcane_zap", -5.0, randf_range(0.95, 1.1))
+	var hp0 := e.stats.hp
+	_spell_hit(e, float(ability_by_id("lightning_shield").power), "Air", false, 1.0, false)
+	stats.auto_hit = auto
+	e.engage()
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("SHIELD lightning at %.1f (%s): -%d, orbs left %d" % [Combatant.now(), why, hp0 - e.stats.hp, int(stats.buffs.get("lightning_shield", {}).get("charges", 0))])      # test
+
+
+## A direct hit taken (no damage over time, no ground effect) with a shield up.
+func _shields_struck(amount: int, source: Combatant) -> void:
+	if amount <= 0 or stats.ticking or stats.periodic_hit or stats.hp <= 0 or source == null or source == stats:
+		return
+	if stats.has_buff("water_shield") and Combatant.now() >= _water_ready:
+		_water_ready = Combatant.now() + WATER_CD
+		var gain := minf(stats.max_mana * WATER_MANA, stats.max_mana - stats.mana)
+		stats.mana += gain
+		SpellFx.impact(_spend_orb("water_shield", source.body.global_position if source.body else global_position), "Water", 0.6)
+		Audio.sfx("water", -10.0, 1.3)
+		if gain >= 1.0:
+			World.float_text(global_position + Vector3(0, 2.4, 0), "+%d mana" % roundi(gain), Color(0.45, 0.7, 1.0), 32, self)
+		if OS.get_cmdline_user_args().has("--dmg-log"):
+			print("SHIELD water at %.1f: +%.1f of %d mana, orbs left %d" % [Combatant.now(), gain, roundi(stats.max_mana), int(stats.buffs.get("water_shield", {}).get("charges", 0))])      # test
+	if stats.has_buff("lightning_shield") and source.body is Enemy and not source.dead:
+		_lightning_orb(source.body, "hit taken")
 
 
 func _raptor_root(e: Enemy) -> void:
@@ -3004,6 +3108,7 @@ func _inner_fire_process() -> void:
 ## Shaman: his totems (Totem), every slotted one put down when a fight starts, each at a random
 ## spot round him; gone when it ends. One destroyed rises again Totem.BACK s later. The slots hold
 ## only one of each school (set_passive_loadout).
+const TOTEM_SPREAD := 1.0
 var _totem_fight := false
 var _totem_back := {}               ## a destroyed totem -> when it rises again (Totem)
 
@@ -3016,11 +3121,14 @@ func _totem_process() -> void:
 			n.vanish()
 	if fight != _totem_fight:
 		_totem_back.clear()
+		if fight:
+			for name: String in passive_loadout:
+				_totem_back[name] = Combatant.now() + randf() * TOTEM_SPREAD
 	_totem_fight = fight
 	if not fight:
 		return
-	# All at once as the fight starts, one chosen in the middle of it at once too; a destroyed
-	# one when its time has come (_totem_back).
+	# Each at a moment of its own within TOTEM_SPREAD s of the fight's start, one chosen in the
+	# middle of it at once; a destroyed one when its time has come (_totem_back).
 	var rose := false
 	for name: String in passive_loadout:
 		if not Totem.KINDS.has(name) or not has_passive(name) or Combatant.now() < float(_totem_back.get(name, 0.0)) \
@@ -3028,6 +3136,8 @@ func _totem_process() -> void:
 			continue
 		_totem_back.erase(name)
 		_totems.append(Totem.place(self, name, _totem_spot()))
+		if OS.get_cmdline_user_args().has("--totem-log"):
+			print("TOTEMRISE %s at %.2f" % [name, Combatant.now()])      # test
 		rose = true
 	if rose:
 		Audio.sfx("magic", -6.0)
@@ -3370,6 +3480,7 @@ func _on_attacked(source: Combatant) -> void:
 
 func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	_break_stealth()
+	_shields_struck(amount, source)
 	if has_passive("Improved Blink") and not stats.ticking and source and source.body is Enemy and randf() < 0.2:
 		cooldowns.erase("blink")          # Improved Blink (mage perk, level 8): a hit may make Blink ready
 	if not stats.ticking:
@@ -4356,14 +4467,32 @@ func _physics_process(dt: float) -> void:
 		velocity.x = wish.x
 		velocity.z = wish.z
 	var in_air := not is_on_floor() and not swimming
+	_keys_move = local.length() > 0.01 or turn != 0.0
+	if Input.is_action_just_pressed("jump") and not stats.stunned():
+		_jump_key_at = t
+	if not in_air:
+		_jumped = false
+		_off_ground = 0.0
+	else:
+		_off_ground += dt
+	if in_air and (_jumped or _off_ground > AIR_GRACE) and not flying() and not slow_falling():
+		if _air_vel.length() < AIR_STEER and local.length() > 0.01:
+			_air_vel = global_transform.basis * local * minf(speed, AIR_STEER)
+		velocity.x = _air_vel.x + _knock.x
+		velocity.z = _air_vel.z + _knock.z
+	else:
+		_air_vel = Vector3(velocity.x - _knock.x, 0.0, velocity.z - _knock.z)
 	if swimming:
 		# Afloat: drawn to where his head is just out of the water (a dive in from the pier
 		# slowed and brought up again), no falling.
 		var to := swim_level - global_position.y
 		velocity.y = clampf(to * 4.0, -3.0, 3.0)
+	elif t - _jump_key_at <= JUMP_EARLY and not _jumped and (is_on_floor() or _off_ground <= AIR_GRACE):
+		_jump_key_at = -10.0
+		_jumped = true
+		velocity.y = JUMP_VELOCITY
 	elif is_on_floor():
-		if Input.is_action_just_pressed("jump"):
-			velocity.y = JUMP_VELOCITY
+		pass
 	else:
 		velocity.y -= GRAVITY * dt * (0.5 if slow_falling() else 1.0)
 	var fall_speed := -velocity.y
@@ -4405,6 +4534,7 @@ func _charge_clear(e: Node3D) -> bool:
 func _do_charge(dt: float) -> void:
 	var d := _charge_target.global_position - global_position
 	d.y = 0
+	_jumped = false
 	rotation.y = atan2(-d.x, -d.z)
 	if d.length() < MELEE_RANGE:
 		_charge_until = 0.0
@@ -4430,6 +4560,12 @@ func _do_charge(dt: float) -> void:
 
 
 var _air_time := 0.0
+var _air_vel := Vector3.ZERO        ## the way he goes while in the air (AIR_STEER)
+var _jumped := false                ## off the ground by a jump
+var _off_ground := 0.0              ## s off the ground
+var _jump_key_at := -10.0
+var _keys_move := false             ## the keys move or turn him now (the camera follows)
+var cam_follow := true              ## (tests with a set camera angle: off)
 var _last_yaw := 0.0
 var _yaw_rate := 0.0                ## rad/s the hero turned (keys, mouse steering)
 
@@ -4614,6 +4750,9 @@ func _process(dt: float) -> void:
 		_pivot.global_position = eye.global_position               # (seeing through the Eye of Kilrog)
 		_pivot.rotation.y = eye.rotation.y + cam_yaw
 	else:
+		# Looked round with the left button: moving on, the camera swings back behind him (WoW's).
+		if cam_follow and _keys_move and not _lmb and not _rmb:
+			cam_yaw = lerp_angle(wrapf(cam_yaw, -PI, PI), 0.0, 1.0 - exp(-CAM_FOLLOW * dt))
 		_pivot.global_position = global_position + Vector3(0, 1.6, 0)
 		_pivot.rotation.y = rotation.y + cam_yaw
 	_pitch.rotation.x = cam_pitch
@@ -5081,10 +5220,10 @@ const CRAFTER_THANKS := {
 ## look `style` (one of Items.looks), for Items.reforge_cost; only by the crafter of its kind.
 func reforge_item(it: Dictionary, style: String) -> void:
 	var trade := near_crafter()
-	if trade == "" or Items.crafter_for(it) != trade or Items.look(it) == style:
+	if trade == "" or Items.crafter_for(it, cls) != trade or Items.look(it) == style:
 		return
 	var label := ""
-	for lk: Array in Items.looks(it):
+	for lk: Array in Items.looks(it, cls):
 		if lk[0] == style:
 			label = lk[1]
 	if label == "":
@@ -5094,7 +5233,7 @@ func reforge_item(it: Dictionary, style: String) -> void:
 		npc_say(crafter_name, "That's %s, and you have %s" % [Items.money_text(cost), Items.money_text(money)])
 		return
 	money -= cost
-	Items.reforge(it, style)
+	Items.reforge(it, style, cls)
 	npc_say(crafter_name, (CRAFTER_THANKS[trade] as Array).pick_random())     # (the piece shows what was done)
 	Audio.sfx("coins", -4.0)
 	if trade == "blacksmith":

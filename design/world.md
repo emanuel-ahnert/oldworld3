@@ -338,7 +338,9 @@ dungeons, treasure.
   trade's things stand beside the door, built in code: a stone forge with glowing coals under a
   hood, bellows, an anvil on a stump, a quench barrel; a drying rack of hides, a workbench with a
   rolled hide and straps, folded hides on a crate; a table of cloth bolts, a dress form, a line of
-  dyed cloth. A sign on a post with the trade's name. They reforge armour (design/items.md 4).
+  dyed cloth. A sign on a post shows the trade as a picture, no words (`tools/pipeline/signs.py`): an
+  anvil and hammer, a stretched hide and a round knife, scissors. The blacksmith's own smithy
+  (`tools/pipeline/smithy.py`) has a stone back, low stone side walls open above, and an oak frame. They reforge armour (design/items.md 4).
   With no house left for one, the crafter stands on the plaza's south side, clear of the roads.
   In the Desert and the Ancient Desert all of them (and the farmers) wear white robes and
   white cloths over the head (`Villager.desert_dress`; the women's robe, head cloth and belt

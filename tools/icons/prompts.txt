@@ -195,3 +195,6 @@ mana_spring_totem | a carved wooden totem pole with a fish face, bright blue glo
 healing_stream_totem | a carved wooden totem pole with a calm turtle face, a stream of glowing green healing water flowing round it, dark teal background
 mental_strength | a clenched fist of rock in front of a glowing blue brain-shaped spirit light, energy flowing from the fist up into it, deep indigo background
 rain_dance | one big dark grey storm cloud with large blue raindrops pouring down from it and a small lightning bolt, deep blue night background
+stormstrike | a stone axe and a spiked mace crossed and striking together, crackling bright blue lightning bursting from where they meet, dark storm blue background
+water_shield | three glowing globes of clear blue water circling in a ring, splashing water trails between them, deep blue background
+lightning_shield | three crackling balls of white-blue lightning circling in a ring, electric arcs jumping between them, dark violet background

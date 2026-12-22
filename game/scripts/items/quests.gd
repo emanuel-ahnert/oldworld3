@@ -55,6 +55,35 @@ const FIND_MONEY := {"bottle": 30, "soldier": 40, "idol": 90, "wrappings": 120, 
 const LAMP_PRICE := 300          ## bronze per quest level the merchant pays for the lamp
 
 
+## A quest with a way to it (a place, a champion, a lair) has a colour of its own: its arrow, its
+## mark and its enemies' dots on the minimap and its title in the tracker. Clear of the map's other
+## colours: the cyan of the common hunts' targets, the mobs' red, orange-red and yellow, the town's
+## cream, the hero's white, the green of a finished quest.
+const COLORS: Array[Color] = [Color(1.0, 0.4, 0.8), Color(1.0, 0.62, 0.15), Color(0.72, 0.5, 1.0), Color(0.8, 1.0, 0.2),
+	Color(0.4, 0.6, 1.0), Color(1.0, 0.56, 0.5), Color(0.2, 0.85, 0.65), Color(0.9, 0.78, 1.0), Color(0.8, 0.58, 0.32)]
+
+
+## Whether the minimap points the way to `q` now.
+static func has_way(q: Dictionary) -> bool:
+	if q.has("goal"):
+		return int(q.have) < int(q.need) or q.get("goal_done", false)
+	return (q.has("champion") or q.has("lair")) and int(q.have) < int(q.need)
+
+
+## The colour of `q` (one of `active`), kept with it from the first time asked: the first one no
+## other quest under way has (more quests than colours: the least used).
+func color_of(q: Dictionary) -> Color:
+	if not q.has("hue"):
+		var used := []
+		used.resize(COLORS.size())
+		used.fill(0)
+		for o: Dictionary in active:
+			if o.has("hue") and has_way(o):
+				used[int(o.hue) % COLORS.size()] += 1
+		q["hue"] = used.find(used.min())
+	return COLORS[int(q.hue) % COLORS.size()]
+
+
 static func key_of(cell: Vector2i) -> String:
 	return "%d,%d" % [cell.x, cell.y]
 

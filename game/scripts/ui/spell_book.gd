@@ -7,7 +7,10 @@ extends CanvasLayer
 ## Keyboard first: Up/Down (W/S) move, Left/Right (A/D) switch between the two bars and sides, Space/Enter: on a known
 ## ability or passive puts it into the first free slot of its kind, or (none free, or already
 ## slotted) lets you pick the slot (one already slotted swaps places); on a slot takes it out.
-## Esc cancels picking or closes; N closes. The mouse works too. Pauses the game.
+## Esc cancels picking or closes; N closes. Pauses the game.
+## Mouse: a left click picks a skill up (from the bars, the passive slots or the list; its icon
+## hangs at the cursor), the next one on a slot puts it there, swapping with what is in it; a
+## right click takes a skill off the bar (or drops the one picked up).
 ## "Set keys" (the button, or K): point at a bar's slot (mouse or cursor) and press a key, with
 ## Shift, Ctrl or Alt if wanted, to make it that slot's key (KeyBinds); Esc clears the slot's
 ## key; Esc elsewhere, the button again or N end it.
@@ -27,6 +30,7 @@ var _row := [0, 0]
 var _pending := ""              ## ability id or passive name waiting for a slot (picking mode)
 var _pending_passive := false
 var _keys := false              ## setting keys (KeyBinds)
+var _held: TextureRect          ## the icon of the skill picked up, at the cursor
 var _hint: Label
 var _keys_button: Button
 var _reset_button: Button
@@ -112,7 +116,18 @@ func _ready() -> void:
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(_hint)
+	_held = TextureRect.new()
+	_held.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_held.size = Vector2(40, 40)
+	_held.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_held.visible = false
+	add_child(_held)
 	visible = false
+
+
+func _process(_dt: float) -> void:
+	if _held.visible:
+		_held.position = _held.get_global_mouse_position() + Vector2(10, 8)
 
 
 func open() -> void:
@@ -218,7 +233,9 @@ func _refresh() -> void:
 	_title.text = "%s — abilities" % Player.CLASSES[player.cls].name
 	_reset_button.visible = _keys
 	_hint.text = ("Point at a slot and press its key (Shift, Ctrl, Alt too)    Esc clears the slot's key    Esc elsewhere or N: done" if _keys
-		else "Up/Down choose    Left/Right switch bars and sides    Space put in / take out of a slot    K set keys    Esc or N close")
+		else "Left click: pick up, then place or swap    Right click: take off the bar    Arrows and Space work too    K set keys    Esc or N close")
+	_held.texture = Icons.get_icon(_pending_name()) if _pending != "" else null
+	_held.visible = _held.texture != null
 	for c in _left.get_children() + _right.get_children() + _details.get_children():
 		c.queue_free()
 	_left.add_child(_label("Action bars" + ("  — choose a slot" if _pending != "" and not _pending_passive else "  — setting keys" if _keys else ""), 18, GILT))
@@ -301,11 +318,11 @@ func _entry_row(side: int, i: int, text: String, value: String, color: Color, ic
 				_row[side] = i
 				_refresh())
 	h.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			_side = side
 			_row[side] = i
 			if not _keys:
-				_select()
+				_click(side, i, ev.button_index == MOUSE_BUTTON_RIGHT)
 			_refresh())
 	return h
 
@@ -339,6 +356,80 @@ func _show_details() -> void:
 		_details.add_child(l)
 
 
+## The name of the skill picked up (an ability's is found by its id).
+func _pending_name() -> String:
+	return _pending if _pending_passive else String(player.ability_by_id(_pending).get("name", ""))
+
+
+## What a row holds: [ability id or passive name, whether a passive]; "" nothing (or a perk).
+func _held_by(side: int, i: int) -> Array:
+	if side == 1:
+		var e: Array = _entries()[i]
+		return [String(e[1].id), false] if e[0] == "active" else [String(e[1][1]), true]
+	if i < Player.SLOTS:
+		return [String(player.slot_ability(i).get("id", "")), false]
+	return [String(player.passive_loadout[i - Player.SLOTS]) if i < Player.SLOTS + Player.PASSIVE_SLOTS else "", true]
+
+
+## A mouse click on a row (see the top).
+func _click(side: int, i: int, right: bool) -> void:
+	_status.text = ""
+	var here := _held_by(side, i)
+	if _pending != "":
+		var fits := side == 0 and i < Player.SLOTS + Player.PASSIVE_SLOTS and (i >= Player.SLOTS) == _pending_passive
+		if right or here[0] == _pending:
+			_pending = ""                       # dropped, or put back where it was
+			_pending_passive = false
+			return
+		if fits:
+			_put(i)
+			return
+	if side == 0 and i >= Player.SLOTS + Player.PASSIVE_SLOTS:
+		_status.text = "%s is a perk: always on, it needs no slot." % _perks()[i - Player.SLOTS - Player.PASSIVE_SLOTS][1]
+		return
+	if here[0] == "":
+		return
+	if right:
+		if here[1]:
+			var pl := player.passive_loadout.duplicate()
+			if here[0] in pl:
+				pl[pl.find(here[0])] = ""
+				player.set_passive_loadout(pl)
+		elif player.slot_of(here[0]) >= 0:
+			player.loadout[player.slot_of(here[0])] = ""
+			player.loadout_changed.emit()
+		return
+	_pending = here[0]
+	_pending_passive = here[1]
+	_status.text = "%s: click a %sslot to put it there (right click or Esc cancels)." % [_pending_name(), "passive " if here[1] else ""]
+
+
+## The waiting ability or passive into the left side's slot i; if it had a slot already, the
+## two swap places.
+func _put(i: int) -> void:
+	if _pending_passive:
+		var j := i - Player.SLOTS
+		var pl := player.passive_loadout.duplicate()
+		var old := pl.find(_pending)
+		if old >= 0:
+			pl[old] = pl[j]
+		pl[j] = _pending
+		var school := Totem.school(_pending)
+		for k in pl.size():
+			if k != j and school != "" and Totem.school(pl[k]) == school:
+				_status.text = "%s takes the place of %s: one %s totem at a time." % [_pending, pl[k], school]
+				pl[k] = ""
+		player.set_passive_loadout(pl)
+	else:
+		var was := player.slot_of(_pending)
+		if was >= 0:
+			player.loadout[was] = player.loadout[i]
+		player.loadout[i] = _pending
+		player.loadout_changed.emit()
+	_pending = ""
+	_pending_passive = false
+
+
 func _select() -> void:
 	_status.text = ""
 	if _side == 0 and _row[0] >= Player.SLOTS + Player.PASSIVE_SLOTS:
@@ -346,32 +437,22 @@ func _select() -> void:
 			_status.text = "%s is a perk: always on, it needs no slot." % _perks()[_row[0] - Player.SLOTS - Player.PASSIVE_SLOTS][1]
 		return
 	if _side == 0 and _row[0] >= Player.SLOTS:
-		var j: int = _row[0] - Player.SLOTS
-		var pl := player.passive_loadout.duplicate()
 		if _pending_passive:
-			var old := pl.find(_pending)
-			if old >= 0:
-				pl[old] = pl[j]
-			pl[j] = _pending
-			_pending = ""
-			_pending_passive = false
+			_put(_row[0])
 			_side = 1
-		elif pl[j] != "":
-			pl[j] = ""
-		player.set_passive_loadout(pl)
+		elif _pending == "":
+			var pl := player.passive_loadout.duplicate()
+			pl[_row[0] - Player.SLOTS] = ""
+			player.set_passive_loadout(pl)
 		return
 	if _side == 0:
 		var i: int = _row[0]
 		if _pending != "":
-			# Put the waiting ability here; if it was on the bar already, the two swap.
-			var old := player.slot_of(_pending)
-			if old >= 0:
-				player.loadout[old] = player.loadout[i]
-			player.loadout[i] = _pending
-			_pending = ""
-			_side = 1
-		elif player.loadout[i] != "":
-			player.loadout[i] = ""
+			if not _pending_passive:
+				_put(i)
+				_side = 1
+			return
+		player.loadout[i] = ""
 		player.loadout_changed.emit()
 		return
 	var e: Array = _entries()[_row[1]]

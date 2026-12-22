@@ -4,12 +4,11 @@ extends Node3D
 ## own, and what stands at its door says who works there (the blacksmith has his own open smithy
 ## instead: build_smithy); the leatherworker's drying rack of hides and a
 ## workbench with a rolled hide; the tailor's table of cloth bolts, a dress form and a line of
-## hanging cloth. A sign on a post with the trade's name hangs by the door.
+## hanging cloth. A sign on a post by the door shows the trade (tools/pipeline/signs.py).
 ## The origin is on the ground in front of the door, +Z out from the house; the crafter stands at
 ## CRAFTER_AT, the trade's things on the other side of the door (+X), the sign on the crafter's.
 
 const CRAFTER_AT := Vector3(-1.5, 0, 1.3)
-const SIGNS := {"blacksmith": "Smithy", "leatherworker": "Leatherworks", "tailor": "Tailor"}
 var trade := ""
 var _terrain: Terrain
 
@@ -27,7 +26,7 @@ static func build(parent: Node3D, terrain: Terrain, pos: Vector3, yaw: float, p_
 			w._leatherworks()
 		"tailor":
 			w._tailor()
-	w._sign(SIGNS.get(p_trade, ""))
+	w._sign()
 	return w
 
 
@@ -48,7 +47,7 @@ static func build_smithy(parent: Node3D, terrain: Terrain, center: Vector3, yaw:
 	w.position = Vector3(center.x, g - float(SMITHY.floor) + 0.02, center.z)
 	w.rotation.y = yaw
 	w._smithy(grime)
-	w._sign(SIGNS.blacksmith, Vector3(float(SMITHY.w) / 2.0 + 0.6, 0, float(SMITHY.d) / 2.0 + 0.2))
+	w._sign(Vector3(float(SMITHY.w) / 2.0 + 0.6, 0, float(SMITHY.d) / 2.0 + 0.2))
 	return w
 
 
@@ -162,8 +161,8 @@ func _table(at: Vector3, w: float, d: float, h: float) -> void:
 ## under the chimney at the back left, its hood up into it, bellows beside it; its coals glowing,
 ## shaders/coals), the smith before it facing out, the anvil on its stump at his hand, a quench
 ## barrel, iron on a rack. The origin is the smithy's middle on
-## its floor's foot; its front +Z. Its walls, roof and gables are solid (the camera keeps inside
-## under the roof).
+## its floor's foot; its front +Z. Its walls and roof are solid (the camera keeps under the roof);
+## the sides are open over their low walls.
 const SMITHY := {"w": 7.0, "d": 5.0, "eave": 2.9, "ridge": 4.5, "over": 0.45, "wall": 0.4, "floor": 0.12}
 const SMITH_AT := Vector3(-0.55, 0, -0.45)
 var _glow: OmniLight3D
@@ -182,12 +181,15 @@ func _smithy(grime: float) -> void:
 	# Walls and posts solid, the open front and the inside free.
 	_solid(Vector3(0, eave / 2.0, -d / 2.0 + wall / 2.0), Vector3(w, eave, wall))
 	for sx: float in [-1.0, 1.0]:
-		_solid(Vector3(sx * (w / 2.0 - wall / 2.0), eave / 2.0, 0), Vector3(wall, eave, d))
+		var wx := sx * (w / 2.0 - wall / 2.0)
+		_solid(Vector3(wx, 0.6, 0), Vector3(wall, 1.2, d))             # (low, open above)
+		for z: float in [0.05, -d / 2.0 + wall / 2.0 + 0.3]:
+			_solid(Vector3(wx, eave / 2.0, z), Vector3(0.2, eave, 0.2))
+	_solid(Vector3(-w / 2.0 + wall / 2.0, eave / 2.0, -1.55), Vector3(wall, eave, 1.9))      # (behind the forge)
 	for x: float in [-w / 2.0 + 0.2, -1.35, 1.35, w / 2.0 - 0.2]:
 		_solid(Vector3(x, eave / 2.0, d / 2.0 - 0.14), Vector3(0.3, eave, 0.3))
-	# The roof and the gables over the side walls solid too, for the camera: inside, it stays
-	# under the roof (none, it rose out through it and over the walls, and looked in through
-	# the roof, or through a wall from outside).
+	# The roof solid too, for the camera: inside, it stays under the roof (it rose out through it
+	# and looked in through it).
 	var ridge: float = SMITHY.ridge
 	var over: float = SMITHY.over
 	var hw := w / 2.0 + over
@@ -199,12 +201,6 @@ func _smithy(grime: float) -> void:
 				pts.append(Vector3(x, ridge + k, 0))
 				pts.append(Vector3(x, ze + k, sz * (d / 2.0 + over)))
 		_solid_hull(pts)
-	for sx: float in [-1.0, 1.0]:
-		var xi := sx * (w / 2.0 - wall / 2.0)
-		var tri := PackedVector3Array()
-		for x: float in [xi - wall / 2.0, xi + wall / 2.0]:
-			tri.append_array([Vector3(x, eave - 0.05, -d / 2.0), Vector3(x, eave - 0.05, d / 2.0), Vector3(x, ridge, 0)])
-		_solid_hull(tri)
 	# The forge is the building's (under the chimney, its hood up into it): its coals glow
 	# (shaders/coals), its fire lights the room; the hearth and the bellows solid.
 	var coals := house.find_child("coals", true, false) as MeshInstance3D
@@ -391,30 +387,18 @@ func _tailor() -> void:
 	_solid(l + Vector3(0, 0.95, 0), Vector3(2.5, 1.9, 0.2))
 
 
-## The sign: a post by the door, an arm out from it and a board hung under its end, facing out
-## from the house, the trade's name painted on it.
-func _sign(text: String, at := Vector3(-2.7, 0, 0.4)) -> void:
-	if text == "":
-		return
+## The sign: a post by the door and a board hung from its iron arm, the trade's picture on both
+## sides (assets/props/trade_signs.glb: the post and board "frame", a node for each trade: an anvil
+## and hammer, a stretched hide and a round knife, scissors). The arm points away from the door.
+func _sign(at := Vector3(-2.7, 0, 0.4)) -> void:
 	var s := Vector3(at.x, _g(at.x, at.z), at.z)
-	_box(s + Vector3(0, 1.4, 0), Vector3(0.12, 2.8, 0.12), _wood())
-	_box(s + Vector3(0, 2.65, 0.45), Vector3(0.07, 0.07, 1.0), _wood())
-	var iron := _mat(Color(0.15, 0.14, 0.13), 0.6, 0.6)
-	for dz: float in [0.62, 0.88]:
-		_line(s + Vector3(0, 2.62, dz), s + Vector3(0, 2.38, dz), iron)
-	_box(s + Vector3(0, 2.15, 0.75), Vector3(0.66, 0.48, 0.05), _wood(true))
-	for side: float in [1.0, -1.0]:
-		var l := Label3D.new()
-		l.text = text
-		l.font_size = 64
-		l.pixel_size = 0.0021 if text.length() < 8 else 0.0014
-		l.modulate = Color(0.95, 0.82, 0.45)
-		l.outline_size = 10
-		l.outline_modulate = Color(0.12, 0.07, 0.03)
-		l.double_sided = false
-		l.shaded = true
-		l.position = s + Vector3(0, 2.15, 0.75 + side * 0.03)
-		l.rotation.y = 0.0 if side > 0.0 else PI
-		l.visibility_range_end = 45.0
-		add_child(l)
-	_solid(s + Vector3(0, 1.4, 0), Vector3(0.2, 2.8, 0.2))
+	var sign_: Node3D = load("res://assets/props/trade_signs.glb").instantiate()
+	for mi: MeshInstance3D in sign_.find_children("*", "MeshInstance3D", true, false):
+		if String(mi.name) in ["frame", trade]:
+			mi.visibility_range_end = 90.0
+		else:
+			mi.queue_free()
+	add_child(sign_)
+	sign_.position = s
+	sign_.rotation.y = 0.0 if at.x > 0.0 else PI
+	_solid(s + Vector3(0, 1.5, 0), Vector3(0.2, 3.0, 0.2))

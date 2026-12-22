@@ -1845,6 +1845,115 @@ class WardBubble extends Node3D:
 		tw.chain().tween_callback(queue_free)
 
 
+## The shaman's shields: globes of water, or balls of lightning, circling him at chest height, one
+## for each charge of the buff left (Water Shield and Lightning Shield turn opposite ways, on
+## rings of their own, so both can be up). spend() takes one off; the rest close the gap.
+class ShieldOrbs extends Node3D:
+	const NAMES := {"water_shield": "WaterShieldFx", "lightning_shield": "LightningShieldFx"}
+	var stats: Combatant
+	var id := ""
+	var _orbs: Array[Node3D] = []
+	var _at: Array[float] = []           ## each one's angle on the ring
+	var _spin := 0.0
+	var _grown := 0.0
+	var _ending := false
+
+	static func start(body: Node3D, p_stats: Combatant, p_id: String) -> ShieldOrbs:
+		var old := body.get_node_or_null(NodePath(NAMES[p_id]))
+		if old:
+			old.name = NAMES[p_id] + "Old"
+			old.queue_free()
+		var fx := ShieldOrbs.new()
+		fx.name = NAMES[p_id]
+		fx.stats = p_stats
+		fx.id = p_id
+		body.add_child(fx)
+		return fx
+
+	func _ready() -> void:
+		var n := int(stats.buffs[id].charges)
+		for i in n:
+			var o := _water() if id == "water_shield" else _lightning()
+			add_child(o)
+			_orbs.append(o)
+			_at.append(TAU * i / n)
+		_place(0.0)
+
+	func _water() -> Node3D:
+		var n := Node3D.new()
+		var globe := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.13
+		sm.height = 0.26
+		globe.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.08, 0.36, 0.75, 0.72)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.05
+		m.rim_enabled = true
+		m.rim = 1.0
+		m.rim_tint = 0.2
+		m.emission_enabled = true
+		m.emission = Color(0.08, 0.3, 0.7)
+		m.emission_energy_multiplier = 0.25
+		m.metallic_specular = 1.0
+		globe.material_override = m
+		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(globe)
+		n.add_child(SpellFx.orb(Color(0.15, 0.5, 1.0), 0.4, 0.22))
+		n.add_child(SpellFx.particles(14, 0.55, 0.06, Color(0.7, 0.88, 1.0, 0.9), Color(0.3, 0.6, 1.0), true, 60.0, Vector2(0.1, 0.4), Vector3(0, -4.0, 0), 0.1))
+		return n
+
+	func _lightning() -> Node3D:
+		var n := Node3D.new()
+		n.add_child(SpellFx.orb(Color(0.5, 0.35, 1.0), 0.36, 0.9))
+		n.add_child(SpellFx.orb(Color(0.95, 0.9, 1.0), 0.11, 2.5))
+		for k in 3:
+			var arcs := Crackle.new()
+			arcs.tint = Color(0.75, 0.7, 1.0)
+			arcs.scale = Vector3.ONE * 0.36
+			n.add_child(arcs)
+		return n
+
+	func _place(dt: float) -> void:
+		var water := id == "water_shield"
+		_spin += dt * (1.7 if water else -2.4)
+		var r := (0.8 if water else 0.95) * _grown
+		for i in _orbs.size():
+			_at[i] = lerpf(_at[i], TAU * i / _orbs.size(), 1.0 - exp(-4.0 * dt))
+			var a := _at[i] + _spin
+			_orbs[i].position = Vector3(cos(a) * r, (1.0 if water else 1.3) + sin(a * 2.0 + i) * 0.1, sin(a) * r)
+			_orbs[i].scale = Vector3.ONE * maxf(_grown, 0.01)
+
+	func _process(dt: float) -> void:
+		if _ending:
+			return
+		if stats == null or stats.dead or not stats.has_buff(id):
+			_ending = true
+			var tw := create_tween().set_parallel()
+			for o in _orbs:
+				tw.tween_property(o, "scale", Vector3.ONE * 0.01, 0.3)
+			tw.tween_interval(0.35)              # (none left: the tween needs something to run)
+			tw.chain().tween_callback(queue_free)
+			return
+		_grown = minf(1.0, _grown + dt * 2.5)
+		_place(dt)
+
+	## The orb nearest `toward` is gone; where it was.
+	func spend(toward: Vector3) -> Vector3:
+		if _orbs.is_empty():
+			return global_position + Vector3(0, 1.1, 0)
+		var best := 0
+		for i in _orbs.size():
+			if _orbs[i].global_position.distance_to(toward) < _orbs[best].global_position.distance_to(toward):
+				best = i
+		var at := _orbs[best].global_position
+		_orbs[best].queue_free()
+		_orbs.remove_at(best)
+		_at.remove_at(best)
+		return at
+
+
 ## Inner Fire (priest passive): holy flames, white-gold, licking up round the priest's body from
 ## a ring at his feet, with bright sparks rising out of them and a warm flickering light, for as
 ## long as the buff lasts; fewer flames as its charges run down. It comes on with a burst of

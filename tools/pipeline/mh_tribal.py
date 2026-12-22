@@ -173,7 +173,8 @@ STRAND = 0.0085
 
 def fringe(piece, roots, hang, length, segs=4, surf=None, at=0.0, droop=0.0, lift=0.004, strand=STRAND):
     """Fringe from roots [(point, normal, weights)...]: hang(k) its direction; surf: it lies on it
-    (never under it); droop: how much further it turns down toward the tips."""
+    (never under it); droop: how much further it turns down toward the tips. (V runs down here: the
+    glTF export turns it over, the shader has 0 at the root.)"""
     pts = smooth([r[0] + r[1] * 0.001 for r in roots])
     s, cols = at, []
     for k, p in enumerate(pts):
@@ -188,7 +189,7 @@ def fringe(piece, roots, hang, length, segs=4, surf=None, at=0.0, droop=0.0, lif
             if surf is not None:
                 h, hn, _ = surf.near(q + roots[k][1] * 0.03)
                 r = q + roots[k][1] * max(0.0, (h - q).dot(roots[k][1]) + lift)
-            col.append((r, (10 + s / strand, 0.001 + 0.998 * t), roots[k][2]))
+            col.append((r, (10 + s / strand, 0.999 - 0.998 * t), roots[k][2]))
         cols.append(col)
     piece.grid(cols)
 

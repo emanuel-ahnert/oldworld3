@@ -323,18 +323,16 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 			al.rotation.y = atan2(lm.x - at.x, lm.z - at.z)
 			sp.add_child(al)
 			sp.side["altar"] = al
-	# The old mine, out in the wild.
-	rng.seed = hash([seed, "mine"])
-	var mp := find_spot(terrain, rng, func(x, zz):
-		return terrain.normal_at(x, zz).y > 0.9 and terrain.road_distance(x, zz) > 25.0 and terrain.lake_distance(x, zz) > 12.0 \
-			and clear.call(x, zz, 7.0), 200.0, 420.0, 900)
-	if mp != Vector3.INF:
-		var m := Mine.new()
-		m.zone = z
-		m.position = mp
-		m.rotation.y = rng.randf() * TAU
-		sp.add_child(m)
-		sp.side["mine"] = m
+	# The old mine, at a mountain's foot (planned with the zone, Zone.compute), where he can walk to.
+	if not z.mine.is_empty():
+		var front := Vector3(z.mine.pos) + Basis(Vector3.UP, float(z.mine.yaw)) * Vector3(0, 0, 6.0)
+		if sp._walkable_to(terrain, front.x, front.z):
+			var m := Mine.new()
+			m.zone = z
+			m.position = z.mine.pos
+			m.rotation.y = float(z.mine.yaw)
+			sp.add_child(m)
+			sp.side["mine"] = m
 	# The caravan's wreck, on a road.
 	rng.seed = hash([seed, "caravan"])
 	var wp := find_spot(terrain, rng, func(x, zz):
@@ -871,49 +869,131 @@ class Altar extends Node3D:
 		SideQuests.started(p, q)
 
 
-## 7. The old mine: a shaft under a windlass, ore heaped beside it, a broken cart. The
-## blacksmith's quest on, raiders hold it, a foreman among them; with them gone the hero takes
-## a sack of ore.
+## 7. The old mine: a timbered mouth in a rock outcrop at a mountain's foot, nailed shut with
+## boards, rails running out of it to an ore cart, ore heaped beside them (tools/pipeline/mine.py).
+## The blacksmith's quest on, raiders hold it, a foreman among them; with them gone the hero takes
+## a sack of ore. Faces +Z, away from the mountain.
 class Mine extends Node3D:
 	var zone: Zone
 	var crew: Array[Enemy] = []
 	var _ore: Node3D
 
 	const FOREMEN := ["Brakka", "Gorm", "Hask", "Varn", "Ulgar", "Krell", "Dorn", "Mogg"]
+	const MODEL := "res://assets/props/mine.glb"
+	const TRACK := 0.7               ## m of rails in the model's piece
+	const RAILS := 9                 ## pieces of them
+
+	## Its place in the zone: where a mountain rises steeply behind it (the border's range, a
+	## ridge) from ground fairly level in front, clear of roads, water and `taken`; the best of
+	## many, rather nearer the town. {pos, yaw} or {}. (Run on the zone's worker thread.)
+	static func spot(terrain: Terrain, seed: int, taken: Array[Vector3]) -> Dictionary:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([seed, "mine foot"])
+		var a0 := rng.randf() * TAU
+		var best := {}
+		var best_score := 0.0
+		for k in 120:
+			var dir := Vector2.from_angle(a0 + TAU * k / 120.0)
+			var d := 190.0
+			while d < Terrain.HALF * 1.35:
+				d += 4.0
+				var p := dir * d
+				if absf(p.x) > Terrain.HALF - 45.0 or absf(p.y) > Terrain.HALF - 45.0:
+					break
+				var h := terrain.height_at(p.x, p.y)
+				var g := Vector2(terrain.height_at(p.x + 6.0, p.y) - terrain.height_at(p.x - 6.0, p.y),
+					terrain.height_at(p.x, p.y + 6.0) - terrain.height_at(p.x, p.y - 6.0)) / 12.0
+				if g.length() < 0.2:
+					continue
+				var up := g.normalized()
+				var side := Vector2(-up.y, up.x)
+				var b := p + up * 9.0
+				var rise := terrain.height_at(b.x, b.y) - h
+				if rise < 4.5:
+					continue
+				var rough := 0.0
+				for o: Vector2 in [-up * 3.0, -up * 7.0, -up * 12.0, -up * 4.0 + side * 5.0, -up * 4.0 - side * 5.0]:
+					rough = maxf(rough, absf(terrain.height_at(p.x + o.x, p.y + o.y) - h))
+				if rough > 2.2:
+					continue
+				var score := minf(rise, 9.0) - rough * 1.5 - d * 0.006 + 6.0
+				if score <= best_score or terrain.road_distance(p.x, p.y) < 22.0 or terrain.lake_distance(p.x, p.y) < 16.0 \
+						or terrain.river_distance(p.x, p.y) < 14.0 or terrain.in_sea(p.x, p.y) or terrain.sea_distance(p.x, p.y) < 25.0 or terrain._in_volcano(p, 40.0) \
+						or taken.any(func(t): return Vector2(t.x, t.z).distance_to(p) < 60.0):
+					continue
+				best_score = score
+				best = {"pos": Vector3(p.x, h, p.y), "yaw": atan2(-up.x, -up.y)}
+		return best
+
+	## The ground before it levelled out to its floor, a little way into the slope too.
+	static func level_yard(terrain: Terrain, at: Dictionary) -> void:
+		var c := Vector2(at.pos.x, at.pos.z)
+		var back := Basis(Vector3.UP, -float(at.yaw))
+		var f := Basis(Vector3.UP, float(at.yaw)) * Vector3(0, 0, 3.0)
+		var h0 := (float(at.pos.y) + terrain.height_at(c.x + f.x, c.y + f.z)) * 0.5
+		var hs := terrain.heights
+		terrain._each_sample(c - Vector2(22, 22), c + Vector2(22, 22), func(k: int, p: Vector2):
+			var l := back * Vector3(p.x - c.x, 0, p.y - c.y)
+			var w := (1.0 - smoothstep(6.0, 12.0, absf(l.x))) * smoothstep(-4.0, -2.0, l.z) * (1.0 - smoothstep(8.0, 17.0, l.z))
+			hs[k] = lerpf(hs[k], h0, w))
+		terrain.heights = hs
+		at["pos"] = Vector3(c.x, h0, c.y)
 
 	func _ready() -> void:
 		name = "Mine"
-		var wood := SideQuests.mat(Color(0.36, 0.25, 0.15))
-		var rock := SideQuests.mat(Color(0.42, 0.4, 0.38))
-		SideQuests.part(self, SideQuests.cyl(1.25, 1.25, 0.05, 24), SideQuests.mat(Color(0.02, 0.02, 0.02), 1.0), Vector3(0, 0.03, 0))
-		var rim := TorusMesh.new()
-		rim.inner_radius = 1.2
-		rim.outer_radius = 1.6
-		SideQuests.part(self, rim, rock, Vector3(0, 0.08, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
-		for s in [-1.0, 1.0]:
-			SideQuests.part(self, SideQuests.box(Vector3(0.16, 2.0, 0.16)), wood, Vector3(1.75 * s, 1.0, 0))
-		SideQuests.part(self, SideQuests.cyl(0.1, 0.1, 3.6, 10), wood, Vector3(0, 1.8, 0), Vector3(0, 0, PI / 2))
-		SideQuests.part(self, SideQuests.cyl(0.015, 0.015, 1.7, 6), SideQuests.mat(Color(0.6, 0.5, 0.35)), Vector3(0, 0.95, 0))
-		# The cart, on its side, a wheel off.
-		var cart := Node3D.new()
-		cart.position = Vector3(-3.2, 0.45, 2.2)
-		cart.rotation = Vector3(0, 0.6, 1.3)
-		add_child(cart)
-		SideQuests.part(cart, SideQuests.box(Vector3(1.3, 0.55, 0.85)), wood, Vector3.ZERO)
-		SideQuests.part(self, SideQuests.cyl(0.3, 0.3, 0.08, 12), wood, Vector3(-2.2, 0.04, 3.4))
-		# The ore heap.
-		_ore = Node3D.new()
-		_ore.position = Vector3(2.8, 0, 1.6)
-		add_child(_ore)
-		var ore := SideQuests.mat(Color(0.3, 0.27, 0.25), 0.6, 0.35)
-		var vein := SideQuests.mat(Color(0.75, 0.45, 0.25), 0.4, 0.6)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 77
-		for k in 9:
-			var a := rng.randf() * TAU
-			var r := rng.randf() * 0.6
-			SideQuests.part(_ore, SideQuests.ball(rng.randf_range(0.15, 0.28)), vein if k % 3 == 0 else ore, Vector3(cos(a) * r, 0.12 + rng.randf() * 0.2, sin(a) * r))
-		SideQuests.part(_ore, SideQuests.cyl(0.2, 0.25, 0.45, 10), SideQuests.mat(Color(0.6, 0.5, 0.33)), Vector3(0.7, 0.22, -0.3))
+		var model: Node3D = load(MODEL).instantiate()
+		add_child(model)
+		var parts := {}
+		for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			mi.visibility_range_end = 220.0
+			parts[String(mi.name)] = mi
+		var rock: MeshInstance3D = parts.rock
+		var g: Dictionary = zone.info.ground
+		var rm := ShaderMaterial.new()
+		rm.shader = load("res://shaders/outcrop.gdshader")
+		rm.set_shader_parameter("rock_tex", load(g.rock))
+		rm.set_shader_parameter("top_tex", load(g.get("rock_top", g.rock)))
+		rm.set_shader_parameter("tint", zone.info.get("rock_tint", Color.WHITE))
+		rm.set_shader_parameter("moss", zone.info.get("rock_moss", Color(0, 0, 0, 0)))
+		rm.set_shader_parameter("snow", minf(1.0, float(zone.info.get("snow", 0.0))))
+		rock.material_override = rm
+		rock.visibility_range_end = 700.0            # (part of the mountain: seen from afar)
+		(parts.dark as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var body := StaticBody3D.new()
+		add_child(body)
+		var solid := func(shape: Shape3D, at: Vector3) -> void:
+			var cs := CollisionShape3D.new()
+			cs.shape = shape
+			cs.position = at
+			body.add_child(cs)
+		solid.call(rock.mesh.create_trimesh_shape(), Vector3.ZERO)
+		var gate := BoxShape3D.new()
+		gate.size = Vector3(3.6, 3.2, 1.6)
+		solid.call(gate, Vector3(0, 1.4, 0.0))
+		# The rails, piece by piece over the ground, the cart on them.
+		var track: MeshInstance3D = parts.track
+		for i in RAILS:
+			var z0 := 0.6 + TRACK * i
+			var y0 := _ground(0, z0)
+			var y1 := _ground(0, z0 + TRACK)
+			var t := track if i == 0 else track.duplicate() as MeshInstance3D
+			if i > 0:
+				model.add_child(t)
+			t.position = Vector3(0, (y0 + y1) * 0.5, z0 + TRACK * 0.5)
+			t.rotation.x = -atan2(y1 - y0, TRACK)
+		var cart: MeshInstance3D = parts.cart
+		cart.position = Vector3(0, _ground(0, 5.0), 5.0)
+		cart.rotation.x = -atan2(_ground(0, 5.5) - _ground(0, 4.5), 1.0)
+		var tub := BoxShape3D.new()
+		tub.size = Vector3(1.2, 1.4, 1.7)
+		solid.call(tub, cart.position + Vector3(0, 0.7, 0))
+		_ore = parts.ore
+		_ore.position = Vector3(3.0, _ground(3.0, 3.6), 3.6)
+
+	## The ground at local (x, z), from its floor.
+	func _ground(x: float, z: float) -> float:
+		var w := position + Basis(Vector3.UP, rotation.y) * Vector3(x, 0, z)
+		return zone.terrain.height_at(w.x, w.z) - position.y
 
 	func _process(_dt: float) -> void:
 		var p := World.player
@@ -923,6 +1003,8 @@ class Mine extends Node3D:
 		var q := p.quests.find_quest("ore", key)
 		if q.is_empty() or int(q.have) >= int(q.need) or p.stats.dead:
 			return
+		if q.has("goal"):
+			q.goal = [global_position.x, global_position.z]      # (taken when the mine still lay elsewhere)
 		var d := SideQuests.hero_dist(self)
 		if crew.is_empty() and d < SideQuests.RAIDERS_NEAR:
 			_crew(key)
@@ -951,40 +1033,43 @@ class Mine extends Node3D:
 		rng.seed = hash([key, "foreman"])
 		var foreman := "%s the Foreman" % FOREMEN[rng.randi() % FOREMEN.size()]
 		for k in 3:
-			var at := global_position + global_basis * Vector3(-2.0 + 2.0 * k, 0, -3.0 - (1.0 if k == 1 else 0.0))
+			var at := global_position + global_basis * ([Vector3(-3.2, 0, 5.5), Vector3(1.6, 0, 7.6), Vector3(4.6, 0, 5.8)][k] as Vector3)
 			crew.append(SideQuests.spawn(zone, kind, SideQuests.level_of(zone) + (1 if k == 1 else 0), at, "ore@" + key, foreman if k == 1 else ""))
 
 
-## 10. The waylaid caravan: a cart on its side on the road, its crates strewn about, the
-## raiders who did it still there once the merchant's quest is on. The hero takes the crates.
+## 10. The waylaid caravan: the merchant's wagon slumped on its broken axle on the road, its load
+## spilled (tools/pipeline/wagon.py), its crates strewn about, the raiders who did it still there
+## once the merchant's quest is on. The hero takes the crates.
 class Wreck extends Node3D:
 	var zone: Zone
 	var raiders: Array[Enemy] = []
 	var crates: Array[Node3D] = []
+	var _wagon: Node3D
 
 	const CRATES := 4
 
 	func _ready() -> void:
 		name = "Wreck"
 		var wood := SideQuests.mat(Color(0.42, 0.3, 0.18))
-		var cart := Node3D.new()
-		cart.position = Vector3(0, 0.6, 0)
-		cart.rotation = Vector3(0, 0, 1.25)
-		add_child(cart)
-		SideQuests.part(cart, SideQuests.box(Vector3(2.4, 0.6, 1.3)), wood, Vector3.ZERO)
-		SideQuests.part(cart, SideQuests.box(Vector3(0.1, 0.1, 2.6)), wood, Vector3(1.6, -0.2, 0), Vector3(0, PI / 2, 0))
-		for s in [-1.0, 1.0]:
-			SideQuests.part(cart, SideQuests.cyl(0.48, 0.48, 0.1, 14), wood, Vector3(0.5, -0.3, 0.72 * s), Vector3(PI / 2, 0, 0))
-		SideQuests.part(self, SideQuests.cyl(0.48, 0.48, 0.1, 14), wood, Vector3(-1.8, 0.05, 1.6))
-		# A sack split open, a barrel rolled off.
-		SideQuests.part(self, SideQuests.cyl(0.3, 0.3, 0.75, 12), wood, Vector3(2.0, 0.3, -1.4), Vector3(PI / 2, 0.4, 0))
+		_wagon = load("res://assets/props/wagon_wreck.glb").instantiate()
+		for mi: MeshInstance3D in _wagon.find_children("*", "MeshInstance3D", true, false):
+			mi.visibility_range_end = 160.0
+		add_child(_wagon)
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var hull := BoxShape3D.new()
+		hull.size = Vector3(2.9, 1.8, 1.6)
+		cs.shape = hull
+		cs.position = Vector3(-0.1, 0.9, 0)
+		body.add_child(cs)
+		_wagon.add_child(body)
 		var path := "res://assets/props/crate.glb"
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([position.x, "crates"])
 		for k in CRATES:
 			var a := TAU * k / CRATES + rng.randf_range(-0.3, 0.3)
 			var c := Node3D.new()
-			c.position = Vector3(cos(a), 0, sin(a)) * rng.randf_range(3.0, 5.5)
+			c.position = Vector3(cos(a), 0, sin(a)) * rng.randf_range(3.6, 5.5)
 			add_child(c)
 			if ResourceLoader.exists(path):
 				var n: Node3D = load(path).instantiate()
@@ -999,6 +1084,13 @@ class Wreck extends Node3D:
 			crates.append(c)
 
 	func _ready_ground() -> void:
+		# The wagon laid on the road's slope.
+		var o := _wagon.global_position
+		var sx := World.height_at(o.x + 1.5, o.z) - World.height_at(o.x - 1.5, o.z)
+		var sz := World.height_at(o.x, o.z + 1.5) - World.height_at(o.x, o.z - 1.5)
+		var up := Vector3(-sx, 3.0, -sz).normalized()
+		var b := global_transform.basis.orthonormalized()
+		_wagon.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, up)) * b, Vector3(o.x, World.height_at(o.x, o.z), o.z))
 		for c in crates:
 			var g := global_transform * c.position
 			c.global_position.y = World.height_at(g.x, g.z)

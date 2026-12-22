@@ -16,9 +16,10 @@ const ARMS := ["LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
 ## Ground speed (m/s) each locomotion clip covers at playback rate 1, so feet don't slide:
 ## rate = speed / CLIP_SPEED. Printed by tools/pipeline/anim_dev.py on export ("speed").
 const CLIP_SPEED := {"run": 7.0, "walk": 1.6}
-## The hand-keyed jump clip (0.65 s, tucked after 0.12 s, last pose held) fits the ~0.65 s
-## airtime at rate 1.
-const JUMP_RATE := 1.0
+## The hand-keyed jump clip (0.65 s, tucked after 0.12 s, last pose held) over the ~0.8 s in the air.
+const JUMP_RATE := 0.8
+## The blows play faster than keyed, so they land soon after the key (0.33-0.36 s; IMPACT).
+const SHOT_RATE := {"attack1": 1.25, "attack2": 1.25, "attack3": 1.1, "strike": 1.5}
 const SHOTS := ["attack1", "attack2", "attack3", "strike", "hit", "cast", "release"]
 ## Standing states: one-shots play on the whole body here.
 const STANDING := ["idle", "ready"]
@@ -105,7 +106,7 @@ func _init(body: Node3D) -> void:
 	# Whole body (under) and upper body (over), each with its own clip picker.
 	bt.add_node("full", _shot_node(bt, "pick_full"))
 	bt.connect_node("full", 0, arms_out)
-	bt.connect_node("full", 1, "pick_full")
+	bt.connect_node("full", 1, "pick_full_rate")
 	var one := _shot_node(bt, "pick")
 	one.filter_enabled = true
 	var root := ap.get_node(ap.root_node)
@@ -128,7 +129,7 @@ func _init(body: Node3D) -> void:
 		_has["cast_loop"] = true
 	else:
 		bt.connect_node("oneshot", 0, "full")
-	bt.connect_node("oneshot", 1, "pick")
+	bt.connect_node("oneshot", 1, "pick_rate")
 	# Over everything: the Whirlwind pose on the upper body, faded in and out (set_whirl).
 	var whirl_out := "oneshot"
 	if lib.has_animation(WHIRL_CLIP):
@@ -216,6 +217,8 @@ func _shot_node(bt: AnimationNodeBlendTree, pick_name: String) -> AnimationNodeO
 	bt.add_node(pick_name, pick)
 	for i in SHOTS.size():
 		bt.connect_node(pick_name, i, pick_name + "_" + SHOTS[i])
+	bt.add_node(pick_name + "_rate", AnimationNodeTimeScale.new())
+	bt.connect_node(pick_name + "_rate", 0, pick_name)
 	var one := AnimationNodeOneShot.new()
 	one.fadein_time = 0.06
 	one.fadeout_time = 0.15
@@ -237,7 +240,7 @@ func set_move(state: String, rate := 1.0) -> void:
 		tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	if state != _state:
 		# Into the jump almost at once (a slow blend makes it lag behind the take-off).
-		_loco.xfade_time = 0.05 if state == "jump" else 0.2
+		_loco.xfade_time = 0.05 if state == "jump" else (0.1 if _state == "jump" else 0.2)      # (landing: straight back into the run)
 		_state = state
 		tree.set("parameters/loco/transition_request", state)
 		tree.set("parameters/arms_mix/blend_amount", 1.0 if state == "jump" and keep_arms_in_air else 0.0)
@@ -259,20 +262,26 @@ func play_shot(name: String) -> void:
 	if not _has.get(name, false):
 		name = "attack1" if name == "attack3" else name    # bodies exported before attack3
 	tree.set("parameters/pick/transition_request", name)
+	tree.set("parameters/pick_rate/scale", shot_rate(name))
 	if _state in STANDING:
 		tree.set("parameters/pick_full/transition_request", name)
+		tree.set("parameters/pick_full_rate/scale", shot_rate(name))
 		tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	elif tree.get("parameters/full/active"):
 		tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 
 
 ## When a swing's blow lands (s after its start): the frame where the blade meets the target
-## (tools/pipeline/skeleton.py, 25 fps). Damage and the hit sound wait for it.
+## (tools/pipeline/skeleton.py, 25 fps; as keyed, before SHOT_RATE). Damage and the hit sound wait for it.
 const IMPACT := {"attack1": 0.44, "attack2": 0.44, "attack3": 0.36, "strike": 0.54}
 
 
 static func impact(name: String) -> float:
-	return float(IMPACT.get(name, 0.3))
+	return float(IMPACT.get(name, 0.3)) / shot_rate(name)
+
+
+static func shot_rate(name: String) -> float:
+	return float(SHOT_RATE.get(name, 1.0))
 
 
 ## Two-handed weapons in combat: the arms take the two-handed hold (the hold2h clip) under the

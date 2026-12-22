@@ -88,13 +88,16 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
   first beast (wolves, bears, boars, snakes, scorpions, crabs...); while it is open, 60% of those
   killed leave one (counted, not carried). Handed in to him: an uncommon item.
 - **The old mine**: the blacksmith's ore stopped coming; raiders (the land's own) hold the old
-  mine out in the wild, with "<Name> the Foreman" (a champion). With them slain the hero takes a
+  mine: a timbered entrance in a mountainside, boarded up, with rails, an ore cart and a heap of
+  ore before it (`SideQuests.Mine`, `tools/pipeline/mine.py`; its place at a slope's foot is found
+  with the zone's terrain, `Zone.mine`). They have a foreman, "<Name> the Foreman" (a champion). With them slain the hero takes a
   sack of ore from the heap; the blacksmith forges him an epic piece for his class.
-- **The lost caravan**: the merchant's caravan was waylaid: a cart on its side on a road,
+- **The lost caravan**: the merchant's caravan was waylaid: his wagon slumped on its broken axle on a road (`tools/pipeline/wagon.py`),
   four crates strewn round it, three raiders still there. The crates (walked onto) back to him:
   a rare item.
-- **Defend the farm**: the first time the hero comes onto a farm (no pig quest open), four
-  raiders come running at it from the far side; the farmers run for the house door. Slain, the
+- **Defend the farm**: the first time the hero comes onto a farm (no pig quest open), three
+  raiders come running at it from the far side, following the hero much farther than wild
+  enemies before they give up (130 m, and 20 s without a hit); the farmers run for the house door. Slain, the
   farmer pays (a rare item); the pig quest comes after.
 - **Ransom for the child**: in a town with a camp of people near, a mother stands on the
   plaza: raiders took her daughter for a ransom. The camp's people slain, the girl (a small
@@ -103,3 +106,7 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
 
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
 quest markers on the minimap.
+
+Every quest with a way to it (a place, a champion, a lair) has a colour of its own
+(`Quests.color_of`): its title in the tracker (with a ►), its arrow and mark on the minimap and its
+enemies' dots there. The common hunts' targets stay cyan.

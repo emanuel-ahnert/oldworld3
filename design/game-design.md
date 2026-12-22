@@ -63,7 +63,7 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 
 | Input | Action |
 |-------|--------|
-| W / S | Move forward / backward (backward at half speed) |
+| W / S | Move forward / backward (backward at 64%) |
 | A / D | Turn left / right; strafe while the right mouse button is held |
 | Q / E | Strafe left / right |
 | Space | Jump |
@@ -79,7 +79,11 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 | Shift (hold) | Sprint: 1.5× running speed (10.5 m/s) while stamina lasts (10 s, refills in 20 s, twice as fast standing still; from Oldworld2) |
 
 - The camera never clips into terrain, trees or buildings: it pulls in toward the hero.
-- Running speed 7 m/s, backward 3.5 m/s, turning 180°/s with the keys.
+- Running speed 7 m/s, backward 4.5 m/s, turning 180°/s with the keys.
+- Jump: about 1.5 m high, 0.8 s in the air; the way and speed of the take-off are kept in the air
+  (he can turn, and from standing drift 2.5 m/s). A jump pressed up to 0.12 s before landing counts.
+- After looking round with the left button the camera swings back behind the hero once he moves.
+- Blows land 0.33–0.36 s after the key (`CharAnimator.SHOT_RATE`).
 
 ## 6. UI
 

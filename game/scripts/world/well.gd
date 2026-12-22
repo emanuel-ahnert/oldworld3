@@ -2,7 +2,8 @@ class_name Well
 extends Node3D
 ## The village well, built here (the generated model's ring had no inside that met a shaft): a
 ## round stone wall with a capstone rim, its inner wall going on down SHAFT m into the ground to a
-## black bottom, two weathered posts with a beam, a small plank roof, a crank, a rope and a bucket.
+## black bottom, two weathered posts up to the ridge of a small board roof (rafters and a tie on each),
+## a winch with a crank, a rope and a bucket.
 ## The terrain can't have a hole: below the ground the shaft is a portal (an invisible disc at the
 ## opening marks it in the stencil buffer, shaders/well_shaft draws it there through the ground).
 ## The stone is shaders/well_stone (gritty masonry, moss and grime low down), the wood
@@ -14,6 +15,10 @@ const RIM := 0.85          ## m above the ground
 const SINK := 0.35         ## m the outer wall goes on below the ground (slopes)
 const SHAFT := 3.5         ## m deep
 const SEG := 40
+const RIDGE := 2.55        ## m, the roof's ridge: the posts go up to it
+const PITCH := deg_to_rad(33.0)
+const EAVE_Z := 0.74       ## m from the middle to the rafters' ends
+const BOARDS := 4
 
 
 static func build(parent: Node3D, terrain: Terrain, pos: Vector3, yaw: float) -> Well:
@@ -74,28 +79,52 @@ func _make(open: float) -> void:
 	wood_x.set_shader_parameter("along_x", true)
 	var px := (R_IN + R_OUT) / 2.0
 	for sx in [-1.0, 1.0]:
-		_box(Vector3(sx * px, (RIM + 2.25) / 2.0, 0), Vector3(0.13, 2.25 - RIM, 0.13), wood)
-	_box(Vector3(0, 1.95, 0), Vector3(2 * px + 0.3, 0.12, 0.12), wood_x)          # the beam (the winch)
+		_box(Vector3(sx * px, (RIM + RIDGE - 0.04) / 2.0, 0), Vector3(0.15, RIDGE - 0.04 - RIM, 0.15), wood)
+		# On each post: a tie across it, and the pair of rafters from the ridge down over its ends.
+		_box(Vector3(sx * px, RIDGE - 0.4, 0), Vector3(0.09, 0.1, 1.12), wood)
+		for sz in [-1.0, 1.0]:
+			var ln := EAVE_Z / cos(PITCH)
+			_box(Vector3(sx * px, RIDGE - 0.05 - EAVE_Z * 0.5 * tan(PITCH), sz * EAVE_Z * 0.5), Vector3(0.1, ln, 0.09), wood).rotation.x = sz * (PI / 2.0 + PITCH)
+			# (a brace from the post out to the tie)
+			_box(Vector3(sx * px, RIDGE - 0.6, sz * 0.2), Vector3(0.07, 0.5, 0.07), wood).rotation.x = sz * deg_to_rad(42)
+	# The winch: a log between the posts, the rope wound on it.
+	var log_ := _cylinder(0.075, 2 * px + 0.3, wood)
+	log_.position = Vector3(0, 1.75, 0)
+	log_.rotation.z = PI / 2.0
 	# The crank on the right post: an arm and a handle.
-	_box(Vector3(px + 0.12, 1.95, 0), Vector3(0.1, 0.05, 0.05), wood_x)
-	_box(Vector3(px + 0.18, 1.86, 0), Vector3(0.04, 0.2, 0.04), wood)
+	_box(Vector3(px + 0.2, 1.66, 0), Vector3(0.05, 0.28, 0.05), wood)
+	_box(Vector3(px + 0.28, 1.54, 0), Vector3(0.18, 0.045, 0.045), wood_x)
+	# The roof: BOARDS overlapping boards a side on the rafters, each a little unlike the next, the
+	# ridge beam under them and a pair of boards closing the top.
+	_box(Vector3(0, RIDGE - 0.06, 0), Vector3(2 * px + 0.5, 0.1, 0.09), wood_x)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var slope := EAVE_Z / cos(PITCH) + 0.06
 	for sz in [-1.0, 1.0]:
-		var plank := _box(Vector3(0, 2.38, sz * 0.36), Vector3(2 * px + 0.55, 0.05, 0.85), wood_x)
-		plank.rotation.x = sz * deg_to_rad(32)
-	_box(Vector3(0, 2.62, 0), Vector3(2 * px + 0.6, 0.08, 0.08), wood_x)           # the ridge
+		for k in BOARDS:
+			var along := slope * (k + 0.5) / BOARDS
+			var b := _box(Vector3(rng.randf_range(-0.03, 0.03), RIDGE + 0.045 - along * sin(PITCH), sz * along * cos(PITCH)),
+				Vector3(2 * px + 0.62 + rng.randf_range(-0.05, 0.05), 0.03, slope / BOARDS + 0.06), wood_x)
+			b.rotation.x = sz * (PITCH - deg_to_rad(5.0))         # (each lies on the one below)
+		var cap := _box(Vector3(0, RIDGE + 0.065, sz * 0.055), Vector3(2 * px + 0.68, 0.03, 0.14), wood_x)
+		cap.rotation.x = sz * PITCH
 	# The rope from the beam and the bucket hanging in the opening.
 	var rope := MeshInstance3D.new()
 	var rc := CylinderMesh.new()
 	rc.top_radius = 0.012
 	rc.bottom_radius = 0.012
-	rc.height = 0.8
+	rc.height = 0.75
 	rope.mesh = rc
 	var rope_mat := StandardMaterial3D.new()
 	rope_mat.albedo_color = Color(0.45, 0.38, 0.26)
 	rope_mat.roughness = 1.0
 	rope.material_override = rope_mat
 	add_child(rope)
-	rope.position = Vector3(0.1, 1.95 - 0.4, 0)
+	rope.position = Vector3(0.1, 1.75 - 0.375, 0.09)
+	for k in 7:
+		var turn := _cylinder(0.092, 0.024, rope_mat)
+		turn.position = Vector3(0.1 - 0.026 * k, 1.75, 0)
+		turn.rotation.z = PI / 2.0
 	var bucket := MeshInstance3D.new()
 	var bc := CylinderMesh.new()
 	bc.top_radius = 0.16
@@ -104,7 +133,7 @@ func _make(open: float) -> void:
 	bucket.mesh = bc
 	bucket.material_override = wood
 	add_child(bucket)
-	bucket.position = Vector3(0.1, 1.95 - 0.8 - 0.1, 0)
+	bucket.position = Vector3(0.1, 1.75 - 0.75 - 0.1, 0.09)
 	# Collision: the wall (a cylinder) and the posts.
 	var body := StaticBody3D.new()
 	add_child(body)
@@ -123,6 +152,15 @@ func _mesh(m: Mesh, mat: Material) -> MeshInstance3D:
 	mi.material_override = mat
 	add_child(mi)
 	return mi
+
+
+func _cylinder(r: float, h: float, mat: Material) -> MeshInstance3D:
+	var c := CylinderMesh.new()
+	c.top_radius = r
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = 16
+	return _mesh(c, mat)
 
 
 func _box(pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:

@@ -510,6 +510,7 @@ func _ready() -> void:
 	Enemy.plates_all = args.has("plates-all")
 	player.auto_sprint = args.has("sprint")
 	if args.has("cam-yaw"):
+		player.cam_follow = false
 		player.cam_yaw = deg_to_rad(float(args["cam-yaw"]))
 	if args.has("zoom"):
 		player.zoom = float(args.zoom)
@@ -617,6 +618,8 @@ func _ready() -> void:
 	if args.has("spellbook"):
 		book.visible = true            # test: show the abilities menu (not paused, so the shot runs)
 		book._refresh()
+	if args.has("book-clicks"):
+		_book_clicks(book)
 	var wmap := WorldMap.new()
 	wmap.player = player
 	wmap.seed = Game.seed
@@ -1155,7 +1158,7 @@ func _apply_save(d: Dictionary) -> void:
 		player.slot_new_abilities(d.get("known", null))
 	var pl = d.get("passives", null)
 	if pl is Array:
-		player.set_passive_loadout(pl)
+		player.set_passive_loadout(pl, true, d.get("known_passives", null))
 	if d.get("shadowform", false) and player.ability_by_id("shadowform").size() > 0 and player.stats.level >= 6:
 		player.shadowform_on.call_deferred()      # (saved in Shadow Form: back in it, once he is in the world)
 	player.xp = int(d.get("xp", 0))
@@ -1366,6 +1369,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("menu"):
 		if player.eye:
 			player.end_eye()             # Esc: the Eye of Kilrog gone, the view back on the warlock
+		elif player.stop_dance():
+			pass                         # Esc: the Rain Dance ended
 		elif player.target:
 			player.set_target(null)
 		elif args.has("shot") or args.has("bench"):
@@ -1411,6 +1416,45 @@ func _totem_test() -> void:
 	if _frame == 190 and not up.is_empty():
 		up[0].stats.take_damage(100000, false, e.stats if e else null)
 		print("TOTEMTEST destroyed %s: buffs %s" % [up[0].kind, st.buffs.keys()])
+
+
+## Test (--spellbook --book-clicks, shaman level 6): clicks on the abilities menu's rows, sent
+## through the rows' own input handler; the bars after each.
+func _book_clicks(book: SpellBook) -> void:
+	var find := func(side: int, i: int) -> Control:
+		var rows: Array = []
+		for r: Node in (book._left if side == 0 else book._right).find_children("*", "HBoxContainer", true, false):
+			if not r.is_queued_for_deletion() and not r.get_parent().is_queued_for_deletion() and not r.get_parent().get_parent().is_queued_for_deletion() \
+					and (r as Control).gui_input.get_connections().size() > 0:
+				rows.append(r)
+		return rows[i]
+	var click := func(what: String, side: int, i: int, button := MOUSE_BUTTON_LEFT) -> void:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = button
+		ev.pressed = true
+		(find.call(side, i) as Control).gui_input.emit(ev)
+		print("BOOK %s -> held '%s' bar %s passives %s | %s" % [what, book._pending, player.loadout.slice(0, 8), player.passive_loadout, book._status.text])
+	print("BOOK start bar %s passives %s" % [player.loadout.slice(0, 8), player.passive_loadout])
+	click.call("left slot 1", 0, 0)
+	click.call("left slot 3 (swap)", 0, 2)
+	click.call("right slot 2 (off)", 0, 1, MOUSE_BUTTON_RIGHT)
+	click.call("left list 3 (Chain Lightning)", 1, 1)
+	click.call("left slot 2 (put)", 0, 1)
+	click.call("left slot 5", 0, 4)
+	click.call("right (drop)", 0, 0, MOUSE_BUTTON_RIGHT)
+	click.call("left passive 1", 0, 18)
+	click.call("left passive 3 (swap)", 0, 20)
+	click.call("right passive 2 (off)", 0, 19, MOUSE_BUTTON_RIGHT)
+	click.call("left list Wrath of Air", 1, 8)
+	click.call("left passive 2 (replaces Grace of Air)", 0, 19)
+	click.call("left slot 6 (picked up for the picture)", 0, 5)
+	var all := player.passives().map(func(ps): return ps[1])
+	var pl := player.passive_loadout.duplicate()
+	player.set_passive_loadout(pl, true, all)
+	print("BOOK loaded, an emptied slot: %s" % [player.passive_loadout])
+	player.set_passive_loadout(pl, true, all.filter(func(n): return n != "Healing Stream Totem"))
+	print("BOOK loaded, a passive new since the save: %s" % [player.passive_loadout])
+	player.set_passive_loadout(pl)
 
 
 func _process(_dt: float) -> void:
@@ -2006,6 +2050,8 @@ func _process(_dt: float) -> void:
 		print("INSIDE z %.2f" % World.dungeon.to_local(player.global_position).z)
 	if args.has("jump") and _frame == 30 and player.is_on_floor():
 		player.velocity.y = Player.JUMP_VELOCITY      # test: a jump (screenshot it mid-air)
+	if args.has("jump-test") and player:
+		_jump_test()
 	BushEyes.test = args.has("eyes")
 	if args.has("keys") and _frame >= 40 and (_frame - 40) % 4 == 0:
 		# Test: press keys one after another (--keys down,down,space; --keys k,alt+3).
@@ -2837,16 +2883,37 @@ func _process(_dt: float) -> void:
 					var tdir: Vector3 = player.target.global_position - player.global_position
 					player.rotation.y = atan2(-tdir.x, -tdir.z)   # test: turn to the target first
 				player.use_ability(1)
-				print("CAST %s at f%d: '%s' energy %d gcd %.2f" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0])), player.stats.energy, player.gcd_until - Combatant.now()])
+				print("CAST %s at f%d: '%s' energy %d gcd %.2f" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0])), player.stats.energy, player.gcd_until - Combatant.now()], " spell x%.2f mana %d" % [player.stats.buff_mult("spell"), player.stats.mana])
 				if player.target:
 					var ts: Combatant = player.target.stats
 					print("CAST target %s: slow %s x%.2f for %.1f s, buffs %s" % [player.target.name, ts.slow_name, ts.slow_factor, ts.slow_until - Combatant.now(), ts.buffs.keys()])
 	if args.has("shock-log") and _frame >= 90 and _frame % 15 == 0:
 		print("SHOCKS t=%.1f %s" % [Combatant.now(), Player.SHOCKS.map(func(id): return "%s %.1f of %.0f '%s'" % [id, maxf(0.0, float(player.cooldowns.get(id, 0.0)) - Combatant.now()),
 			player.cooldown_running(player.ability_by_id(id)), player.ability_problem(player.ability_by_id(id), true)])])     # test
+	if args.has("shock-log") and _frame == 85 and player.target:
+		for l in [1, 4, 6, 10, 20]:
+			player.set_level(l)
+			var sums := [0, 0]
+			for i in 2000:
+				sums[0] += int(player.stats.roll_spell(player.target.stats, 28.0, "Fire").amount)
+				sums[1] += int(player.stats.roll_spell(player.target.stats, 25.0, "Fire").amount)
+			print("BURN level %d: %.1f a tick, the hit %.1f" % [l, sums[0] / 2000.0 / Player.SHOCK_BURN_TICKS, sums[1] / 2000.0])     # test
+	if args.has("shock-log") and _frame % 60 == 0 and player.target:
+		print("BURNING t=%.1f %s hp %d" % [Combatant.now(), player.target.stats.dots.get("burn", {}).get("amount", 0), player.target.stats.hp])     # test
 	if args.has("combat-at") and _frame == int(args["combat-at"]):
 		player.stats.mark_combat()                    # test: a fight starting now (it ends Rain Dance)
 		print("COMBAT-AT f%d t=%.1f, casting %s" % [_frame, Combatant.now(), player.casting.get("a", {}).get("id", "-")])
+	if args.has("again-at") and _frame in Array(String(args["again-at"]).split(",")).map(func(x): return int(x)):
+		player.use_ability(1)                         # test: --press-id's key once more (Rain Dance off, on...)
+		print("AGAIN f%d t=%.1f casting '%s'" % [_frame, Combatant.now(), player.casting.get("a", {}).get("id", "-")])
+	if args.has("esc-at") and _frame == int(args["esc-at"]):
+		var esc := InputEventKey.new()                # test: Esc pressed (it ends the Rain Dance)
+		esc.keycode = KEY_ESCAPE
+		esc.physical_keycode = KEY_ESCAPE
+		esc.pressed = true
+		Input.parse_input_event(esc)
+	if args.has("esc-at") and _frame in [int(args["esc-at"]) - 1, int(args["esc-at"]) + 3]:
+		print("ESC f%d casting '%s', menu open %s" % [_frame, player.casting.get("a", {}).get("id", "-"), _menu.visible])
 	if args.has("press") and _frame == int(args.get("press-at", 450)):
 		player.use_ability(int(args.press))           # test: press an ability key
 	if args.has("press-id") and _frame >= int(args.get("press-at", 450)) and _frame < int(args.get("press-at", 450)) + 120 \
@@ -3119,6 +3186,15 @@ func _process(_dt: float) -> void:
 		if _frame == 150 and args.has("tanner-front"):
 			_bags.toggle()
 			player.cam_yaw = PI
+	if args.has("town-look") and player and _frame in [40, 41]:
+		# Test (--town-look X,Z,YAW with --cam-pitch, --zoom): the hero at a spot of the start town
+		# (its own coordinates), looking YAW degrees (0: toward the town's middle).
+		var tl := String(args["town-look"]).split(",")
+		var town: Settlement = zones.zone_at(player.global_position).settlement
+		var ta := town.to_global(Vector3(float(tl[0]), 0, float(tl[1])))
+		player.global_position = Vector3(ta.x, World.height_at(ta.x, ta.z) + 0.1, ta.z)
+		var tm := town.to_global(Vector3.ZERO) - ta
+		player.rotation.y = atan2(-tm.x, -tm.z) + deg_to_rad(float(tl[2]))
 	if args.has("crafter-test") and player:
 		# Test: the hero by the start town's crafter --crafter-test T (blacksmith, leatherworker,
 		# tailor; facing him), money, the bags open; at frame 90 the --crafter-slot piece (chest)
@@ -3142,16 +3218,20 @@ func _process(_dt: float) -> void:
 			player.cam_yaw = 0.0
 			player.money = 100000
 			print("CRAFTER %s %s at %s; all: %s" % [cr.trade, cr.name, cg.snapped(Vector3.ONE * 0.1), st.crafters.map(func(c): return "%s %s" % [c.trade, c.name])])
+		if _frame == 50 and args.has("crafter-mask"):
+			player.equipped["head"] = {"name": "Hide Mask of the Boar", "slot": "head", "kind": "leather", "ilvl": 5, "rarity": "uncommon",
+				"stats": {"defense": 3, "attack": 2}, "color": ["5a3a20", "2a1a10"], "dye": Items.dyes_for("leather")[1]}     # test: a found mask, to be recut
+			player.apply_gear()
 		if _frame == 60:
 			_bags.toggle()
 		if _frame == 90:
 			_bags._cr_pick = player.equipped.get(String(args.get("crafter-slot", "chest")), {})
 			_bags._dirty = true
 			print("CRAFTER near '%s' (%s), %s look '%s' of %s, crafter %s, cost %d" % [player.near_crafter(), player.crafter_name, _bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick),
-				Items.looks(_bags._cr_pick).map(func(l): return l[0]), Items.crafter_for(_bags._cr_pick), Items.reforge_cost(_bags._cr_pick) if not _bags._cr_pick.is_empty() else -1])
+				Items.looks(_bags._cr_pick, player.cls).map(func(l): return l[0]), Items.crafter_for(_bags._cr_pick, player.cls), Items.reforge_cost(_bags._cr_pick) if not _bags._cr_pick.is_empty() else -1])
 		if _frame == 120 and not _bags._cr_pick.is_empty():
 			var before := player.money
-			var lks := Items.looks(_bags._cr_pick).map(func(l): return String(l[0]))
+			var lks := Items.looks(_bags._cr_pick, player.cls).map(func(l): return String(l[0]))
 			var want := String(args.get("crafter-style", ""))
 			if want == "" and not lks.is_empty():
 				want = lks[(lks.find(Items.look(_bags._cr_pick)) + 1) % lks.size()]
@@ -3605,6 +3685,51 @@ func _kite_test() -> void:
 		print("KITE f%d chasing %d stuck %d hero %s frozen %d of them unseen %d" % [_frame, chasing, _kite_stuck, dg.to_local(hp).snapped(Vector3.ONE), _kite_frozen, _kite_false])
 
 
+var _jt := {}
+
+
+## Test (--jump-test): running jumps with the keys pressed for real: how high, how long, how far,
+## the way kept with other keys pressed in the air, a jump asked for just before landing, the
+## camera back behind him.
+func _jump_test() -> void:
+	var p := player
+	if _frame == 40:
+		_jt = {"n": 0, "up": false, "cam0": 1.5}
+		p.cam_follow = true
+		p.cam_yaw = 1.5
+		Input.action_press("move_forward")
+	if _frame < 60 or _frame > 400:
+		return
+	if _frame == 60 or (_jt.n == 2 and not _jt.up and _frame == 260):
+		if _jt.n == 2:
+			Input.action_release("move_forward")
+			Input.action_release("strafe_left")
+		print("JUMPTEST camera %.2f -> %.2f rad" % [_jt.cam0, p.cam_yaw])
+	if (_frame == 62 or _frame == 330) and not _jt.up:
+		Input.action_press("jump")
+	if _frame == 65 or _frame == 333:
+		Input.action_release("jump")
+	var floor_ := p.is_on_floor()
+	if not floor_ and not _jt.up and p.velocity.y > 1.0:
+		_jt.merge({"up": true, "t": Combatant.now(), "y": p.global_position.y, "top": 0.0, "at": p.global_position, "v": p.velocity, "again": false}, true)
+		if _jt.n == 0:
+			Input.action_release("move_forward")
+			Input.action_press("strafe_left")        # (must not change his way)
+	if _jt.up:
+		_jt.top = maxf(_jt.top, p.global_position.y - _jt.y)
+		if _jt.n == 0 and p.velocity.y < -6.3 and not _jt.again:
+			_jt.again = true
+			Input.action_press("jump")
+		if floor_ or (_jt.again and p.velocity.y > 1.0):
+			var d: Vector3 = p.global_position - _jt.at
+			var v: Vector3 = _jt.v
+			print("JUMPTEST jump %d: %.2f m high, %.2f s, %.1f m far, off its way by %.0f deg%s" % [_jt.n, _jt.top, Combatant.now() - _jt.t, Vector2(d.x, d.z).length(),
+				rad_to_deg(Vector2(d.x, d.z).angle_to(Vector2(v.x, v.z))) if Vector2(d.x, d.z).length() > 0.3 else 0.0, ", straight into the next" if not floor_ else ""])
+			_jt.up = false
+			_jt.n += 1
+			Input.action_release("jump")
+
+
 ## Test (--side-test T): drives a side quest through in the start zone (SideQuests).
 func _side_test(t: String) -> void:
 	var z := zones.zone_at(Vector3(Game.home.x * Terrain.SIZE, 0, Game.home.y * Terrain.SIZE))
@@ -3651,11 +3776,36 @@ func _side_test(t: String) -> void:
 		"ore":
 			var bs := st.crafters.filter(func(c): return c.trade == "blacksmith")
 			if f == 40 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(1.0, 0, 1.0)))
-			if f == 90: tp.call(node.call("mine").global_position + Vector3(12, 0, 0))
+			if f == 90: tp.call(node.call("mine").to_global(Vector3(0, 0, 14)))
 			if f == 150: kill.call("ore@" + key)
 			if f == 190: tp.call((node.call("mine") as SideQuests.Mine)._ore.global_position + Vector3(0.8, 0, 0))
 			if f == 230 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(12, 0, 0)))
 			if f == 260 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(1.0, 0, 1.0)))
+		"mine-look":
+			# The old mine by day, the hero --side-dist m before it, --side-from DEG off its middle line.
+			if f == 40 and node.call("mine"):
+				var mr := node.call("mine") as Node3D
+				var ma := deg_to_rad(float(args.get("side-from", 0)))
+				tp.call(mr.to_global(Vector3(sin(ma), 0, cos(ma)) * float(args.get("side-dist", 11))))
+				var md := mr.global_position - player.global_position
+				player.rotation.y = atan2(-md.x, -md.z)
+				print("MINE at %s yaw %.2f, %d m from the town" % [mr.global_position.snapped(Vector3.ONE * 0.1), mr.rotation.y, Vector2(mr.position.x, mr.position.z).length()])
+			elif f == 40:
+				print("MINE none in this zone; planned %s" % [z.mine])
+		"wreck-look":
+			# The wreck by day, the hero a few metres off it, facing it (--side-from DEG: from where).
+			if f == 40:
+				var wr := node.call("wreck") as Node3D
+				var wa := deg_to_rad(float(args.get("side-from", 40)))
+				tp.call(wr.to_global(Vector3(cos(wa), 0, sin(wa)) * 5.0))
+				var wd := wr.global_position - player.global_position
+				player.rotation.y = atan2(-wd.x, -wd.z)
+			if f == 60 and args.has("side-quests"):
+				# Several quests with a way at once: each its own colour.
+				for n: String in sp.side:
+					var sn := sp.side[n] as Node3D
+					player.quests.active.append({"find": "test_" + n, "kind": "-", "zone": key, "title": "Test " + n, "have": 0, "need": 1, "level": 1, "goal": [sn.global_position.x, sn.global_position.z]})
+				player.quests_changed.emit()
 		"caravan":
 			if f == 40: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(1.5, 0, 1.0)))
 			if f == 90: tp.call(node.call("wreck").global_position + Vector3(10, 0, 0))
@@ -3665,6 +3815,27 @@ func _side_test(t: String) -> void:
 				tp.call(w.crates[(f - 170) / 15].global_position + Vector3(0.5, 0, 0))
 			if f == 240: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(12, 0, 0)))
 			if f == 270: tp.call(st.to_global(Settlement.MERCHANT_AT + Vector3(1.5, 0, 1.0)))
+		"silence":
+			# A Goblin Hexer 11 m off, Stone Shock on it (with --casts stone_shock@F --dmg-log): its bolts stop.
+			if f == 40:
+				var hx := SideQuests.spawn(z, "goblin_hexer", player.stats.level, player.global_position - player.global_basis.z * 11.0, "")
+				hx.stats.max_hp = 100000
+				hx.stats.hp = 100000
+				hx.engage(false)
+				player.set_target(hx)
+			if f % 20 == 0 and player.target:
+				print("SILENCE t=%.2f left %.1f dist %.1f %s" % [Combatant.now(), player.target.silenced_until - Combatant.now(), player.target.global_position.distance_to(player.global_position), player.target.stats.buffs.keys()])
+		"raid-run":
+			# The hero leaves the raided farm: the raiders keep after him (Farm.RAID_LEASH).
+			if z.farms.is_empty():
+				return
+			var rf: Vector3 = z.to_global(Vector3(z.farms[0].pos))
+			var out := (Vector3(z.position.x, 0, z.position.z) - rf).normalized()
+			if f == 40: tp.call(rf + out * 22.0)
+			if f == 70: tp.call(rf + out * 75.0)
+			if f >= 60 and f % 60 == 0:
+				print("RAIDRUN t %.1f" % Combatant.now(), " ", z.enemies.filter(func(e): return is_instance_valid(e) and e.quest_tag.begins_with("raid@")).map(func(e):
+					return "%s home %d m hero %d m" % [Enemy.State.keys()[e.state], e.global_position.distance_to(e.home), e.global_position.distance_to(player.global_position)]))
 		"raid":
 			if f == 40 and not z.farms.is_empty():
 				var fp: Vector3 = z.to_global(Vector3(z.farms[0].pos))

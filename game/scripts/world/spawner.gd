@@ -541,6 +541,8 @@ func _member_kind(kind: String, i: int, rng: RandomNumberGenerator) -> String:
 func _near_dungeon(x: float, z: float) -> bool:
 	if zone.farms.any(func(f): return Vector2(x - f.pos.x, z - f.pos.z).length() < Farm.CLEAR):
 		return true                       # (and no camps on a farm)
+	if not zone.mine.is_empty() and Vector2(x - zone.mine.pos.x, z - zone.mine.pos.z).length() < 24.0:
+		return true                       # (nor in the old mine's yard)
 	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < (60.0 if dg.kind == "necropolis" else 45.0 if Dungeon.in_graveyard(dg.kind) else 35.0))      # (the Necropolis's palace reaches ~45 m out)
 
 

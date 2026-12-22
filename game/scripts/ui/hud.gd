@@ -892,7 +892,7 @@ func _process(_dt: float) -> void:
 	_cast.visible = not player.casting.is_empty()
 	if _cast.visible:
 		var c: Dictionary = player.casting
-		_cast.value = (t - float(c.start)) / maxf(float(c.end) - float(c.start), 0.01)
+		_cast.value = 1.0 if is_inf(float(c.end)) else (t - float(c.start)) / maxf(float(c.end) - float(c.start), 0.01)
 		_cast_label.text = c.a.name
 	var e := player.target
 	if t > _auras_at:
@@ -958,12 +958,16 @@ func _update_quests() -> void:
 	var lines := []
 	for q in player.quests.active:
 		var title := String(q.title).replace("[", "[lb]")
+		var way := Quests.has_way(q)
+		var col := (player.quests.color_of(q) if way else Minimap.QUEST_COLOR).to_html(false)     # (its arrow's on the minimap)
+		if way:
+			title = "► " + title
 		if q.has("find"):
 			# A side quest (SideQuests): its count while it has one, and where it goes next.
 			var done := int(q.have) >= int(q.need)
 			var hint := String(q.get("done_hint" if done else "hint", ""))
 			var prog := ("  %d/%d" % [int(q.have), int(q.need)]) if int(q.need) > 1 and not done else ""
-			lines.append("[color=#%s]%s%s%s[/color]" % ["7fe06a" if done else Minimap.QUEST_COLOR.to_html(false), title, prog, ("  — " + hint) if hint != "" else ""])
+			lines.append("[color=#%s]%s%s%s[/color]" % ["7fe06a" if done and not way else col, title, prog, ("  — " + hint) if hint != "" else ""])
 		elif q.has("lamp"):
 			lines.append("[color=#%s]%s  — sell it to a merchant[/color]" % [Items.QUEST_COLOR.to_html(false), title])
 		elif q.has("figure"):
@@ -973,10 +977,9 @@ func _update_quests() -> void:
 		elif int(q.have) >= int(q.need):
 			lines.append("[color=#7fe06a]%s  — done, ready to turn in[/color]" % title)
 		elif q.has("lair"):
-			# (in the colour of the minimap's arrow to it)
-			lines.append("[color=#%s]%s[/color]  bosses %d/%d" % [Minimap.LAIR_COLOR.to_html(false), title, int(q.have), int(q.need)])
+			lines.append("[color=#%s]%s[/color]  bosses %d/%d" % [col, title, int(q.have), int(q.need)])
 		elif q.has("champion"):
-			lines.append("[color=#%s]%s[/color]  %d/%d" % [Minimap.QUEST_COLOR.to_html(false), title, int(q.have), int(q.need)])
+			lines.append("[color=#%s]%s[/color]  %d/%d" % [col, title, int(q.have), int(q.need)])
 		else:
 			lines.append("%s  %d/%d" % [title, int(q.have), int(q.need)])
 	_quests.text = ("Quests\n" + "\n".join(lines)) if not lines.is_empty() else ""

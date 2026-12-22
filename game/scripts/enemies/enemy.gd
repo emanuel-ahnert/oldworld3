@@ -10,6 +10,8 @@ const LEASH := 40.0
 ## Past LEASH an enemy still follows while the hero keeps hurting it (kiting): it evades only
 ## after LEASH_GRACE seconds without damage.
 const LEASH_GRACE := 6.0
+var leash := LEASH               ## m from home (a farm's raiders follow much farther: Farm)
+var leash_grace := LEASH_GRACE
 const SOCIAL := 10.0
 const RESPAWN := 300.0
 const CORPSE := 30.0
@@ -48,7 +50,7 @@ var _lunge := 0.0
 var _flinch := 0.0
 var _last_hurt := 0.0
 var _sleep := 0
-var silenced_until := 0.0    ## Stone Shock: no special abilities until then
+var silenced_until := 0.0    ## Stone Shock: no special abilities and no bolts until then (silence)
 var champion := ""           ## the name of a champion, "" for ordinary enemies
 var rank := ""               ## dungeons (design/dungeons.md): "champion" (unnamed, champion strength) or "boss"
 var no_respawn := false      ## dungeon monsters stay dead (the dungeon is built anew on the next visit)
@@ -881,7 +883,7 @@ func _physics_process(dt: float) -> void:
 									Audio.hit(hit_sound(), r.crit, -6.0, en.surface()))
 						if humanoid:
 							humanoid.anim.play_shot(["attack1", "attack2", "attack3"][randi() % 3])
-			elif p == null or p.stats.dead or (global_position.distance_to(home) > LEASH and t - _last_hurt > LEASH_GRACE \
+			elif p == null or p.stats.dead or (global_position.distance_to(home) > leash and t - _last_hurt > leash_grace \
 					and not (World.dungeon and World.dungeon.enemies.has(self))):      # (in a dungeon no evading: it follows)
 				_go_home()
 			else:
@@ -921,7 +923,7 @@ func _physics_process(dt: float) -> void:
 						p.knockback(_charge_dir * 6.0)
 				elif not stats.stunned():
 					_use_abilities(t, dist)
-					var ranged: float = data.get("ranged", 0.0)
+					var ranged: float = data.ranged if shoots() else 0.0      # (silenced: into melee)
 					if ranged > 0.0:
 						reach = ranged
 						if dist > float(data.reach) + 0.6 and not _sees_player(t):
@@ -1499,6 +1501,22 @@ const RANGED_ABILITIES := ["sling_stone", "pistol_shot", "life_drain", "mesmeriz
 func _smoke_cut() -> bool:
 	var p := World.player
 	return p != null and not World.smokes.is_empty() and World.smoke_blocks(global_position, p.global_position)
+
+
+## Silenced for `duration` s (Stone Shock): no special abilities, and a caster's bolts neither: it
+## comes into melee and strikes until it can cast again.
+func silence(duration: float, by: String) -> void:
+	duration = stats.diminish("silence", duration, by)
+	if duration <= 0.0:
+		return
+	silenced_until = maxf(silenced_until, Combatant.now() + duration)
+	stats.add_buff(Icons.id_of(by), silenced_until - Combatant.now(), {"silenced": 0.0})      # (its icon over the nameplate)
+	World.float_text(text_point(), "Silenced", Color(0.75, 0.85, 1.0), 32, self)
+
+
+## Whether it attacks with bolts from afar now (a caster, not silenced).
+func shoots() -> bool:
+	return data.has("ranged") and Combatant.now() >= silenced_until
 
 
 func _use_abilities(t: float, dist: float) -> void:
@@ -2340,11 +2358,13 @@ func _throw_stone() -> void:
 
 
 func _auto_attack() -> void:
-	if data.has("ranged") and _smoke_cut():
+	if shoots() and _smoke_cut():
 		return                           # (Smoke Screen: no shot in or out of it)
-	if data.has("ranged"):
+	if shoots():
 		# Casters shoot a bolt instead of hitting (Frost Wisp: ice shard).
 		var p := World.player
+		if OS.get_cmdline_user_args().has("--dmg-log"):
+			print("BOLT t=%.2f %s" % [Combatant.now(), data.name])      # test
 		Projectile.spell(global_position + Vector3(0, float(data.get("float", 1.0)), 0), p, String(data.get("element", "Ice")), func():
 			if stats.dead or p.stats.dead:
 				return
@@ -2356,6 +2376,8 @@ func _auto_attack() -> void:
 		var clip: String = ["attack1", "attack2", "attack3"][randi() % 3]
 		humanoid.anim.play_shot(clip)
 		delay = CharAnimator.impact(clip)
+	if data.has("ranged") and OS.get_cmdline_user_args().has("--dmg-log"):
+		print("MELEE t=%.2f %s" % [Combatant.now(), data.name])      # test
 	_hit_later(delay, Rules.swing_power(stats.swing_time), "")
 
 
@@ -3056,7 +3078,7 @@ func _mc_pick_foe() -> Enemy:
 ## Whether e is within this one's attack reach (as _mc_move strikes; a ranged one: its range).
 func _in_pet_reach(e: Enemy) -> bool:
 	var reach := float(data.reach) + 0.45 + float(e.data.get("radius", 0.5))
-	if data.has("ranged"):
+	if shoots():
 		reach = float(data.ranged)
 	var d := e.global_position - global_position
 	d.y = 0.0
@@ -3108,7 +3130,7 @@ func _mc_move(dt: float, t: float) -> Array:
 	var tf := _foe.global_position - global_position
 	tf.y = 0.0
 	var reach := float(data.reach) + 0.45 + float(_foe.data.get("radius", 0.5))
-	if data.has("ranged"):
+	if shoots():
 		reach = float(data.ranged)
 	if tf.length() > reach:
 		_steer_goal = _foe.global_position
@@ -3166,7 +3188,7 @@ func _pet_heel(run: float) -> Array:
 
 
 func _mc_attack(foe: Enemy) -> void:
-	if data.has("ranged"):
+	if shoots():
 		var el := String(data.get("element", "Ice"))
 		Projectile.spell(global_position + Vector3(0, float(data.get("float", 1.0)), 0), foe, el, func():
 			if stats.dead or not is_instance_valid(foe) or foe.stats.dead:

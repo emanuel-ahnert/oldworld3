@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crhwd7vlit3vb"
-path.s3tc="res://.godot/imported/smithy_open_hewn.png-97e9031a6aa717b85db8fe84e5485c26.s3tc.ctex"
+uid="uid://b75r3cya22flc"
+path.s3tc="res://.godot/imported/wagon_wreck_canvas.png-9f57eb6e32d16db339f8b58a30b6e18a.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "c734819146aa4d4023a9e4cdd1b8b8c0"
+"md5": "1b96dbea2bd4c79de0ca125de258f5bd"
 }
 
 [deps]
 
-source_file="res://assets/buildings/smithy_open_hewn.png"
-dest_files=["res://.godot/imported/smithy_open_hewn.png-97e9031a6aa717b85db8fe84e5485c26.s3tc.ctex"]
+source_file="res://assets/props/wagon_wreck_canvas.png"
+dest_files=["res://.godot/imported/wagon_wreck_canvas.png-9f57eb6e32d16db339f8b58a30b6e18a.s3tc.ctex"]
 
 [params]
 

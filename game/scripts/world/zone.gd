@@ -19,6 +19,7 @@ var landmarks: Array[Vector3] = []   ## pyramid groups (Ancient Desert), zone-lo
 var graveyards: Array[Vector3] = []  ## graveyards (Unholy lands), zone-local
 var farms: Array[Dictionary] = []     ## {pos, yaw}: farms (Farm), zone-local
 var ruins: Array[Dictionary] = []     ## {pos, yaw, model, size}: abandoned houses in the wild (Ruins), zone-local
+var mine := {}                  ## the old mine's place at a mountain's foot {pos, yaw} (SideQuests.Mine), zone-local; {} none
 var dungeons: Array[Dictionary] = []  ## {kind, pos, yaw}: dungeon entrances (design/dungeons.md), zone-local
 var bare: Array[Vector2] = []         ## zone-local x, z kept free of grass and tufts (BARE_R m round): the golden figure
 const BARE_R := 0.8
@@ -119,6 +120,12 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 		clearings.append_array(Farm.clearings(f))
 	for r in ruins:
 		clearings.append(r.pos)
+		taken.append(r.pos)
+	mine = SideQuests.Mine.spot(terrain, seed, taken)
+	if not mine.is_empty():
+		SideQuests.Mine.level_yard(terrain, mine)
+		for lz in [0.0, 6.0]:
+			clearings.append(Vector3(mine.pos) + Basis(Vector3.UP, float(mine.yaw)) * Vector3(0, 0, lz))
 	for dg in dungeons:
 		clearings.append(dg.pos)
 		if Dungeon.in_graveyard(dg.kind):

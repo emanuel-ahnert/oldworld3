@@ -20,14 +20,14 @@ const BIND_NAME := "Earthbind Totem"
 const DRAW_NEAR := 6.0             ## an enemy this near may turn on it...
 const DRAW := 0.05                 ## ... with this chance a tick
 const DRAW_HIT := 0.1              ## ... and one its fire bolt strikes with this
-const HEIGHT := 1.6
+const HEIGHT := 0.53               ## m, 3 cm of it in the ground
 const RISE := 0.35                 ## s it takes to come up
 
 ## name -> school, model, the look's element (SpellFx) and what it gives the shaman while it
 ## stands (a buff under its icon's name; empty: only shown).
 const KINDS := {
-	"Strength of Earth Totem": {"school": "earth", "model": "strength_of_earth", "tall": 1.2, "element": "Physical", "color": Color(0.8, 0.55, 0.28), "buff": {"melee": 1.2}},
-	"Earthbind Totem": {"school": "earth", "model": "earthbind", "tall": 1.2, "element": "Nature", "color": Color(0.45, 0.6, 0.25), "buff": {}},
+	"Strength of Earth Totem": {"school": "earth", "model": "strength_of_earth", "tall": 0.47, "element": "Physical", "color": Color(0.8, 0.55, 0.28), "buff": {"melee": 1.2}},
+	"Earthbind Totem": {"school": "earth", "model": "earthbind", "tall": 0.47, "element": "Nature", "color": Color(0.45, 0.6, 0.25), "buff": {}},
 	"Grace of Air Totem": {"school": "air", "model": "grace_of_air", "element": "Air", "color": Color(0.75, 0.9, 1.0), "buff": {"attack_speed": 1.25}},
 	"Wrath of Air Totem": {"school": "air", "model": "wrath_of_air", "element": "Air", "color": Color(0.65, 0.5, 1.0), "buff": {"spell": 1.2}},
 	"Flame Totem": {"school": "fire", "model": "wrath", "element": "Fire", "color": Color(1.0, 0.45, 0.12), "buff": {}},
@@ -84,17 +84,17 @@ func _ready() -> void:
 	var k := float(look.get("tall", HEIGHT)) / maxf(box.size.y, 0.01)      # (the stout ones lower)
 	_model.scale = Vector3.ONE * k
 	add_child(_model)
-	var foot := -box.position.y * k - 0.05            # (its foot a little in the ground)
+	var foot := -box.position.y * k - 0.03            # (its foot a little in the ground)
 	_model.position.y = foot - HEIGHT
 	create_tween().tween_property(_model, "position:y", foot, RISE).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	# Its school: a rune on the ground and a few motes rising round it; the fire totem burns.
 	var c: Color = look.color
-	add_child(SpellFx.rune(c, 0.9, 0.1, 0.4))
+	add_child(SpellFx.rune(c, 0.38, 0.1, 0.4))
 	if look.school == "fire":
-		add_child(EnchantFx.make("flame", Vector3(0, HEIGHT * 0.8, 0), Vector3(0, HEIGHT + 0.2, 0)))
+		add_child(EnchantFx.make("flame", Vector3(0, HEIGHT * 0.8, 0), Vector3(0, HEIGHT + 0.1, 0)))
 	else:
-		var motes := SpellFx.particles(14, 1.5, 0.09, c, c, true, 25.0, Vector2(0.4, 0.9), Vector3.ZERO, 0.45)
-		motes.position.y = 0.3
+		var motes := SpellFx.particles(14, 1.5, 0.045, c, c, true, 25.0, Vector2(0.15, 0.35), Vector3.ZERO, 0.18)
+		motes.position.y = 0.1
 		add_child(motes)
 	_next = Combatant.now() + (0.8 if look.school == "fire" else TICK)
 	ps.add_buff(Icons.id_of(kind), 3600.0, look.buff)
@@ -189,7 +189,7 @@ func vanish() -> void:
 		return
 	if is_instance_valid(owner_player):
 		owner_player.stats.buffs.erase(Icons.id_of(kind))
-	SpellFx.puff(global_position + Vector3(0, 0.6, 0), KINDS[kind].color)
+	SpellFx.puff(global_position + Vector3(0, 0.3, 0), KINDS[kind].color)
 	if OS.get_cmdline_user_args().has("--totem-log"):
 		print("TOTEM %s gone t=%.1f, hp %d" % [kind, Combatant.now(), stats.hp])     # test
 	queue_free()

@@ -246,7 +246,11 @@ func _process(_dt: float) -> void:
 ## (no pig quest open), raiders come running at it from the far side; the farmers run for the
 ## house and stay by its door until they are slain, then the farmer pays. True while it holds
 ## the farm (no pig quest meanwhile).
-const RAIDERS := 4
+const RAIDERS := 3
+## They came for this farm and don't give up like wild ones (Enemy.LEASH): they start on its far
+## side, so the hero at its near edge is some 50 m from their home already.
+const RAID_LEASH := 130.0
+const RAID_GRACE := 20.0
 var _raided := false             ## the raid begun this visit (its raiders out)
 var _rest := false               ## the raid just paid for: no pig quest until the hero has been away
 
@@ -282,6 +286,8 @@ func _raid(p: Player, inside: bool) -> bool:
 		for k in RAIDERS:
 			var at := mid + away * 26.0 + side * (k - (RAIDERS - 1) * 0.5) * 3.0
 			var e := SideQuests.spawn(z, kind, SideQuests.level_of(z), at, "raid@" + rkey)
+			e.leash = RAID_LEASH
+			e.leash_grace = RAID_GRACE
 			e.engage(false)
 		q = p.quests.take_find("raid", z, "Defend %s" % farm_name, SideQuests.level_of(z) + 1,
 			{"big": true, "need": RAIDERS, "tag": "raid@" + rkey, "find_key": rkey,

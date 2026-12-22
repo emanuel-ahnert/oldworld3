@@ -2,24 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://blemgvqehdr04"
-path.s3tc="res://.godot/imported/smithy_open_planks.png-9ee16d26b0b7709d1d1b2f92daad0a93.s3tc.ctex"
+uid="uid://deu0ocmkta0db"
+path="res://.godot/imported/water_shield.png-960d52d437ae2728243f38d8d60fa217.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
-}
-generator_parameters={
-"md5": "46063c1aee9edb1decbc65b9cac1b1a9"
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/buildings/smithy_open_planks.png"
-dest_files=["res://.godot/imported/smithy_open_planks.png-9ee16d26b0b7709d1d1b2f92daad0a93.s3tc.ctex"]
+source_file="res://assets/ui/icons/water_shield.png"
+dest_files=["res://.godot/imported/water_shield.png-960d52d437ae2728243f38d8d60fa217.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -27,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

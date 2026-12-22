@@ -1,6 +1,7 @@
 """The blacksmith's open smithy (world/workshop.gd): a workshop open to the front, to walk in,
-with fieldstone walls to the back and sides (a timber frame with plank infill above the side
-walls' stone), a gabled shingle roof on a front beam and posts, tie beams, a stone chimney at
+with a fieldstone wall to the back, low ones to the sides (open above them, no wood by the fire;
+stone to the eave behind the forge), a gabled shingle roof on an open oak frame (posts on stone
+feet, knee braces, tie beams, king posts, rafters), a stone chimney at
 the back left, and under it the forge: a stone hearth against the back wall with a pit of coals,
 a hood tapering up into the chimney on a timber lintel, and a pair of bellows beside it blowing
 into the fire through its side; and a flagstone floor. Real size in metres (the game
@@ -8,7 +9,7 @@ places it unscaled); front toward glTF +Z.
 
     blender -b -P tools/pipeline/smithy.py -- OUT.glb TEX_DIR
 
-TEX_DIR: stonewall.png, shingles.png, flagstones.png (game_src/batch31.sh), planks.png, hewn.png
+TEX_DIR: stonewall.png, shingles.png, flagstones.png (game_src/batch31.sh), oak.png
 (game/assets/wood). The roof is its own object ("roof"), and so is everything else by material ("walls", "timber", "floor", "chimney", "forge",
 "coals": the game gives the coals their glow, shaders/coals).
 Dimensions shared with the game: W, D, EAVE (Workshop.SMITHY).
@@ -58,8 +59,7 @@ MATS = {
     "stone": material("stone", "stonewall.png", (0.74, 0.7, 0.64)),
     "shingles": material("shingles", "shingles.png"),
     "floor": material("floor", "flagstones.png"),
-    "planks": material("planks", "planks.png", (0.52, 0.42, 0.33)),
-    "beam": material("beam", "hewn.png", (0.42, 0.31, 0.22)),
+    "beam": material("beam", "oak.png", (0.88, 0.74, 0.58)),
 }
 MATS["soot"] = material("soot", "stonewall.png", (0.36, 0.33, 0.31))
 MATS["hood"] = material("hood", "stonewall.png", (0.6, 0.56, 0.52))
@@ -79,7 +79,7 @@ def plain(name, rgb, rough=0.9):
 MATS["leather"] = plain("leather", (0.16, 0.09, 0.05), 0.75)
 MATS["iron"] = plain("iron", (0.08, 0.08, 0.085), 0.55)
 MATS["coals"] = plain("coals", (0.05, 0.04, 0.035))
-TILE = {"stone": 1.6, "shingles": 1.6, "floor": 2.0, "planks": 1.4, "beam": 1.2, "soot": 1.6, "hearth": 1.4,
+TILE = {"stone": 1.6, "shingles": 1.6, "floor": 2.0, "beam": 1.2, "soot": 1.6, "hearth": 1.4,
         "hood": 1.6, "leather": 1.0, "iron": 1.0, "coals": 1.0}
 
 
@@ -89,6 +89,7 @@ class Part:
         self.name = name
         self.bm = bmesh.new()
         self.tile = self.bm.faces.layers.int.new("tile")
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
         self.mats = []
 
     def _mat(self, key):
@@ -111,13 +112,44 @@ class Part:
         f = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
         self.poly(v, f, key)
 
+    def beam(self, a, b, w, h, key="beam"):
+        """A timber from a to b, w wide and h high, its edges knocked off, the grain along it."""
+        a, b = Vector(a), Vector(b)
+        ax = (b - a).normalized()
+        side = Vector((0, 0, 1)).cross(ax)
+        side = side.normalized() if side.length > 0.01 else Vector((1, 0, 0))
+        up = ax.cross(side)
+        e = min(w, h) * 0.12
+        p = [(-w / 2 + e, -h / 2), (w / 2 - e, -h / 2), (w / 2, -h / 2 + e), (w / 2, h / 2 - e), (w / 2 - e, h / 2), (-w / 2 + e, h / 2), (-w / 2, h / 2 - e), (-w / 2, -h / 2 + e)]
+        run = [0.0]
+        for i in range(8):
+            run.append(run[-1] + (Vector(p[(i + 1) % 8]) - Vector(p[i])).length)
+        ends = [[self.bm.verts.new(q + side * x + up * y) for x, y in p] for q in (a, b)]
+        mi, t, n = self._mat(key), TILE[key], len(self.bm.faces)
+        ou, ov, ln = n * 0.37 % 1, n * 0.61 % 1, (b - a).length
+        for i in range(8):
+            j = (i + 1) % 8
+            f = self.bm.faces.new([ends[0][i], ends[0][j], ends[1][j], ends[1][i]])
+            for lp, c in zip(f.loops, ((run[i], 0), (run[i + 1], 0), (run[i + 1], ln), (run[i], ln))):
+                lp[self.uv].uv = (ou + c[0] / t, ov + c[1] / t)
+            f.material_index = mi
+            f[self.tile] = -1
+        for e_ in ends:
+            f = self.bm.faces.new(e_)
+            for lp, c in zip(f.loops, p):
+                lp[self.uv].uv = (ou + c[0] / t, ov + c[1] / t * 0.3)
+            f.material_index = mi
+            f[self.tile] = -1
+
     def done(self):
         bm = self.bm
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        uv = bm.loops.layers.uv.new("UVMap")
+        uv = self.uv
         tl = self.tile
         for face in bm.faces:
             n = face.normal
+            if face[tl] < 0:
+                continue                        # (a beam: its own)
             t = face[tl] / 100.0
             ax = max(range(3), key=lambda i: abs(n[i]))
             for loop in face.loops:
@@ -145,40 +177,49 @@ floor = Part("floor")
 floor.box((-hw, -hd - 0.2, -0.5), (hw, hd, FLOOR), "floor")
 floor.done()
 
-# Walls: the back of stone to the eave, the sides' stone low, a plank-filled timber frame above
-# with the gable's triangle; the chimney at the back left.
+# Walls: the back of stone to the eave, the sides' low.
 walls = Part("walls")
 walls.box((-hw, hd - WALL, 0), (hw, hd, EAVE), "stone")
 for sx in (-1, 1):
     x0, x1 = (-hw, -hw + WALL) if sx < 0 else (hw - WALL, hw)
-    walls.box((x0, -hd, 0), (x1, hd - WALL, STONE_SIDE), "stone")
+    walls.box((x0, -hd + 0.36, 0), (x1, hd - WALL, STONE_SIDE), "stone")
+    walls.box((x0 - 0.04, -hd + 0.36, STONE_SIDE), (x1 + 0.04, hd - WALL, STONE_SIDE + 0.09), "hearth")     # the coping
+walls.box((-hw, 0.62, STONE_SIDE), (-hw + WALL, hd - WALL, EAVE - 0.04), "stone")       # behind the forge: stone to the eave
+POSTS = (-hw + 0.2, -1.35, 1.35, hw - 0.2)
+for x in POSTS:
+    walls.box((x - 0.2, -hd - 0.04, 0), (x + 0.2, -hd + 0.36, FLOOR + (0.34 if abs(x) < 2 else 0.5)), "stone")      # the posts' stone feet
 walls.done()
 
+# The frame: posts, beams, knee braces, tie beams with king posts, rafters: all open.
 timber = Part("timber")
+TOP = EAVE - 0.02                          # the beams' top, under the shingles
+yf, yb = -hd + 0.16, hd - WALL / 2
+for x in POSTS:
+    timber.beam((x, yf, FLOOR + 0.3), (x, yf, TOP - 0.2), 0.25, 0.25)
+    for s in (-1, 1):
+        if abs(x + s * 0.5) < hw - 0.2:
+            timber.beam((x, yf, TOP - 0.78), (x + s * 0.52, yf, TOP - 0.2), 0.12, 0.13)
+timber.beam((-hw - 0.2, yf, TOP - 0.12), (hw + 0.2, yf, TOP - 0.12), 0.24, 0.24)
 for sx in (-1, 1):
-    xi = (-hw + WALL * 0.5) if sx < 0 else (hw - WALL * 0.5)
-    # plank infill over the stone, up to the eave, and the gable triangle
-    timber.box((xi - 0.08, -hd + 0.15, STONE_SIDE), (xi + 0.08, hd - WALL, EAVE), "planks")
-    g0, g1 = -hd, hd
-    tri = [(xi - 0.08, g0, EAVE), (xi - 0.08, g1, EAVE), (xi - 0.08, 0, RIDGE - 0.15),
-           (xi + 0.08, g0, EAVE), (xi + 0.08, g1, EAVE), (xi + 0.08, 0, RIDGE - 0.15)]
-    timber.poly(tri, [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], "planks")
-    # the frame over the planks: corner posts, a sill on the stone, a rail at the eave, a brace
-    for y in (-hd + 0.12, hd - WALL - 0.1):
-        timber.box((xi - 0.13, y - 0.12, STONE_SIDE - 0.05), (xi + 0.13, y + 0.12, EAVE + 0.05), "beam")
-    timber.box((xi - 0.13, -hd, STONE_SIDE - 0.08), (xi + 0.13, hd - WALL, STONE_SIDE + 0.08), "beam")
-    timber.box((xi - 0.13, -hd, EAVE - 0.08), (xi + 0.13, hd, EAVE + 0.08), "beam")
-    timber.box((xi - 0.12, -0.1, STONE_SIDE), (xi + 0.12, 0.1, EAVE), "beam")
-# The front: corner posts on stone feet and two more framing the way in, under a beam.
+    x = sx * (hw - 0.2)
+    timber.beam((x, yf, TOP - 0.121), (x, hd - 0.05, TOP - 0.121), 0.22, 0.2)              # the plate over the open side
+    timber.beam((x, -0.05, STONE_SIDE + 0.05), (x, -0.05, TOP - 0.2), 0.2, 0.2)
+    timber.beam((x, yb - 0.3, STONE_SIDE + 0.05), (x, yb - 0.3, TOP - 0.2), 0.2, 0.2)
+    for y, s in ((yf, 1), (-0.05, -1), (-0.05, 1)):
+        if sx > 0 or s < 0 or y == yf:
+            timber.beam((x, y, TOP - 0.7), (x, y + s * 0.46, TOP - 0.2), 0.11, 0.11)
 for x in (-hw + 0.2, -1.35, 1.35, hw - 0.2):
-    timber.box((x - 0.14, -hd + 0.0, FLOOR), (x + 0.14, -hd + 0.28, EAVE), "beam")
-timber.box((-hw, -hd - 0.02, EAVE - 0.1), (hw, -hd + 0.3, EAVE + 0.16), "beam")
-# Tie beams front to back, and a ridge beam (seen from inside).
-for x in (-1.35, 1.35):
-    timber.box((x - 0.11, -hd, EAVE - 0.05), (x + 0.11, hd, EAVE + 0.15), "beam")
-timber.box((-hw, -0.12, RIDGE - 0.3), (hw, 0.12, RIDGE - 0.08), "beam")
-for x in (-1.35, 1.35):
-    timber.box((x - 0.08, -0.08, EAVE + 0.1), (x + 0.08, 0.08, RIDGE - 0.25), "beam")    # king posts
+    timber.beam((x, yf, TOP - 0.1), (x, hd - 0.05, TOP - 0.1), 0.18, 0.18)
+    timber.beam((x, 0, TOP - 0.05), (x, 0, RIDGE - 0.2), 0.16, 0.16)                      # the king post
+    for s in (-1, 1):
+        timber.beam((x, 0, TOP + 0.12), (x, s * 1.05, EAVE + (RIDGE - EAVE) * (1 - 1.05 / hd) - 0.1), 0.1, 0.1)
+timber.beam((-hw - OVER + 0.1, 0, RIDGE - 0.15), (hw + OVER - 0.1, 0, RIDGE - 0.15), 0.14, 0.18)      # the ridge beam, inside under the shingles
+SL = (RIDGE - EAVE) / hd
+for k in range(9):
+    x = -hw - OVER + 0.12 + (W + 2 * OVER - 0.24) * k / 8
+    for s in (-1, 1):
+        ye = hd + OVER - 0.06
+        timber.beam((x, 0, RIDGE - 0.075), (x, s * ye, RIDGE - 0.075 - ye * SL), 0.1, 0.12)
 timber.done()
 
 chimney = Part("chimney")
@@ -262,7 +303,6 @@ for s in (-1, 1):
     a = [(-hw - OVER, 0, RIDGE), (hw + OVER, 0, RIDGE), (hw + OVER, ye, ze), (-hw - OVER, ye, ze)]
     b = [(x, y, z + T) for (x, y, z) in a]
     roof.poly(a + b, [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], "shingles")
-roof.box((-hw - OVER - 0.05, -0.16, RIDGE + T - 0.02), (hw + OVER + 0.05, 0.16, RIDGE + T + 0.12), "beam")   # ridge cap
 roof.done()
 
 # The hood's shell (open at its foot and top) and the bellows' leather seen from both sides.

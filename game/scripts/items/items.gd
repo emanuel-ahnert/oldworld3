@@ -611,7 +611,8 @@ static func cloth_style(item: Dictionary) -> String:
 ## The crafters by the houses of a settlement (Settlement): who reforges what, and the looks a
 ## piece can be reforged to. Only looks of the same slot and armour type: a blacksmith makes a
 ## skirted legplate one with cuisses, never cloth of it, so what a class can wear stays as it was.
-## The classes' own headgear keeps its looks.
+## The classes' own headgear keeps its looks, but for the leather wearers': the leatherworker
+## recuts a leather mask to the hero's own class headgear and back (_leather_head).
 const CRAFTS := {"blacksmith": ["mail", "plate"], "leatherworker": ["leather"], "tailor": ["cloth"]}
 ## Plate helmets: [style, label, the MakeHuman gear piece]; older ones by their name (plate_helm).
 const PLATE_HELMS := [["great", "Great Helm", "plate_head"], ["barbute", "Barbute", "plate_head_barbute"],
@@ -622,8 +623,20 @@ const PLATE_LEGS := [["skirted", "Skirted"], ["cuisses", "Cuisses"]]
 const LOOK_LABELS := {"scale": "Scale Hauberk", "hauberk": "Ring Hauberk", "full": "Full Plate", "robe": "Long Robe"}
 
 
-## The looks `item` can be reforged to, [[style, label], ...] ([] for one with a single look).
-static func looks(item: Dictionary) -> Array:
+## Leather headgear a hero of `cls` can have recut: a plain mask or his class's own.
+static func _leather_head(item: Dictionary, cls: String) -> bool:
+	return String(item.get("slot", "")) == "head" and String(item.get("kind", "")) == "leather" and CLASS_HEADS.has(cls) \
+		and CLASS_ARMOR.get(cls, "") == "leather" and String(item.get("class", cls)) == cls
+
+
+## The looks `item` can be reforged to for a hero of `cls`, [[style, label], ...] ([] for one with
+## a single look). Class headgear: "own", or "own:<style>" for its second one.
+static func looks(item: Dictionary, cls: String) -> Array:
+	if _leather_head(item, cls):
+		var heads := [["mask", "Mask"], ["own", String(CLASS_HEADS[cls])]]
+		for st: String in CLASS_HEADS_TOO.get(cls, {}):
+			heads.append(["own:" + st, String(CLASS_HEADS_TOO[cls][st])])
+		return heads
 	if item.is_empty() or item.has("class") or not dyeable(item):
 		return []
 	var kind := String(item.kind)
@@ -648,6 +661,8 @@ static func look(item: Dictionary) -> String:
 		"head":
 			if kind == "cloth":
 				return cloth_style(item)
+			if kind == "leather":
+				return "mask" if not item.has("class") else ("own:" + String(item.style) if item.has("style") else "own")
 			if kind == "plate" and not item.has("class"):
 				return String(PLATE_HELMS[plate_helm(item)][0])
 		"legs":
@@ -664,9 +679,35 @@ static func plate_helm(item: Dictionary) -> int:
 	return absi(hash(String(item.get("name", "")))) % PLATE_HELMS.size()
 
 
-## Which crafter reforges `item` ("" none).
-static func crafter_for(item: Dictionary) -> String:
-	if looks(item).is_empty():
+## A leather mask made the class's own headgear ("own", "own:<style>"), or that a "mask" again;
+## its "of the Boar" stays in the name.
+static func _recut_head(item: Dictionary, look_id: String, cls: String) -> void:
+	var tier := 0 if float(item.ilvl) < 8 else (1 if float(item.ilvl) < 16 else 2)
+	var full := String(item.name)
+	var suffix := full.substr(full.find(" of ")) if " of " in full else ""
+	item.erase("style")
+	item.erase("pattern")                  # (class headgear has none)
+	if look_id == "mask":
+		item.erase("class")
+		item.name = "%s %s%s" % [MATERIALS.leather[tier], ARMOR_NOUNS.leather.head, suffix]
+		if not item.has("color"):
+			item["color"] = DROP_CLOTH[absi(hash(full)) % DROP_CLOTH.size()]
+	else:
+		var st := look_id.get_slice(":", 1) if ":" in look_id else ""
+		item["class"] = cls
+		if st != "":
+			item["style"] = st
+		item.name = CLASS_HEAD_TIERS[tier] + class_head_name(cls, st) + suffix
+	if item.has("dye") and item.dye != INVISIBLE:
+		if String(item.dye) in dyes_for(dye_kind(item), true):
+			dye(item, String(item.dye))
+		else:
+			item.erase("dye")                  # (a colour this stuff can't take)
+
+
+## Which crafter reforges `item` for a hero of `cls` ("" none).
+static func crafter_for(item: Dictionary, cls: String) -> String:
+	if looks(item, cls).is_empty():
 		return ""
 	for c: String in CRAFTS:
 		if String(item.kind) in CRAFTS[c]:
@@ -682,7 +723,10 @@ static func reforge_cost(item: Dictionary) -> int:
 ## `item` made over in the look `style`; its stats, dye and pattern stay (a brigandine's rivets
 ## come and go with it). Its name follows the look where the name says it (a Robe made a Tunic,
 ## a Hood a Cap).
-static func reforge(item: Dictionary, style: String) -> void:
+static func reforge(item: Dictionary, style: String, cls: String) -> void:
+	if _leather_head(item, cls):
+		_recut_head(item, style, cls)
+		return
 	match String(item.slot):
 		"chest":
 			var was := chest_style(item)

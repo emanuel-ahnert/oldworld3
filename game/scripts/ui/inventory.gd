@@ -428,17 +428,17 @@ func _crafter_rebuild() -> void:
 	_cr_hint.text = "Pick a piece, then its new %s." % ("cut" if _cr_trade == "tailor" else "shape")
 	var pieces := []
 	for slot in Items.ARMOR_SLOTS:
-		if Items.crafter_for(player.equipped.get(slot, {})) == _cr_trade:
+		if Items.crafter_for(player.equipped.get(slot, {}), player.cls) == _cr_trade:
 			pieces.append(player.equipped[slot])
 	for it in player.bag:
-		if Items.crafter_for(it) == _cr_trade:
+		if Items.crafter_for(it, player.cls) == _cr_trade:
 			pieces.append(it)
 	if not pieces.any(func(it): return is_same(it, _cr_pick)):
 		_cr_pick = {}
 	for it: Dictionary in pieces:
 		var worn := player.equipped.values().any(func(e): return is_same(e, it))
 		var now := ""
-		for lk: Array in Items.looks(it):
+		for lk: Array in Items.looks(it, player.cls):
 			if lk[0] == Items.look(it):
 				now = lk[1]
 		var b := _item_button(it, 260, "%s%s\n%s" % [it.name, "  (worn)" if worn else "", now])
@@ -466,7 +466,7 @@ func _crafter_rebuild() -> void:
 	_cr_cost.text = "%s: %s" % [_cr_pick.name, Items.money_text(cost)]
 	_cr_cost.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7) if player.money >= cost else Color(0.6, 0.5, 0.45))
 	var current := Items.look(_cr_pick)
-	for lk: Array in Items.looks(_cr_pick):
+	for lk: Array in Items.looks(_cr_pick, player.cls):
 		var lb := Button.new()
 		lb.text = lk[1]
 		lb.custom_minimum_size = Vector2(127, 34)

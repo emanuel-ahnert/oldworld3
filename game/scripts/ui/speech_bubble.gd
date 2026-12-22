@@ -13,7 +13,8 @@ const FADE := 0.4
 
 var speaker: Node3D
 var height := 2.15               ## m over the speaker's feet: where the tail points (the name's foot)
-var lift := 0.0                  ## px further up on screen (clear of the name's lines)
+var name_h := 0.0                ## how high the name over the head stands (Label3D, fixed_size: its own metres); the bubble is clear of it
+const GAP := 6.0                 ## px between the name and the tail's tip
 var _panel: PanelContainer
 var _label: Label
 var _tail: Control
@@ -100,6 +101,8 @@ func _place() -> void:
 		visible = false
 		return
 	visible = true
+	# (the name keeps its size on screen, but that size goes with the window's height)
+	var lift := name_h * speaker.get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5)) + GAP if name_h > 0.0 else 0.0
 	var p := cam.unproject_position(at) - Vector2(0, lift)
 	var s := _panel.get_combined_minimum_size()
 	_panel.size = s

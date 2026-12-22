@@ -181,6 +181,7 @@ func _ready() -> void:
 		l.visibility_range_end = 40.0
 		l.no_depth_test = false
 		add_child(l)
+		_name_h = (ThemeDB.fallback_font.get_height(l.font_size) * (2 if role != "" else 1) + l.line_spacing + l.outline_size * 0.5) * l.pixel_size
 
 
 ## Says something: a speech bubble over the name (SpeechBubble), `seconds` long (0: long
@@ -190,7 +191,7 @@ func say(text: String, seconds := 0.0) -> void:
 		_bubble = SpeechBubble.new()
 		_bubble.speaker = self
 		_bubble.height = (2.15 if title != "" else 1.95) * size
-		_bubble.lift = (26.0 if role == "" else 50.0) if title != "" else 0.0       # (over the name's lines)
+		_bubble.name_h = _name_h                  # (over the name's lines)
 		add_child(_bubble)
 	_bubble.show_text(text, seconds)
 	if OS.get_cmdline_user_args().has("--print-speech"):
@@ -198,6 +199,7 @@ func say(text: String, seconds := 0.0) -> void:
 
 
 var _bubble: SpeechBubble
+var _name_h := 0.0                 ## the name's height over the head (SpeechBubble.name_h)
 ## Called somewhere (Farm: by the pig pen while the hero is after one of the pigs): walks there
 ## (zone-local) and stands, facing `stay_face` (world yaw) unless the hero is close. INF: free.
 var stay := Vector3.INF

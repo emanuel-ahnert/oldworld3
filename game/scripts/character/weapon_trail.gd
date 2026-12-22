@@ -5,7 +5,8 @@ extends MeshInstance3D
 ## (WINDOWS) and draws a strip through the last samples, smoothed with Catmull-Rom curves
 ## (frames are far apart at low frame rates), fading out with age.
 
-## Clip -> [start, end] of the cutting part in seconds (tools/pipeline/skeleton.py keys at 24 fps).
+## Clip -> [start, end] of the cutting part in seconds (tools/pipeline/skeleton.py keys at 24 fps),
+## as keyed (CharAnimator.SHOT_RATE plays them faster).
 const WINDOWS := {"attack1": [0.24, 0.52], "attack2": [0.24, 0.52], "attack3": [0.2, 0.36], "strike": [0.32, 0.58]}
 const LIFE := 0.3            ## seconds a sample stays visible
 const SUSTAIN_LIFE := 0.2    ## in Whirlwind (a turn takes about 0.3 s: an arc, not a closed disc)
@@ -83,7 +84,8 @@ func swing(clip: String) -> void:
 	if not WINDOWS.has(clip):
 		return
 	_start = Time.get_ticks_msec() / 1000.0
-	_window = WINDOWS[clip]
+	var r := CharAnimator.shot_rate(clip)
+	_window = [WINDOWS[clip][0] / r, WINDOWS[clip][1] / r]
 
 
 func _process(_dt: float) -> void:
