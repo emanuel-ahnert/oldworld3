@@ -806,6 +806,9 @@ func _class_heads() -> void:
 	var classes := ["warrior", "mage", "rogue", "priest", "paladin", "warlock", "hunter", "shaman", "druid"]
 	if str(args["class-heads"]) in classes:
 		classes = [str(args["class-heads"])]          # one, close up
+	if args.has("heads-series"):
+		_heads_series(String(args["class-heads"]).split(","))
+		return
 	for i in classes.size():
 		var h := Humanoid.new()
 		add_child(h)
@@ -829,6 +832,41 @@ func _class_heads() -> void:
 		if args.has("heads-fade"):
 			h.set_fade(float(args["heads-fade"]))      # test: see-through like a rogue in stealth
 	player.visible = false
+
+
+## Test: --heads-series DIR --class-heads warrior,rogue...: each class's hero bareheaded, close up,
+## one after the other in one run, a picture of each from every angle in --heads-turns (degrees,
+## 180 the face) as DIR/<class>_<distance>_<turn>.png. --heads-dists M,M: from each of these
+## distances. --heads-folk male|female: as townsfolk (their hair).
+## --heads-band: in the shaman's headband, over the long wild hair.
+func _heads_series(classes: PackedStringArray) -> void:
+	player.visible = false
+	for i in 40:
+		await get_tree().process_frame
+	for c in classes:
+		var h := Humanoid.new()
+		add_child(h)
+		var look := Player.look_of(c)
+		look.erase("helmet")
+		for part: String in (look.get("dress", {}) as Dictionary).keys():
+			if "head" in part or "mantle" in part or "horns" in part or "veil" in part or "trim" in part:
+				look.dress.erase(part)
+		if args.has("heads-band"):
+			look.dress = {"shirt": Color(0.4, 0.3, 0.2), "hair_banded": Player.HEADS[c][0], "beard_full": Player.HEADS[c][2], "gear/shaman_band": Color(0.55, 0.16, 0.1)}
+		if args.has("heads-folk"):
+			look.mh = String(args["heads-folk"])
+			look.dress = {"hair": Color(0.35, 0.2, 0.1), "gear/cloth_robe": Color(0.3, 0.35, 0.3)}
+		h.build(look)
+		for dist in String(args.get("heads-dists", "0.7")).split(","):
+			var p := player.global_position + Vector3(0, 0, float(dist))
+			h.global_position = Vector3(p.x, World.height_at(p.x, p.z), p.z)
+			for turn in String(args.get("heads-turns", "180,125,90")).split(","):
+				h.rotation.y = PI + deg_to_rad(float(turn))
+				for i in 8:
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("%s/%s_%s_%s.png" % [args["heads-series"], c, dist, turn])
+		h.queue_free()
+	get_tree().quit()
 
 
 ## Test: a goblin from the front, the side and behind (its build, head and ears).

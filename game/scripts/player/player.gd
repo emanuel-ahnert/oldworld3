@@ -587,7 +587,7 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["gear/" + String(Items.PLATE_HELMS[Items.plate_helm(head)][2])] = _plate_of(head)
 	# The class's hairstyle and beard (HAIRSTYLES, HEADS), made for the MakeHuman head.
 	var hd: Array = HEADS.get(class_id, [])
-	var style := "wild" if d.has("gear/shaman_band") else String(HAIRSTYLES.get(class_id, "neat"))   # (the band over long wild hair, as painted)
+	var style := "banded" if d.has("gear/shaman_band") else String(HAIRSTYLES.get(class_id, "neat"))   # (the band over wild hair, as painted, pressed flat under it)
 	d["hair_" + style] = hd[0] if not hd.is_empty() and hd[0] != null else Color(0.2, 0.12, 0.07)
 	if not hd.is_empty() and float(hd[1]) > 0.0:
 		# (The rogue: a short full beard, kept to the jaw and meeting his hair.)

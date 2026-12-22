@@ -471,7 +471,7 @@ const KINGS := {
 		"name": "Vampire King", "types": ["Dark"], "resistance": 14, "tier": "elite", "hp": 500, "attack": 16, "magic": 16,
 		"defense": 13, "behavior": "normal", "speed": 7.2, "swing": 1.8, "reach": 1.6, "radius": 0.5,
 		"model": "humanoid:vampirelord", "scale": 1.3, "group": Vector2i(1, 1), "abilities": ["blood_moon", "life_drain", "mesmerize"],
-		"crown": {"metal": Color(0.55, 0.4, 0.14), "gem": Color(0.85, 0.02, 0.08), "points": 7, "r": 0.112, "h": 0.04, "spike": 0.075},
+		"crown": {"metal": Color(0.55, 0.4, 0.14), "gem": Color(0.85, 0.02, 0.08), "points": 7, "r": 0.118, "h": 0.04, "spike": 0.075, "at": Vector3(0, 0.112, 0.0)},
 		"mh_look": {"mh": "male", "mh_skin": Color(0.84, 0.82, 0.86), "mh_eyes": Color(1.0, 0.2, 0.2), "dress": {"gear/leather_coat": [Color(0.03, 0.025, 0.03), 2, Color(0.6, 0.45, 0.15)],
 			"gear/cloth_mantle": Color(0.42, 0.0, 0.05), "trousers": Color(0.03, 0.025, 0.03), "gear/sash": Color(0.5, 0.38, 0.12),
 			"gear/leather_hands": Color(0.03, 0.025, 0.03), "gear/leather_feet": Color(0.04, 0.03, 0.03), "hair_long": Color(0.08, 0.07, 0.08)}},

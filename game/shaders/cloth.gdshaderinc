@@ -1,8 +1,8 @@
 // Clothes and hair on the MakeHuman bodies (tools/pipeline/mh_body.py shells), all procedural.
 // The shells bring: UV (the body's own, about even texel density: the weave and wrinkles tile in
-// it), COLOR.r = distance to the border (0..1 over 6 cm: hems, cuffs, the hairline), COLOR.g =
-// how open the spot is (ambient occlusion against the body), and for hair UV2 = (around the
-// head, down from the crown), COLOR.a = the angle round the torso (0.5 the front middle).
+// it), COLOR.r = distance to the border (0..1 over 6 cm: hems, cuffs), COLOR.g =
+// how open the spot is (ambient occlusion against the body), COLOR.a = the
+// angle round the torso (0.5 the front middle). Hair brings its own (kind 2 below).
 // kind 0 cloth, 1 leather, 2 hair, 3 mail, 4 plate, 5 scale.
 // (Hull pieces, boots, gauntlets and plate, have no UVs: their pattern stays plain.)
 // Bumps without tangents (some shells have none): the normal is tilted by the height's screen
@@ -20,15 +20,12 @@ uniform bool lames = false;              // plate: bands drawn on (unused: the p
 // leather 1 studs (rivets in rows), 2 tooled (a pressed lattice); plate 1 gilt edges,
 // 2 etched bands; scale 1 rows of two colours.
 uniform int pattern = 0;
-// Hair: how much finer the strands and locks are (a whole number: the strands go round the head
-// without a seam). Beards 4 (Humanoid: their strands were as coarse as the scalp's, in streaks).
-uniform float hair_fine = 1.0;
 uniform vec4 tint2 : source_color = vec4(0.7, 0.55, 0.25, 1.0);
 // Detail textures (tools/pipeline/detail_textures.py), mipmapped: the fine patterns stay right at
 // every distance (computed per pixel they shimmered, or, faded out, looked like plastic).
 uniform sampler2D mail_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D hair_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grit_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D strand_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -80,65 +77,33 @@ vec3 bump(vec3 n, vec3 pos, float h, float k) {
 	return normalize(abs(det) * n - k * grad);
 }
 
-// A beard (hair_fine > 2): thin toward its edge, down to the skin (it ended in a slab's rim, the
-// cut planes' straight lines), and lumpy over the jaw (it lay smooth on it like a mask).
-void vertex() {
-	if (kind == 2 && hair_fine > 2.0) {
-		float e = smoothstep(0.0, 0.12, COLOR.r);
-		// (Lumps a few cm across: finer than the mesh, its triangles folded over, their dark
-		// backs in patches.)
-		float lump = vnoise(vec2(UV2.x * 26.0, UV2.y * 9.0), 26.0) * 0.65 + vnoise(vec2(UV2.x * 52.0, UV2.y * 17.0), 52.0) * 0.35 - 0.5;
-		VERTEX += NORMAL * (-0.002 * (1.0 - e) + 0.006 * lump * e);
-	}
-}
-
-
 void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	float edge = COLOR.r;
 	float open = COLOR.g;
 	vec3 c = tint.rgb;
 	if (kind == 2) {
-		// Hair: strands running down from the crown, gathered in locks, a ragged edge.
-		float th = UV2.x;
-		float ph = UV2.y;
-		float hf = hair_fine;
-		float wave = sin(ph * 26.0 * hf + th * 6.2831 * 3.0 * hf) * 0.006 / hf;
-		vec2 lp = vec2((th + wave) * 28.0 * hf, ph * 2.5 * hf);
-		float locks = fbm(lp, 28.0 * hf);
-		float strands = texture(hair_tex, vec2((th + wave) * hf, ph * 5.0 / 8.0 * max(1.0, hf * 0.4))).r;      // (finer across, still long)
-		if (hf > 2.0) {
-			// A beard: short curls in tufts rather than long streaks, the strands less marked;
-			// toward its edge it thins out in wisps along the hairs (a ragged line, the skin
-			// showing between), not the cut's straight one.
-			vec2 tp = vec2(th * 130.0, ph * 55.0);
-			float tufts = fbm(tp, 130.0);
-			float curl = vnoise(vec2(th * 520.0, ph * 190.0), 520.0);
-			// Hairs as thin dashes down the beard (about 1.5 mm by 12 mm), in wisps; the closer to
-			// the edge the fewer (thinning out to the skin, a soft ragged line).
-			float hairs = vnoise(vec2(th * 380.0, ph * 26.0), 380.0);
-			float wisp = vnoise(vec2(th * 180.0, ph * 16.0), 180.0);
-			float k = keep(vec2(th * 380.0, ph * 26.0));
-			float dense = smoothstep(0.0, 0.12, edge) * (0.75 + 0.5 * wisp);
-			float hn = mix(0.5, hairs, k) * 0.65 + wisp * 0.35;
-			if (hn > dense * 1.25 + 0.08 * (1.0 - k) || edge < 0.006) {
-				discard;
-			}
-			c *= 0.85 + 0.14 * strands + 0.16 * (tufts - 0.5) + 0.1 * (curl - 0.5) * keep(vec2(th * 520.0, ph * 190.0));
-			c *= mix(0.6, 1.0, smoothstep(0.0, 0.12, edge));         // thin at the edge: darker, the skin under it
-			ROUGHNESS = 0.7;
-			SPECULAR = 0.18;
-			NORMAL = bump(n, VERTEX, tufts, 0.012);       // (gently: steeper, the light broke into dark patches)
-		} else {
-			c *= 0.72 + 0.4 * strands + 0.3 * (locks - 0.5);
-			c *= mix(0.75, 1.0, smoothstep(0.0, 0.35, edge));
-			if (edge < 0.4 * (1.0 - locks) - 0.06) {
-				discard;                       // the hairline and the nape fray into tufts
-			}
-			ROUGHNESS = 0.62;
-			SPECULAR = 0.22;
-			NORMAL = bump(n, VERTEX, locks * 0.7 + strands * 0.3, 0.1);
+		// Hair and beards (tools/pipeline/mh_hair.py): the skin's patch in layers (COLOR.b, 0 the
+		// skin, 1 the tips), COLOR.r how dense the hair grows, COLOR.a how much the outer layers
+		// thin out. Each layer shows only the hairs that reach it (strand_tex.r, evenly spread, so
+		// far off, blurred to its middle, the solid part stays solid): thinning out hair by hair
+		// at the edge and at the outline.
+		float h = COLOR.b;
+		vec3 b = texture(strand_tex, UV2).rgb;
+		float lock = texture(strand_tex, UV2 * vec2(0.37, 0.29) + 0.17).b;       // (broader locks: no repeat to be seen)
+		float cover = smoothstep(0.0, 0.9, edge) * (1.0 - COLOR.a * pow(h, 1.4));
+		if (b.r * 0.85 + lock * 0.15 < 1.0 - cover * 1.04) {
+			discard;
 		}
+		// Dark down between the hairs, lighter at the tips; each hair its own shade, the tufts
+		// apart from each other.
+		c = c * 1.15 + vec3(0.010, 0.008, 0.006);
+		c *= mix(0.42, 1.2, smoothstep(0.0, 0.8, h)) * (0.72 + 0.56 * b.g) * (0.82 + 0.36 * b.b) * (0.86 + 0.28 * lock) * open;
+		c *= mix(vec3(1.0), vec3(1.12, 0.98, 0.86), b.g * h);
+		ROUGHNESS = 0.62;
+		SPECULAR = 0.12 + 0.2 * h * b.g;
+		// (Each hair catches the light its own way.)
+		NORMAL = normalize(n + vec3(1.0, 0.0, 0.0) * (b.g - 0.5) * 0.7 + (b.b - 0.5) * 0.3 * vec3(0.0, 1.0, 0.0));
 	} else if (kind == 3) {
 		// Mail: rows of rings, each row offset by half a ring; dark between them (mail_tex, its
 		// mipmaps average the rings further off).

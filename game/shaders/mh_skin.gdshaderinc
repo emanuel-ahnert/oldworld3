@@ -38,7 +38,10 @@ void fragment() {
 		discard;
 	}
 #endif
-	vec3 c = texture(tex, UV).rgb;
+	// (Alpha: the oil on the skin, tools/pipeline/skin_bake.py; 1 on a body without it.)
+	vec4 t4 = texture(tex, UV);
+	vec3 c = t4.rgb;
+	float gloss = t4.a > 0.98 ? 0.38 : t4.a;
 	vec2 du = UV * detail_scale;
 	vec3 d = texture(detail, du).rgb;
 	float blot = texture(detail, du * 0.11 + 0.37).b;
@@ -53,8 +56,8 @@ void fragment() {
 	c *= mix(vec3(0.95, 1.0, 1.04), vec3(1.06, 0.955, 0.935), blot);      // a little redder here and there
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	ALBEDO = mix(c, pallor * (0.45 + 0.9 * l), pale);
-	ROUGHNESS = clamp(rough + (0.16 * d.r + 0.08 * d.g) * fine + 0.1 * g.r * coarse - 0.08 * (blot - 0.5), 0.0, 1.0);
-	SPECULAR = 0.3;
+	ROUGHNESS = clamp(rough + 0.2 - 0.52 * gloss + (0.16 * d.r + 0.08 * d.g) * fine + 0.1 * g.r * coarse - 0.08 * (blot - 0.5), 0.0, 1.0);
+	SPECULAR = 0.24 + 0.34 * gloss;
 	{
 		// The dents as a normal map, the slope read from the texture itself a texel either side
 		// (screen-space derivatives gave every 2x2 pixels one slope: the pores a grid of squares).
@@ -66,6 +69,13 @@ void fragment() {
 			(texture(detail, dc + vec2(TX, 0)).r * 0.8 + texture(detail, dc + vec2(TX, 0)).g * 0.4) - (texture(detail, dc - vec2(TX, 0)).r * 0.8 + texture(detail, dc - vec2(TX, 0)).g * 0.4),
 			(texture(detail, dc + vec2(0, TX)).r * 0.8 + texture(detail, dc + vec2(0, TX)).g * 0.4) - (texture(detail, dc - vec2(0, TX)).r * 0.8 + texture(detail, dc - vec2(0, TX)).g * 0.4)) * coarse;
 		vec2 slope = hf * 0.8 + hg * 0.5;          // (dents: down into the skin)
+		// The baked lines, pores and blotches as relief too: dark is deep. (Green: the redness
+		// shows least in the red.) Mipmaps smooth it away with the distance.
+		vec2 tx = 1.0 / vec2(textureSize(tex, 0));
+		vec2 hb = vec2(
+			texture(tex, UV - vec2(tx.x, 0)).g - texture(tex, UV + vec2(tx.x, 0)).g,
+			texture(tex, UV - vec2(0, tx.y)).g - texture(tex, UV + vec2(0, tx.y)).g);
+		slope += clamp(hb * 3.0, vec2(-0.35), vec2(0.35));
 		NORMAL_MAP = normalize(vec3(slope, 1.0)) * 0.5 + 0.5;
 		NORMAL_MAP_DEPTH = 1.0;
 	}

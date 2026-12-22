@@ -7,11 +7,12 @@ plastic from a couple of metres): written as 8-bit grey PNGs through ImageMagick
 - mail_rings.png: mail, 4 rings x 4 rows, each row half a ring over; the height of the ring wire
   (0 between rings). The shader tiles it at UV * (170, 250) / 4.
 - metal_grit.png: worn steel for plate: R brushed streaks, G pits and scratches, B wear blotches.
-- hair_strands.png: strands for hair, 128 cells around (x) by 8 down (y), periodic both ways,
-  most detail across the strands. The shader reads it at (theta, phi * 5 / 8) from UV2.
 - skin_detail.png: skin for shaders/mh_skin (it looked like smooth plastic): R pores (small
   round dents, 1 = deepest), G fine creases (ridged noise), B blotches (uneven
   colour, read at a lower scale). Periodic both ways.
+- hair_layers.png: the hairs of hair and beards (mh_hair.py's layers), 48 mm a side, lying along y: R how
+  far out each reaches (evenly spread 0..1: the shader keeps what is above the layer's height),
+  G each hair's own shade, B tufts. Periodic both ways.
 """
 import pathlib
 import subprocess
@@ -57,18 +58,6 @@ def periodic_noise(w, h, cx, cy, rng):
     x0, x1, y0, y1 = ix % cx, (ix + 1) % cx, iy % cy, (iy + 1) % cy
     a, b, c, d = lat[y0, x0], lat[y0, x1], lat[y1, x0], lat[y1, x1]
     return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy
-
-
-def strands(w=1024, h=64):
-    rng = np.random.default_rng(7)
-    s = np.zeros((h, w))
-    amp, tot = 0.5, 0.0
-    for o in range(4):                               # octaves, as the shader's fbm had
-        s += amp * periodic_noise(w, h, 128 * 2 ** o, 8 * 2 ** o, rng)
-        tot += amp
-        amp *= 0.5
-    s /= tot
-    return (s - s.min()) / (s.max() - s.min())
 
 
 def grit(size=512):
@@ -133,8 +122,41 @@ def skin(size=512):
     return np.stack([pores, creases, blot], axis=-1)
 
 
+def ranked(a):
+    """a's values spread evenly over 0..1 (their rank)."""
+    r = np.empty(a.size)
+    r[np.argsort(a, axis=None, kind="stable")] = np.linspace(0, 1, a.size)
+    return r.reshape(a.shape)
+
+
+def hair_layers(size=512, hairs=5200):
+    rng = np.random.default_rng(31)
+    tuft = 0.6 * periodic_noise(size, size, 11, 5, rng) + 0.4 * periodic_noise(size, size, 23, 9, rng)
+    high = np.zeros((size, size))
+    shade = np.full((size, size), 0.5)
+    for _ in range(hairs):
+        x0, y0 = rng.uniform(0, size, 2)
+        ln = rng.uniform(60, 150)                          # 6-14 mm long, about 0.35 mm thick
+        w = rng.uniform(1.3, 2.4)
+        lean, curl, ph = rng.normal(0, 0.16), rng.uniform(0, 5.0), rng.uniform(0, 6.28)
+        top, tone = rng.uniform(0.25, 1.0), rng.random()
+        t = np.linspace(0, 1, int(ln))
+        xc = x0 + lean * ln * t + curl * np.sin(t * 4.5 + ph)
+        yc = np.floor(y0 + ln * t).astype(int)
+        r = w * (1 - 0.6 * t)                              # (thinner to its tip)
+        for k in range(-3, 4):
+            xi = np.floor(xc).astype(int) + k
+            prof = np.clip(1 - ((xi + 0.5 - xc) / r) ** 2, 0, 1)
+            hgt = top * (0.55 + 0.45 * np.sin(np.pi * np.clip(t * 0.9 + 0.1, 0, 1))) * np.sqrt(prof)
+            yi, xm = yc % size, xi % size
+            better = hgt > high[yi, xm]
+            high[yi[better], xm[better]] = hgt[better]
+            shade[yi[better], xm[better]] = tone
+    return np.stack([ranked(high * 0.72 + ranked(tuft) * 0.28), shade, ranked(tuft)], axis=-1)
+
+
 if __name__ == "__main__":
     save_rgb("metal_grit.png", grit())
     save("mail_rings.png", mail())
-    save("hair_strands.png", strands())
     save_rgb("skin_detail.png", skin())
+    save_rgb("hair_layers.png", hair_layers())

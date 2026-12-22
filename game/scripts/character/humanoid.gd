@@ -174,7 +174,7 @@ func _matte_bone(n: Node) -> void:
 const MH := "res://assets/characters/mh/%s/"
 ## The cloth shader's detail textures (tools/pipeline/detail_textures.py).
 const MAIL_TEX := preload("res://assets/characters/mh/mail_rings.png")
-const HAIR_TEX := preload("res://assets/characters/mh/hair_strands.png")
+const HAIR_TEX := preload("res://assets/characters/mh/hair_layers.png")
 const GRIT_TEX := preload("res://assets/characters/mh/metal_grit.png")
 var _eye_mat: ShaderMaterial          ## the MakeHuman body's eyes (shaders/mh_eye)
 const SKIN_TEX := preload("res://assets/characters/mh/skin_detail.png")
@@ -319,14 +319,13 @@ func set_dress(dress: Dictionary) -> void:
 			m = ShaderMaterial.new()
 			m.shader = preload("res://shaders/cloth.gdshader")
 			m.set_shader_parameter("mail_tex", MAIL_TEX)
-			m.set_shader_parameter("hair_tex", HAIR_TEX)
+			m.set_shader_parameter("strand_tex", HAIR_TEX)
 			m.set_shader_parameter("grit_tex", GRIT_TEX)
 			mi.material_override = m
 		# A colour, or [colour, pattern, second colour] (shaders/cloth.gdshaderinc: stripes, studs...).
 		var look: Variant = dress[part]
 		m.set_shader_parameter("tint", look[0] if look is Array else look)
 		m.set_shader_parameter("pattern", int(look[1]) if look is Array else 0)
-		m.set_shader_parameter("hair_fine", 4.0 if part.begins_with("beard") else 1.0)     # (finer strands in a beard)
 		if look is Array:
 			m.set_shader_parameter("tint2", look[2])
 		m.set_shader_parameter("kind", mh_kind(part))

@@ -751,6 +751,8 @@ def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.5
         side = [v for v in bm.verts if (v.co - co).dot(no) > 1e-5 and (near is None or (v.co - near).length < rad) and x_out < abs(v.co.x) < x_in]
         bmesh.ops.delete(bm, geom=side, context="VERTS")
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.normal_update()
+    skin = {v: (v.co.copy(), v.normal.copy()) for v in bm.verts}
     if smooth:
         sel, n = smooth
         dl = bm.verts.layers.deform.verify()
@@ -763,6 +765,11 @@ def shell(name, pick, cuts, off, extra=None, smooth=None, skirt=None, follow=0.5
     for v in bm.verts:
         o = off + (extra(np.array(v.co)) if extra else 0.0)
         v.co = v.co + v.normal * o
+        if smooth:
+            # Smoothed, it sinks in where the body bulges: the shoulder blades came through the
+            # shirt. Never nearer than 4 mm to the skin.
+            c0, n0 = skin[v]
+            v.co += n0 * max(0.0, 0.004 - (v.co - c0).dot(n0))
         if v.co.z < 0.0:
             v.co.z = 0.0
     if walls:
@@ -1767,145 +1774,7 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     shell(G + "cloth_cap", lambda i: DOM[i] in HEADISH and i not in FLAGS["ears"] and i not in EYE_SET,
           [plane((0.0, EYE_Y, EYE_Z + 0.055), (0, -0.35, -1.0))], 0.02, volume(0.02, 0.0), join=cap_bag)
 
-# The hairline: a slanting plane from the forehead down to the nape.
-fr = np.array((0.0, EYE_Y, EYE_Z + 0.05))
-bk = np.array((0.0, EYE_Y + 0.15, EYE_Z - 0.1))
-dv = bk - fr
-hn = np.array((0.0, dv[2], -dv[1]))
-hn = -hn if hn[2] > 0 else hn                        # pointing down: below the line goes
-top = V[:, 2].max()
-def scalp(i):
-    return DOM[i] in ("Head", "Neck") and i not in FLAGS["ears"] and i not in EYE_SET
-
-
-def crown(amount, depth=0.13):
-    return lambda p: amount * np.clip((p[2] - (top - depth)) / (depth - 0.01), 0, 1)
-
-
-def back(amount):
-    return lambda p: amount * np.clip((p[1] - EYE_Y - 0.08) / 0.08, 0, 1)
-
-
-def add(*fs):
-    return lambda p: sum(f(p) for f in fs)
-
-
-# The townsfolk's (and the "neat" style's) short hair; the women's down to the shoulders (the
-# heroes' "long" below, longer and fuller: short, they looked like the men).
-if SEX == "female":
-    NECK_BACK_Y_F = float(J["Neck"].y)
-    shell("hair", lambda i: (scalp(i) and (V[i][2] > EYE_Z - 0.02 or V[i][1] > NECK_BACK_Y_F - 0.02)) or (DOM[i] in {"Neck", "UpperChest", "LeftShoulder", "RightShoulder"}
-          and V[i][1] > NECK_BACK_Y_F + 0.0 and V[i][2] > NECK_Z - 0.17 and abs(V[i][0]) < 0.13),
-          [plane(fr, hn, (0.0, EYE_Y, EYE_Z), 0.12), plane((0, 0, NECK_Z - 0.17), DOWN)], 0.01,
-          add(crown(0.024), back(0.016), lambda p: clumps(p, 0.009),
-              lambda p: 0.04 * np.clip((EYE_Z - 0.06 - p[2]) / 0.12, 0, 1)))
-else:
-    shell("hair", scalp, [plane(fr, hn)], 0.008, add(crown(0.02), back(0.008), lambda p: clumps(p, 0.008)))
-if SEX == "male":
-    # The heroes' hairstyles (Player.HAIRSTYLES): hair_<style>.glb.
-    H = "hair_"
-    shell(H + "crop", scalp, [plane(fr, hn)], 0.005, add(crown(0.006), lambda p: clumps(p, 0.003)))
-    shell(H + "slick", scalp, [plane(fr, hn)], 0.0045, add(crown(0.008), back(0.006)))
-    shell(H + "neat", scalp, [plane(fr, hn)], 0.008, add(crown(0.02), back(0.008), lambda p: clumps(p, 0.006)))
-    # Swept: a wave up and back from the forehead.
-    shell(H + "swept", scalp, [plane(fr, hn)], 0.008, add(crown(0.022), back(0.008), lambda p: clumps(p, 0.006),
-          lambda p: 0.022 * np.clip((EYE_Y + 0.07 - p[1]) / 0.06, 0, 1) * np.clip((p[2] - EYE_Z - 0.04) / 0.04, 0, 1)))
-    shell(H + "messy", scalp, [plane(fr, hn)], 0.009, add(crown(0.022), back(0.01), lambda p: clumps(p, 0.018)))
-    # Wild: bushy, lower at the back, big locks.
-    fr_w, bk_w = np.array((0.0, EYE_Y, EYE_Z + 0.045)), np.array((0.0, EYE_Y + 0.15, EYE_Z - 0.14))
-    dvw = bk_w - fr_w
-    hnw = np.array((0.0, dvw[2], -dvw[1]))
-    hnw = -hnw if hnw[2] > 0 else hnw
-    shell(H + "wild", scalp, [plane(fr_w, hnw)], 0.012, add(crown(0.03), back(0.02), lambda p: clumps(p, 0.026)))
-    # Long: down the back of the neck to the shoulders, standing off the neck as it falls.
-    NECK_BACK_Y = float(J["Neck"].y)
-    fr_l, bk_l = np.array((0.0, EYE_Y, EYE_Z + 0.05)), np.array((0.0, EYE_Y + 0.15, EYE_Z - 0.1))
-    shell(H + "long", lambda i: (scalp(i) and (V[i][2] > EYE_Z - 0.02 or V[i][1] > NECK_BACK_Y)) or (DOM[i] in {"Neck", "UpperChest", "LeftShoulder", "RightShoulder"}
-          and V[i][1] > NECK_BACK_Y + 0.02 and V[i][2] > NECK_Z - 0.12 and abs(V[i][0]) < 0.11),
-          [plane(fr, hn, (0.0, EYE_Y, EYE_Z), 0.12), plane((0, 0, NECK_Z - 0.12), DOWN)], 0.009,
-          add(crown(0.02), back(0.012), lambda p: clumps(p, 0.008),
-              lambda p: 0.03 * np.clip((EYE_Z - 0.06 - p[2]) / 0.12, 0, 1)))
-
-    # Knot: neat hair and a bun at the back of the crown.
-    def bun():
-        c = np.array((0.0, EYE_Y + 0.17, top - 0.035))
-        rings = []
-        for t in np.linspace(0.0, 1.0, 12):
-            a = math.pi * t
-            r = 0.042 * math.sin(a) + 0.002
-            rings.append([(c[0] + r * math.cos(2 * math.pi * j / 20), c[1] + 0.012 * math.cos(a) + r * math.sin(2 * math.pi * j / 20) * 0.9,
-                           c[2] + 0.04 * math.cos(a)) for j in range(20)])
-        v_, f_ = loft(rings)
-        return mesh_obj("bun", v_, f_, rigid="Head")
-
-    shell(H + "knot", scalp, [plane(fr, hn)], 0.007, add(crown(0.012), back(0.006), lambda p: clumps(p, 0.004)), join=bun)
-    # Mohawk: a crest from the forehead over the crown to the nape, the sides bare.
-    # Its height falls off toward the sides (a crest, not a raised band) and its foot is walled
-    # down to the scalp (it stood off the head as a floating sheet).
-    def crest(f):
-        return lambda p: f(p) * max(0.0, 1.0 - (p[0] / 0.034) ** 2) ** 0.6
-    shell(H + "mohawk", lambda i: scalp(i) and abs(V[i][0]) < 0.04, [plane(fr, hn), plane((0.034, 0, 0), (1, 0, 0)), plane((-0.034, 0, 0), (-1, 0, 0))],
-          0.003, crest(add(lambda p: 0.01, crown(0.026, 0.2), back(0.016), lambda p: clumps(p, 0.006))), walls=True)
-
-    # Beards (Player.HEADS): full (jaw, chin, moustache) and a chin beard with a moustache.
-    LIPS_V = V[list(FLAGS["lips"])] if FLAGS["lips"] else np.array([[0.0, EYE_Y - 0.01, EYE_Z - 0.08]])
-    LIP_TOP, LIP_BOT = float(LIPS_V[:, 2].max()), float(LIPS_V[:, 2].min())
-    LIP_W = float(np.abs(LIPS_V[:, 0]).max())
-
-    def front_face(i):
-        p = V[i]
-        return DOM[i] in ("Head", "Neck") and i not in FLAGS["ears"] and i not in EYE_SET and p[1] < EYE_Y + 0.09 and p[2] < EYE_Z
-
-    def cheek_line(side):
-        """The beard's upper edge on one side: from the sideburn down to the mouth's corner; what is
-        above it goes."""
-        A = np.array((side * 0.072, EYE_Y + 0.07, EYE_Z - 0.008))
-        B = np.array((side * (LIP_W + 0.014), EYE_Y - 0.005, LIP_TOP + 0.012))
-        nrm = np.cross(B - A, (0.0, 1.0, 0.0))
-        nrm = nrm if nrm[2] > 0 else -nrm
-        return plane(A, nrm, (side * 0.055, EYE_Y + 0.02, (EYE_Z + LIP_TOP) / 2), 0.075)
-
-    mouth_box = ("face", EYE_Y + 0.035, LIP_TOP + 0.001, LIP_BOT - 0.002, LIP_W + 0.003)
-    # The moustache: over the upper lip up to under the nose (over_lip), out to the mouth's
-    # corners, where it runs into the beard; the cheek lines stop there.
-    MOUSTACHE_W = LIP_W + 0.006
-    moustache_top = plane((0, 0, LIP_TOP + 0.017), UP, x_in=MOUSTACHE_W)       # (under the nose; the face above it bare)
-    over_lip = plane((0, 0, LIP_TOP + 0.017), UP, (0.0, EYE_Y, LIP_TOP + 0.03), 0.05)
-    # The rogue's (and the full beard's) shape: kept to the jaw (the full beard ran down the
-    # front of the neck and clipped through collars and gorgets), its sideburns up in front of
-    # the ears into the hair (under it), so the two meet.
-    def short_face(i):
-        p = V[i]
-        return DOM[i] == "Head" and i not in FLAGS["ears"] and i not in EYE_SET and p[1] < EYE_Y + 0.1 and p[2] < EYE_Z + 0.035
-
-    def sideburn_line(side):
-        A = np.array((side * 0.074, EYE_Y + 0.08, EYE_Z + 0.03))
-        B = np.array((side * MOUSTACHE_W, EYE_Y - 0.005, LIP_TOP + 0.003))      # (low by the mouth's corner, where the moustache's end comes down into it)
-        nrm = np.cross(B - A, (0.0, 1.0, 0.0))
-        nrm = nrm if nrm[2] > 0 else -nrm
-        return plane(A, nrm, (side * 0.055, EYE_Y + 0.02, (EYE_Z + LIP_TOP) / 2 + 0.01), 0.085, MOUSTACHE_W)
-
-    def low_cheek(side):
-        """The full beard's cheeks: in front (not the sideburns) the edge lower, from under the
-        cheekbone down to the mouth's corner (it covered the cheeks up to the eyes; then still up
-        toward the nose: the edge lower there, the inner end at the moustache's height)."""
-        A = np.array((side * 0.072, EYE_Y + 0.03, EYE_Z - 0.042))
-        B = np.array((side * MOUSTACHE_W, EYE_Y - 0.005, LIP_TOP + 0.003))      # (low by the mouth's corner, where the moustache's end comes down into it)
-        nrm = np.cross(B - A, (0.0, 1.0, 0.0))
-        nrm = nrm if nrm[2] > 0 else -nrm
-        return plane(A, nrm, (side * 0.045, EYE_Y - 0.005, EYE_Z - 0.03), 0.055, MOUSTACHE_W)
-
-    under_jaw = plane((0, EYE_Y, CHIN_Z + 0.004), (0, 0.5, -1.0))     # the underside back to the neck goes
-    # The full beard: the short one's sideburns and jaw, lower on the cheeks, a little below the
-    # chin (its fullness hangs there), the underside back to the neck bare.
-    shell("beard_full", short_face, [sideburn_line(1), sideburn_line(-1), low_cheek(1), low_cheek(-1), over_lip, moustache_top, mouth_box,
-          plane((0, 0, CHIN_Z - 0.016), DOWN), plane((0, EYE_Y, CHIN_Z - 0.004), (0, 0.5, -1.0))],
-          0.004, lambda p: 0.006 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
-    shell("beard_short", short_face, [sideburn_line(1), sideburn_line(-1), over_lip, moustache_top, mouth_box, plane((0, 0, CHIN_Z - 0.012), DOWN), under_jaw],
-          0.004, lambda p: 0.005 * np.clip((LIP_BOT - p[2]) / 0.05, 0, 1) + clumps(p, 0.002))
-    gw = LIP_W + 0.008
-    shell("beard_chin", front_face, [plane((gw, 0, 0), (1, 0, 0)), plane((-gw, 0, 0), (-1, 0, 0)), over_lip, mouth_box,
-          plane((0, 0, CHIN_Z - 0.022), DOWN)], 0.004, lambda p: 0.008 * np.clip((LIP_BOT - p[2]) / 0.04, 0, 1))
+# (Hair and beards: mh_hair.py, from the finished body.glb.)
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "body.blend"))
 tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 report = {"sex": SEX, "height": HEIGHT, "tris": tris, "verts": len(body.data.vertices), "unweighted_verts": unweighted,
