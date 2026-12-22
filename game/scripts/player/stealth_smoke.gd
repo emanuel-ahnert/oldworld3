@@ -87,6 +87,11 @@ func set_on(on: bool) -> void:
 	set_process(true)
 
 
+func clear() -> void:
+	_amount = 0.0
+	set_on(false)
+
+
 func _process(dt: float) -> void:
 	_amount = move_toward(_amount, 1.0 if _on else 0.0, dt * (2.5 if _on else 2.0))
 	_retarget -= dt

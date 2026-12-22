@@ -85,7 +85,7 @@ const TYPES := {
 		"farms": 2, "enemies": {"crab": 10, "wind_spirit": 8, "corsair": 6, "hoplite": 6},
 		"champions": ["cyclops", "minotaur", "corsair", "hoplite"],     # (Spawner.champion_kind: the zone's three each of another kind; without: the land's first elite)
 		"dungeons": ["labyrinth"],      # design/dungeons.md: under a ruined palace
-		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb", "res://assets/buildings/farmtower.glb"], "farmhouses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/farmtower.glb"],
+		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb", "res://assets/buildings/farmtower.glb"],
 		"grime": 1.0,         # the whitewashed houses came out spotless: weathered hard (Placement.weather)
 		"distance_fog": false,  # clear Mediterranean air, like the deserts
 		"music": "mediterranean", "village_music": "harbor", "names": "mediterranean",
@@ -120,7 +120,7 @@ const TYPES := {
 		"farms": 1, "enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
 		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crooked.glb", "res://assets/buildings/chapel.glb", "res://assets/buildings/manor.glb",
-			"res://assets/buildings/darkhouse.glb", "res://assets/buildings/gableshouse.glb"], "farmhouses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crooked.glb"],
+			"res://assets/buildings/darkhouse.glb", "res://assets/buildings/gableshouse.glb"],
 		# The crypt is a tomb, not a home: out in the wild (Ruins).
 		"ruins": ["res://assets/buildings/crypt.glb"], "ruin_count": 3,
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
@@ -152,7 +152,6 @@ const TYPES := {
 		"houses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/plaguechapel.glb", "res://assets/buildings/bonehouse.glb",
 			"res://assets/buildings/gothichouse.glb", "res://assets/buildings/apothecary.glb", "res://assets/buildings/plaguecottage.glb",
 			"res://assets/buildings/plaguetimber.glb"],
-		"farmhouses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/plaguecottage.glb", "res://assets/buildings/plaguetimber.glb"],
 		# The bone hut and the ruined cottage looked deserted in a town: out in the wild (Ruins).
 		"ruins": ["res://assets/buildings/ruinhouse.glb", "res://assets/buildings/bonehut.glb"], "ruin_count": 5,
 		"music": "unholy", "village_music": "chapel", "names": "unholy", "grime": 0.9,

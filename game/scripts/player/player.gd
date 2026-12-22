@@ -14,6 +14,7 @@ signal message(text: String)
 ## Loot picked up (the HUD's LootLog): an item's name and colour, or money (bronze, no text).
 signal looted(text: String, color: Color, money: int)
 signal speech(text: String)          ## an NPC speaking to him who isn't about (on screen 2 s longer than a message)
+signal heard(who: String, text: String)   ## said in a speech bubble near him (the message log)
 signal death_banner(lines: Array)   ## after waking up: what the death cost
 signal saved_point                  ## something worth an autosave happened (checkpoint, death)
 signal loadout_changed              ## the action bar's abilities changed (abilities menu)
@@ -158,9 +159,12 @@ const ABILITIES_PRIEST := [
 ## Paladin: holy melee with mana, a stun, defense and heals.
 const ABILITIES_PALADIN := [
 	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 20, "cd": 0.0, "power": 50.0, "element": "Holy"},
-	{"id": "holy_seal", "name": "Holy Seal", "key": 2, "level": 1, "mana": 20, "cd": 30.0, "self": true},
+	{"id": "holy_seal", "name": "Holy Seal", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "self": true, "seal": true},
+	{"id": "seal_of_wisdom", "name": "Seal of Wisdom", "key": 7, "level": 2, "mana": 0, "cd": 0.0, "self": true, "seal": true},
 	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 3, "level": 2, "mana": 25, "cd": 20.0, "power": 30.0, "element": "Holy"},
-	{"id": "devotion", "name": "Devotion", "key": 4, "level": 4, "mana": 20, "cd": 60.0, "self": true},
+	{"id": "holy_light", "name": "Holy Light", "key": 8, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
+	{"id": "devotion", "name": "Devotion Aura", "key": 4, "level": 4, "mana": 0, "cd": 0.0, "self": true, "aura": true},
+	{"id": "retribution_aura", "name": "Retribution Aura", "key": 9, "level": 5, "mana": 0, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "aura": true},
 	{"id": "healing_light", "name": "Healing Light", "key": 5, "level": 6, "mana": 35, "cd": 0.0, "cast": 2.0, "heal": 0.3, "self": true},
 	{"id": "divine_shield", "name": "Divine Shield", "key": 6, "level": 8, "mana": 30, "cd": 120.0, "self": true},
 ]
@@ -206,7 +210,7 @@ const ABILITIES_HUNTER := [
 	{"id": "abandon_beast", "name": "Abandon Beast", "key": 19, "level": 6, "mana": 0, "cd": 0.0, "self": true, "book": true},
 ]
 
-## Shaman: elemental shocks, chain lightning, healing; his totems are passives (Totem).
+## Shaman: elemental shocks, chain lightning, healing; his totems have slots of their own (Totem).
 const ABILITIES_SHAMAN := [
 	{"id": "storm_bolt", "name": "Storm Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 45.0, "element": "Air", "range": 30.0},
 	{"id": "flame_shock", "name": "Flame Shock", "key": 3, "level": 1, "mana": 20, "cd": 6.0, "power": 25.0, "burn": 28.0, "element": "Fire", "range": 25.0},
@@ -216,8 +220,9 @@ const ABILITIES_SHAMAN := [
 	{"id": "frost_shock", "name": "Frost Shock", "key": 6, "level": 5, "mana": 25, "cd": 8.0, "power": 25.0, "element": "Ice", "range": 25.0},
 	{"id": "rain_dance", "name": "Rain Dance", "key": 4, "level": 3, "mana": 0, "cd": 0.0, "channel": 1.0, "endless": true, "tick": 1.0, "self": true, "glow": "Ice"},
 	{"id": "stormstrike", "name": "Stormstrike", "key": 8, "level": 1, "mana": 15, "cd": 0.0},
-	{"id": "water_shield", "name": "Water Shield", "key": 9, "level": 5, "mana": 20, "cd": 0.0, "self": true},
-	{"id": "lightning_shield", "name": "Lightning Shield", "key": 10, "level": 7, "mana": 20, "cd": 0.0, "power": 20.0, "self": true},
+	{"id": "water_shield", "name": "Water Shield", "key": 9, "level": 5, "mana": 0, "cd": 0.0, "self": true, "shield": true},
+	{"id": "lightning_shield", "name": "Lightning Shield", "key": 10, "level": 7, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "shield": true},
+	{"id": "ancestral_recall", "name": "Ancestral Recall", "key": 18, "level": 10, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Air"},
 ]
 
 ## Druid: nature spells, healing over time, roots, and Bear Form (level 6).
@@ -262,7 +267,7 @@ const CLASSES := {
 		"affinities": ["Air", "Fire", "Water"]},
 	"druid": {"name": "Druid", "desc": "Synergizes with nature and shapeshifts into animal forms.", "base": {"hp": 400.0, "attack": 9.0, "defense": 10.0, "magic": 13.0, "resistance": 11.0, "mana": 300.0},
 		"outfit": "res://assets/characters/druid/druid", "pick": [1, 1, 1, 1, 1], "helmet": false,
-		"weapon": "res://assets/weapons/staff.glb", "weapon_rot": Vector3.ZERO, "swing": 2.8, "affinities": ["Nature"]},
+		"weapon": "res://assets/weapons/mace.glb", "swing": 2.4, "affinities": ["Nature"]},
 }
 
 const CASTERS := ["mage", "priest", "warlock", "shaman", "druid"]
@@ -814,7 +819,8 @@ const CLASS_HEAD_LOOKS := {
 	"shaman": {"gear/shaman_band": Color(0.55, 0.16, 0.1)},
 	"shaman_headdress": {"gear/shaman_brow": [Color(0.5, 0.045, 0.035), 0, Color(0.03, 0.16, 0.42)],
 		"gear/shaman_feathers": [Color(0.86, 0.84, 0.79), 0, Color(0.075, 0.05, 0.036)]},
-	"druid": {"gear/druid_head": Color(0.36, 0.25, 0.14), "gear/druid_leaves": Color(0.3, 0.45, 0.16)},
+	"druid": {"gear/druid_leaves": Color(0.2, 0.33, 0.1), "gear/druid_leaves2": Color(0.55, 0.33, 0.1),
+		"gear/druid_wreath": Color(0.2, 0.13, 0.08), "gear/druid_antlers": Color(0.52, 0.41, 0.28)},     # (tools/pipeline/mh_antlers.py)
 }
 const ROBE_PLAIN := [Color(0.35, 0.3, 0.24), Color(0.6, 0.53, 0.4), Color(0.16, 0.13, 0.1)]
 ## The casters' robes (Humanoid.set_robe): [cloth, embroidery, accent (panel, belt, hem, cuffs)];
@@ -832,6 +838,9 @@ func set_level(level: int) -> void:
 	for ps: Array in passives():
 		if stats.level >= int(ps[0]):
 			_slot_passive(ps[1])
+	for tt: Array in totems():
+		if stats.level >= int(tt[0]):
+			_slot_totem(tt[1])
 	_level_passives()
 
 
@@ -844,7 +853,8 @@ func _level_passives() -> void:
 	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage passive (level 14)
 	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
 	var mm := 1.5 if has_passive("Student of the Arcane") else 1.0      # mage perk: 50% more mana
-	var mental := 0.5 if has_passive("Mental Strength") else 0.0      # shaman perk: half his Attack as Magic too
+	# (shaman and paladin perks: half his Attack as Magic too)
+	var mental := 0.5 if has_passive("Mental Strength") or has_passive("Holy Strength") else 0.0
 	if mm != stats.mana_mult or mental != stats.attack_to_magic:
 		stats.mana_mult = mm
 		stats.attack_to_magic = mental
@@ -1260,8 +1270,6 @@ func has_passive(name: String) -> bool:
 func _slot_passive(name: String) -> void:
 	if name in passive_loadout:
 		return
-	if Totem.school(name) != "" and passive_loadout.any(func(n): return Totem.school(n) == Totem.school(name)):
-		return                            # (one totem of a school at a time)
 	var free := passive_loadout.find("")
 	if free >= 0:
 		passive_loadout[free] = name
@@ -1276,14 +1284,55 @@ func set_passive_loadout(names: Array, fill := false, known: Variant = null) -> 
 		return
 	for i in PASSIVE_SLOTS:
 		var n := String(names[i])
-		if Totem.school(n) != "" and passive_loadout.slice(0, i).any(func(o): return Totem.school(o) == Totem.school(n)):
-			n = ""                          # (one totem of a school at a time)
 		passive_loadout[i] = n if passive_level(n) < 999 else ""
 	if fill:
 		for ps: Array in passives():
 			if stats.level >= int(ps[0]) and not String(ps[1]) in names and not (known is Array and String(ps[1]) in known):
 				_slot_passive(ps[1])
 	_level_passives()
+	loadout_changed.emit()
+
+
+## Totem slots (shaman): one for each school (Totem.SCHOOLS), a totem's name or "" (abilities menu,
+## saved). A newly learned totem goes into its school's slot by itself while that is empty.
+var totem_loadout: Array = ["", "", "", ""]
+
+
+## [level, name, text] of every totem of the class (only the shaman has any).
+func totems() -> Array:
+	return AbilityText.TOTEMS if cls == "shaman" else []
+
+
+func has_totem(name: String) -> bool:
+	return name in totem_loadout and totems().any(func(tt): return tt[1] == name and stats.level >= int(tt[0]))
+
+
+func _slot_totem(name: String) -> void:
+	var i := Totem.slot_of(name)
+	if i >= 0 and totem_loadout[i] == "":
+		totem_loadout[i] = name
+
+
+## Puts a totem into its school's slot, in the place of the one there; `name` "" empties slot i.
+func set_totem(name: String, i := -1) -> void:
+	if name != "":
+		i = Totem.slot_of(name)
+	if i >= 0:
+		totem_loadout[i] = name
+		loadout_changed.emit()
+
+
+## A save's totems (each into its own school's slot, whatever the order). `known`: the totems there
+## were when it was saved; one added since goes into its slot if that is empty (null, a save from
+## before the totem slots: every learned one does).
+func load_totems(names: Array, known: Variant = null) -> void:
+	totem_loadout = ["", "", "", ""]
+	for tt: Array in totems():
+		if tt[1] in names:
+			_slot_totem(tt[1])
+	for tt: Array in totems():
+		if stats.level >= int(tt[0]) and not (known is Array and tt[1] in known):
+			_slot_totem(tt[1])
 	loadout_changed.emit()
 
 
@@ -1381,7 +1430,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	match a.id:
 		"battle_horn", "thunder_clap", "frost_ring", "mana_shield", "blink", "whirlwind", "blastwave":
 			return ""
-		"stealth", "town_teleport":
+		"stealth", "town_teleport", "ancestral_recall":
 			return "Not while in combat" if stats.in_combat() else ""
 		"overwhelm":
 			if t > overwhelm_until:
@@ -1739,8 +1788,9 @@ const MIND_BLAST_STUN := 2.0          ## s Mind Blast stuns its target
 const MIND_BLAST_SPREAD := 5.0         ## m: Mass Psychosis spreads Mind Blast to enemies this near its target
 
 
-func _stun(e: Enemy, seconds: float) -> void:
-	e.stats.stun(seconds)            # (diminishing returns on bosses: Combatant.diminish)
+## `what`: the ability it comes from, whose icon the enemy shows (Combatant.auras).
+func _stun(e: Enemy, seconds: float, what := "Stunned") -> void:
+	e.stats.stun(seconds, what)            # (diminishing returns on bosses: Combatant.diminish)
 
 
 func _execute(a: Dictionary) -> void:
@@ -1868,20 +1918,20 @@ func _execute(a: Dictionary) -> void:
 			# Stormstrike (shaman): a swing with each hand at once (the off hand's with its own
 			# Damage), lightning flashing where they land.
 			_melee_hit(Rules.swing_power(stats.swing_time), "strike", 1.0, false, 0.0, "Physical", _storm_spark)
-			Audio.sfx("arcane_zap", -8.0, randf_range(0.85, 0.95))
+			# (the thunder as the blow comes down, not as the arm goes up)
+			get_tree().create_timer(CharAnimator.impact("strike"), false).timeout.connect(
+				Audio.sfx.bind("stormstrike", 1.0, randf_range(0.94, 1.06)))
 			if _dual_wield():
 				var so_mult := Rules.weapon_mult(_off_damage) / maxf(stats.weapon_mult, 0.01)
 				get_tree().create_timer(0.15, false).timeout.connect(func():
 					if target and not target.stats.dead and not stats.dead:
 						_melee_hit(Rules.swing_power(stats.swing_time) * OFFHAND, "offhand", so_mult, false, 0.0, "Physical", _storm_spark))
 		"water_shield":
-			stats.add_buff("water_shield", SHIELD_TIME, {"spell": WATER_SPELL, "charges": SHIELD_ORBS})
-			SpellFx.ShieldOrbs.start(self, stats, "water_shield")
+			_raise_shield("water_shield", {"spell": WATER_SPELL})
 			model.anim.play_shot("release")
 			Audio.sfx("water", -4.0)
 		"lightning_shield":
-			stats.add_buff("lightning_shield", SHIELD_TIME, {"charges": SHIELD_ORBS})
-			SpellFx.ShieldOrbs.start(self, stats, "lightning_shield")
+			_raise_shield("lightning_shield", {})
 			model.anim.play_shot("release")
 			Audio.sfx("arcane_zap", -4.0, 0.8)
 		"multishot":
@@ -1946,9 +1996,9 @@ func _execute(a: Dictionary) -> void:
 			target.engage()
 		"bear_form":
 			_set_bear(not bear)
-		"mend", "healing_light":
+		"mend", "healing_light", "holy_light":
 			model.anim.play_shot("release")
-			# Mend heals a set amount (its heal_power, grown with Magic); Healing Light a share of max health.
+			# Mend heals a set amount (its heal_power, grown with Magic); Holy Light and Healing Light a share of max health.
 			var healed := stats.scaled(float(a.heal_power)) if a.has("heal_power") else roundi(stats.max_hp * float(a.heal))
 			stats.heal(healed)
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % healed, Color(0.4, 1, 0.4), 44, self)
@@ -1996,12 +2046,12 @@ func _execute(a: Dictionary) -> void:
 						around.append(o)
 			_spell_hit(target, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast, false)
 			if not target.stats.dead:
-				_stun(target, MIND_BLAST_STUN)       # (reeling from it)
+				_stun(target, MIND_BLAST_STUN, "Mind Blast")       # (reeling from it)
 			for o in around:
 				SpellFx.MindBurst.at(o.head_point(), o.foot_size() * 0.8)
 				_spell_hit(o, float(a.power), "Dark", true, SPELL_DAMAGE.mind_blast, false)
 				if not o.stats.dead:
-					_stun(o, MIND_BLAST_STUN)
+					_stun(o, MIND_BLAST_STUN, "Mind Blast")
 				o.engage()
 			if World.diag_flag("--mind-log"):
 				print("MINDBLAST %s, %d more hit: %s; domain debuff on %d" % [target.kind, around.size(), around.map(func(o): return "%s %d/%d" % [o.kind, o.stats.hp, o.stats.max_hp]),
@@ -2052,12 +2102,19 @@ func _execute(a: Dictionary) -> void:
 		"righteous_strike":
 			_melee_hit(float(a.power), "strike", 1.0, false, 0.0, "Holy")
 		"judgment_hammer":
-			_melee_hit(float(a.power), "attack2", 1.0, false, 0.0, "Holy", _stun.bind(2.5))
+			_melee_hit(float(a.power), "attack2", 1.0, false, 0.0, "Holy", _stun.bind(2.5, "Judgment Hammer"))
 		"holy_seal":
-			stats.add_buff("holy_seal", 30.0, {})
+			_raise_seal("holy_seal")
 			Audio.sfx("stat_up")
-		"devotion":
-			stats.add_buff("devotion", 60.0, {"defense": 1.25})
+		"seal_of_wisdom":
+			_raise_seal("seal_of_wisdom")
+			model.anim.play_shot("release")
+			Audio.sfx("stat_up", 0.0, 1.2)
+		"devotion", "retribution_aura":
+			aura = a.id
+			_keep_aura()
+			model.anim.play_shot("release")
+			Audio.sfx("stat_up")
 			Audio.sfx("stat_up")
 		"divine_shield":
 			stats.immune_until = Combatant.now() + 6.0
@@ -2106,7 +2163,7 @@ func _execute(a: Dictionary) -> void:
 				_poison_blade(e)
 				e.stats.slow(15.0, 0.5, "Crippled"))
 		"cheap_shot":
-			_melee_hit(float(a.power), "attack1", 1.0, true, 0.0, "Physical", _stun.bind(3.0))      # can't be dodged
+			_melee_hit(float(a.power), "attack1", 1.0, true, 0.0, "Physical", _stun.bind(3.0, "Cheap Shot"))      # can't be dodged
 		"knife_throw":
 			model.anim.play_shot("release")
 			var e := target
@@ -2154,7 +2211,7 @@ func _execute(a: Dictionary) -> void:
 			for e in World.enemies:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Ice", false)
-					e.stats.root(8.0, "Frost Nova")
+					e.stats.root(8.0, "Frost Ring")
 					SpellFx.bind_feet(e, 8.0, "ice", e.foot_size())
 					e.engage()
 		"mind_control":
@@ -2176,7 +2233,9 @@ func _execute(a: Dictionary) -> void:
 			_sheeped = target
 			Audio.sfx("magic")
 		"town_teleport":
-			_town_teleport()
+			_town_teleport("Arcane")
+		"ancestral_recall":
+			_town_teleport("Air")
 		"arcane_power":
 			# +30% damage for ARCANE_POWER s (a running one, lengthened by kills, isn't cut short).
 			var left := ARCANE_POWER
@@ -2207,7 +2266,7 @@ func _execute(a: Dictionary) -> void:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < BLASTWAVE_RADIUS + float(e.data.radius) and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Fire", false)
 					if not e.stats.dead:
-						e.stats.slow(3.0, 0.3, "Blast Wave")          # the blast: 70% slower for 3 s
+						e.stats.slow(3.0, 0.3, "Blastwave")          # the blast: 70% slower for 3 s
 					e.engage()
 		"blink":
 			var to := _blink_to(-global_transform.basis.z, 15.0)
@@ -2288,7 +2347,7 @@ func _bolt(a: Dictionary) -> void:
 			return
 		_spell_hit(e, float(a.power), a.element)
 		if ice:
-			e.stats.slow(6.0, 0.6, "Chilled")
+			e.stats.slow(6.0, 0.6, String(a.name))
 			_frostbite(e)
 		if a.id == "shadow_bolt" and not e.stats.dead:
 			# Shadow Bolt: the target takes 20% more damage from everything for 12 s.
@@ -2405,7 +2464,7 @@ func _cast_process(t: float, moving: bool) -> void:
 	var e: Enemy = casting.target
 	var needs_target: bool = not casting.a.get("self", false)
 	if moving or stats.stunned() or (needs_target and (e == null or e.stats.dead)) \
-			or (casting.a.id == "town_teleport" and stats.in_combat()):        # (attacked while he casts it)
+			or (casting.a.id in ["town_teleport", "ancestral_recall"] and stats.in_combat()):        # (attacked while he casts it)
 		casting = {}
 		message.emit("Interrupted")
 		return
@@ -2521,7 +2580,7 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 				# running behind a rock in it was spared and the storm looked broken off.)
 				if not e.stats.dead and Vector2(e.global_position.x - c.x, e.global_position.z - c.z).length() < BLIZZARD_RADIUS:
 					_spell_hit(e, float(a.power), "Ice", false)
-					e.stats.slow(2.0, 0.5, "Chilled")
+					e.stats.slow(2.0, 0.5, "Blizzard")
 					_frostbite(e)
 					e.engage()
 
@@ -2874,10 +2933,21 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		r.amount = maxi(1, roundi(r.amount * Combatant.glance_mult(lv)))
 		r.crit = false
 		World.float_text(World.text_point(e), "Glancing", Color(0.75, 0.75, 0.7), 26, e)
+	var dealt := int(r.amount)
 	if stats.has_buff("holy_seal"):
 		# Holy Seal (paladin): every physical hit adds a Holy hit of power 20.
 		var hs := stats.roll_damage_elem(e.stats, 20.0, "Holy")
+		var was_auto := stats.auto_hit
+		stats.auto_hit = false                # (its own number is yellow, with a white swing too)
 		e.stats.take_damage(hs.amount, hs.crit, stats)
+		if OS.get_cmdline_user_args().has("--dmg-log"):
+			print("SEAL holy hit %d white %s, on a swing %s" % [hs.amount, e.stats.last_hit_auto, was_auto])      # test
+		stats.auto_hit = was_auto
+		dealt += int(hs.amount)
+	if stats.has_buff("retribution_aura"):
+		_retribution_hit(e, dealt)
+	if stats.has_buff("seal_of_wisdom"):
+		_wisdom_mana(WISDOM_HIT, "hit")
 	e.stats.take_damage(r.amount, r.crit, stats)
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
 	_sudden_death(e)
@@ -2901,16 +2971,103 @@ func _storm_spark(e: Enemy) -> void:
 
 ## The shaman's shields, SHIELD_ORBS orbs circling him (SpellFx.ShieldOrbs) until they are spent:
 ## Water Shield: a hit taken spends one for WATER_MANA of his max mana, at most every WATER_CD s
-## (hits between spend none); spells stronger by WATER_SPELL while it holds.
+## (hits between spend none); WATER_REGEN of it comes back every WATER_TICK s besides; spells stronger by WATER_SPELL while it holds.
 ## Lightning Shield: a hit taken spends one that strikes the attacker (its "power"); so do
 ## LIGHTNING_PROC of his own melee hits, on the enemy struck.
 const SHIELD_ORBS := 3
 const SHIELD_TIME := 600.0
-const WATER_MANA := 0.03
+const WATER_MANA := 0.05
+const WATER_REGEN := 0.02          ## of the max mana, every WATER_TICK s while it holds
+const WATER_TICK := 2.0
 const WATER_CD := 3.0
 const WATER_SPELL := 1.15
 const LIGHTNING_PROC := 0.2
 var _water_ready := 0.0
+var _water_tick_at := 0.0
+
+
+## Puts the shield `id` up. Only one at a time: any other ability marked "shield" ends (a new
+## shield spell needs only that mark and a call here).
+func _raise_shield(id: String, gives: Dictionary) -> void:
+	for o: Dictionary in abilities():
+		if o.get("shield", false) and o.id != id:
+			stats.buffs.erase(o.id)
+	var b := gives.duplicate()
+	b["charges"] = SHIELD_ORBS
+	if id == "water_shield" and not stats.has_buff(id):
+		_water_tick_at = Combatant.now() + WATER_TICK        # (put up again, the beat goes on)
+	stats.add_buff(id, SHIELD_TIME, b)
+	SpellFx.ShieldOrbs.start(self, stats, id)
+
+
+## The paladin's seals, SEAL_TIME s each. Seal of Wisdom: WISDOM_REGEN of the max mana every
+## WISDOM_TICK s, and WISDOM_HIT of it with every melee hit that lands.
+const SEAL_TIME := 30.0
+const WISDOM_REGEN := 0.05
+const WISDOM_TICK := 2.0
+const WISDOM_HIT := 0.03
+var _wisdom_tick_at := 0.0
+
+
+## Puts the seal `id` on. Only one at a time: any other ability marked "seal" ends (a new seal
+## needs only that mark and a call here).
+func _raise_seal(id: String) -> void:
+	for o: Dictionary in abilities():
+		if o.get("seal", false) and o.id != id:
+			stats.buffs.erase(o.id)
+	if id == "seal_of_wisdom" and not stats.has_buff(id):
+		_wisdom_tick_at = Combatant.now() + WISDOM_TICK      # (put on again, the beat goes on)
+	stats.add_buff(id, SEAL_TIME, {})
+
+
+## The paladin's auras: the one he last chose ("" none yet), on for good: through death (its buff
+## is put back) and saves (Game, main). Only one at a time: any other ability marked "aura" ends
+## (a new aura needs only that mark, its AURAS entry and its place in the ability match).
+## Devotion Aura: 15% less damage taken. Retribution Aura: RETRIBUTION of the damage his blows
+## deal once more as Holy damage, and a direct hit taken strikes the attacker (its "power").
+const AURAS := {"devotion": {"dmg_taken": 0.85}, "retribution_aura": {}}
+const AURA_TIME := 1.0e7
+const RETRIBUTION := 0.1
+var aura := ""
+
+
+func _keep_aura() -> void:
+	if not AURAS.has(aura) or stats.dead or stats.has_buff(aura):
+		return
+	for id: String in AURAS:
+		stats.buffs.erase(id)
+	stats.add_buff(aura, AURA_TIME, AURAS[aura])
+
+
+func _retribution_hit(e: Enemy, dealt: int) -> void:
+	var was_auto := stats.auto_hit
+	stats.auto_hit = false                    # (a yellow number of its own, like the Holy Seal's)
+	var n := maxi(1, roundi(dealt * RETRIBUTION * Rules.element_mult("Holy", e.stats.types)))
+	e.stats.take_damage(n, false, stats)
+	stats.auto_hit = was_auto
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("AURA retribution +%d on a blow of %d" % [n, dealt])      # test
+
+
+## A direct hit taken (no damage over time, no ground effect, no thorns) under Retribution Aura.
+func _retribution_struck(amount: int, source: Combatant) -> void:
+	if amount <= 0 or not stats.has_buff("retribution_aura") or stats.reflected or stats.ticking or stats.periodic_hit \
+			or source == null or source.dead or not source.body is Enemy:
+		return
+	var was_auto := stats.auto_hit
+	stats.auto_hit = false
+	var back := int(stats.roll_spell(source, float(ability_by_id("retribution_aura").power), "Holy").amount)
+	SpellFx.impact((source.body as Enemy).aim_point(), "Holy", 0.5)
+	source.reflect(back, stats)
+	stats.auto_hit = was_auto
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("AURA retribution struck back for %d (hit of %d taken)" % [back, amount])      # test
+
+
+func _wisdom_mana(share: float, why: String) -> void:
+	stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * share)
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("SEAL wisdom %s at %.1f: mana %.1f of %.0f" % [why, Combatant.now(), stats.mana, stats.max_mana])      # test
 
 
 ## Takes an orb off the shield `id`, the one nearest `toward`; where it was.
@@ -2936,9 +3093,9 @@ func _lightning_orb(e: Enemy, why: String) -> void:
 		print("SHIELD lightning at %.1f (%s): -%d, orbs left %d" % [Combatant.now(), why, hp0 - e.stats.hp, int(stats.buffs.get("lightning_shield", {}).get("charges", 0))])      # test
 
 
-## A direct hit taken (no damage over time, no ground effect) with a shield up.
+## A direct hit taken (no damage over time, no ground effect, no thorns) with a shield up.
 func _shields_struck(amount: int, source: Combatant) -> void:
-	if amount <= 0 or stats.ticking or stats.periodic_hit or stats.hp <= 0 or source == null or source == stats:
+	if amount <= 0 or stats.reflected or stats.ticking or stats.periodic_hit or stats.hp <= 0 or source == null or source == stats:
 		return
 	if stats.has_buff("water_shield") and Combatant.now() >= _water_ready:
 		_water_ready = Combatant.now() + WATER_CD
@@ -3107,7 +3264,7 @@ func _inner_fire_process() -> void:
 
 ## Shaman: his totems (Totem), every slotted one put down when a fight starts, each at a random
 ## spot round him; gone when it ends. One destroyed rises again Totem.BACK s later. The slots hold
-## only one of each school (set_passive_loadout).
+## one of each school (totem_loadout).
 const TOTEM_SPREAD := 1.0
 var _totem_fight := false
 var _totem_back := {}               ## a destroyed totem -> when it rises again (Totem)
@@ -3117,12 +3274,12 @@ func _totem_process() -> void:
 	var fight := stats.in_combat() and not stats.dead
 	_totems = _totems.filter(func(n): return is_instance_valid(n) and not n.is_queued_for_deletion())
 	for n in _totems:
-		if not fight or not has_passive(n.kind):
+		if not fight or not has_totem(n.kind):
 			n.vanish()
 	if fight != _totem_fight:
 		_totem_back.clear()
 		if fight:
-			for name: String in passive_loadout:
+			for name: String in totem_loadout:
 				_totem_back[name] = Combatant.now() + randf() * TOTEM_SPREAD
 	_totem_fight = fight
 	if not fight:
@@ -3130,8 +3287,8 @@ func _totem_process() -> void:
 	# Each at a moment of its own within TOTEM_SPREAD s of the fight's start, one chosen in the
 	# middle of it at once; a destroyed one when its time has come (_totem_back).
 	var rose := false
-	for name: String in passive_loadout:
-		if not Totem.KINDS.has(name) or not has_passive(name) or Combatant.now() < float(_totem_back.get(name, 0.0)) \
+	for name: String in totem_loadout:
+		if not has_totem(name) or Combatant.now() < float(_totem_back.get(name, 0.0)) \
 				or _totems.any(func(n): return n.kind == name and not n.stats.dead):
 			continue
 		_totem_back.erase(name)
@@ -3339,6 +3496,16 @@ func _combat_process(t: float) -> void:
 	_combat_end_check(t)
 	_mc_process()
 	_tips_process()
+	if stats.has_buff("water_shield") and Combatant.now() >= _water_tick_at:
+		_water_tick_at += WATER_TICK
+		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * WATER_REGEN)
+		if OS.get_cmdline_user_args().has("--dmg-log"):
+			print("SHIELD water beat at %.1f: mana %.1f" % [Combatant.now(), stats.mana])      # test
+	if aura != "":
+		_keep_aura()
+	if stats.has_buff("seal_of_wisdom") and Combatant.now() >= _wisdom_tick_at:
+		_wisdom_tick_at += WISDOM_TICK
+		_wisdom_mana(WISDOM_REGEN, "beat")
 	# Demon Armor (warlock, level 4): regenerates 1% max HP every 3 s, always (in combat or not).
 	if has_passive("Demon Armor") and not stats.dots.has("demon_armor"):
 		stats.add_dot("demon_armor", 9.0, 0.01, stats, true)
@@ -3481,6 +3648,7 @@ func _on_attacked(source: Combatant) -> void:
 func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	_break_stealth()
 	_shields_struck(amount, source)
+	_retribution_struck(amount, source)
 	if has_passive("Improved Blink") and not stats.ticking and source and source.body is Enemy and randf() < 0.2:
 		cooldowns.erase("blink")          # Improved Blink (mage perk, level 8): a hit may make Blink ready
 	if not stats.ticking:
@@ -3488,10 +3656,10 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		if bear and _bear_anim and amount > 0:
 			_bear_anim.shot("hit")        # the bear flinches
 	# Thorns (druid, level 4): a melee hit hurts the attacker for 7% of the druid's max HP.
-	if has_passive("Thorns") and source and source.body is Enemy and not source.dead:
+	if has_passive("Thorns") and not stats.reflected and source and source.body is Enemy and not source.dead:
 		var e := source.body as Enemy
 		if not e.data.has("ranged") and e.global_position.distance_to(global_position) < 5.0:
-			source.take_damage(maxi(1, ceili(stats.max_hp * 0.07)), false, stats)
+			source.reflect(maxi(1, ceili(stats.max_hp * 0.07)), stats)
 	# Thrill of the Hunt (hunter perk, level 5): a melee hit taken gives +40% movement speed for
 	# THRILL_TIME s (renewed by the next), sprinting at a fifth of the stamina, to get out of reach.
 	if has_passive("Thrill of the Hunt") and not stats.ticking and source and source.body is Enemy and not source.dead:
@@ -3846,7 +4014,6 @@ func psychosis_spread(dead: Enemy) -> void:
 		if e.global_position.distance_to(dead.global_position) < PSYCHOSIS_REACH:
 			mind_pain(e)
 			SpellFx.impact(e.aim_point(), "Dark", 0.6)
-			World.float_text(World.text_point(e), "Mass Psychosis", SpellFx.SHADOW, 24, e)
 
 
 ## Plaguebringer (warlock, level 6): an enemy dying with the hero's Wither or Siphon Life on it
@@ -3927,13 +4094,16 @@ const DEAD_TIME := 9.0               ## s the hero lies where he fell before wak
 
 ## After DEAD_TIME lying where he fell (the death banner and its losses shown there, _on_died).
 func _respawn() -> void:
+	if _travelling:
+		return
+	_travelling = true
+	var screen: LoadingScreen = await LoadingScreen.cover(checkpoint, cls)    # (its zone may be unloaded)
+	_travelling = false
 	stats.revive()
 	if bear:
 		_set_bear(false)
 	if World.dungeon:
 		World.dungeon.leave_now()          # out of the dungeon: he wakes at his checkpoint
-	if World.zones:
-		World.zones.ensure(World.zones.cell_of(checkpoint))   # the checkpoint's zone may be unloaded
 	global_position = checkpoint
 	velocity = Vector3.ZERO
 	_dead_at = -1.0
@@ -3941,29 +4111,32 @@ func _respawn() -> void:
 	set_target(null)
 	model.anim.set_move("idle")
 	saved_point.emit()
+	await LoadingScreen.uncover(screen)
 
 
+var _travelling := false             ## on the way to a zone that is still being built (LoadingScreen)
 var kills := 0
 var respawned_at := -100.0          ## when the hero last woke at a checkpoint
 
 
-## Town Teleport (mage, level 7; a 10 s cast, out of combat): a column of arcane light where he
+## Town Teleport (mage, level 7) and Ancestral Recall (shaman, level 10; the spirits of his fathers
+## call him home): a 10 s cast, out of combat: a column of light of `element` where he
 ## stands, the screen dark for a moment, and he steps out of another at his checkpoint (the inn
 ## of the last town he came into), out of a dungeon too.
-func _town_teleport() -> void:
-	SpellFx.beam(global_position, "Arcane")
+func _town_teleport(element: String) -> void:
+	SpellFx.beam(global_position, element)
 	Audio.sfx("magic", 0.0, 0.8)
 	var fade: CanvasLayer = await Dungeon._fade(true)
 	if World.dungeon:
 		World.dungeon.leave_now()
-	if World.zones:
-		World.zones.ensure(World.zones.cell_of(checkpoint))   # (its zone may be unloaded)
+	var screen: LoadingScreen = await LoadingScreen.cover(checkpoint, cls)     # (its zone may be unloaded)
 	global_position = checkpoint
 	velocity = Vector3.ZERO
 	set_target(null)
 	saved_point.emit()
-	SpellFx.beam(checkpoint, "Arcane")
+	SpellFx.beam(checkpoint, element)
 	Audio.sfx("magic", -4.0, 0.9)
+	LoadingScreen.uncover(screen)
 	await Dungeon._unfade(fade)
 
 
@@ -4140,6 +4313,10 @@ func _gain_xp(gained: int) -> void:
 			if int(ps[0]) == stats.level:
 				_slot_passive(ps[1])
 				learned.append(("New passive: %s" % ps[1]) if ps[1] in passive_loadout else "New passive: %s  (put it in a passive slot in the abilities menu, N)" % ps[1])
+		for tt: Array in totems():
+			if int(tt[0]) == stats.level:
+				_slot_totem(tt[1])
+				learned.append(("New totem: %s" % tt[1]) if tt[1] in totem_loadout else "New totem: %s  (choose it in the abilities menu, N)" % tt[1])
 		for pk: Array in perks():
 			if int(pk[0]) == stats.level:
 				learned.append("New perk: %s" % pk[1])
@@ -4622,7 +4799,7 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 		st = "ready"            # combat stance: sword up, knees bent (not borne up: levitating, he floats calmly)
 	model.anim.set_move(st, rate)
 	if wolf:
-		_wolf.run(model.rotation.y, speed * local.length(), dt)
+		_wolf.run(model.rotation.y, speed * local.length(), dt, not is_on_floor() and _air_time > 0.08 and not swimming)
 	if bear and _bear_model:
 		_bear_model.rotation.y = PI + model.rotation.y
 		if _bear_anim:
@@ -4850,11 +5027,9 @@ func equip(i: int) -> void:
 	# the two-handed weapon.
 	var to: String = it.slot
 	var clash := ""
-	if it.slot == "main" and equipped.has("off") and (Items.two_handed(String(it.kind)) \
-			or (it.kind == "staff" and equipped.off.kind in Items.OFF_WEAPONS)):      # (nor a staff with a weapon in the other hand)
+	if it.slot == "main" and equipped.has("off") and Items.two_handed(String(it.kind)):
 		clash = "off"
-	elif it.slot == "off" and (Items.two_handed(String(equipped.get("main", {}).get("kind", ""))) \
-			or (it.kind in Items.OFF_WEAPONS and equipped.get("main", {}).get("kind", "") == "staff")):
+	elif it.slot == "off" and Items.two_handed(String(equipped.get("main", {}).get("kind", ""))):
 		clash = "main"
 	if clash != "" and bag.size() >= Items.BAG_SIZE and not equipped.has(to):
 		message.emit("Your bags are full.")
@@ -4874,6 +5049,10 @@ func equip(i: int) -> void:
 ## earlier one is replaced), the orb is used up. The weapon keeps it, also when put away.
 func use_orb(i: int) -> void:
 	var it: Dictionary = bag[i]
+	var no := Items.problem(it, cls, stats.level)
+	if no != "":
+		message.emit(no)
+		return
 	var main: Dictionary = equipped.get("ranged" if cls == "hunter" and equipped.has("ranged") else "main", {})     # (a hunter's: the bow)
 	if main.is_empty():
 		message.emit("Equip a main-hand weapon to enchant first")
@@ -5030,6 +5209,7 @@ func say(text: String, seconds := 0.0) -> void:
 		_bubble.height = 2.1
 		add_child(_bubble)
 	_bubble.show_text(text, seconds)
+	heard.emit("You", text)
 	if OS.get_cmdline_user_args().has("--print-speech"):
 		print("SAY hero: %s" % text)      # test
 
@@ -5186,6 +5366,54 @@ func near_merchant() -> bool:
 	return Combatant.now() < merchant_until
 
 
+var mailbox_until := -1.0             ## at a town's mailbox until then (Settlement)
+
+
+func near_mailbox() -> bool:
+	return Combatant.now() < mailbox_until
+
+
+## Bag item i sent to the character of class `to` (Mail); a stack of potions goes whole.
+func send_mail(i: int, to: Dictionary) -> void:
+	if not near_mailbox() or i < 0 or i >= bag.size():
+		return
+	var it: Dictionary = bag[i]
+	if to.is_empty():
+		message.emit("Choose who it is for first.")
+		return
+	if not Mail.sendable(it):
+		message.emit("Quest items can't be sent.")
+		return
+	if Mail.full(to["class"]):
+		message.emit("%s's mailbox is full." % to.name)
+		return
+	if not Mail.send(it, to["class"], hero_name, cls):
+		message.emit("The mail could not be sent.")
+		return
+	bag.remove_at(i)
+	message.emit("%s sent to %s." % [it.name, to.name])
+	Audio.sfx("stat_up", -6.0)
+	inventory_changed.emit()
+	saved_point.emit()
+
+
+## Letter i out of his own mailbox into the bags.
+func take_mail(i: int) -> void:
+	var box := Mail.waiting(cls)
+	if not near_mailbox() or i < 0 or i >= box.size():
+		return
+	var it: Dictionary = box[i].item
+	if bag.size() >= Items.BAG_SIZE and not (it.slot == "potion" and potion_count() > 0):
+		message.emit("Your bags are full.")
+		return
+	if not Mail.take(cls, i):
+		message.emit("The mailbox won't open.")
+		return
+	add_item(it)
+	Audio.sfx("stat_up", -6.0)
+	saved_point.emit()
+
+
 func near_gambler() -> bool:
 	return Combatant.now() < gambler_until
 
@@ -5205,8 +5433,17 @@ func near_vendor() -> bool:
 	return near_merchant() or near_gambler() or near_tanner() or near_wizard() or near_crafter() != ""
 
 
-## What a crafter says after the work, one at random.
-const CRAFTER_THANKS := {
+## What the townsfolk say after a sale or the work, one at random (never what was bought: that
+## shows).
+const THANKS := {
+	"merchant": ["Thank you for your business.", "A pleasure. Come again.", "Good choice. Safe roads to you.",
+		"Always happy to serve.", "Much obliged, traveller."],
+	"gambler": ["Thank you for your business.", "A pleasure, friend. Another?", "Ha! That's how the dice fall.",
+		"Fortune smiles on the bold. Again?"],
+	"wizard": ["Thank you for your business.", "There. Handle it with care.", "Neatly done, if I say so myself.",
+		"Come back when you need me again."],
+	"tanner": ["Thank you for your business.", "There. Let it dry before the rain gets to it.", "Now that's a proper colour.",
+		"Pleasure doing business.", "Wear it well."],
 	"blacksmith": ["Thank you for your business.", "There. Wear it well.", "Good steel deserves a good shape. Come again.",
 		"Pleasure doing business. Mind, it's still warm."],
 	"leatherworker": ["Thank you for your business.", "There you are. It'll serve you well.", "A fine piece. Come back any time.",
@@ -5214,6 +5451,17 @@ const CRAFTER_THANKS := {
 	"tailor": ["Thank you for your business.", "Marvellous. You look like a new person.", "There. Now that suits you.",
 		"Do come again, darling."],
 }
+
+
+var _thanked_at := -100.0
+
+
+## `who` says thank you after a sale (THANKS of his trade); not again for every one of a row of them.
+func _thanks(who: String, trade: String) -> void:
+	if Combatant.now() - _thanked_at < 6.0:
+		return
+	_thanked_at = Combatant.now()
+	npc_say(who, (THANKS[trade] as Array).pick_random())
 
 
 ## At a town's crafter: the armour piece `it` (worn or in the bags) reforged (retailored) to the
@@ -5234,7 +5482,7 @@ func reforge_item(it: Dictionary, style: String) -> void:
 		return
 	money -= cost
 	Items.reforge(it, style, cls)
-	npc_say(crafter_name, (CRAFTER_THANKS[trade] as Array).pick_random())     # (the piece shows what was done)
+	_thanks(crafter_name, trade)
 	Audio.sfx("coins", -4.0)
 	if trade == "blacksmith":
 		Audio.sfx("hit_mace_metal1", -8.0)
@@ -5268,10 +5516,9 @@ func dye_item(it: Dictionary, dye: String, part := "dye") -> void:
 	money -= cost
 	if part != "dye":
 		it[part] = dye
-		npc_say(tanner_name, "Your %s, the %s %s (%s)" % [it.name, label.to_lower(), Items.dye_text("cloth", dye).to_lower(), Items.money_text(cost)])
 	else:
 		Items.dye(it, dye)
-		npc_say(tanner_name, "Your %s, %s (%s)" % [it.name, Items.dye_text(Items.dye_kind(it), dye).to_lower(), Items.money_text(cost)])
+	_thanks(tanner_name, "tanner")
 	Audio.sfx("coins", -4.0)
 	apply_gear()
 	inventory_changed.emit()
@@ -5296,6 +5543,7 @@ func gamble(base: Dictionary) -> bool:
 	add_item(it)
 	message.emit("You gamble on the %s: %s (%s)" % [base.name, it.name, String(it.rarity).capitalize()])
 	World.float_text(global_position + Vector3(0, 2.8, 0), it.name, Items.color(it), 36, self)
+	_thanks(gambler_name, "gambler")
 	Audio.sfx("coins", -4.0)
 	inventory_changed.emit()
 	saved_point.emit()
@@ -5324,10 +5572,16 @@ func teleport_to(cell: Vector2i) -> void:
 	if money < TELEPORT_COST:
 		npc_say(wizard_name, "That costs %s, and you have %s" % [Items.money_text(TELEPORT_COST), Items.money_text(money)])
 		return
-	var z: Zone = World.zones.ensure(cell)
-	if z == null or z.settlement == null:
+	if _travelling:
 		return
+	_travelling = true
 	var who := wizard_name
+	var screen: LoadingScreen = await LoadingScreen.cover(Vector3(cell.x, 0, cell.y) * Terrain.SIZE, cls)
+	var z: Zone = World.zones.ensure(cell)
+	_travelling = false
+	if z == null or z.settlement == null:
+		LoadingScreen.uncover(screen)
+		return
 	money -= TELEPORT_COST
 	var at := z.settlement.to_global(Settlement.WIZARD_AT + Vector3(2.5, 0, 1.0))
 	at.y = World.height_at(at.x, at.z) + 0.1
@@ -5339,6 +5593,7 @@ func teleport_to(cell: Vector2i) -> void:
 	Audio.sfx("coins", -4.0)
 	inventory_changed.emit()
 	saved_point.emit()
+	await LoadingScreen.uncover(screen)
 
 
 func extract_enchant(i: int) -> void:
@@ -5361,6 +5616,7 @@ func extract_enchant(i: int) -> void:
 	it.erase("enchant_lvl")
 	message.emit("%s extracts the %s from your %s (%s)" % [wizard_name, orb.name, it.name, Items.money_text(cost)])
 	World.float_text(global_position + Vector3(0, 2.4, 0), String(orb.name), Items.ENCHANTS[en].color, 40, self)
+	_thanks(wizard_name, "wizard")
 	Audio.sfx("coins", -4.0)
 	if i < 0:
 		apply_gear()
@@ -5458,6 +5714,7 @@ func buy(item: Dictionary) -> bool:
 		st["left"] = left - 1
 		potion_stock[merchant_key] = st
 	money -= price
+	_thanks(merchant_name, "merchant")
 	Audio.sfx("coins", -4.0)
 	inventory_changed.emit()
 	return true
@@ -5562,7 +5819,8 @@ func _show_weapons() -> void:
 			path = c.weapon
 		path = CLASS_WEAPONS.get(cls, {}).get(kind, path)
 		model.equip_model("weapon", path, Vector3.ZERO if kind == "staff" else null, float(WEAPON_SIZE.get(kind, 1.0)))
-		model.set_two_handed(Items.two_handed(kind))
+		# (a staff keeps its own hold, upright in one hand: the other one casts)
+		model.set_two_handed(Items.two_handed(kind) and kind != "staff")
 	else:
 		model.equip_model("weapon", "")
 		model.set_two_handed(false)
@@ -6103,9 +6361,12 @@ func _land(speed: float) -> void:
 	var height := speed * speed / (2.0 * GRAVITY)       # (as from how high, falling freely)
 	if OS.get_cmdline_user_args().has("--fall-log"):
 		print("LAND at %.1f m/s, as from %.1f m, hp %d/%d" % [speed, height, stats.hp, stats.max_hp])     # test
-	if height <= FALL_SAFE or stats.dead:
+	# (Slow Fall, rogue, level 6: three times as far unhurt, and half the damage beyond.)
+	var light := has_passive("Slow Fall")
+	var safe := FALL_SAFE * (3.0 if light else 1.0)
+	if height <= safe or stats.dead:
 		return
-	var dmg := maxi(1, ceili(stats.max_hp * FALL_HURT * (height - FALL_SAFE)))
+	var dmg := maxi(1, ceili(stats.max_hp * FALL_HURT * (0.5 if light else 1.0) * (height - safe)))
 	_fell_at = Combatant.now()
 	stats.take_damage(dmg, false, null)
 	World.float_text(global_position + Vector3(0, 2.2, 0), "-%d" % dmg, Color(1, 0.3, 0.25), 36, self)

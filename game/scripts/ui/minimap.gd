@@ -4,7 +4,7 @@ extends Control
 ## extra camera): rim, roads, lakes, settlement, shrines, crossings, nearby enemies and the
 ## hero's arrow. Neighbouring zones continue across the border.
 
-const SIZE_PX := 230.0
+const SIZE_PX := 276.0         ## (as wide as the quest list under it: Hud, sized for its font)
 const SPAN := 260.0          ## m across the map
 
 var player: Player
@@ -38,12 +38,12 @@ func _draw() -> void:
 	if player == null or World.zones == null:
 		return
 	if World.dungeon:
-		draw_string(get_theme_default_font(), Vector2(4, SIZE_PX + 16), Dungeon.title(World.dungeon.kind), HORIZONTAL_ALIGNMENT_LEFT, SIZE_PX, 14, Color(1, 0.75, 0.45))
+		draw_string(get_theme_default_font(), Vector2(4, SIZE_PX + 19), Dungeon.title(World.dungeon.kind), HORIZONTAL_ALIGNMENT_LEFT, SIZE_PX, 16, Color(1, 0.75, 0.45))
 		return
 	var z := World.zones.zone_at(player.global_position)
 	if z == null:
 		return
-	draw_string(get_theme_default_font(), Vector2(4, SIZE_PX + 16), z.zone_name, HORIZONTAL_ALIGNMENT_LEFT, SIZE_PX, 14, Color(1, 0.9, 0.6))
+	draw_string(get_theme_default_font(), Vector2(4, SIZE_PX + 19), z.zone_name, HORIZONTAL_ALIGNMENT_LEFT, SIZE_PX, 16, Color(1, 0.9, 0.6))
 
 
 func _draw_map() -> void:

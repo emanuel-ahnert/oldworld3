@@ -51,6 +51,9 @@ var _at_inn := false
 const WIZARD_AT := Vector3(-15.0, 0, -2.0)     ## zone-local, the plaza's west side
 const BOARD_AT := Vector3(-9.0, 0, -19.0)      ## the notice board (quests)
 const BOARD_REACH := 6.0
+## The mailbox (Mail, Mailbox) beside the board, inside the ground the roads keep clear of anyway.
+const MAILBOX_AT := Vector3(-5.6, 0, -18.6)
+const MAILBOX_REACH := 3.5
 const BOARD_TURN_IN := 10.0           ## (the new game's start, by the inn, is just inside)
 const WIZARD_REACH := 5.0
 const GAMBLER_AT := Vector3(13.0, 0, 7.0)      ## zone-local, the plaza's south-east
@@ -74,6 +77,16 @@ var _at_gambler := false
 var _at_board := false
 var _shrines: Array[Vector3] = []        ## zone-local
 const SHRINE_REACH := 6.0
+## Each land's own road shrine (game_src/batch32.sh): [height (m), its light's colour, the light's height].
+const SHRINES := {
+	"grassland": [2.6, Color(1.0, 0.72, 0.36), 1.2],         # a mossy fieldstone niche with a candle
+	"north": [3.0, Color(0.4, 0.75, 1.0), 1.4],              # a rune post under a snowy roof
+	"desert": [2.9, Color(1.0, 0.75, 0.4), 1.4],             # a domed pavilion, turquoise ribs
+	"ancient": [2.7, Color(1.0, 0.8, 0.45), 1.4],            # a cat goddess in her painted naos
+	"mediterranean": [3.0, Color(1.0, 0.9, 0.7), 1.3],       # a marble aedicula with an urn
+	"unholy": [3.4, Color(1.0, 0.2, 0.12), 1.2],             # a black gothic chapel, red within
+	"undead": [2.7, Color(0.35, 1.0, 0.45), 1.1],            # skulls and green candles under a broken arch
+}
 var wizard_name := ""
 var merchant_name := ""
 const MERCHANT_AT := Vector3(8.0, 0, -18.5)    ## zone-local, beside the stall
@@ -125,6 +138,31 @@ static func shrine_spots(terrain: Terrain) -> Array[Vector3]:
 			if found:
 				break
 	return out
+
+
+## The land's shrine at `s`, its front toward the road, a little light in it.
+func _shrine(type: String, terrain: Terrain, s: Vector3) -> void:
+	var look: Array = SHRINES.get(type, SHRINES.grassland)
+	var yaw := 0.0
+	var best := INF
+	for k in 16:
+		var a := TAU * k / 16.0
+		var d := terrain.road_distance(s.x + sin(a) * 5.0, s.z + cos(a) * 5.0)
+		if d < best:
+			best = d
+			yaw = a
+	var n := _place("res://assets/buildings/shrines/%s.glb" % (type if SHRINES.has(type) else "grassland"), terrain, s, float(look[0]), yaw, true)
+	if n == null:
+		return
+	var l := OmniLight3D.new()
+	l.light_color = look[1]
+	l.light_energy = 1.1
+	l.omni_range = 4.5
+	l.position = Vector3(s.x, terrain.height_at(s.x, s.z) + float(look[2]), s.z) + Vector3(sin(yaw), 0, cos(yaw)) * 0.8
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 50.0
+	l.distance_fade_length = 15.0
+	add_child(l)
 
 
 ## [point, direction] at distance d along a road.
@@ -244,6 +282,7 @@ func build(zone: Zone, seed: int) -> void:
 	bl.visibility_range_end = 45.0
 	add_child(bl)
 	bl.position = BOARD_AT + Vector3(0, terrain.height_at(BOARD_AT.x, BOARD_AT.z) + 4.1, 0)
+	Mailbox.build(self, terrain, MAILBOX_AT, atan2(-MAILBOX_AT.x, -MAILBOX_AT.z))
 	_place("res://assets/props/stall.glb", terrain, Vector3(11, 0, -17), 4.0, -0.4)
 	# Village people: the merchant beside the stall, two villagers strolling over the plaza.
 	var people := [["merchant", MERCHANT_AT, false], ["villager", Vector3(-5, 0, -3), true], ["villager2", Vector3(4, 0, 5), true]]
@@ -302,6 +341,9 @@ func build(zone: Zone, seed: int) -> void:
 	HideRack.build(self, terrain, RACK_AT, deg_to_rad(-55.0))
 	_build_crafters(zone, terrain, spots, seed)
 	Well.build(self, terrain, Vector3(6, 0, -6), 0.3)
+	# The children, playing tag round all that (Children).
+	Children.build(self, terrain, seed, zone.type in Villager.ROBED_LANDS, [[Vector3(6, 0, -6), 1.7], [Vector3(11, 0, -17), 3.0],
+		[BOARD_AT, 1.9], [MAILBOX_AT, 0.7], [RACK_AT, 1.8], [TANNER_AT, 1.4], [WIZARD_AT, 0.8], [GAMBLER_AT, 1.2], [MERCHANT_AT, 0.8]])
 	Zone.breathe()
 	Waterfront.harbor(self, terrain, rng)          # (a harbour town's pier and boats)
 	# The palisade round the village, open to the roads; two guards inside each gate, facing out.
@@ -324,7 +366,7 @@ func build(zone: Zone, seed: int) -> void:
 	# Road shrines: no checkpoints any more; resting by one out of combat restores the hero like
 	# a camp fire (Player._shrine_process; Settlement._process).
 	for s in shrine_spots(terrain):
-		_place("res://assets/buildings/shrine.glb", terrain, s, 2.8, rng.randf() * TAU, true)
+		_shrine(zone.type, terrain, s)
 		_shrines.append(s)
 	for i in zone.graveyards.size():
 		Zone.breathe()
@@ -541,6 +583,9 @@ func _process(_dt: float) -> void:
 		p.entered_town.emit(z.town_name, z.zone_name)
 	if in_town and _in_town != true:
 		_bind(p)                              # (starting in the town too: no banner, but the inn)
+		var mail := Mail.waiting(p.cls).size()
+		if mail > 0:
+			p.message.emit("You have mail: %d item%s in the mailbox by the notice board." % [mail, "" if mail == 1 else "s"])
 	_in_town = in_town
 	var wg := to_global(WIZARD_AT)
 	var wd := Vector2(p.global_position.x - wg.x, p.global_position.z - wg.z).length()
@@ -559,6 +604,10 @@ func _process(_dt: float) -> void:
 		p.wizard_until = Combatant.now() + 0.5
 		p.wizard_name = wizard_name
 	_at_wizard = near_wizard
+	# By the mailbox: its panel in the bags window (B).
+	var pg := to_global(MAILBOX_AT)
+	if Vector2(p.global_position.x - pg.x, p.global_position.z - pg.z).length() < MAILBOX_REACH:
+		p.mailbox_until = Combatant.now() + 0.5
 	# By a road shrine: the hero rests as at a camp fire (out of combat only: Player).
 	for sh in _shrines:
 		var sg := to_global(sh)

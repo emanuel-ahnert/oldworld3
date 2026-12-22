@@ -1,0 +1,15 @@
+{
+  "job": "cdaa66ee9a",
+  "files": [
+    "shrines/desert.glb",
+    "shrines/desert.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 173.7,
+    "preview": 2.3,
+    "export-glb": 9.3,
+    "total": 185.3
+  },
+  "server_dir": "2026-12-22/204517-cdaa66ee9a-desert"
+}

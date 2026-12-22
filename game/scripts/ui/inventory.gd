@@ -46,6 +46,13 @@ var _cr_looks: GridContainer
 var _cr_cost: Label
 var _cr_pick: Dictionary = {}
 var _cr_trade := ""
+var _mail_box: VBoxContainer         ## the mailbox's (Mail)
+var _mail_hint: Label
+var _mail_to_list: VBoxContainer
+var _mail_in_title: Label
+var _mail_in_list: VBoxContainer
+var _mail_others: Array = []         ## the player's other characters (Mail.others), read on arriving
+var _mail_to: Dictionary = {}        ## the one written to
 var _gamble_list: VBoxContainer
 var _gamble_title: Label
 var _gamble: Array = []          ## the gambler's base items (Items.gamble_base), new each visit
@@ -98,7 +105,7 @@ func _ready() -> void:
 	_money = _text(17)
 	mid.add_child(_money)
 	var hint := _text(13)
-	hint.text = "Click: equip / drink / use    Right-click: sell at a vendor, else throw away\nHover for details    B or I closes"
+	hint.text = "Click: equip / drink / use    Right-click: sell at a vendor, send at a mailbox, else throw away\nHover for details    B or I closes"
 	hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
 	mid.add_child(hint)
 
@@ -207,6 +214,22 @@ func _ready() -> void:
 	_cr_looks.add_theme_constant_override("v_separation", 6)
 	_cr_box.add_child(_cr_looks)
 	_cr_box.visible = false
+	# The town's mailbox: who the next item goes to, and the mail that waits for the hero.
+	_mail_box = VBoxContainer.new()
+	row.add_child(_mail_box)
+	_mail_box.add_child(_title("Mailbox"))
+	_mail_hint = _text(13)
+	_mail_hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.65))
+	_mail_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mail_hint.custom_minimum_size.x = 260
+	_mail_box.add_child(_mail_hint)
+	_mail_to_list = VBoxContainer.new()
+	_mail_box.add_child(_mail_to_list)
+	_mail_in_title = _title("Your mail")
+	_mail_box.add_child(_mail_in_title)
+	_mail_in_list = VBoxContainer.new()
+	_mail_box.add_child(_mail_in_list)
+	_mail_box.visible = false
 	visible = false
 
 
@@ -414,6 +437,53 @@ func _tanner_rebuild() -> void:
 		_tan_swatches.add_child(sw)
 
 
+## The mailbox's panel: the player's other characters with the room left in their mailboxes, the
+## one written to framed, and under them the hero's own mail in its places.
+func _mail_rebuild() -> void:
+	for c in _mail_to_list.get_children() + _mail_in_list.get_children():
+		c.queue_free()
+	if not _mail_box.visible:
+		return
+	if _mail_others.is_empty():
+		_mail_hint.text = "You have no other characters to write to."
+	elif _mail_to.is_empty():
+		_mail_hint.text = "Choose who to send something to."
+	else:
+		_mail_hint.text = "Right-click an item in your bags to send it to %s." % _mail_to.name
+	for o: Dictionary in _mail_others:
+		var n := Mail.waiting(o["class"]).size()
+		var b := _item_button({}, 260, "%s, %s %d — %s" % [o.name, Player.CLASSES[o["class"]].name, int(o.level),
+			"mailbox full" if n >= Mail.SLOTS else "%d/%d" % [n, Mail.SLOTS]])
+		b.custom_minimum_size.y = 34
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if n >= Mail.SLOTS:
+			b.add_theme_color_override("font_color", Color(0.6, 0.5, 0.45))
+		if is_same(o, _mail_to):
+			var sel := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sel.border_color = Color(0.95, 0.8, 0.45)
+			sel.set_border_width_all(2)
+			b.add_theme_stylebox_override("normal", sel)
+		b.pressed.connect(func():
+			_mail_to = o
+			_dirty = true)
+		_mail_to_list.add_child(b)
+	var box := Mail.waiting(player.cls)
+	_mail_in_title.text = "Your mail  %d/%d" % [box.size(), Mail.SLOTS]
+	for i in maxi(Mail.SLOTS, box.size()):
+		if i >= box.size():
+			var none := _item_button({}, 260, "empty")
+			none.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			none.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			none.add_theme_color_override("font_color", Color(0.45, 0.43, 0.4))
+			_mail_in_list.add_child(none)
+			continue
+		var it: Dictionary = box[i].item
+		var b := _item_button(it, 260, "%s%s\nfrom %s" % [it.name, " x%d" % int(it.count) if it.slot == "potion" else "", box[i].from])
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(player.take_mail.bind(i))
+		_mail_in_list.add_child(b)
+
+
 ## The crafter's panel: every piece of his trade with more than one look (worn first), the
 ## picked one's looks as buttons, its own framed.
 func _crafter_rebuild() -> void:
@@ -569,6 +639,17 @@ func _process(_dt: float) -> void:
 		_tan_box.visible = tan_open
 		_tan_pick = {}
 		_dirty = true
+	var mail_open := player.near_mailbox()
+	if mail_open != _mail_box.visible:
+		_mail_box.visible = mail_open
+		if mail_open:
+			_mail_others = Mail.others(player.cls)
+			var was := String(_mail_to.get("class", ""))
+			_mail_to = {}
+			for o: Dictionary in _mail_others:
+				if o["class"] == was or _mail_others.size() == 1:
+					_mail_to = o
+		_dirty = true
 	var trade := player.near_crafter()
 	if (trade != "") != _cr_box.visible or trade != _cr_trade:
 		_cr_box.visible = trade != ""
@@ -714,15 +795,21 @@ func _rebuild() -> void:
 			text = it.name if it.slot != "potion" else "%s x%d" % [it.name, int(it.count)]
 		var b := _item_button(it, 130, text)
 		if not it.is_empty() and _comparable(it):
-			var cur: Dictionary = player.equipped.get(it.slot, {})
+			var cur := _instead(it)
 			b.tooltip_text += "\n\nInstead of %s: %s" % [cur.name if not cur.is_empty() else "nothing", Items.compare(it, cur)]
 			b.tooltip_text += _cut_change(it)
+		if not it.is_empty() and player.near_mailbox() and not _mail_to.is_empty() and not it.slot in ["potion", "quest"]:
+			var why := Items.problem(it, _mail_to["class"], int(_mail_to.level))
+			b.tooltip_text += "\n\n%s: %s" % [_mail_to.name, why if why != "" else "can use it"]
 		if not it.is_empty():
 			b.pressed.connect(player.equip.bind(i))
 			b.gui_input.connect(func(ev: InputEvent):
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
-					# At a vendor (any of them): sell; anywhere else: throw away (asked once first).
-					if player.near_vendor():
+					# At the mailbox: send; at a vendor (any of them): sell; anywhere else: throw away
+					# (asked once first).
+					if player.near_mailbox():
+						player.send_mail(i, _mail_to)
+					elif player.near_vendor():
 						player.sell(i)
 					else:
 						player.discard(i))
@@ -763,6 +850,7 @@ func _rebuild() -> void:
 
 	_tanner_rebuild()
 	_crafter_rebuild()
+	_mail_rebuild()
 
 	_gamble_title.text = "%s <Gambler>" % player.gambler_name if player.gambler_name != "" else "Gambler"
 	for c in _gamble_list.get_children():
@@ -790,7 +878,7 @@ func _rebuild() -> void:
 			label += "  (%d left)" % int(ps[0]) if not sold_out else "  (sold out, more in %d min)" % ceili(float(ps[1]) / 60.0)
 		var b := _item_button(it, 260, label)
 		if _comparable(it):
-			var cur: Dictionary = player.equipped.get(it.slot, {})
+			var cur := _instead(it)
 			b.tooltip_text += "\n\nInstead of %s: %s" % [cur.name if not cur.is_empty() else "nothing", Items.compare(it, cur)]
 		if sold_out:
 			b.add_theme_color_override("font_color", Color(0.5, 0.47, 0.44))
@@ -803,12 +891,25 @@ func _rebuild() -> void:
 		_shop_list.add_child(b)
 
 
+## What `it` would take the place of: the piece in its slot; for a two-handed weapon what is in
+## both hands, as one item ({name, stats}).
+func _instead(it: Dictionary) -> Dictionary:
+	var cur: Dictionary = player.equipped.get(it.slot, {})
+	var off: Dictionary = player.equipped.get("off", {})
+	if off.is_empty() or Items.slot_name(it) != "Two-handed":
+		return cur
+	return {"name": "%s and %s" % [cur.name, off.name] if not cur.is_empty() else String(off.name),
+		"stats": Items.totals({"main": cur, "off": off})}
+
+
 ## Worn instead of what is in its slot: how the damage the gear cuts (the character sheet's
 ## line) changes, when its Defense or Resistance differs ("" otherwise).
 func _cut_change(it: Dictionary) -> String:
 	var s := player.stats
 	var eq: Dictionary = player.equipped.duplicate()
 	eq[it.slot] = it
+	if Items.slot_name(it) == "Two-handed":
+		eq.erase("off")
 	var g := Items.totals(eq)
 	var out := []
 	for k in [["defense", "physical"], ["resistance", "spells"]]:

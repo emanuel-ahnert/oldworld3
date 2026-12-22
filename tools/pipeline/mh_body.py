@@ -1,12 +1,16 @@
 """Test: a MakeHuman body (MPFB 2, the Blender extension; its base mesh is CC0) on our skeleton.
 
-blender -b --python tools/pipeline/mh_body.py -- <out_dir> <male|female> [height_m]
+blender -b --python tools/pipeline/mh_body.py -- <out_dir> <male|female|boy|girl> [height_m]
 
 MPFB makes the body from its base mesh and macro targets (gender, age, muscle, weight,
 proportions); its helper geometry (the joint cubes, the tights and skirt helpers) is cut off. The
 mesh keeps MakeHuman's topology and UVs (body.py would voxel-remesh it). Then the same as
 body.py: joints found by slicing (skeleton.find_joints), our skeleton, automatic weights, our
 clips, previews. Skin: a flat skin tone for now (no MakeHuman skin assets).
+
+boy, girl: the towns' children, about nine: a child's proportions, not a small grown-up's. They are
+always dressed, so their body.glb has only the head, the neck and the hands: the rest is cut away
+before anything is written. Their skin is the grown woman's texture (the same UVs; no beard shadow).
 
 Writes <out_dir>/body.glb, joints.json and preview renders like body.py.
 """
@@ -29,7 +33,9 @@ from bl_ext.blender_org.mpfb.services.humanservice import HumanService  # noqa: 
 a = common.args()
 OUT = Path(a[0])
 SEX = a[1] if len(a) > 1 else "male"
-HEIGHT = float(a[2]) if len(a) > 2 else (1.85 if SEX == "male" else 1.72)
+CHILD = SEX in ("boy", "girl")
+HEIGHT = float(a[2]) if len(a) > 2 else {"male": 1.85, "female": 1.72, "boy": 1.30, "girl": 1.26}[SEX]
+SEX = {"boy": "male", "girl": "female"}.get(SEX, SEX)
 OUT.mkdir(parents=True, exist_ok=True)
 
 # A fit adventurer: idealised proportions, some muscle, average weight.
@@ -38,6 +44,8 @@ MACRO = {
     "weight": 0.5, "proportions": 0.9, "height": 0.6, "cupsize": 0.5, "firmness": 0.6,
     "race": {"asian": 0.25, "caucasian": 0.75, "african": 0.0},
 }
+if CHILD:
+    MACRO.update({"age": 0.17, "muscle": 0.5, "proportions": 0.5, "height": 0.5})
 SKIN = (0.7, 0.5, 0.38) if SEX == "male" else (0.75, 0.55, 0.43)
 
 for o in list(bpy.data.objects):
@@ -50,7 +58,7 @@ LIPS_THIN = {"mouth-upperlip-volume-decr": 0.7, "mouth-lowerlip-volume-decr": 0.
              "mouth-lowerlip-height-decr": 0.3} if SEX == "male" else \
             {"mouth-upperlip-volume-decr": 0.4, "mouth-lowerlip-volume-decr": 0.45, "mouth-upperlip-height-decr": 0.2,
              "mouth-lowerlip-height-decr": 0.15}
-for tname, w in LIPS_THIN.items():
+for tname, w in ({} if CHILD else LIPS_THIN).items():
     TargetService.load_target(human, TargetService.target_full_path(tname), weight=w)
 # MPFB's game-engine rig with its hand-painted weights (bone heat tore the skin between the
 # thighs); posed with the arms down to our body's rest angle (MakeHuman stands at 44 degrees,
@@ -294,7 +302,12 @@ def tex_material(name, im, rough=0.75, spec=0.4):
 # Materials: 0 skin (painted), 1 the eyes (their own little texture, projected from the front).
 body.data.materials.clear()
 SIZE = 2048
-skin_img = to_image("body_color", raster(body, SIZE, skin_color, EYE_SET))
+if CHILD:
+    skin_img = bpy.data.images.load(str(Path(__file__).resolve().parents[2] / "game/assets/characters/mh/female/body_body_color.png"))
+    skin_img.name = "body_color"
+    skin_img.pack()
+else:
+    skin_img = to_image("body_color", raster(body, SIZE, skin_color, EYE_SET))
 body.data.materials.append(tex_material("skin", skin_img, 0.7))
 if EYES:
     n = 256
@@ -477,7 +490,7 @@ _kd = KDTree(len(_skull))
 for k_, i_ in enumerate(_skull):
     _kd.insert(Vector(tuple(V[i_])), k_)
 _kd.balance()
-EARS = {i_ for i_ in FLAGS["ears"] if _kd.find(Vector(tuple(V[i_])))[2] > 0.015}
+EARS = {i_ for i_ in FLAGS["ears"] if _kd.find(Vector(tuple(V[i_])))[2] > (0.008 if CHILD else 0.015)}
 print("STEALTH MASK ears %d of %d, mouth %d vertices" % (len(EARS), len(FLAGS["ears"]), len(MOUTH)))
 # COLOR.b = 1: the torso's skin, always under a top (shirt, robe, armour) when one is worn:
 # not drawn then (shaders/mh_skin: covered). It clipped through at the waist, and between a robe
@@ -491,7 +504,29 @@ _mask = body.data.color_attributes.new("Stealth", "FLOAT_COLOR", "POINT")
 for i_ in range(len(V)):
     _mask.data[i_].color = (1.0 if (i_ in EARS or i_ in MOUTH) else 0.0, 0.0, 1.0 if i_ in TORSO_SKIN else 0.0, 1.0)
 body.data.color_attributes.active_color = _mask
-common.export_glb([rig, body], OUT / "body.glb", animations=True)
+if CHILD:
+    # Only what shows out of the clothes: the head, the neck, the hands and a little up the sleeve.
+    shown = body.copy()
+    shown.data = body.data.copy()
+    bpy.context.scene.collection.objects.link(shown)
+    keep_ = set()
+    for v_ in body.data.vertices:
+        d_, c_ = dominant(v_), V[v_.index]
+        if d_ in ("Head", "Neck", "LeftHand", "RightHand") or v_.index in EYE_SET or c_[2] > _neck_z - 0.035 and abs(c_[0]) < 0.075:
+            keep_.add(v_.index)
+        elif d_ in ("LeftLowerArm", "RightLowerArm") and np.linalg.norm(c_ - np.array(J[d_[:-8] + "Hand"])) < 0.055:
+            keep_.add(v_.index)
+    bm = bmesh.new()
+    bm.from_mesh(shown.data)
+    bmesh.ops.delete(bm, geom=[v_ for v_ in bm.verts if v_.index not in keep_], context="VERTS")
+    bm.to_mesh(shown.data)
+    bm.free()
+    body.name, shown.name = "Whole", "Body"
+    common.export_glb([rig, shown], OUT / "body.glb", animations=True)
+    bpy.data.objects.remove(shown)
+    body.name = "Body"
+else:
+    common.export_glb([rig, body], OUT / "body.glb", animations=True)
 body.data.color_attributes.remove(_mask)            # (the gear copied from the body: their own colours)
 
 
@@ -1642,26 +1677,7 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     # Hunter: a hood with a short point and a mantle to the shoulders.
     hood("hunter_head", 0.16, WIDE_FACE, 0.024, plus(volume(0.04, 0.04), brim(0.03), peak(0.03, 0.05)))
 
-    # Druid: a deep monk's cowl, a wreath of leaves round it at the brow.
-    hood("druid_head", 0.16, ("face", EYE_Y + 0.035, EYE_Z + 0.035, CHIN_Z - 0.01, 0.062), 0.026,
-         plus(volume(0.045, 0.045), brim(0.045), peak(0.03)))
-    leaves_v, leaves_f = [], []
-    zw = EYE_Z + 0.055
-    for j in range(34):
-        a = 2 * math.pi * j / 34
-        c = np.array(ring(zw + 0.006 * math.sin(3 * a), rx3 + 0.034, rf3 + 0.06, rb3 + 0.05, n=34)[j])
-        out_ = np.array((c[0], c[1] - HCY, 0.0))
-        out_ /= np.linalg.norm(out_)
-        tang = np.array((-out_[1], out_[0], 0.0))
-        tilt = 0.6 if j % 2 else -0.6
-        up = np.array((0.0, 0.0, 1.0)) * math.cos(tilt) + tang * math.sin(tilt)
-        along = np.cross(up, out_)
-        o = len(leaves_v)
-        L, W = 0.042, 0.015
-        leaves_v += [tuple(c - along * L * 0.5 + out_ * 0.002), tuple(c + up * W + out_ * 0.006), tuple(c + along * L * 0.5 + out_ * 0.004),
-                     tuple(c - up * W + out_ * 0.006)]
-        leaves_f += [(o, o + 1, o + 2, o + 3)]
-    export_piece(G + "druid_leaves", mesh_obj(G + "druid_leaves", leaves_v, leaves_f, lambda co: (co.x * 8, co.z * 8), rigid="Head"))
+    # (Druid: the antlered wreath, tools/pipeline/mh_antlers.py. Shaman: mh_headdress.py.)
 
     # Paladin: a round helm with a crest from brow to nape and a T-shaped visor; a white capelet
     # over the shoulders (outside the pauldrons).
@@ -1775,7 +1791,8 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
           [plane((0.0, EYE_Y, EYE_Z + 0.055), (0, -0.35, -1.0))], 0.02, volume(0.02, 0.0), join=cap_bag)
 
 # (Hair and beards: mh_hair.py, from the finished body.glb.)
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "body.blend"))
+if not CHILD:
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "body.blend"))
 tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 report = {"sex": SEX, "height": HEIGHT, "tris": tris, "verts": len(body.data.vertices), "unweighted_verts": unweighted,
           "info": info, "joints": {k: [round(c, 4) for c in v] for k, v in J.items()}}

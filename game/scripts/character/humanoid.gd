@@ -181,7 +181,7 @@ const SKIN_TEX := preload("res://assets/characters/mh/skin_detail.png")
 const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
 	# The class headgear (Player.CLASS_HEAD_LOOKS): helms as plate, the rest cloth and leather.
 	"gear/paladin_head": 4, "gear/priest_trim": 4, "gear/rogue_head": 1, "gear/warlock_horns": 1, "gear/shaman_band": 1,
-	"gear/shaman_feathers": 6, "gear/shaman_brow": 7, "hair_ties": 1,
+	"gear/druid_wreath": 1, "gear/druid_antlers": 1, "gear/shaman_feathers": 6, "gear/shaman_brow": 7, "hair_ties": 1,
 	# The shaman's own gear (tools/pipeline/mh_tribal.py): buckskin, beadwork, bone, a cloth.
 	"gear/shaman_shirt": 8, "gear/shaman_leggings": 8, "gear/shaman_leg_fringe": 8, "gear/shaman_gauntlets": 8, "gear/shaman_moccasins": 8,
 	"gear/shaman_shirt_beads": 7, "gear/shaman_belt": 7, "gear/shaman_leg_beads": 7, "gear/shaman_cuffs": 7, "gear/shaman_moccasin_beads": 7,
@@ -1184,6 +1184,12 @@ func set_smoke(on: bool) -> void:
 		add_child(_smoke)
 		_smoke.build(_skel)
 	_smoke.set_on(on)
+
+
+## The smoke gone at once (Main._warm_up).
+func end_smoke() -> void:
+	if _smoke:
+		_smoke.clear()
 
 
 func set_fade(f: float) -> void:

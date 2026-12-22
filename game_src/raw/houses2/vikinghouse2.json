@@ -1,0 +1,15 @@
+{
+  "job": "f94fc10f15",
+  "files": [
+    "houses2/vikinghouse2.glb",
+    "houses2/vikinghouse2.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 200.7,
+    "preview": 2.3,
+    "export-glb": 12.8,
+    "total": 215.8
+  },
+  "server_dir": "2026-12-22/203824-f94fc10f15-vikinghouse2"
+}

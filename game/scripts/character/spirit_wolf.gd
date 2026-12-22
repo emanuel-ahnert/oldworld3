@@ -116,11 +116,13 @@ func show_wolf(on: bool) -> void:
 		anim.reset()
 
 
-## Every frame while it shows: faced where the hero runs (his model's yaw), its gait by speed.
-func run(yaw: float, speed: float, dt: float) -> void:
+## Every frame while it shows: faced where the hero runs (his model's yaw), its gait by speed;
+## in the air no steps, it flies stretched out, the forelegs in front.
+func run(yaw: float, speed: float, dt: float, airborne := false) -> void:
 	rotation.y = PI + yaw
 	if anim:
-		anim.move(speed)
+		if not (airborne and anim.leap()):
+			anim.move(speed)
 		anim.tick(dt, global_position)
 
 

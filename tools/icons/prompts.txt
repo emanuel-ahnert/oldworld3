@@ -53,6 +53,10 @@ judgment_hammer | a giant hammer of golden light falling from the sky, golden or
 devotion | a glowing golden aura ring with a blazing sun symbol, royal purple background
 healing_light | a warm beam of golden healing light with sparkles, soft gold background
 divine_shield | a glowing golden dome of holy light over the ground, bright yellow background
+seal_of_wisdom | an open ancient spell book with glowing bright blue water-like magic rising from its pages, violet background
+holy_light | a glowing white and gold heart with small feathered wings of light, sky blue background
+retribution_aura | a ring of sharp golden light spikes bursting outward around a red-hot glowing sword, dark crimson background
+holy_strength | a clenched steel gauntlet fist wrapped in white-gold holy flames, deep green background
 # --- Warlock
 hex_bolt | a swirling ball of green and purple shadow magic with a dark skull shape inside, black-purple background
 siphon_life | a red glowing heart with streams of red life energy being pulled out of it into dark smoke, dark crimson background
@@ -198,3 +202,5 @@ rain_dance | one big dark grey storm cloud with large blue raindrops pouring dow
 stormstrike | a stone axe and a spiked mace crossed and striking together, crackling bright blue lightning bursting from where they meet, dark storm blue background
 water_shield | three glowing globes of clear blue water circling in a ring, splashing water trails between them, deep blue background
 lightning_shield | three crackling balls of white-blue lightning circling in a ring, electric arcs jumping between them, dark violet background
+ancestral_recall | a glowing translucent blue spirit eagle with wide spread wings flying down toward a small tipi tent with a warm campfire under a starry night sky, swirling pale blue spirit wind, deep blue background
+slow_fall | a hooded rogue in black leather falling slowly feet first through the air, his cloak spread wide above him like a parachute, white wind swirls rising beside him, a stone tower edge high above, deep blue night background

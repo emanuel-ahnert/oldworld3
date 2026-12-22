@@ -38,19 +38,23 @@
 legs and main hand, 0.8 head, 0.6 hands, feet and off hand, 0.45 neck and ring. Commons put the
 whole budget into the base stat; better items put 45% into the suffix stats. A full set of
 greens at the hero's level adds about a third to Attack and Defense. Required level =
-ItemLevel − 2.
+ItemLevel − 5 (`Items.required_level`), or its enchantment's level − 5 where that is higher; an
+orb is used from its level − 5 on. So a low hero can't be sent overpowered things by mail.
 
 - **Armor** gives Defense and Resistance by type: cloth 0.5/1.0, leather 0.8/0.6,
   mail 0.95/0.45, plate 1.15/0.3 per budget point. A class wears its own armor type or lighter
   (warrior/paladin plate, hunter mail, rogue/druid/shaman leather, mage/warlock/priest cloth).
 - **Weapons** carry **Damage** (always): 8 × (1 + 0.1 × (item level − 1)) × the rarity's factor,
-  two-handed weapons ×1.3. It multiplies the hero's physical hits (mechanics.md, 4): the weapon
+  two-handed weapons (staffs too) ×1.3. It multiplies the hero's physical hits (mechanics.md, 4): the weapon
   is the biggest damage piece. Physical weapons carry no Attack any more (suffixes still add
   stats); casters' staves, maces and daggers also put 2.2× their budget into Magic plus some
   Mana. Kinds per class as in Oldworld2 (sword, axe, mace, dagger, staff, bow) and the
   two-handed **greatsword** (warrior, paladin, hunter), **greataxe** and **maul**
-  (warrior, paladin): 30% more damage, no off hand (equipping one puts the off-hand
-  item in the bag, and the other way round). **Off hands:** shield (Defense; warrior, paladin,
+  (warrior, paladin): 30% more damage, no off hand. The **staff** (mage, warlock, priest only) is
+  two-handed as well: on top of its own stats it has those of an orb of its level and rarity,
+  suffix included, so it is worth a dagger or mace and an orb together (`Items.grow_staff` brings
+  staffs from older saves up). Equipping a two-handed weapon puts the off-hand
+  item in the bag, and the other way round. **Off hands:** shield (Defense; warrior, paladin,
   shaman), orb (Magic; casters), and the off-hand weapons (Damage and Attack: dual wield; `Items.OFF_WEAPONS`), one for each one-handed type: Parrying Dagger and Short Sword (rogue, warrior, hunter), Hand Axe (warrior, hunter, shaman), Cudgel (warrior, shaman). Main-hand weapons go in the main hand only.
 - **Jewelry** (neck, ring): one random stat.
 - **Suffixes:** of the Bear (Attack, Health), Owl (Magic, Mana), Fox (Crit, Attack), Turtle
@@ -195,7 +199,17 @@ The weapon stays, unenchanted; the orb has the weapon's item level.
 - Price (`Items.extract_cost`): 150 × the weapon's item level, never less than twice the orb's
   sell price (60 × item level), so drawing out an orb to sell it never pays.
 
-## 6. Later
+## 6. Mail
+
+- The **mailbox** (`Mailbox`) stands by every town's notice board. Beside it the bags window (B)
+  shows the player's other characters and the hero's own mail. Pick a character, then right-click
+  an item in the bags to send it; click a letter to take it out.
+- Each character has **5 places** for incoming mail (`Mail.SLOTS`); a full mailbox takes no more.
+  Anything but quest items can be sent, a stack of potions whole; free and at once.
+- Its brass flag is up while mail waits, and coming into a town says so.
+- Kept in `user://save/mail.json`, by class like the saves.
+
+## 7. Later
 
 Visible armor, more slots (shoulders, back, wrist, waist, trinkets, ranged/relic), food,
 cures, named rare and epic items, item comparison in the tooltip.

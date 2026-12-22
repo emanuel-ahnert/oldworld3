@@ -8,7 +8,7 @@ extends RefCounted
 ## the legs keep their gait instead of the creature sliding along in an attack pose.
 
 const BLEND := 0.2
-const LOOPS := ["idle", "walk", "run"]
+const LOOPS := ["idle", "walk", "run", "leap"]
 const SHOTS := ["attack", "hit"]
 const EXTRA_ATTACKS := ["attack2", "attack3", "stomp", "breath", "breath_low"]   ## other attacks a model may have (the bear's): one
                                                         ## "attack*" picked each time; "stomp" only asked for by name (the cyclops's Thunder Clap)
@@ -78,6 +78,8 @@ func _build_tree(scene: Node) -> void:
 	var states := ["idle", "walk", "run", "death"]
 	if player.has_animation("death2"):
 		states.append("death2")
+	if player.has_animation("leap"):
+		states.append("leap")
 	for i in states.size():
 		_loco.add_input(states[i])
 		var a := AnimationNodeAnimation.new()
@@ -214,6 +216,15 @@ func move(speed: float) -> void:
 			tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	_set_state(st)
 	tree.set("parameters/speed/scale", rate)
+
+
+## In the air (a jump, a fall): the leap held, no steps; true if the model has one.
+func leap() -> bool:
+	if dead or tree == null or not player.has_animation("leap"):
+		return false
+	_set_state("leap", 0.14)
+	tree.set("parameters/speed/scale", 1.0)
+	return true
 
 
 ## A one-shot ("attack", "hit"); a hit does not cut off an attack.

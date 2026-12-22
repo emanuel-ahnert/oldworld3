@@ -771,6 +771,34 @@ def sfx():
     # (the punch in the low mids, where small speakers still carry it: the boom alone is too deep)
     body = fft_filter(tr.uniform(-1, 1, n), low=900, high=180) * np.exp(-t / 0.18) * np.clip(t / 0.004, 0, 1)
     S["thunder_clap"] = reverb(mix((0, crack * 1.0), (0, zaps), (0, boom * 0.7), (0, body * 1.1), (0.02, wave * 0.8), (0, rumble * 1.0)), 1.6, 0.25, seed=43)
+    # Stormstrike (shaman): the Thunder Clap's smaller brother, made to be heard often: the same
+    # split-air crack and body blow, higher and tighter, more crackle after it, a short rumble.
+    sr_ = np.random.default_rng(277)
+    dur = 0.95
+    n = int(dur * SR)
+    t = t_of(dur)
+    crack = fft_filter(sr_.uniform(-1, 1, n), low=10000, high=600) * np.exp(-t / 0.028)
+    zaps = np.zeros(n)
+    for k in range(20):
+        at = 0.003 + sr_.uniform(0, 0.34) * (k / 20) ** 0.8
+        m = int(sr_.uniform(0.003, 0.011) * SR)
+        place(zaps, at, fft_filter(sr_.uniform(-1, 1, m), high=2800) * np.exp(-np.arange(m) / SR / 0.003), 0.7 * (1 - k / 24))
+    body = fft_filter(sr_.uniform(-1, 1, n), low=1100, high=200) * np.exp(-t / 0.12) * np.clip(t / 0.003, 0, 1)
+    wave_n = int(0.35 * SR)
+    wave = sweep_filter(noise(0.35, sr_), np.linspace(4200, 600, wave_n // 1024 + 1)) * env(wave_n, 0.01, 0.1, 0.35, 0.2)
+    rumble = fft_filter(sr_.uniform(-1, 1, n), low=200, high=35) * np.exp(-t / 0.25) * np.clip(t / 0.03, 0, 1)
+    S["stormstrike"] = reverb(mix((0, crack), (0, zaps), (0, thump(140, 38, dur, 0.18) * 0.6), (0, body), (0.01, wave * 0.6), (0, rumble * 0.7)), 0.9, 0.18, seed=47)
+    # A house door (Farmhouse): the hinge's dry creak, then the boards' knock against the frame.
+    dr = np.random.default_rng(61)
+    dur = 0.6
+    n = int(dur * SR)
+    t = t_of(dur)
+    f = 210 + 90 * np.sin(np.pi * np.clip(t / 0.3, 0, 1)) + 12 * np.sin(2 * np.pi * 17 * t)
+    creak = np.sign(np.sin(phase(f, n))) * (0.5 + 0.5 * dr.uniform(0, 1, n))
+    creak = fft_filter(creak, low=2600, high=500) * np.sin(np.pi * np.clip(t / 0.3, 0, 1)) ** 1.5 * 0.22
+    knock = (thump(120, 60, 0.25, 0.05) * 0.9)
+    clack = fft_filter(noise(0.08, dr), low=2200, high=300) * np.exp(-t_of(0.08) / 0.015) * 0.6
+    S["door"] = reverb(mix((0, creak), (0.31, knock), (0.31, clack), (0.36, clack * 0.35)), 0.4, 0.12, seed=61)
     # Mind Flay (priest), one pulse of the channel a second (they run into each other): soft dark
     # air drawn past the target, no pitch at all. (Before it: a whispering drone, a hum on a
     # fifth with a lash and a calm hum chord: too eerie, too spooky, and a core ability is heard

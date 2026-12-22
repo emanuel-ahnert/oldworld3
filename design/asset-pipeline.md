@@ -285,6 +285,17 @@ and re-bakes all of them.
 - Prompts that fail: groups of things (a bat swarm) touch the image border; ask for one object.
   "No pot" in a prompt still gives a mound of soil; cut it off.
 
+- **Road shrines (2026-12-22):** one generated model per land (`game_src/batch32.sh`, raw files in
+  `game_src/raw/shrines`). Two needed repair by `tools/pipeline/shrine_fix.py`: the desert's stray fifth
+  column became a brass oil lamp, the Mediterranean's bowl an amphora.
+- **Farmhouses (2026-12-22):** built from shapes (`tools/pipeline/farmhouse.py`, all five with
+  `tools/build_farmhouses.sh`), because the farmers must fit through the door: a generated house has
+  no doorway, only a painted one. Generated are just its textures.
+- **Children (2026-12-22):** MakeHuman bodies like the townsfolk's (`mh_body.py <out> boy|girl`), with
+  clothes and hair of their own; `tools/build_children.sh`.
+- **The druid's antlered wreath (2026-12-22):** `tools/pipeline/mh_antlers.py`, laid round the outline of
+  the head and his hair together (his cowl before stood out round the head like a mushroom).
+
 ### 6.6 Animations (2026-11-13)
 
 - All humanoids share the base body's skeleton and clips (idle, walk, run, jump, attacks, hit,

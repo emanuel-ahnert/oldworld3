@@ -1,11 +1,12 @@
 class_name Totem
 extends Node3D
-## A shaman's totem. Each is a passive of its own (AbilityText.PASSIVES); every slotted one rises
+## A shaman's totem (AbilityText.TOTEMS). There is a slot for each school (SCHOOLS); every slotted one rises
 ## from the ground by itself when a fight starts, at a random spot within SPOT m of him
 ## (Player._totem_process), and stays until the fight ends; destroyed, it rises again BACK s later (it has HP_SHARE
 ## of his health; an enemy near it, or struck by its fire, may turn on it: Enemy.guard_foe).
-## Only one of each school (earth, air, fire, water) can be slotted, and so stand, at a time.
+## So at most four stand at a time, one of each school.
 
+const SCHOOLS := ["earth", "air", "fire", "water"]     ## the totem slots, in this order
 const HP_SHARE := 0.1              ## of the shaman's max health
 const BACK := 5.0                  ## s after it was destroyed it rises again (while the fight lasts)
 const SPOT := 5.0                  ## m from him at most
@@ -44,9 +45,13 @@ var _bind_at := 0.0
 var _model: Node3D
 
 
-## The school of a passive ("" not a totem).
-static func school(passive: String) -> String:
-	return String(KINDS[passive].school) if KINDS.has(passive) else ""
+## The school of a totem ("" not one), and the slot that is its school's (-1).
+static func school(totem: String) -> String:
+	return String(KINDS[totem].school) if KINDS.has(totem) else ""
+
+
+static func slot_of(totem: String) -> int:
+	return SCHOOLS.find(school(totem))
 
 
 static func place(p: Player, p_kind: String, at: Vector3) -> Totem:

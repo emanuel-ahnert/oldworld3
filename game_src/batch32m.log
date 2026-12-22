@@ -1,0 +1,9 @@
+ok model vikinghouse2
+FAIL model grassland
+FAIL model north
+ok model desert
+ok model ancient
+ok model mediterranean
+ok model unholy
+ok model undead
+BATCH32 MODELS DONE

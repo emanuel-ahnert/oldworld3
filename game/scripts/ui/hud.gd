@@ -119,6 +119,7 @@ func _ready() -> void:
 	_dock_frames()
 	_build_camp()
 	_build_potion()
+	_build_log()
 	_msg = _label(Vector2(0, 0), 26)
 	_msg.anchor_left = 0.5
 	_msg.anchor_right = 0.5
@@ -264,6 +265,36 @@ func _build_camp() -> void:
 	var key := _label(Vector2(4, 1), 13, _camp)
 	key.text = "C"
 	Tip.attach(_camp, func(): return "Camp Fire (C)\nRest by a fire: health, mana and energy come back fast. Moving, an ability or a hit ends it; a hit on a hero sitting by the fire is always critical.\nCooldown %d s." % int(Player.CAMP_COOLDOWN))
+
+
+## The message log in the bottom left corner: from the screen's edge to the camp fire's button,
+## from the bottom to the unit frames' upper edge. On narrow screens the two buttons move toward
+## the hero's frame (up to it) so that the log gets LOG_MIN_W.
+const LOG_MIN_W := 300.0
+var message_log: MessageLog
+
+
+func _build_log() -> void:
+	message_log = MessageLog.new()
+	message_log.anchor_top = 1.0
+	message_log.anchor_bottom = 1.0
+	message_log.offset_top = BAR_TOP
+	message_log.offset_bottom = 0
+	add_child(message_log)
+	get_viewport().size_changed.connect(_place_log)
+	_place_log()
+
+
+func _place_log() -> void:
+	var w := get_viewport().get_visible_rect().size.x
+	var buttons := 60.0 + 8.0 + 60.0
+	var by_hero := w * 0.5 - BAR_HALF - FRAME_GAP - FRAME_W - FRAME_GAP - buttons
+	var x := maxf(w * 0.25 + BUTTONS_X, minf(LOG_MIN_W + 8.0, by_hero))
+	for b: Array in [[_camp, 0.0], [_potion, 68.0]]:
+		(b[0] as Control).offset_left = x + float(b[1]) - w * 0.25
+		(b[0] as Control).offset_right = x + float(b[1]) + 60.0 - w * 0.25
+	message_log.offset_left = 0
+	message_log.offset_right = maxf(x - 8.0, 0.0)
 
 
 ## The healing potion's button beside the camp fire's: its icon, the cooldown's sweep and
@@ -644,6 +675,7 @@ var _zone_box: Control
 
 
 func show_zone(name: String, subtitle: String) -> void:
+	message_log.add(name if subtitle == "" else "%s, %s" % [name, subtitle], MessageLog.PLACE)
 	if is_instance_valid(_zone_box):
 		_zone_box.queue_free()            # one at a time (into a dungeon right after a zone's)
 	var box := VBoxContainer.new()
@@ -672,6 +704,9 @@ func show_zone(name: String, subtitle: String) -> void:
 ## Level up: "Level N" in large letters and below it what was learned; the new abilities'
 ## slots glow on the bar for a while.
 func show_level(level: int, learned: Array) -> void:
+	message_log.add("Level %d" % level, MessageLog.LEVEL)
+	for line: String in learned:
+		message_log.add(line, MessageLog.LEVEL)
 	_banner("Level %d" % level, learned, Color(1, 0.85, 0.25), Color(0.75, 0.95, 1.0))
 	for ab in player.abilities():
 		if int(ab.level) == level:
@@ -682,6 +717,9 @@ func show_level(level: int, learned: Array) -> void:
 func show_death(lines: Array) -> void:
 	var by := player.slain_by if player else ""
 	var title := ("You have been slain by %s" % by) if by != "" else ("You fell to your death" if player and player.died_falling else "You died")
+	message_log.add(title, MessageLog.DEATH)
+	for line: String in lines:
+		message_log.add(line, MessageLog.DEATH)
 	_banner(title, lines, Color(0.95, 0.25, 0.2), Color(1.0, 0.85, 0.75))
 
 
@@ -716,6 +754,10 @@ var _loot_log: LootLog
 
 
 func show_loot(text: String, color: Color, money: int) -> void:
+	if text != "":
+		message_log.add("Loot: " + text, color)
+	if money > 0:
+		message_log.add("Loot: " + Items.money_text(money), MessageLog.MONEY)
 	if _loot_log == null:
 		_loot_log = LootLog.new()
 		_loot_log.anchor_left = 0.5
@@ -741,7 +783,8 @@ const LOOT_Y := 20.0            ## px under the screen's middle: its top, about 
 const LOOT_GAP := 46.0          ## px kept free over the action bars (the stamina and cast bars)
 
 
-func show_message(text: String, seconds := 2.5) -> void:
+func show_message(text: String, seconds := 2.5, color := MessageLog.TOLD) -> void:
+	message_log.add(text, color)
 	_msg.text = text
 	_msg_until = Combatant.now() + seconds
 
@@ -808,15 +851,15 @@ func _process(_dt: float) -> void:
 		_quests.fit_content = true
 		_quests.scroll_active = false
 		_quests.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_quests.add_theme_font_size_override("normal_font_size", 15)
+		_quests.add_theme_font_size_override("normal_font_size", 18)
 		_quests.add_theme_color_override("default_color", Color(1, 1, 1))
-		Game.text_outline(_quests, 15)
+		Game.text_outline(_quests, 18)
 		add_child(_quests)
 		_quests.anchor_left = 1.0
 		_quests.anchor_right = 1.0
 		_quests.offset_left = -Minimap.SIZE_PX - 16
 		_quests.offset_right = -16
-		_quests.offset_top = Minimap.SIZE_PX + 44
+		_quests.offset_top = Minimap.SIZE_PX + 46
 		_quests.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		player.quests_changed.connect(_update_quests)
 		player.level_banner.connect(show_level)

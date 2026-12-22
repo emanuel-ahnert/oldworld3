@@ -285,10 +285,12 @@ func prepare() -> void:
 ## The top of the creature's model (its meshes, in the visual's own space, the visual's own
 ## offset left out): how tall it is.
 ## Long four-legged creatures (wolves, boars, bears, spiders...) lean with the slope under them,
-## nose up the hill: level, their front or hind legs hung in the air on a hillside. Only those
+## along the body and sideways: level, the legs on one side hung in the air on a hillside. Only those
 ## longer than tall (humanoids and tall things stand upright); flyers and serpents have their own.
-## The ground taken at the nose and the tail, the lean eased in.
+## The ground taken at the nose and the tail and under both flanks, the lean eased in.
 var _body_len := -1.0        ## m along its facing, as scaled (0: not a leaner)
+var _body_wid := 0.0
+var _roll := 0.0             ## the sideways lean (_animate adds the sway of a sapped one)
 
 
 func _slope_pitch(dt: float) -> void:
@@ -298,6 +300,7 @@ func _slope_pitch(dt: float) -> void:
 			var bb := _visual_bounds()
 			if bb.size.z > bb.size.y * 1.15:
 				_body_len = bb.size.z * _model.scale.z
+				_body_wid = bb.size.x * _model.scale.x
 	if _body_len <= 0.0:
 		return
 	var fwd := -global_transform.basis.z
@@ -307,8 +310,21 @@ func _slope_pitch(dt: float) -> void:
 	var p := global_position
 	var hf := World.height_at(p.x + fwd.x * half, p.z + fwd.z * half)
 	var hb := World.height_at(p.x - fwd.x * half, p.z - fwd.z * half)
-	var want := clampf(atan2(hf - hb, half * 2.0), -0.6, 0.6)
-	_model.rotation.x = lerpf(_model.rotation.x, want, 1.0 - exp(-8.0 * dt))
+	var right := Vector3(-fwd.z, 0.0, fwd.x)
+	var side := maxf(_body_wid * 0.45, 0.35)          # (narrow ones: not every bump between the feet)
+	var hr := World.height_at(p.x + right.x * side, p.z + right.z * side)
+	var hl := World.height_at(p.x - right.x * side, p.z - right.z * side)
+	var n := Vector3((hl - hr) / (side * 2.0), 1.0, (hf - hb) / (half * 2.0)).normalized()
+	var want := World.tilt_to(n, 0.0)
+	var k := 1.0 - exp(-8.0 * dt)
+	_model.rotation.x = lerpf(_model.rotation.x, want.x, k)
+	_roll = lerpf(_roll, want.y, k)
+	# Set down on the ground: the round collision shape rides up on a slope (20 cm on a steep one).
+	# Not where something else carries it (a bridge, a floor over the terrain), nor in the air.
+	if Combatant.now() < _rising_until:
+		return                           # (climbing out of the ground)
+	var gap := (hf + hb + hr + hl) * 0.25 - p.y
+	_model.position.y = lerpf(_model.position.y, gap if is_on_floor() and absf(gap) < 0.35 else 0.0, k)
 
 
 ## The creature model's bounds in _model's space (unscaled by it).
@@ -446,7 +462,7 @@ static func _matte(n: Node, path: String) -> void:
 ## fear, stun) gets its own row above it with icons twice the size.
 const DEBUFF_MAX := 6
 const DEBUFF_SIZE := 0.27          ## m per icon
-const CC := ["polymorph", "fear", "stunned", "gouge", "sap"]
+const CC := ["polymorph", "fear", "gouge", "sap"]      ## (and what auras() marks "cc": a stun, with its ability's icon)
 var _debuff_row: Node3D            ## turned to the camera; holds the two rows
 var _row_small: Node3D
 var _row_cc: Node3D
@@ -459,7 +475,7 @@ func _show_debuffs() -> void:
 	var cc: Array = []
 	for a: Dictionary in stats.auras():
 		if a.debuff and Icons.get_icon(String(a.id)) != null:
-			(cc if String(a.id) in CC else small).append(a)
+			(cc if a.get("cc", false) or String(a.id) in CC else small).append(a)
 	if _row_small == null:
 		_row_small = Node3D.new()
 		_row_cc = Node3D.new()
@@ -1884,10 +1900,12 @@ func _raise_dead(sd: Dictionary = {}) -> void:
 
 ## Out of the ground: the model starts buried and climbs up over RISE_TIME s.
 const RISE_TIME := 1.1
+var _rising_until := 0.0
 func rise_from_ground() -> void:
 	if _model == null:
 		return
 	var y := _model.position.y
+	_rising_until = Combatant.now() + RISE_TIME
 	_model.position.y = y - 1.9
 	var tw := create_tween()
 	tw.tween_property(_model, "position:y", y, RISE_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -2108,6 +2126,7 @@ func _rush_impact(col: Object) -> void:
 	_rush_end()
 	var daze := RUSH_DAZE if pillar else 2.5
 	stats.stun_until = Combatant.now() + daze
+	stats.stun_name = "Stunned"
 	stats.add_buff("dazed", daze, {"defense": 0.6})
 	Audio.sfx("stone_crash", 2.0)
 	if pillar:
@@ -2586,9 +2605,9 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	if OS.get_cmdline_user_args().has("--dmg-log"):
 		print("DMG %d %s t=%.2f" % [amount, "white" if stats.last_hit_auto else "yellow", Combatant.now()])      # test
 	_last_hurt = Combatant.now()
-	if modifier == "Thorned" and source and source.body is Player and source.body.global_position.distance_to(global_position) < 4.0:
+	if modifier == "Thorned" and not stats.reflected and source and source.body is Player and source.body.global_position.distance_to(global_position) < 4.0:
 		# Thorns: 6% of melee damage goes back to the attacker.
-		source.take_damage(maxi(1, amount * 6 / 100), false, stats)
+		source.reflect(maxi(1, amount * 6 / 100), stats)
 	_flinch = 1.0
 	World.float_text(text_point(), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
 	if state == State.IDLE:
@@ -3292,6 +3311,11 @@ func _dead_process(t: float) -> void:
 		var k := clampf(since / 0.6, 0.0, 1.0)
 		rotation.x = want.x * k
 		rotation.z = want.y * k
+		if _canim and _body_len > 0.0:
+			# (the lean it had alive goes over into the body's: both together tilted it twice)
+			_model.rotation.x = lerpf(_model.rotation.x, 0.0, k)
+			_model.rotation.z = lerpf(_model.rotation.z, 0.0, k)
+			_roll = 0.0
 	var fl: float = data.get("float", 0.0)
 	if _visual is BatSwarm:
 		pass                                   # the bats fall one by one (BatSwarm)
@@ -3433,19 +3457,23 @@ func _respawn() -> void:
 		_canim.reset()
 
 
+var _sway := 0.0
+
+
 func _animate(dt: float, speed: float) -> void:
 	_lunge = maxf(0.0, _lunge - dt * 3.0)
 	_flinch = maxf(0.0, _flinch - dt * 5.0)
 	# Sapped: knocked senseless, swaying slowly from side to side (each in its own time), the
 	# arms hanging in the idle pose; upright again when it wears off.
 	var sapped := stats.buffs.has("sap") and not stats.dead
-	if sapped or absf(_model.rotation.z) > 0.002:
+	_slope_pitch(dt)
+	if sapped or absf(_sway) > 0.002 or absf(_model.rotation.z - _roll) > 0.0001:
 		var sway := sin(Combatant.now() * 1.7 + float(get_instance_id() % 97)) * 0.1 if sapped else 0.0
-		_model.rotation.z = lerpf(_model.rotation.z, sway, 1.0 - exp(-5.0 * dt))
+		_sway = lerpf(_sway, sway, 1.0 - exp(-5.0 * dt))
+		_model.rotation.z = _roll + _sway
 		if humanoid and sapped:
 			humanoid.anim.set_move("idle", 0.6)
 			return
-	_slope_pitch(dt)
 	if humanoid and _tail:
 		# The djinn glides: hovering and bobbing, the smoke swaying under him, no steps.
 		var tn := Combatant.now() + float(get_instance_id() % 13)

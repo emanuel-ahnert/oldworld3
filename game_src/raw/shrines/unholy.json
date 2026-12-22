@@ -1,0 +1,15 @@
+{
+  "job": "97723ce7ab",
+  "files": [
+    "shrines/unholy.glb",
+    "shrines/unholy.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 101.4,
+    "preview": 1.9,
+    "export-glb": 7.5,
+    "total": 110.8
+  },
+  "server_dir": "2026-12-22/205209-97723ce7ab-unholy"
+}

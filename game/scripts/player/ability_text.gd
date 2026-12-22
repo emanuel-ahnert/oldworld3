@@ -44,11 +44,14 @@ const TEXT := {
 	"mage:Mana Shield": "For 20 s half of the damage you take is soaked by your mana: what is soaked, as a share of your max health, costs half that share of your max mana (it ends early when the mana runs out). Damage from periodic effects (damage over time, ground effects) is halved first",
 	"mage:Polymorph": "Cast 1.5 s: turns the target into a sheep for 50 s. It wanders about, can't attack and heals 20% of its health a second; any damage turns it back (and it comes for you). One sheep at a time: a new Polymorph frees the last one",
 	"mage:Town Teleport": "Cast 10 s, no mana, not in combat: you vanish in a column of arcane light and come out at your last save spot (the inn of the last town you came into), out of a dungeon too. Being attacked while you cast it breaks it",
-	"paladin:Devotion": "Your Defense +25% for 60 s",
+	"paladin:Devotion Aura": "You take 15% less damage. Lasts until you choose another aura; only one aura at a time",
 	"paladin:Divine Shield": "You take no damage at all for 6 s",
 	"paladin:Healing Light": "Cast 2.0 s: heals 30% of your max health{hp:0.3}",
-	"paladin:Holy Seal": "For 30 s every melee hit of yours carries an extra Holy hit (power 20{phys:20:Holy})",
+	"paladin:Holy Seal": "For 30 s every melee hit of yours carries an extra Holy hit (power 20{phys:20:Holy}). Only one seal at a time: it replaces Seal of Wisdom",
+	"paladin:Holy Light": "Cast 2.0 s: heals 25% of your max health{hp:0.25}",
+	"paladin:Seal of Wisdom": "For 30 s you regain 5% of your max mana every 2 s, and 3% with every melee hit of yours. Only one seal at a time: it replaces Holy Seal",
 	"paladin:Judgment Hammer": "A hammer blow, Holy damage (power 30{phys:30:Holy}), that stuns the target for 2.5 s",
+	"paladin:Retribution Aura": "Your blows deal another 10% of their damage as Holy damage, and whoever hits you is struck back, Holy damage (power 10{spell:10:Holy}). Lasts until you choose another aura; only one aura at a time",
 	"paladin:Righteous Strike": "A melee strike, Holy damage (power 50{phys:50:Holy})",
 	"priest:Holy Burst": "Instant: holy light bursts out to 8 m around you, Holy damage (power 45{spell:45:Holy}) to every enemy in it",
 	"priest:Mind Blast": "Cast 1.5 s, 30 m: destroys the target's mind with a blast of dark power, Dark damage (power 135{spell:135:Dark:0.975}), and it is stunned for 2 s",
@@ -81,8 +84,9 @@ const TEXT := {
 	"shaman:Rain Dance": "Out of combat, no mana, no cooldown: you dance until you stop and call a dark cloud with rain over the land 40 m round you, restoring 10% of your max health{hp:0.1} and 20% of your max mana every second. Moving, pressing it again, Esc, a stun or a fight ends it",
 	"shaman:Stone Shock": "Instant, 25 m: Nature damage (power 25{spell:25:Nature}) and the target is silenced for 4 s: no special abilities, and casters can't shoot their bolts. It puts all shocks on cooldown for 12 s",
 	"shaman:Stormstrike": "Instant, melee: strike with your main-hand and off-hand weapons at once (the main hand only without an off-hand weapon)",
-	"shaman:Water Shield": "Instant: 3 globes of water circle you until they are spent. A hit taken uses one up and restores 3% of your max mana, at most once every 3 s. While the shield holds, your spells deal 15% more damage",
-	"shaman:Lightning Shield": "Instant: 3 orbs of lightning circle you until they are spent. Every hit taken uses one up: lightning strikes the attacker, Air damage (power 20{spell:20:Air}). While the shield holds, your melee hits have a 20% chance to strike the enemy with an orb too",
+	"shaman:Water Shield": "Instant: 3 globes of water circle you until they are spent. A hit taken uses one up and restores 5% of your max mana, at most once every 3 s. While the shield holds, you regain 2% of your max mana every 2 s and your spells deal 15% more damage. Only one shield at a time: it replaces Lightning Shield",
+	"shaman:Lightning Shield": "Instant: 3 orbs of lightning circle you until they are spent. Every hit taken uses one up: lightning strikes the attacker, Air damage (power 20{spell:20:Air}). While the shield holds, your melee hits have a 20% chance to strike the enemy with an orb too. Only one shield at a time: it replaces Water Shield",
+	"shaman:Ancestral Recall": "Cast 10 s, no mana, not in combat: the spirits of your ancestors call you home to your last save spot (the inn of the last town you came into), out of a dungeon too. Being attacked while you cast it breaks it",
 	"shaman:Storm Bolt": "Cast 1.6 s, 30 m, no mana: an Air bolt (power 45{spell:45:Air})",
 	"warlock:Curse of Weakness": "Instant, 30 m: the target's Attack −25% for 30 s. Only one of your curses can be on a target at a time: a new one replaces the other",
 	"warlock:Curse of Exhaustion": "Instant, 30 m: the target moves 50% slower for 8 s. Only one of your curses can be on a target at a time: a new one replaces the other",
@@ -108,7 +112,19 @@ const TEXT := {
 }
 
 ## What all the shaman's totems share (Totem).
-const TOTEM_NOTE := " It rises by itself near you when a fight starts and stands until the fight ends. It has 10% of your health{hp:0.1}; destroyed, it rises again after 5 s. Only one totem of each school (earth, air, fire, water) at a time."
+const TOTEM_NOTE := " It rises by itself near you when a fight starts and stands until the fight ends. It has 10% of your health{hp:0.1}; destroyed, it rises again after 5 s. Each school (earth, air, fire, water) has one totem slot."
+
+## The shaman's totems: [level, name, text], a kind of their own beside the passives, with a slot
+## for each school (Player.totem_loadout, Totem.SCHOOLS).
+const TOTEMS := [
+	[2, "Grace of Air Totem", "Air totem: your melee attacks are 25% faster while it stands." + TOTEM_NOTE],
+	[2, "Wrath of Air Totem", "Air totem: your spells deal 20% more damage while it stands." + TOTEM_NOTE],
+	[2, "Mana Spring Totem", "Water totem: gives you 2% of your max mana every 2 s." + TOTEM_NOTE],
+	[2, "Healing Stream Totem", "Water totem: heals you for 2% of your max health{hp:0.02} every 2 s." + TOTEM_NOTE],
+	[4, "Strength of Earth Totem", "Earth totem: your melee damage is 20% higher while it stands." + TOTEM_NOTE],
+	[4, "Earthbind Totem", "Earth totem: enemies within 20 m of it move 50% slower and attack 20% slower." + TOTEM_NOTE],
+	[6, "Flame Totem", "Fire totem: hurls a fire bolt at an enemy fighting you every 2 s (power 30{spell:30:Fire})." + TOTEM_NOTE],
+]
 
 ## class -> [[level, name, text]]
 const PASSIVES := {
@@ -117,13 +133,6 @@ const PASSIVES := {
 		[12, "Firestarter", "Every enemy a fire spell hits is set alight (Ignite's burn)."],
 		[14, "Arcane Domination", "All the damage you deal is 10% higher, and every killing blow lengthens Arcane Power by 5 s. In a fight, a 10% chance every second that a bolt of arcane lightning leaps from you into an enemy fighting you within 15 m: Arcane damage (power 60{spell:60:Arcane}), no mana."]],
 	"warlock": [[6, "Plaguebringer", "When an enemy dies with your Wither or Siphon Life on it, each spreads to up to 2 enemies near it, at full duration."], [10, "Dark Ward", "Every enemy that hits you in melee is cursed with Curse of Weakness: its Attack −25% for 30 s (not one that carries your Curse of Exhaustion: one curse at a time)."], [12, "Imp Swarm", "In combat an imp comes to your side every 5 s (at most 3 at a time, each for up to 20 s). It follows you and throws Hex Bolts at the enemies fighting you; they may turn on it, but bosses never do."], [14, "Apocalypse", "When a fight starts, Hellfire Rain comes down on the nearest enemy in it, with no cast and no mana (if Hellfire Rain is ready); as long as the fight lasts, each rain ending brings the next one down on the enemy nearest then."], [16, "Soulreaper", "Every killing blow gives back 5% of your health and +15% damage for 10 s. Your Shadow Bolt also puts Wither on its target."]],
-	"shaman": [[2, "Grace of Air Totem", "Air totem: your melee attacks are 25% faster while it stands." + TOTEM_NOTE],
-		[2, "Wrath of Air Totem", "Air totem: your spells deal 20% more damage while it stands." + TOTEM_NOTE],
-		[2, "Mana Spring Totem", "Water totem: gives you 2% of your max mana every 2 s." + TOTEM_NOTE],
-		[2, "Healing Stream Totem", "Water totem: heals you for 2% of your max health{hp:0.02} every 2 s." + TOTEM_NOTE],
-		[4, "Strength of Earth Totem", "Earth totem: your melee damage is 20% higher while it stands." + TOTEM_NOTE],
-		[4, "Earthbind Totem", "Earth totem: enemies within 20 m of it move 50% slower and attack 20% slower." + TOTEM_NOTE],
-		[6, "Flame Totem", "Fire totem: hurls a fire bolt at an enemy fighting you every 2 s (power 30{spell:30:Fire})." + TOTEM_NOTE]],
 	"rogue": [[2, "Combat Specialization", "When an enemy dodges your attack you gain 20 energy; a kill gives 40. Your auto-attacks are 15% faster."], [6, "Master of Subtlety", "In stealth you move at 120% speed instead of 70%, and Stealth has no cooldown. Sap costs no energy. Each killing blow takes 10 s off Vanish's cooldown. Breaking stealth gives +30% damage for 5 s."], [10, "Cheat Death", "Once every 2 minutes, a lethal hit leaves 10% health instead and removes all your debuffs (poisons, bleeds, curses, stuns, roots, slows); then you dodge every attack for 3 s."],
 		[8, "Prey on the Weak", "+5% critical hit chance for each level above the enemy, up to 100%."],
 		[12, "Killing Spree", "Killing an enemy fills your energy, gives back 5% of your health and gives you +50% speed and +30% damage for 5 s."],
@@ -153,7 +162,9 @@ const PERKS := {
 		[8, "Improved Blink", "Every attack that hits you has a 20% chance to make Blink ready again; out of combat Blink has no cooldown. After Blink the global cooldown is only 1 s."]],
 	"warlock": [[3, "Fel Stamina", "Your stamina is 20% greater: a full sprint lasts 20% longer. Sprinting with your stamina used up, you pay in health to keep going: 2% of your max health{hp:0.02} buys 5% stamina (never below 10% health)."], [4, "Demon Armor", "You heal 1% of your max health{hp:0.01} every 3 s, in combat or not."], [16, "Demonic Mastery", "Demonic wings grow from your back: you move 20% faster."]],
 	"hunter": [[2, "Concussive Shots", "Every arrow you shoot (Steady Shot, Aimed Shot, Venom Arrow, Multishot, Volley) slows its target by 60% for 4 s. More arrows add 4 s each to the time left, up to 12 s; the slow stays at 60%."], [5, "Thrill of the Hunt", "Getting hit by a melee attack makes you move 40% faster for 15 s, and sprinting uses only 20% of the stamina meanwhile. Every kill gives back 15% of your max mana."]],
-	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."]],
+	"rogue": [[2, "Improved Sprint", "Sprint stamina lasts five times as long."], [3, "Poison Resistance", "Poison does 75% less damage to you."],
+		[6, "Slow Fall", "You can fall three times as far (18 m) before it hurts, and what falling damage you still take is halved."]],
+	"paladin": [[2, "Holy Strength", "You gain 50% of your Attack as Magic."]],
 	"priest": [[2, "Calm Mind", "Out of combat your mana comes back 100% faster."], [4, "Levitate", "Out of combat you move 30% faster; sprinting, you levitate a little above the ground and use up no stamina. A hit drops you to the ground."], [8, "Spirit Tap", "Killing an enemy that gives experience gives you 3% of your max mana at once and another 10% over the next 10 s."]],
 	"shaman": [[4, "Spirit Wolf", "Out of combat, sprinting turns you into a ghostly spirit wolf: you run 50% faster than in a normal sprint, and it uses 70% less stamina. You can't use abilities as a wolf. You turn back the moment you stop sprinting or a fight starts."],
 		[4, "Mental Strength", "You gain 50% of your Attack as Magic."]],
@@ -245,7 +256,7 @@ static func describe_aura(id: String, name: String, left: float, tick := 0) -> S
 				return "%s\n%s\n%s" % [a.name, small, fill(TEXT.get("%s:%s" % [c, a.name], ""))]
 	if EFFECTS.has(id):
 		return "%s\n%s\n%s" % [EFFECTS[id][0], small, fill(EFFECTS[id][1])]
-	for ps: Array in PASSIVES.shaman:
+	for ps: Array in TOTEMS:
 		if Icons.id_of(ps[1]) == id:
 			return "%s\n%s\n%s" % [ps[1], small, fill(String(ps[2]).trim_suffix(TOTEM_NOTE))]      # (a standing totem)
 	return "%s\n%s" % [name, small]

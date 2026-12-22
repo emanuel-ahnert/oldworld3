@@ -90,8 +90,9 @@ static func _rezone(d: Dictionary) -> Dictionary:
 	return d
 
 
-## Saves of version 1 (up to 0.39): melee weapons had twice the Damage (Rules.MELEE_DAMAGE).
-const SAVE_VERSION := 3
+## Saves of version 1 (up to 0.39): melee weapons had twice the Damage (Rules.MELEE_DAMAGE); up to
+## version 3 a staff left the other hand free for an orb (Items.grow_staff).
+const SAVE_VERSION := 4
 
 
 ## Bows moved from the main hand to the ranged slot (before 0.53): worn ones into it, those in
@@ -142,6 +143,10 @@ static func _rescale(d: Dictionary) -> Dictionary:
 				me.call(x, me)
 	for k in ["bag", "equipped"]:
 		walk.call(d.get(k, null), walk)
+		var held = d.get(k, null)
+		for it in (held.values() if held is Dictionary else (held if held is Array else [])):
+			if it is Dictionary and String(it.get("kind", "")) == "staff":
+				Items.grow_staff(it)
 	d["version"] = SAVE_VERSION
 	return d
 
@@ -174,6 +179,8 @@ static func write_save(p: Player) -> void:
 		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,
 		"hp": p.stats.hp, "loadout": p.loadout, "known": p.ability_ids(), "passives": p.passive_loadout, "known_passives": p.passives().map(func(ps): return ps[1]),
+		"totems": p.totem_loadout, "known_totems": p.totems().map(func(tt): return tt[1]),
+		"aura": p.aura,                                    # (the paladin's)
 		"shadowform": p.stats.has_buff("shadowform"),     # (a priest saved in Shadow Form comes back in it)
 		"pos": [p.global_position.x, p.global_position.y, p.global_position.z] if World.dungeon == null else [World.dungeon.outside.x, World.dungeon.outside.y, World.dungeon.outside.z],
 		"yaw": p.rotation.y if World.dungeon == null else World.dungeon.outside_yaw,

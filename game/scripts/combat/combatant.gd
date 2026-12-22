@@ -53,6 +53,7 @@ var poison_resist := false
 var deep_wounds := false           ## warrior perk: own crits bleed 30% more over 9 s (add_wound)
 var sitting := false                  ## resting at a camp fire: every hit on it is a crit
 var ticking := false                  ## true while a damage-over-time tick is being applied            ## rogue passive: poison ticks do 75% less
+var reflected := false                ## true while thorns or a reflecting ward hurt it: sets off no thorns, no shield orbs in turn
 var periodic_hit := false             ## true while a ground effect's tick is being applied (take_periodic)
 var base_crit := 0.05                 ## crit chance without gear
 var gear := {}                        ## stat bonuses of the equipped items (Items.totals)
@@ -194,8 +195,9 @@ func stun(duration: float, name := "Stunned") -> void:
 	duration = diminish("stun", duration, name)
 	if duration <= 0.0:
 		return
-	stun_until = maxf(stun_until, now() + duration)
-	stun_name = name
+	if now() + duration >= stun_until:          # (the one that holds it longest gives the name)
+		stun_until = now() + duration
+		stun_name = name
 
 
 ## `cat` "random_root": a root from a proc (Frostbite, Raptor Strike's), its own category.
@@ -203,8 +205,9 @@ func root(duration: float, name := "Rooted", cat := "root") -> void:
 	duration = diminish(cat, duration, name)
 	if duration <= 0.0:
 		return
-	root_until = maxf(root_until, now() + duration)
-	root_name = name
+	if now() + duration >= root_until:
+		root_until = now() + duration
+		root_name = name
 
 
 func slow(duration: float, factor: float, name := "Slowed") -> void:
@@ -255,14 +258,13 @@ func auras() -> Array:
 		out.append({"name": k.capitalize() + (" (%d)" % st if st > 1 else ""), "id": k, "left": float(d.until) - t, "debuff": not d.heal, "stacks": st,
 			"tick": int(d.get("amount", 0))})          # (a set amount a tick: shown in its tooltip)
 	if t < stun_until and not buffs.has("gouge") and not buffs.has("sap"):    # (they show as themselves)
-		out.append({"name": stun_name, "id": "stunned", "left": stun_until - t, "debuff": true})
+		out.append({"name": stun_name, "id": _icon_or(stun_name, "stunned"), "left": stun_until - t, "debuff": true, "cc": true})
 	if t < root_until:
-		out.append({"name": root_name, "id": "rooted", "left": root_until - t, "debuff": true})
+		out.append({"name": root_name, "id": _icon_or(root_name, "rooted"), "left": root_until - t, "debuff": true})
 	if t < slow_until and not buffs.has(Icons.id_of(slow_name)):      # (Earthbind Totem: shown once, as its buff)
 		# A snare shows the icon of what put it on (Hamstring, Mind Flay, Concussive Shots...);
 		# a plain slow or a daze the generic one.
-		var sid := Icons.id_of(slow_name)
-		out.append({"name": slow_name, "id": sid if Icons.get_icon(sid) != null else "slowed", "left": slow_until - t, "debuff": true})
+		out.append({"name": slow_name, "id": _icon_or(slow_name, "slowed"), "left": slow_until - t, "debuff": true})
 	if t < immune_until:
 		out.append({"name": "Immune", "id": "immune", "left": immune_until - t, "debuff": false})
 	if absorb > 0:
@@ -286,6 +288,12 @@ func auras() -> Array:
 		a["total"] = maxf(float(was[1]), left)
 	_aura_clock = seen
 	return out
+
+
+## The icon of the ability `name` (what stunned, rooted or slowed it), else the generic one.
+static func _icon_or(name: String, generic: String) -> String:
+	var id := Icons.id_of(name)
+	return id if Icons.get_icon(id) != null else generic
 
 
 var _aura_clock := {}                 ## aura id -> [end time, duration] (auras())
@@ -436,6 +444,15 @@ func take_periodic(amount: int, crit: bool, source: Combatant) -> void:
 	periodic_hit = false
 
 
+## Damage thrown back at it (thorns, a reflecting ward). Never answered by thorns or shield orbs
+## of its own: a Thorned champion and a Lightning Shield set each other off until no orb was left.
+func reflect(amount: int, source: Combatant) -> void:
+	var was := reflected
+	reflected = true
+	take_damage(amount, false, source)
+	reflected = was
+
+
 func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 	if dead:
 		return
@@ -467,11 +484,11 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		var soaked := mini(absorb, amount)
 		absorb -= soaked
 		amount -= soaked
-		if absorb_reflect > 0.0 and source and source != self and not source.dead and not ticking:
+		if absorb_reflect > 0.0 and not reflected and source and source != self and not source.dead and not ticking:
 			# Reflective Shield (priest): a share of the blow goes back to who struck it.
 			var back := roundi(soaked * absorb_reflect)
 			if back > 0:
-				source.take_damage(back, false, self)
+				source.reflect(back, self)
 				if source.body:
 					SpellFx.light_rays(source.body.aim_point() if source.body.has_method("aim_point") else source.body.global_position + Vector3(0, 1.2, 0), 0.6)
 		if amount <= 0:

@@ -567,7 +567,7 @@ func _make_roads(rng: RandomNumberGenerator) -> void:
 			pts = next
 		pts.append(cr)
 		pts.insert(0, dir * PLAZA_EDGE)
-		roads.append(pts)
+		roads.append(_off_the_sea(pts))
 	if not harbor.is_empty():
 		# Down to the harbour: from the plaza to the pier's foot on the shore.
 		var hd := _road_exit(harbor.dir)
@@ -577,6 +577,37 @@ func _make_roads(rng: RandomNumberGenerator) -> void:
 		hp.append(mid + (root - mid).orthogonal().normalized() * rng.randf_range(-6.0, 6.0))
 		hp.append(root)
 		roads.append(hp)
+
+
+## A road that winds into the sea or right along its edge (nearer the shore than SEA_NEAR) bent
+## inland there, to SEA_KEEP from it, and eased into its course on both sides; any other as it is.
+const SEA_NEAR := 24.0
+const SEA_KEEP := 42.0
+
+
+func _off_the_sea(pts: PackedVector2Array) -> PackedVector2Array:
+	if _seas.is_empty():
+		return pts
+	var fine := _resample(pts, 8.0)
+	var near := false
+	for p in fine:
+		near = near or _coast_sd(p + _crag_origin).x < SEA_NEAR
+	if not near:
+		return pts
+	var last := fine.size() - 1
+	for pass_i in 60:
+		for i in range(1, last):
+			var w := fine[i] + _crag_origin
+			var sd := _coast_sd(w).x
+			if sd < SEA_KEEP:
+				# (inland: the way the distance from the shore grows)
+				var up := Vector2(_coast_sd(w + Vector2(6, 0)).x - _coast_sd(w - Vector2(6, 0)).x, _coast_sd(w + Vector2(0, 6)).x - _coast_sd(w - Vector2(0, 6)).x)
+				fine[i] += up.normalized() * minf(SEA_KEEP - sd, 10.0)
+		var eased := fine.duplicate()
+		for i in range(4, last - 3):                      # (its ends stay straight: the plaza, the pass)
+			eased[i] = (fine[i - 1] + fine[i] * 2.0 + fine[i + 1]) * 0.25
+		fine = eased
+	return fine
 
 
 func _road_distance(p: Vector2) -> float:

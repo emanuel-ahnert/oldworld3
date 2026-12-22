@@ -144,11 +144,21 @@
   the zone border where there is no cliff.
 - **Roads:** about 4 m wide, from each crossing to the settlement, winding (midpoint-displaced
   curves, from Oldworld2), flattened into the terrain and painted with the dirt material.
+  A road that would wind into the sea or along its very edge is bent inland there (`_off_the_sea`).
+- **Loading:** sent to a zone that isn't loaded (the wizard's teleport, Town Teleport, Ancestral
+  Recall, waking after a death), the hero sees that land's loading picture until it is built (`LoadingScreen`).
 - **Settlement:** one per zone, near the center: a plaza, an **inn** (checkpoint, heals) and
   3–5 houses. No enemies within 60 m; no elite groups within 170 m and the champion beyond 190 m, so the ring around the settlement (about 10–20 groups of normal enemies, levels 5d-4 to 5d-2) is for levelling first.
-- **Shrines:** a shrine halfway along roads longer than 180 m, 6–8 m beside the road. No
+- **Shrines:** a shrine halfway along roads longer than 180 m, 6–8 m beside the road, facing it; every land
+  has its own (`Settlement.SHRINES`: a mossy fieldstone niche, a rune post, a domed pavilion, a cat goddess's naos, a marble
+  aedicula, a black gothic chapel, a broken arch of skulls), a little light in it. No
   checkpoint: standing by one (6 m) out of combat restores health, mana and energy like a camp
   fire (`Player._shrine_process`); only the inn is a checkpoint.
+- **Farmhouses** (`Farmhouse`, `tools/pipeline/farmhouse.py`, `tools/build_farmhouses.sh`): one for every land with
+  farms, in real size: a doorway with a door on its hinge, steps, a furnished room with a floor of boards. Only the
+  farmers go in (from raiders); to the hero the house is solid.
+- **Children** (`Children`, `tools/build_children.sh`): two to four in every town, playing tag on the plaza, resting and
+  talking in between; a boy's and a girl's model of their own (`Villager.child_look`).
 - Zone name generated in the style of English place names, shown on entering (from Oldworld2).
 
 ## 4. Enemies

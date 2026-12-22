@@ -16,7 +16,7 @@ STYLE="hand-painted fantasy game icon, comic-book style with thick dark outlines
 NEG="${ICON_NEG:-person, people, character, man, woman, figure, face, body, hands, armor, ornament, ornate frame, medallion, emblem, circular frame, border, frame, text, letters, words, watermark, signature, multiple icons, grid, collage, photo, photorealistic, blurry, plain grey background, white background, low quality}"
 want=("$@")
 jobs_running=0
-grep -v '^#' tools/icons/prompts.txt | grep '|' | while IFS='|' read -r id motif; do
+while IFS='|' read -r id motif; do
   # Trimmed with bash (xargs choked on the apostrophe in "hunter's").
   id="${id#"${id%%[![:space:]]*}"}"; id="${id%"${id##*[![:space:]]}"}"
   motif="${motif#"${motif%%[![:space:]]*}"}"; motif="${motif%"${motif##*[![:space:]]}"}"
@@ -38,5 +38,5 @@ grep -v '^#' tools/icons/prompts.txt | grep '|' | while IFS='|' read -r id motif
   ) &
   jobs_running=$((jobs_running + 1))
   if [ $jobs_running -ge 3 ]; then wait -n; jobs_running=$((jobs_running - 1)); fi
-done
+done < <(grep -v '^#' tools/icons/prompts.txt | grep '|')     # (no pipe: wait must see the jobs)
 wait

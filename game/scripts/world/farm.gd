@@ -1,6 +1,6 @@
 class_name Farm
 extends Node3D
-## A farm out in the country (design/world.md): a farmhouse (one of the land's houses) and a
+## A farm out in the country (design/world.md): a farmhouse (Farmhouse) and a
 ## barn, a pig pen with pigs rooting about (monsters, like boars: Spawner), fields with their crop (not in the North: wheat in
 ## the grasslands, lavender by the sea, pumpkins in the Unholy lands) and farmers working them,
 ## friendly to the hero. No monsters camp near it (Spawner), no trees grow on it (Scatter).
@@ -26,6 +26,7 @@ var terrain: Terrain
 var index := 0                   ## in Zone.farms
 var family := ""
 var farm_name := ""              ## "Applegate's Farm"
+var house: Farmhouse
 var _man: Villager
 var _wife: Villager
 var crop := ""
@@ -88,7 +89,7 @@ static func build(parent: Node3D, p_terrain: Terrain, f: Dictionary, zone_type: 
 	farm.crop = String(CROPS.get(zone_type, ""))
 	farm.robed = zone_type in Villager.ROBED_LANDS
 	parent.add_child(farm)
-	farm._make(f, info, seed)
+	farm._make(f, info, seed, zone_type)
 	return farm
 
 
@@ -97,18 +98,18 @@ func _at(q: Vector2) -> Vector3:
 	return Vector3(p.x, terrain.height_at(p.x, p.z), p.z)
 
 
-func _make(f: Dictionary, info: Dictionary, seed: int) -> void:
+func _make(f: Dictionary, info: Dictionary, seed: int, zone_type: String) -> void:
 	_center = Vector3(f.pos)
 	_basis = Basis(Vector3.UP, float(f.yaw))
 	var yaw := float(f.yaw)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed, _center.x, "farm"])
-	# The farmhouse: a home of the land ("farmhouses", else its houses: never the Unholy lands'
-	# crypt or the sea's villa); the barn beside it; both facing the yard.
-	var houses: Array = info.get("farmhouses", info.get("houses", []))
-	if not houses.is_empty():
-		var hp := String(houses[rng.randi() % houses.size()])
-		_put(hp, _at(HOUSE_AT), Placement.door_fit(hp, 11.0 * (1.3 if info.get("names", "") == "north" else 1.0)), yaw + PI)
+	# The farmhouse, the land's own (Farmhouse), and the barn beside it; both facing the yard.
+	var hp := _at(HOUSE_AT)
+	house = Farmhouse.build(self, terrain, hp, yaw, zone_type, float(info.get("grime", 0.35)))
+	var zone := _zone()
+	if zone:
+		zone.bare_rects.append([Vector2(hp.x, hp.z), yaw, Vector2(Farmhouse.W / 2.0, Farmhouse.D / 2.0)])      # (no grass through its floor)
 	_put(BARN, _at(BARN_AT), 9.5, yaw + PI / 2)        # its doors toward the fields (-X)
 	_pen(rng)
 	if crop != "":
@@ -131,6 +132,7 @@ func _make(f: Dictionary, info: Dictionary, seed: int) -> void:
 		v.title = "%s %s" % [first[rng.randi() % first.size()], family]
 		v.role = "Farmer"
 		v.setup("farmer", spots[i] - Vector3(0, spots[i].y, 0), terrain, true, seed + 31 + i)
+		v.ground = house.ground
 		add_child(v)
 		if i == 0:
 			_man = v
@@ -200,10 +202,71 @@ func _pigs() -> Array:
 	return z.enemies.filter(func(e): return is_instance_valid(e) and e.farm_i == index and e.kind == "pig" and not e.stats.dead)
 
 
+## Raiders about: the two into the house, the door shut behind them (true); over: out again, to
+## stand before the steps. Each call sees to the door; false once they are out and it is shut.
+var _hiding := false
+var _coming_out := false
+
+
+func _hide(on: bool) -> void:
+	if on == _hiding:
+		return
+	_hiding = on
+	_coming_out = not on
+	var way := house.way_in()
+	if on:
+		_send(_man, way, house.at(-1.3, 0.4), 4.0)
+		_send(_wife, way, house.at(1.9, 0.2), 4.0)
+		_face_out(PI)
+	else:
+		way.reverse()
+		var front := Farmhouse.D / 2.0 + Farmhouse.STEP_TOP + 2.4
+		_send(_man, way, house.at(Farmhouse.DOOR_X - 0.9, front), Villager.WALK * 1.4)
+		_send(_wife, way, house.at(Farmhouse.DOOR_X + 0.9, front), Villager.WALK * 1.4)
+		_face_out(0.0)
+
+
+## `way` as far as it still lies before them (called back halfway in, or already inside).
+func _send(v: Villager, way: Array[Vector3], to: Vector3, speed: float) -> void:
+	var w: Array[Vector3] = way.duplicate()
+	if _hiding and house.indoors(v.position) or (not _hiding and not house.indoors(v.position)):
+		w.clear()
+	v.route = w
+	v.stay = to
+	v.stay_speed = speed
+
+
+func _face_out(turn: float) -> void:
+	var g := global_transform.basis * (_basis * Vector3(0, 0, 1))
+	_man.stay_face = atan2(-g.x, -g.z) + turn
+	_wife.stay_face = _man.stay_face
+
+
+func _see_to_door() -> void:
+	if not _hiding and not _coming_out:
+		return
+	var open := false
+	var out := true
+	for v: Villager in [_man, _wife]:
+		var inside := house.indoors(v.position)
+		var near := house.door_dist(v.position) < (4.5 if _hiding else 2.0)
+		if _hiding:
+			open = open or (near and not v.route.is_empty())      # (until the last is through)
+		else:
+			open = open or inside or near
+			out = out and not inside and v.route.is_empty()
+	house.open = open
+	for v: Villager in [_man, _wife]:
+		v.visible = not (house.shut() and house.indoors(v.position))       # (their names showed through the walls)
+	if _coming_out and out and not open:
+		_coming_out = false
+
+
 func _process(_dt: float) -> void:
 	var p := World.player
 	if p == null or _man == null or _wife == null:
 		return
+	_see_to_door()
 	var hero := p.global_position
 	var mid := to_global(_center)
 	var inside := Vector2(hero.x - mid.x, hero.z - mid.z).length() < NEAR
@@ -221,7 +284,7 @@ func _process(_dt: float) -> void:
 	var watching := not q.is_empty()
 	if watching and _man.stay == Vector3.INF:
 		_to_pen()
-	elif not watching and _man.stay != Vector3.INF and not _thanking:
+	elif not watching and _man.stay != Vector3.INF and not _thanking and not _coming_out:
 		_man.stay = Vector3.INF
 		_wife.stay = Vector3.INF
 	if p.stats.dead:
@@ -244,7 +307,7 @@ func _process(_dt: float) -> void:
 
 ## The raid (SideQuests "raid", once per farm): the first time the hero comes onto the farm
 ## (no pig quest open), raiders come running at it from the far side; the farmers run for the
-## house and stay by its door until they are slain, then the farmer pays. True while it holds
+## house, shut the door and stay in until they are slain, then come out and the farmer pays. True while it holds
 ## the farm (no pig quest meanwhile).
 const RAIDERS := 3
 ## They came for this farm and don't give up like wild ones (Enemy.LEASH): they start on its far
@@ -270,8 +333,7 @@ func _raid(p: Player, inside: bool) -> bool:
 	if q.is_empty():
 		if _raided:
 			_raided = false                        # (dropped, leaving the zone: again next time)
-			_man.stay = Vector3.INF
-			_wife.stay = Vector3.INF
+			_hide(false)
 		if not inside or p.stats.dead or p.stats.in_combat() or Combatant.now() - p.respawned_at < 3.0 \
 				or not p.quests.farm_quest(zkey, index).is_empty():
 			return false
@@ -295,25 +357,21 @@ func _raid(p: Player, inside: bool) -> bool:
 		_man.say("%s! Get to the house!" % SideQuests.plural(kind), 3.5)
 		var tw := create_tween()
 		tw.tween_callback(func(): _wife.say("Help us, please!", 3.0)).set_delay(1.2)
-		_man.stay = _at(HOUSE_AT + Vector2(-1.2, 3.6))
-		_wife.stay = _at(HOUSE_AT + Vector2(1.2, 3.6))
-		_man.stay_speed = 4.0
-		_wife.stay_speed = 4.0
-		var g := global_transform.basis * (_basis * Vector3(0, 0, 1))
-		_man.stay_face = atan2(-g.x, -g.z)
-		_wife.stay_face = _man.stay_face
+		_hide(true)
 		SideQuests.started(p, q)
 		return true
 	if int(q.have) < int(q.need):
+		_hide(true)
 		return true
-	# Driven off: the farmer pays once the hero comes to him.
+	# Driven off: they come out again; the farmer pays once the hero comes to him.
+	_hide(false)
+	if _coming_out:
+		return true
 	if _man.global_position.distance_to(p.global_position) < TURN_IN_R and not p.stats.in_combat() and Combatant.now() >= _turn_in_at:
 		if SideQuests.pay(p, q, z, _man.title if _man.title != "" else "", "", "rare"):
 			_man.say("They're gone... thank the gods you came by when you did. Take this, it's the least we owe you.", 5.0)
 			_man.stay = Vector3.INF
 			_wife.stay = Vector3.INF
-			_man.stay_speed = Villager.WALK * 1.4
-			_wife.stay_speed = Villager.WALK * 1.4
 			_raided = false
 			_rest = true
 		else:

@@ -97,11 +97,10 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
   a rare item.
 - **Defend the farm**: the first time the hero comes onto a farm (no pig quest open), three
   raiders come running at it from the far side, following the hero much farther than wild
-  enemies before they give up (130 m, and 20 s without a hit); the farmers run for the house door. Slain, the
-  farmer pays (a rare item); the pig quest comes after.
+  enemies before they give up (130 m, and 20 s without a hit); the farmers run into the house and shut
+  the door behind them. The raiders slain, they come out again and the farmer pays (a rare item); the pig quest comes after.
 - **Ransom for the child**: in a town with a camp of people near, a mother stands on the
-  plaza: raiders took her daughter for a ransom. The camp's people slain, the girl (a small
-  figure by the fire, calling for help) follows the hero home, running to keep up and waiting
+  plaza: raiders took her daughter or her son for a ransom. The camp's people slain, the child (by the fire, calling for help) follows the hero home, running to keep up and waiting
   if he goes too far ahead; by her mother it is done: a rare item, a champion's XP.
 
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,

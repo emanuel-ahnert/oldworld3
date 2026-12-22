@@ -1,0 +1,15 @@
+{
+  "job": "2e4a9866c7",
+  "files": [
+    "shrines/mediterranean.glb",
+    "shrines/mediterranean.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 99.5,
+    "preview": 2.0,
+    "export-glb": 7.6,
+    "total": 109.1
+  },
+  "server_dir": "2026-12-22/205017-2e4a9866c7-mediterranean"
+}

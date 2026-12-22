@@ -30,7 +30,7 @@ import common  # noqa: E402
 
 a = common.args()
 GLB, OUT, SEX = Path(a[0]), Path(a[1]), a[2]
-ONLY = a[3].split(",") if len(a) > 3 else []
+ONLY = [n for n in a[3].split(",") if n] if len(a) > 3 else []
 OUT.mkdir(parents=True, exist_ok=True)
 FLAT = Path(__file__).resolve().parents[2] / f"game_src/mh_skin/{SEX}_flat.png"
 TILE = 0.048                       # m: one repeat of hair_layers.png
@@ -364,7 +364,7 @@ skull = V[(V[:, 2] > NOSE[2] + 0.03) & (np.abs(V[:, 0]) < 0.12)]
 BACK_Y = skull[:, 1].max()
 MID_Y = (skull[:, 1].min() + BACK_Y) / 2
 NECK = rig.matrix_world @ rig.data.bones["Neck"].head_local
-ears = [V[i] for i in inside if abs(V[i][0]) > 0.055]
+ears = [V[i] for i in inside if abs(V[i][0]) > 0.055 * min(1.0, UNIT)]
 ke = KDTree(len(ears))
 for k, q in enumerate(ears):
     ke.insert(Vector(q), k)

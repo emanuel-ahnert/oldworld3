@@ -18,7 +18,7 @@ const DOOR := {
 	"granary": 0.21, "house1": 0.23, "house2": 0.24, "inn": 0.18, "logcabin": 0.22, "longhouse": 0.24, "manor": 0.22,
 	"mudhouse": 0.46, "necrotower": 0.42, "plaguechapel": 0.28, "plaguehouse": 0.26, "reedhut": 0.24, "roundhut": 0.36,
 	"ruinhouse": 0.27, "sandhouse": 0.3, "sandinn": 0.21, "smithy": 0.15, "stonefarm": 0.17, "stonehut": 0.24,
-	"towerhouse": 0.27, "townhouse": 0.16, "vikinghouse": 0.24, "villa": 0.22, "whitehouse": 0.28,
+	"towerhouse": 0.27, "townhouse": 0.16, "vikinghouse": 0.22, "villa": 0.22, "whitehouse": 0.28,
 }
 
 

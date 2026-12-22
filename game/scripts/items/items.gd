@@ -69,7 +69,7 @@ const STARTER := {
 		["head", "leather", "Feather Headdress", "defense", "headdress"],
 		["chest", "leather", "War Shirt", "defense", ""], ["legs", "leather", "Fringed Leggings", "defense", ""],
 		["hands", "leather", "Beaded Gauntlets", "defense", ""], ["feet", "leather", "Moccasins", "defense", ""]],
-	"druid": [["main", "staff", "Grove Staff", "magic"], ["chest", "cloth", "Grove Robe", "resistance"],
+	"druid": [["main", "mace", "Grove Cudgel", "magic"], ["chest", "cloth", "Grove Robe", "resistance"],
 		["legs", "cloth", "Grove Trousers", "resistance"], ["hands", "cloth", "Grove Handwraps", "resistance"],
 		["feet", "cloth", "Grove Sandals", "resistance"]],
 }
@@ -121,6 +121,26 @@ static func two_handed(kind: String) -> bool:
 	return int(WEAPONS.get(kind, {}).get("hands", 1)) == 2
 
 
+## A staff from before it took both hands (saves up to version 3): the off hand's share added, as
+## make() gives it now. The starting staffs carry nothing but their Damage: that only.
+static func grow_staff(item: Dictionary) -> void:
+	var st: Dictionary = item.get("stats", {})
+	var ilvl := int(item.get("ilvl", 1))
+	var rarity := String(item.get("rarity", "common"))
+	var b := budget(ilvl, "main", rarity)
+	var orb_b := budget(ilvl, "off", rarity)
+	if st.has("damage"):
+		st["damage"] = maxi(1, roundi(float(st.damage) * Rules.TWO_HANDED))
+	if not st.has("magic"):
+		return
+	var own := {"magic": roundi(b * 2.2), "mana": roundi(b * 0.6 * float(STAT_SCALE.mana))}
+	for k: String in st:
+		if k != "damage":
+			var extra := maxf(float(st[k]) - float(own.get(k, 0)), 0.0)         # (the suffix's part)
+			st[k] = int(st[k]) + roundi(extra * orb_b / b)
+	st["magic"] = int(st.magic) + roundi(orb_b * 1.5)
+
+
 ## A weapon's Damage for its item level, rarity and kind (Rules: WEAPON_BASE, TWO_HANDED).
 static func weapon_damage_for(ilvl: int, rarity: String, kind: String) -> int:
 	var d := Rules.weapon_ref(ilvl) * float(RARITY[rarity].mod) * (Rules.TWO_HANDED if two_handed(kind) else 1.0) * (Rules.RANGED_DAMAGE if kind in RANGED else Rules.MELEE_DAMAGE)
@@ -148,7 +168,8 @@ const MATERIALS := {
 
 ## Weapons: the classes that use them. Every weapon has Damage (weapon_damage_for, Rules
 ## WEAPON_*); caster weapons also Magic and some Mana. hands 2: two-handed (30% more damage, no
-## off-hand). Off-hand kinds: shield (Defense), orb (Magic), the off-hand weapons (Attack).
+## off-hand); a staff has the stats of a one-handed caster weapon and an orb together.
+## Off-hand kinds: shield (Defense), orb (Magic), the off-hand weapons (Attack).
 const WEAPONS := {
 	"greatsword": {"classes": ["warrior", "paladin", "hunter"], "stat": "attack", "noun": "Greatsword", "mat": "weapon", "hands": 2},
 	"greataxe": {"classes": ["warrior", "paladin"], "stat": "attack", "noun": "Greataxe", "mat": "weapon", "hands": 2},
@@ -157,7 +178,7 @@ const WEAPONS := {
 	"axe": {"classes": ["warrior", "paladin", "hunter", "shaman"], "stat": "attack", "noun": "Axe", "mat": "weapon"},
 	"mace": {"classes": ["warrior", "paladin", "priest", "shaman", "druid"], "stat": "attack", "noun": "Mace", "mat": "weapon"},
 	"dagger": {"classes": ["rogue", "warrior", "hunter", "mage", "warlock", "priest", "druid"], "stat": "attack", "noun": "Dagger", "mat": "weapon"},
-	"staff": {"classes": ["mage", "warlock", "priest", "druid", "shaman"], "stat": "magic", "noun": "Staff", "mat": "wood"},
+	"staff": {"classes": ["mage", "warlock", "priest"], "stat": "magic", "noun": "Staff", "mat": "wood", "hands": 2},
 	"bow": {"classes": ["hunter"], "stat": "attack", "noun": "Bow", "mat": "wood"},
 }
 const OFFHANDS := {
@@ -279,8 +300,16 @@ static func budget(ilvl: int, slot: String, rarity: String) -> float:
 	return (1.0 + 0.1 * (ilvl - 1)) * 1.25 * float(SLOT_MOD.get(slot, 0.5)) * float(RARITY[rarity].mod)
 
 
+## The level a hero needs for an item: LEVELS_AHEAD under its item level, or its enchantment's where
+## that is higher (so nobody can be sent things far too strong for him: Mail).
+const LEVELS_AHEAD := 5
+
+
 static func required_level(item: Dictionary) -> int:
-	return maxi(1, int(item.get("ilvl", 1)) - 2)
+	var lvl := int(item.get("ilvl", 1))
+	if String(item.get("enchant", "")) != "":
+		lvl = maxi(lvl, enchant_level(item))
+	return maxi(1, lvl - LEVELS_AHEAD)
 
 
 static func roll_rarity(source: String, rng: RandomNumberGenerator) -> String:
@@ -307,7 +336,7 @@ static func generate(ilvl: int, rarity: String, cls: String, rng: RandomNumberGe
 const CLASS_HEADS := {
 	"warrior": "Visored Helm", "paladin": "Crested Helm", "mage": "Pointed Hat", "priest": "Cowl",
 	"warlock": "Horned Hood", "rogue": "Shadow Cowl", "hunter": "Ranger's Hood", "shaman": "Spirit Band",
-	"druid": "Grove Cowl",
+	"druid": "Antlered Wreath",
 }
 ## A second one of the class's own (item "style" -> its name), found as often as the first.
 const CLASS_HEADS_TOO := {"shaman": {"headdress": "Feather Headdress"}}
@@ -781,6 +810,11 @@ static func make(slot: String, ilvl: int, rarity: String, cls: String, rng: Rand
 			if stat == "magic":
 				_add(stats, "magic", b * 2.2)
 				_add(stats, "mana", b * 0.6)
+			if kind == "staff":
+				# Both hands: what the orb of its level and rarity would add, and its share of the suffix.
+				var orb_b := budget(ilvl, "off", rarity)
+				_add(stats, "magic", orb_b * 1.5)
+				b += orb_b
 			name = "%s %s" % [MATERIALS[w.mat][tier], w.noun]
 		"off":
 			var kinds := OFFHANDS.keys().filter(func(k): return cls in OFFHANDS[k].classes)
@@ -885,10 +919,12 @@ static func too_heavy(item: Dictionary, cls: String) -> bool:
 
 ## Can this class use the item? Returns "" or the reason.
 static func problem(item: Dictionary, cls: String, level: int) -> String:
-	if item.slot == "potion" or item.slot == "orb" or item.slot == "quest":
+	if item.slot == "potion" or item.slot == "quest":
 		return ""
 	if level < required_level(item):
 		return "Requires level %d" % required_level(item)
+	if item.slot == "orb":
+		return ""
 	var kind: String = item.kind
 	if item.has("class") and String(item["class"]) != cls:
 		return "%s only" % String(item["class"]).capitalize()
@@ -1069,6 +1105,8 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		lines.append("Enchantment  (item level %d)" % int(item.ilvl))
 		lines.append("Use: enchants your main-hand weapon, or a hunter's bow (replacing its enchantment).")
 		lines.append(enchant_text(item.kind, int(item.ilvl)))
+		if problem(item, cls, level) != "":
+			lines.append(problem(item, cls, level))
 		lines.append("Sells for %s" % money_text(sell_price(item)))
 		return "\n".join(lines)
 	lines.append("%s  %s  (item level %d)" % [slot_name(item), kind_name(item), int(item.ilvl)])
@@ -1092,6 +1130,8 @@ static func describe(item: Dictionary, cls: String, level: int) -> String:
 		var en: Dictionary = ENCHANTS[item.enchant]
 		lines.append("Enchanted: %s (level %d). %s" % [String(en.orb).trim_suffix(" Orb"), enchant_level(item), enchant_text(item.enchant, enchant_level(item))])
 	var p := problem(item, cls, level)
+	if required_level(item) > 1 and not p.begins_with("Requires"):
+		lines.append("Requires level %d" % required_level(item))
 	if p != "":
 		lines.append(p)
 	lines.append("Sells for %s" % money_text(sell_price(item)))

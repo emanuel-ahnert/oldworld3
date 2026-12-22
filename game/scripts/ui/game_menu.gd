@@ -74,6 +74,10 @@ static func default_quality() -> String:
 	return "High" if OS.has_feature("template") else "Low"
 
 
+## The quality in use now (effects that look better on High ask for it).
+static var quality := ""
+
+
 static func load_quality() -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:
@@ -112,6 +116,7 @@ static func load_weather() -> bool:
 
 
 static func apply_quality(name: String, viewport: Viewport, p_sun: DirectionalLight3D) -> void:
+	quality = name
 	var q: Dictionary = QUALITY.get(name, QUALITY.Medium)
 	viewport.scaling_3d_scale = q.scale
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q.scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR

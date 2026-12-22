@@ -981,6 +981,97 @@ class Crackle extends MeshInstance3D:
 		_im.surface_end()
 
 
+## Lightning living on an orb (Lightning Shield): each arc breaks out of the orb on one side, runs
+## round it for a part of the way and strikes back into it, its tail following; then another
+## starts elsewhere. Thin ribbons turned to the camera, a white core in a violet shine.
+class OrbArcs extends MeshInstance3D:
+	const ARCS := 3
+	const STEPS := 22
+	const CORE := 0.045               ## m: where they leave and enter the orb
+	const JAG_EVERY := 0.045          ## s between new kinks
+	var _im := ImmediateMesh.new()
+	var _arcs: Array[Dictionary] = []
+
+	func _ready() -> void:
+		mesh = _im
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		m.albedo_color = Color(1.6, 1.6, 1.6)
+		material_override = m
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		custom_aabb = AABB(Vector3.ONE * -0.35, Vector3.ONE * 0.7)
+		for i in ARCS:
+			var a := _new_arc()
+			a.t = float(a.life) * i / ARCS
+			_arcs.append(a)
+
+	func _new_arc() -> Dictionary:
+		var out := Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized()
+		var axis := out.cross(Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1))).normalized()
+		if axis == Vector3.ZERO:
+			axis = out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+		return {"out": out, "axis": axis, "sweep": randf_range(2.4, 4.4), "high": randf_range(0.13, 0.2),
+			"life": randf_range(0.5, 0.8), "t": 0.0, "jag_at": 0.0, "jag": PackedVector3Array()}
+
+	func _process(dt: float) -> void:
+		_im.clear_surfaces()
+		var cam := get_viewport().get_camera_3d()
+		if cam == null or not is_visible_in_tree() or global_basis.determinant() == 0.0:
+			return
+		var eye := to_local(cam.global_position)
+		_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in _arcs.size():
+			var a := _arcs[i]
+			a.t += dt
+			if a.t >= a.life:
+				a = _new_arc()
+				_arcs[i] = a
+			a.jag_at -= dt
+			if a.jag_at <= 0.0:
+				a.jag_at = JAG_EVERY
+				var jag := PackedVector3Array()
+				for k in STEPS + 1:
+					jag.append(Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.022)
+				a.jag = jag
+			# The head runs ahead and reaches the orb again while the tail still hangs on it.
+			var u: float = a.t / a.life
+			var head := smoothstep(0.0, 0.5, u)
+			var tail := smoothstep(0.55, 1.0, u)
+			var pts := PackedVector3Array()
+			for k in STEPS + 1:
+				pts.append(_point(a, lerpf(tail, head, float(k) / STEPS)))
+			_ribbon(pts, eye, 0.0075, Color(0.16, 0.1, 0.85, 0.5))
+			_ribbon(pts, eye, 0.0022, Color(0.85, 0.82, 1.0, 1.0))
+		_im.surface_end()
+
+	## The arc's way at s (0: out of the orb, 1: back in it).
+	func _point(a: Dictionary, s: float) -> Vector3:
+		var r := lerpf(CORE, float(a.high), pow(sin(PI * clampf(s, 0.0, 1.0)), 0.6))
+		var p: Vector3 = (a.out as Vector3).rotated(a.axis, float(a.sweep) * s) * r
+		var j := s * STEPS
+		var k := clampi(int(j), 0, STEPS - 1)
+		var jag: PackedVector3Array = a.jag
+		return p + jag[k].lerp(jag[k + 1], j - k) * minf(1.0, 5.0 * minf(s, 1.0 - s))
+
+	func _ribbon(pts: PackedVector3Array, eye: Vector3, w: float, col: Color) -> void:
+		var pl := Vector3.ZERO
+		var pr := Vector3.ZERO
+		for k in pts.size():
+			var along := pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]
+			var side := along.cross(eye - pts[k]).normalized() * w
+			var l := pts[k] - side
+			var r := pts[k] + side
+			if k > 0:
+				for v: Vector3 in [pl, pr, l, pr, r, l]:
+					_im.surface_set_color(col)
+					_im.surface_add_vertex(v)
+			pl = l
+			pr = r
+
+
 ## The warning before a Frost Nova goes off at `at`: frost creeps out over the ground to `radius`
 ## for `warn` s (a pale disc laid on the ground, brightest at its edge, cold mist rising along the
 ## edge): out of it by the time it is full, and the nova misses.
@@ -1882,6 +1973,24 @@ class ShieldOrbs extends Node3D:
 	func _water() -> Node3D:
 		var n := Node3D.new()
 		var globe := MeshInstance3D.new()
+		var fine := GameMenu.quality == "High"
+		if fine:
+			# High: a ball of real-looking water, bending what is behind it (water_orb.gdshader).
+			var ball := SphereMesh.new()
+			ball.radius = 1.0                    # (the shader gives it its size)
+			ball.height = 2.0
+			ball.radial_segments = 40
+			ball.rings = 24
+			globe.mesh = ball
+			globe.custom_aabb = AABB(Vector3.ONE * -0.17, Vector3.ONE * 0.34)
+			var wm := ShaderMaterial.new()
+			wm.shader = load("res://shaders/water_orb.gdshader")
+			wm.set_shader_parameter("phase", randf() * 50.0)
+			globe.material_override = wm
+			globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(globe)
+			n.add_child(SpellFx.particles(10, 0.55, 0.035, Color(0.75, 0.9, 1.0, 0.8), Color(0.5, 0.75, 1.0), false, 60.0, Vector2(0.1, 0.4), Vector3(0, -4.0, 0), 0.1))
+			return n
 		var sm := SphereMesh.new()
 		sm.radius = 0.13
 		sm.height = 0.26
@@ -1908,11 +2017,7 @@ class ShieldOrbs extends Node3D:
 		var n := Node3D.new()
 		n.add_child(SpellFx.orb(Color(0.5, 0.35, 1.0), 0.36, 0.9))
 		n.add_child(SpellFx.orb(Color(0.95, 0.9, 1.0), 0.11, 2.5))
-		for k in 3:
-			var arcs := Crackle.new()
-			arcs.tint = Color(0.75, 0.7, 1.0)
-			arcs.scale = Vector3.ONE * 0.36
-			n.add_child(arcs)
+		n.add_child(OrbArcs.new())
 		return n
 
 	func _place(dt: float) -> void:

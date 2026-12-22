@@ -728,6 +728,8 @@ class Soldier extends Node3D:
 			_bubble.height = 0.9
 			add_child(_bubble)
 		_bubble.show_text(text)
+		if World.player:
+			World.player.heard.emit(soldier_name, text)
 		if OS.get_cmdline_user_args().has("--print-speech"):
 			print("SAY %s: %s" % [soldier_name, text])      # test
 
@@ -1107,9 +1109,14 @@ class Wreck extends Node3D:
 		var key := SideQuests.zone_key(zone)
 		var q := p.quests.find_quest("caravan", key)
 		var state := p.quests.find_state("caravan", key)
-		var taken := int(q.get("have", 0)) if not q.is_empty() else (CRATES if state == "done" else 0)
+		# Which crates he has (numbers in the save come back as floats; a quest from before the
+		# list was kept: the first ones). Any of them can be the next: they went in a fixed order
+		# once, and at a crate whose turn it wasn't nothing happened.
+		if not q.is_empty() and not q.has("crates"):
+			q.crates = range(int(q.get("have", 0)))
+		var taken: Array = (q.crates as Array).map(func(i): return int(i)) if not q.is_empty() else []
 		for i in crates.size():
-			crates[i].visible = i >= taken
+			crates[i].visible = not (i in taken) and state != "done"
 		if q.is_empty() or int(q.have) >= int(q.need) or p.stats.dead:
 			return
 		if raiders.is_empty() and SideQuests.hero_dist(self) < SideQuests.RAIDERS_NEAR:
@@ -1117,19 +1124,23 @@ class Wreck extends Node3D:
 			for k in 3:
 				var a := TAU * k / 3.0
 				raiders.append(SideQuests.spawn(zone, kind, SideQuests.level_of(zone), global_position + Vector3(cos(a), 0, sin(a)) * 6.0, "caravan@" + key))
-		var c := crates[taken] if taken < crates.size() else null
-		if c and Vector2(c.global_position.x - p.global_position.x, c.global_position.z - p.global_position.z).length() < SideQuests.REACH:
-			q.have = taken + 1
+		for i in crates.size():
+			var c := crates[i]
+			if i in taken or Vector2(c.global_position.x - p.global_position.x, c.global_position.z - p.global_position.z).length() >= SideQuests.REACH:
+				continue
+			(q.crates as Array).append(i)
+			q.have = (q.crates as Array).size()
 			p.looted.emit("Merchant's Crate (%d/%d)" % [int(q.have), int(q.need)], Items.QUEST_COLOR, 0)
 			Audio.sfx("stat_up", -8.0)
 			if int(q.have) >= int(q.need):
 				q.erase("goal")
 			SideQuests.progress(p, q)
+			return                             # (one at a time)
 
 
 ## 17. The kidnappers' camp (one of the zone's camps) and the child they took. Her mother asks
 ## in the town (town_process); with the camp's people slain, the child follows the hero home
-## and runs to her mother there.
+## and runs to the mother there. A boy or a girl (Villager.child_look).
 class KidnapCamp extends Node3D:
 	var zone: Zone
 	var group: Dictionary
@@ -1142,6 +1153,8 @@ class KidnapCamp extends Node3D:
 
 	const MOTHERS := ["Alys", "Bertha", "Elsbeth", "Hedda", "Ida", "Juliana", "Margery", "Odile", "Petra", "Wynn"]
 	const CHILDREN := ["Lina", "Mira", "Tilda", "Ella", "Nell", "Rosa", "Greta", "Ada", "Kit", "Lotte"]
+	const BOYS := ["Pip", "Tom", "Emil", "Finn", "Jory", "Oskar", "Wim", "Bram", "Nico", "Ansel"]
+	var boy := false
 
 	func _ready() -> void:
 		name = "KidnapCamp"
@@ -1149,6 +1162,9 @@ class KidnapCamp extends Node3D:
 		rng.seed = hash([SideQuests.zone_key(zone), "kidnap names"])
 		mother_name = MOTHERS[rng.randi() % MOTHERS.size()]
 		child_name = CHILDREN[rng.randi() % CHILDREN.size()]
+		boy = rng.randf() < 0.5
+		if boy:
+			child_name = BOYS[rng.randi() % BOYS.size()]
 
 	## The mother asks the hero (town_process): the camp's people marked, counted.
 	func ask(p: Player, mother: Villager) -> void:
@@ -1161,10 +1177,10 @@ class KidnapCamp extends Node3D:
 		var camp := global_position
 		var q := p.quests.take_find("kidnap", zone, "Ransom for %s" % child_name, SideQuests.level_of(zone) + 1,
 			{"big": true, "need": maxi(1, alive.size()), "have": 0 if not alive.is_empty() else 1, "tag": "kidnap@" + key,
-			"goal": [camp.x, camp.z], "hint": "free her from the %s camp" % EnemyData.get_kind(String(group.kind)).name.to_lower(),
-			"done_hint": "free %s and bring her home" % child_name, "done_msg": "Free %s." % child_name, "goal_done": true})
-		mother.say("Please, you have to help me! %s took my little %s to their camp. They want %s for her, more than I'll see in my life. Bring her back to me!"
-			% [SideQuests.plural(String(group.kind)), child_name, ransom])
+			"goal": [camp.x, camp.z], "hint": "free %s from the %s camp" % ["him" if boy else "her", EnemyData.get_kind(String(group.kind)).name.to_lower()],
+			"done_hint": "free %s and bring %s home" % [child_name, "him" if boy else "her"], "done_msg": "Free %s." % child_name, "goal_done": true})
+		mother.say("Please, you have to help me! %s took my little %s to their camp. They want %s for %s, more than I'll see in my life. Bring %s back to me!"
+			% [SideQuests.plural(String(group.kind)), child_name, ransom, "him" if boy else "her", "him" if boy else "her"])
 		SideQuests.started(p, q)
 
 	func _process(dt: float) -> void:
@@ -1223,13 +1239,12 @@ class KidnapCamp extends Node3D:
 		var v := Villager.new()
 		v.name = "Child"
 		v.title = child_name
-		v.size = 0.62
-		v.look = {"mh": "female", "dress": {"shirt": Color(0.6, 0.35, 0.3).lerp(Color(0.4, 0.45, 0.6), rng.randf()), "trousers": Color(0.35, 0.28, 0.2),
-			"shoes": Color(0.25, 0.15, 0.08), "hair": Villager.HAIR[rng.randi() % Villager.HAIR.size()]}}
+		v.tall = Villager.CHILD_TALL
+		v.look = Villager.child_look(rng, "boy" if boy else "girl")
 		var at := zone.settlement.to_local(global_position + Vector3(2.2, 0, 1.0))
 		if stage == "follow":
 			at = zone.settlement.to_local(p.global_position + Vector3(1.5, 0, 1.5))
-		v.setup("villager", at, zone.terrain, false, rng.randi())
+		v.setup("child", at, zone.terrain, false, rng.randi())
 		v.robed = zone.type in Villager.ROBED_LANDS
 		zone.settlement.add_child(v)
 		v.stay = at

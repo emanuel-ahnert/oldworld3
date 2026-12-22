@@ -128,9 +128,26 @@ static func desert_dress(look: Dictionary, rng: RandomNumberGenerator) -> Dictio
 	for part: String in look.get("dress", {}):
 		if part.begins_with("beard"):
 			dress[part] = look.dress[part]
+	if String(look.get("mh", "")) in ["boy", "girl"]:
+		dress.erase("gear/belt")            # (it stood out of a small robe at the sides)
 	var out := look.duplicate()
 	out.dress = dress
 	return out
+
+
+## A child (tools/build_children.sh), "boy" or "girl": bright, simple clothes; some girls in a long
+## dress.
+static func child_look(rng: RandomNumberGenerator, body: String) -> Dictionary:
+	var tops := [Color(0.62, 0.24, 0.2), Color(0.25, 0.4, 0.58), Color(0.3, 0.48, 0.28), Color(0.72, 0.56, 0.24), Color(0.68, 0.62, 0.5), Color(0.5, 0.34, 0.5)]
+	var top: Color = tops[rng.randi() % tops.size()]
+	var hair: Color = HAIR[rng.randi() % HAIR.size()]
+	var shoes := Color(0.25, 0.15, 0.08)
+	var legs := Color(0.36, 0.28, 0.19).lerp(Color(0.26, 0.28, 0.32), rng.randf())
+	if body == "girl":
+		if rng.randf() < 0.6:
+			return {"mh": body, "dress": {"gear/cloth_robe": top, "trousers": legs, "shoes": shoes, "hair": hair}}
+		return {"mh": body, "dress": {"shirt": top, "trousers": legs, "shoes": shoes, "hair": hair}}
+	return {"mh": body, "dress": {"shirt": top, "trousers": legs, "shoes": shoes, ["hair", "hair_messy", "hair_neat"][rng.randi() % 3]: hair}}
 
 
 static func townsfolk_look(rng: RandomNumberGenerator) -> Dictionary:
@@ -173,10 +190,10 @@ func _ready() -> void:
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.fixed_size = true
 		l.pixel_size = 0.0011
-		l.font_size = 22
-		l.outline_size = 8
+		l.font_size = 20
+		l.outline_size = 7
 		l.modulate = Color(0.65, 0.75, 1.0)
-		l.position.y = 2.15 * size
+		l.position.y = 2.15 * size * tall
 		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM      # (two lines: they grow upward, clear of the head)
 		l.visibility_range_end = 40.0
 		l.no_depth_test = false
@@ -190,10 +207,12 @@ func say(text: String, seconds := 0.0) -> void:
 	if _bubble == null:
 		_bubble = SpeechBubble.new()
 		_bubble.speaker = self
-		_bubble.height = (2.15 if title != "" else 1.95) * size
+		_bubble.height = (2.15 if title != "" else 1.95) * size * tall
 		_bubble.name_h = _name_h                  # (over the name's lines)
 		add_child(_bubble)
 	_bubble.show_text(text, seconds)
+	if World.player and not driven and World.player.global_position.distance_to(global_position) < 40.0:      # (not the children's shouts at play)
+		World.player.heard.emit(title if title != "" else outfit.capitalize(), text)
 	if OS.get_cmdline_user_args().has("--print-speech"):
 		print("SAY %s: %s" % [title if title != "" else outfit, text])      # test
 
@@ -204,8 +223,15 @@ var _name_h := 0.0                 ## the name's height over the head (SpeechBub
 ## (zone-local) and stands, facing `stay_face` (world yaw) unless the hero is close. INF: free.
 var stay := Vector3.INF
 var stay_face := 0.0
+## The way to `stay` where it isn't straight (Farm: through the house's door): these points first.
+var route: Array[Vector3] = []
+var ground := Callable()          ## (x, z) -> the height there, zone-local (Farmhouse.ground: its steps and floor); not set: the terrain
 var stay_speed := WALK * 1.4      ## m/s on the way there (a child following the hero runs)
-var size := 1.0                   ## the figure's scale (a child: SideQuests)
+var size := 1.0                   ## the figure's scale
+## A child (child_look): how tall as a share of a grown-up, for its name, its speech and its stride.
+const CHILD_TALL := 0.7
+var tall := 1.0
+var driven := false               ## moved by someone else (Children: drive)
 
 
 func _process(dt: float) -> void:
@@ -213,6 +239,8 @@ func _process(dt: float) -> void:
 		return
 	if stay != Vector3.INF:
 		_stay(dt)
+		return
+	if driven:
 		return
 	var p := World.player
 	var close := p != null and p.global_position.distance_to(global_position) < 6.0
@@ -236,7 +264,7 @@ func _process(dt: float) -> void:
 		if apart.length() > 0.01:
 			# Too close to another standing about: a few slow steps away.
 			position += apart.normalized() * minf(WALK * 0.5 * dt, apart.length())
-			position.y = terrain.height_at(position.x, position.z)
+			position.y = _ground()
 			_target = Vector3(position.x, 0, position.z)
 			_model.anim.set_move("walk", 0.5 * WALK / float(CharAnimator.CLIP_SPEED.walk))
 			return
@@ -259,26 +287,62 @@ func _process(dt: float) -> void:
 		dir = (dir + push * 1.5).normalized()
 	var step := dir * minf(WALK * dt, to.length())
 	position += step
-	position.y = terrain.height_at(position.x, position.z)
+	position.y = _ground()
 	_face(dir, dt)
 	_model.anim.set_move("walk", WALK / float(CharAnimator.CLIP_SPEED.walk))
 
 
+## One step of someone else's steering (Children): to `next` (zone-local) at `vel`.
+func drive(next: Vector3, vel: Vector3, dt: float) -> void:
+	position = next
+	position.y = _ground()
+	var speed := Vector2(vel.x, vel.z).length()
+	if speed < 0.2:
+		_model.anim.set_move("idle")
+		return
+	_face(vel, dt)
+	if speed > 2.0:
+		_model.anim.set_move("run", speed / float(CharAnimator.CLIP_SPEED.run) / tall)
+	else:
+		_model.anim.set_move("walk", speed / float(CharAnimator.CLIP_SPEED.walk) / tall)
+
+
+## Turns on the spot toward `dir` (world).
+func turn_to(dir: Vector3, dt: float) -> void:
+	_turn_steps(_face(Vector3(dir.x, 0, dir.z), dt), dt)
+
+
+func _ground() -> float:
+	return float(ground.call(position.x, position.z)) if ground.is_valid() else terrain.height_at(position.x, position.z)
+
+
 func _stay(dt: float) -> void:
-	var to := stay - position
+	while not route.is_empty() and Vector2(route[0].x - position.x, route[0].z - position.z).length() < 0.35:
+		route.pop_front()
+	var to := (route[0] if not route.is_empty() else stay) - position
 	to.y = 0.0
 	if to.length() > 0.3:
 		var dir := to.normalized()
-		var push := _apart(_others(), PERSONAL)
-		if push.length() > 0.001 and to.length() > 1.0:
-			dir = (dir + push * 1.5).normalized()
-		position += dir * minf(stay_speed * dt, to.length())
-		position.y = terrain.height_at(position.x, position.z)
+		var speed := stay_speed
+		if route.is_empty():
+			var push := _apart(_others(), PERSONAL)
+			if push.length() > 0.001 and to.length() > 1.0:
+				dir = (dir + push * 1.5).normalized()
+		else:
+			# One after the other through a door: behind one just ahead, a little slower.
+			for o: Villager in _others():
+				var d := o.position - position
+				d.y = 0.0
+				if d.length() < PERSONAL and d.dot(dir) > 0.0 and (d.dot(dir) > 0.05 or o.get_index() < get_index()):
+					speed *= 0.45
+					break
+		position += dir * minf(speed * dt, to.length())
+		position.y = _ground()
 		_face(dir, dt)
 		if stay_speed > 2.6:
-			_model.anim.set_move("run", stay_speed / float(CharAnimator.CLIP_SPEED.run) / size)
+			_model.anim.set_move("run", stay_speed / float(CharAnimator.CLIP_SPEED.run) / (size * tall))
 		else:
-			_model.anim.set_move("walk", stay_speed / float(CharAnimator.CLIP_SPEED.walk) / size)
+			_model.anim.set_move("walk", stay_speed / float(CharAnimator.CLIP_SPEED.walk) / (size * tall))
 		_target = Vector3(position.x, 0, position.z)
 		return
 	var p := World.player

@@ -1,0 +1,15 @@
+{
+  "job": "eab8441ae8",
+  "files": [
+    "shrines/ancient.glb",
+    "shrines/ancient.preview.png"
+  ],
+  "seed": 7,
+  "timings": {
+    "image-to-3d": 99.9,
+    "preview": 1.8,
+    "export-glb": 7.0,
+    "total": 108.8
+  },
+  "server_dir": "2026-12-22/204824-eab8441ae8-ancient"
+}
