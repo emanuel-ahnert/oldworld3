@@ -6,6 +6,12 @@
 - Every inn has a **notice board** with at most three hunting quests open at once for the enemies of its zone
   ("Thin out the Wolves 0/8", "Bounty: Bandits 0/4"). Arriving at the board (within 10 m of it) takes them on, so
   there are no dialogs; the tracker under the minimap shows them.
+- **At most five quests from the town at once** (`Quests.TOWN_LOG`), so a player can keep them in mind: the
+  board's and the townsfolk's together, at most two of them the townsfolk's (`GIVEN_LOG`: the pelts, the old
+  mine, the lost caravan, the kidnapped child). The board gives the dungeon quest first, then the champion's
+  bounty, then hunts, and leaves the townsfolk their two places while they have work to give. Townsfolk
+  with work for a hero who has enough of it say so, and give it once there is room. Quests
+  from out in the land (farms, the soldier, the bottle, the golden figure...) don't count and are never held back.
 - Kills count anywhere. A finished quest says "complete! Ready to turn in".
 - Arriving at the notice board of that zone (within 10 m) hands in the finished quests. Reward: XP like five kills of
   the quest's level (at most half a level), `25 × quest level` bronze, and an uncommon item

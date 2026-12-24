@@ -208,3 +208,7 @@ ancestral_recall | a glowing translucent blue spirit eagle with wide spread wing
 slow_fall | a hooded rogue in black leather falling slowly feet first through the air, his cloak spread wide above him like a parachute, white wind swirls rising beside him, a stone tower edge high above, deep blue night background
 windfury_weapon | a stone axe raised upright wrapped in a fierce spiralling white and pale cyan whirlwind, swift wind streaks tearing round its blade, stormy teal sky background
 flametongue_weapon | a hand axe wreathed in roaring flames, dark night sky full of embers behind it filling the whole picture edge to edge, full bleed
+elemental_focus | a glowing blue crystal ball gathering streams of fire, ice and lightning into one bright white spark at its centre, dark deep violet background
+elemental_overload | three forked blue lightning bolts bursting outward from one blinding white ball of energy, electric arcs and small orange flames, dark stormy purple sky background
+# (its black border is drawn on afterwards: tools/icons/jagged_border.py bloodlust)
+bloodlust | an angry black tribal war mask face with narrow glowing slit eyes and bared jagged teeth, solid black silhouette on a flat blood red background, thick black jagged edgy spiked border around the edges

@@ -88,6 +88,7 @@ const TEXT := {
 	"shaman:Lightning Shield": "Instant: 3 orbs of lightning circle you until they are spent. Every hit taken uses one up: lightning strikes the attacker, Air damage (power 20{spell:20:Air}). While the shield holds, your melee hits have a 20% chance to strike the enemy with an orb too. Only one shield at a time: it replaces Water Shield",
 	"shaman:Windfury Weapon": "Instant, no cooldown: both your weapons are wrapped in wind. Each melee hit has a 20% chance to bring an extra attack with that weapon. Only one weapon enchant at a time: it lasts until you cast Flametongue Weapon",
 	"shaman:Flametongue Weapon": "Instant, no cooldown: both your weapons burn. Your spells deal 10% more damage, and each spell you cast at an enemy has a 20% chance to send a fire bolt after it, Fire damage (power 20{spell:20:Fire}). Only one weapon enchant at a time: it lasts until you cast Windfury Weapon",
+	"shaman:Bloodlust": "Instant, no mana, 2 min cooldown: for 30 s your melee attacks are 25% faster and you cast 30% faster. Every enemy you kill makes it last 5 s longer and takes 5 s off its remaining cooldown",
 	"shaman:Ancestral Recall": "Cast 10 s, no mana, not in combat: the spirits of your ancestors call you home to your last save spot (the inn of the last town you came into), out of a dungeon too. Being attacked while you cast it breaks it",
 	"shaman:Storm Bolt": "Cast 1.6 s, 30 m, no mana: an Air bolt (power 45{spell:45:Air})",
 	"warlock:Curse of Weakness": "Instant, 30 m: the target's Attack −25% for 30 s. Only one of your curses can be on a target at a time: a new one replaces the other",
@@ -149,8 +150,10 @@ const PASSIVES := {
 		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% damage dealt and 10% less damage taken, for the next 20 hits you take or until the fight ends."],
 		[10, "Mass Psychosis", "When an enemy with your Mind Pain on it dies, every enemy within 20 m of it gets Mind Pain too. Every enemy you kill makes Mind Control ready again, and Mind Control is an instant cast. Mind Blast also hits every enemy within 5 m of its target."],
 		[14, "Dark Domain", "In Shadow Form, every enemy within 10 m of you that is in combat with you is afflicted with Mind Pain. When your Mind Pain runs out on an enemy still fighting you, it is afflicted again. Every enemy you kill makes Mind Blast ready again. Enemies within 10 m of you take 15% more damage."]],
-	"shaman": [[12, "Lord of Thunder", "Your melee hits have a 30% chance to create a Lightning Shield orb (up to 3), even while another shield is active."],
-		[16, "Stormbringer", "While Windfury Weapon is active, your melee hits have a 30% chance to strike a random enemy within melee range with Windfury. While Lightning Shield is active, they also have a 20% chance to release a lightning bolt at a random enemy within 10 m, without using up an orb."]],
+	"shaman": [[9, "Elemental Focus", "Your shocks have +15% critical strike chance, and your offensive spells with a cast time +25%. Every critical strike with them restores 10% of your max mana."],
+		[12, "Lord of Thunder", "Creates a Lightning Shield orb every 5 seconds, and your melee hits have a 30% chance to create one too (up to 3), even while another shield is active. While Lightning Shield is active, your melee hits also have a 20% chance to release a lightning bolt at a random enemy within 10 m, without using up an orb."],
+		[14, "Elemental Overload", "Casting a shock has a 10% chance, and casting an offensive spell with a cast time over 1 second a 30% chance, to send an extra Chain Lightning at the target. Killing an enemy with a shock or a cast spell sends one at a random enemy within 10 m of it."],
+		[16, "Stormbringer", "While Windfury Weapon is active, your melee hits have a 30% chance to strike a random enemy within melee range with Windfury. Killing an enemy always does so, even without Windfury Weapon."]],
 	"druid": [[4, "Thorns", "Enemies hitting you in melee take 7% of your max health{hp:0.07} in damage."]],
 }
 

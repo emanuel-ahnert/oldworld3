@@ -437,13 +437,11 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 					p.npc_say(who, "Still short of %s: %d more, and mind you don't ruin them." % [String(q.pelts).to_lower(), int(q.need) - int(q.have)])
 				return true
 			if p.quests.find_state("hides", key) == "" and not p.stats.in_combat():
-				var beast := ""
-				for k in z.info.enemies:
-					if BEASTS.has(k):
-						beast = String(k)
-						break
+				var beast := beast_of(z)
 				if beast == "":
 					return false
+				if not p.quests.room_for_given():
+					return _busy(p, who)
 				var pelts: String = BEASTS[beast][1]
 				var need := 4 if EnemyData.get_kind(beast).tier == "elite" else 6
 				q = p.quests.take_find("hides", z, "%s for %s" % [pelts, who], level_of(z) + 1,
@@ -475,6 +473,8 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				return true
 			var mine: Mine = z.spawner.side.get("mine") if z.spawner else null
 			if mine and p.quests.find_state("ore", key) == "" and not p.stats.in_combat():
+				if not p.quests.room_for_given():
+					return _busy(p, who)
 				q = p.quests.take_find("ore", z, "The old mine", level_of(z) + 1, {"big": true,
 					"goal": [mine.global_position.x, mine.global_position.z], "tag": "ore@" + key, "count_tag": false,
 					"hint": "a sack of ore from the old mine", "done_hint": "to %s the blacksmith" % who})
@@ -491,6 +491,8 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				return true
 			var wreck: Wreck = z.spawner.side.get("wreck") if z.spawner else null
 			if wreck and p.quests.find_state("caravan", key) == "" and not p.stats.in_combat():
+				if not p.quests.room_for_given():
+					return _busy(p, who)
 				q = p.quests.take_find("caravan", z, "The lost caravan", level_of(z) + 1, {"big": true, "need": Wreck.CRATES,
 					"goal": [wreck.global_position.x, wreck.global_position.z], "tag": "caravan@" + key, "count_tag": false,
 					"hint": "its crates, on the road", "done_hint": "to %s the merchant" % who})
@@ -498,6 +500,37 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				started(p, q)
 				return true
 	return false
+
+
+## They have work, but the hero has enough of it (Quests.GIVEN_LOG, TOWN_LOG): they say so.
+static func _busy(p: Player, who: String) -> bool:
+	p.npc_say(who, (BUSY_SAYS as Array).pick_random())
+	return true
+
+
+const BUSY_SAYS := ["I'd have work for you, but you've plenty on your hands. Come back when you've seen to it.",
+	"There's something I need done. It'll keep till you've finished what you've started.",
+	"You look like you're wanted everywhere at once. See me when you've time for one more job."]
+
+
+## The beast of zone z whose pelts are wanted, "" if it has none.
+static func beast_of(z: Zone) -> String:
+	for k in z.info.enemies:
+		if BEASTS.has(k):
+			return String(k)
+	return ""
+
+
+## How many quests zone z's townsfolk have still to give.
+static func on_offer(z: Zone, quests: Quests) -> int:
+	if z.settlement == null:
+		return 0
+	var key := zone_key(z)
+	var side: Dictionary = z.spawner.side if z.spawner else {}
+	var there := {"hides": beast_of(z) != "" and String(pelt_buyer(z.settlement)[1]) != "",
+		"ore": side.get("mine") != null and z.settlement.crafters.any(func(c): return c.trade == "blacksmith"),
+		"caravan": side.get("wreck") != null, "kidnap": side.get("kidnap") != null}
+	return Quests.GIVEN.filter(func(t): return there[t] and quests.find_state(t, key) == "" and quests.find_quest(t, key).is_empty()).size()
 
 
 ## Who in the town wants the pelts, [trade, name]: the leatherworker (the tanner in a town without one).
@@ -564,7 +597,11 @@ static func town_process(st: Settlement, p: Player) -> void:
 	var kq := p.quests.find_quest("kidnap", key)
 	var near := mother.global_position.distance_to(p.global_position) < TALK
 	if kq.is_empty() and state == "" and near and not kc.asked and not p.stats.in_combat():
-		kc.ask(p, mother)
+		if p.quests.room_for_given():
+			kc.ask(p, mother)
+		else:
+			kc.asked = true
+			mother.say("Please, my %s... No, you have your hands full. Come back to me as soon as you can. Please!" % kc.child_name)
 	elif not near and kq.is_empty():
 		kc.asked = false
 

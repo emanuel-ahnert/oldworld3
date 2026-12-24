@@ -6,6 +6,7 @@ extends Node3D
 
 const MIN_GAP := 30.0
 const SAFE := 60.0            ## no enemies this close to the settlement
+const FARM_GAP := 110.0        ## m from a farm's middle to the next camp (tents and a fire; Farm.CLEAR for the rest)
 const ELITE_SAFE := 170.0      ## elite groups only beyond this: the ring around the settlement is
                                ## for levelling on normal enemies first
 
@@ -29,76 +30,19 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 			tries += 1
 			var x := rng.randf_range(-Terrain.HALF + 36, Terrain.HALF - 36)
 			var z := rng.randf_range(-Terrain.HALF + 36, Terrain.HALF - 36)
-			var d := Vector2(x, z).length()
-			if d < (ELITE_SAFE if EnemyData.get_kind(kind).tier == "elite" else SAFE):
-				continue
-			if terrain.normal_at(x, z).y < 0.85 or terrain.lake_distance(x, z) < 5.0:
-				continue
-			if not terrain.open_ground(x, z, CAMP_R):
-				continue                      # (camps were found on mountain tops and slopes)
-			var road := terrain.road_distance(x, z)
-			var forest := forest_noise.get_noise_2d(x, z) * 0.5 + 0.5
-			match kind:
-				"crab":
-					var cl := terrain.lake_distance(x, z)
-					if cl < 5.0 or cl > 30.0:
-						continue
-				"sand_snake", "bat_swarm", "wind_spirit":
-					if road < 10.0:
-						continue
-				"spider":
-					# Spiders lurk deep in the woods.
-					if forest < 0.62 or road < 12.0:
-						continue
-				"bear":
-					if forest < 0.5 or road < 15.0:
-						continue
-				"wolf", "snow_wolf", "dire_wolf":
-					if forest < 0.5 or forest > 0.66 or road < 10.0:
-						continue
-				"boar", "frost_wisp", "scorpion", "ember_spirit":
-					if forest > 0.5 or road < 12.0:
-						continue
-				"ice_troll":
-					if forest < 0.45 or road < 15.0:
-						continue
-				"goblin":
-					# Goblin camps by the water (design/world.md).
-					var ld := terrain.lake_distance(x, z)
-					if forest > 0.6 or road < 20.0 or ld < 8.0 or ld > 30.0:
-						continue
-				"tomb_guardian":
-					# Tomb guardians watch the pyramids (Oldworld2 world.md 2.3.4).
-					if zone.landmarks.is_empty() or not zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 72.0):
-						continue
-				"mummy", "scarab", "cobra":
-					if forest > 0.55 or road < 10.0:
-						continue
-				"vampire":
-					# Vampires stalk the thinner woods anywhere off the roads (they had the
-					# cultists' band by the roads, already taken: hardly any were placed).
-					if road < 12.0 or forest > 0.66:
-						continue
-				"bandit", "berserker", "nomad", "corsair", "hoplite", "cultist", "cultist_zealot":
-					if road < 14.0 or road > 40.0 or forest > 0.6:
-						continue
-			if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 50.0):
-				continue
-			if _near_dungeon(x, z):
+			if not _fits(kind, x, z, terrain, forest_noise, placed):
 				continue
 			var pos := Vector3(x, terrain.height_at(x, z), z)
-			var ok := true
-			for sh in Settlement.shrine_spots(terrain):
-				if sh.distance_to(pos) < 25.0:
-					ok = false
-			for p in placed:
-				if p.distance_to(pos) < MIN_GAP:
-					ok = false
-					break
-			if not ok:
-				continue
+			if kind in CAMPERS and _near_farm(x, z, FARM_GAP):
+				# A camp beside a farm: to another place that suits it, found with draws of its own (the
+				# zone's others stay where they are, this place kept free; refused here, all of them would shift).
+				placed.append(pos)
+				pos = _camp_elsewhere(kind, pos, terrain, forest_noise, placed)
+				if pos == Vector3.INF:
+					made += 1
+					continue
 			placed.append(pos)
-			_spawn_group(kind, pos, d, rng, terrain)
+			_spawn_group(kind, pos, Vector2(pos.x, pos.z).length(), rng, terrain)
 			made += 1
 	_spawn_champion(rng, terrain, placed)
 	_spawn_rare(terrain, placed)
@@ -146,6 +90,10 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 				near += 1
 		var high := groups.filter(func(g): return terrain.mountain(g.pos.x, g.pos.z) > 2.0).size()
 		print("SPAWN %s: %d normal groups within %d m, nearest elite group %d m; %d groups, %d on mountains" % [zone.info.get("name", zone.cell), near, ELITE_SAFE, elite_d, groups.size(), high])
+		print("GROUPS %s: %s" % [Quests.key_of(zone.cell), " ".join(groups.map(func(g): return "%s@%d,%d" % [g.kind, g.pos.x, g.pos.z]))])
+		for fm in zone.farms:
+			var gaps := groups.filter(func(g): return g.get("camp", false)).map(func(g): return Vector2(g.pos.x - fm.pos.x, g.pos.z - fm.pos.z).length())
+			print("FARMGAP %s: nearest camp %.0f m off; %d camps" % [Quests.key_of(zone.cell), gaps.min() if not gaps.is_empty() else -1.0, gaps.size()])
 	_place_chests(rng, terrain)
 	_place_figure(seed, terrain)
 	if zone.type == "desert":
@@ -277,6 +225,89 @@ static func champion_kind(type: String, seed: int, slot: int) -> String:
 		pool[i] = pool[j]
 		pool[j] = tmp
 	return String(pool[slot % pool.size()])
+
+
+## Whether a group of `kind` can stand at (x, z): the land it likes, clear of the town, the roads,
+## the water, the landmarks and the groups already placed.
+func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: FastNoiseLite, placed: Array[Vector3]) -> bool:
+	var d := Vector2(x, z).length()
+	if d < (ELITE_SAFE if EnemyData.get_kind(kind).tier == "elite" else SAFE):
+		return false
+	if terrain.normal_at(x, z).y < 0.85 or terrain.lake_distance(x, z) < 5.0:
+		return false
+	if not terrain.open_ground(x, z, CAMP_R):
+		return false                  # (camps were found on mountain tops and slopes)
+	var road := terrain.road_distance(x, z)
+	var forest := forest_noise.get_noise_2d(x, z) * 0.5 + 0.5
+	match kind:
+		"crab":
+			var cl := terrain.lake_distance(x, z)
+			if cl < 5.0 or cl > 30.0:
+				return false
+		"sand_snake", "bat_swarm", "wind_spirit":
+			if road < 10.0:
+				return false
+		"spider":
+			# Spiders lurk deep in the woods.
+			if forest < 0.62 or road < 12.0:
+				return false
+		"bear":
+			if forest < 0.5 or road < 15.0:
+				return false
+		"wolf", "snow_wolf", "dire_wolf":
+			if forest < 0.5 or forest > 0.66 or road < 10.0:
+				return false
+		"boar", "frost_wisp", "scorpion", "ember_spirit":
+			if forest > 0.5 or road < 12.0:
+				return false
+		"ice_troll":
+			if forest < 0.45 or road < 15.0:
+				return false
+		"goblin":
+			# Goblin camps by the water (design/world.md).
+			var ld := terrain.lake_distance(x, z)
+			if forest > 0.6 or road < 20.0 or ld < 8.0 or ld > 30.0:
+				return false
+		"tomb_guardian":
+			# Tomb guardians watch the pyramids (Oldworld2 world.md 2.3.4).
+			if zone.landmarks.is_empty() or not zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 72.0):
+				return false
+		"mummy", "scarab", "cobra":
+			if forest > 0.55 or road < 10.0:
+				return false
+		"vampire":
+			# Vampires stalk the thinner woods anywhere off the roads (they had the
+			# cultists' band by the roads, already taken: hardly any were placed).
+			if road < 12.0 or forest > 0.66:
+				return false
+		"bandit", "berserker", "nomad", "corsair", "hoplite", "cultist", "cultist_zealot":
+			if road < 14.0 or road > 40.0 or forest > 0.6:
+				return false
+	if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 50.0):
+		return false
+	if _near_dungeon(x, z):
+		return false
+	var pos := Vector3(x, terrain.height_at(x, z), z)
+	for sh in Settlement.shrine_spots(terrain):
+		if sh.distance_to(pos) < 25.0:
+			return false
+	return not placed.any(func(p): return p.distance_to(pos) < MIN_GAP)
+
+
+func _near_farm(x: float, z: float, r: float) -> bool:
+	return zone.farms.any(func(f): return Vector2(x - f.pos.x, z - f.pos.z).length() < r)
+
+
+## Another place for the camp drawn at `from`, FARM_GAP clear of the farms (INF: none found).
+func _camp_elsewhere(kind: String, from: Vector3, terrain: Terrain, forest_noise: FastNoiseLite, placed: Array[Vector3]) -> Vector3:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([zone._seed, kind, roundi(from.x), roundi(from.z)])
+	for i in 12000:
+		var x := rng.randf_range(-Terrain.HALF + 36, Terrain.HALF - 36)
+		var z := rng.randf_range(-Terrain.HALF + 36, Terrain.HALF - 36)
+		if not _near_farm(x, z, FARM_GAP) and _fits(kind, x, z, terrain, forest_noise, placed):
+			return Vector3(x, terrain.height_at(x, z), z)
+	return Vector3.INF
 
 
 ## CHAMPIONS named champions per zone (design/world.md, 7): the zone's elite kind, far from the

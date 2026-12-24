@@ -330,7 +330,8 @@ dungeons, treasure.
   back (`loner`: no social aggro, the pen roots on). The fields carry their crop in rows: wheat in the grasslands, lavender by the sea,
   pumpkins in the Unholy lands (the wheat and the pumpkins built in code); the North has no
   fields. Two farmers (friendly townsfolk, a man and a woman) walk between the fields, the pen and the yard. No
-  other monsters camp within 42 m, no trees grow on it.
+  other monsters stand within 42 m and no camps (bandits, goblins, cultists...) within 110 m
+  (`Spawner.FARM_GAP`), no trees grow on it.
   Every farm belongs to a family (`Farm.FAMILIES`, made-up homely names, by the farm's place):
   "Applegate's Farm", shown as a banner on walking onto it (30 m), and the farmers are "Tom
   Applegate <Farmer>" and his wife. They give the farmer's quest (quests.md).

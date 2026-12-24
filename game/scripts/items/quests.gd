@@ -7,6 +7,12 @@ extends RefCounted
 ## for XP, money and an item.
 
 const PER_ZONE := 3
+## A town's quests open at once: TOWN_LOG in all, the board's and the townsfolk's (GIVEN) together,
+## GIVEN_LOG of them the townsfolk's. What the hero comes upon out in the land (the farms, a dying
+## soldier, a bottle, a figure...) doesn't count.
+const TOWN_LOG := 5
+const GIVEN_LOG := 2
+const GIVEN := ["hides", "ore", "caravan", "kidnap"]
 const CHAMPION_TITLES := ["Bounty: %s", "Slay %s", "Wanted: %s", "The end of %s"]
 const TITLES := [
 	"Thin out the %s", "Bounty: %s", "Clear out the %s", "Trouble with %s", "Hunt the %s",
@@ -131,16 +137,12 @@ func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 			e.respawn_soon()
 	if closed:
 		return done                    # finished quests handed in, nothing new for an outgrown zone
-	# The hunts: at most PER_ZONE open at once (the champion's bounty, the lair's quest and the
-	# farmers' don't count); the board tops them up on every visit, from the kinds not yet hunted.
+	# The board, as far as the log has room (TOWN_LOG): the lair's quest first, then the champion's
+	# bounty, then the hunts, at most PER_ZONE open at once, topped up on every visit from the kinds
+	# not yet hunted, and leaving the townsfolk their places while they have work to give.
 	# A round (quest level +1) per PER_ZONE hunts handed in.
 	if done.any(is_hunt):
 		rounds[key] = maxi(int(rounds.get(key, 0)), (finished.get(key, []) as Array).size() / PER_ZONE)
-	var n := active.size()
-	_post(z)
-	posted = active.size() > n
-	if _post_champion(z, int(rounds.get(key, 0))):
-		posted = true
 	# The champion's bounty handed in: the lair's quest (a new round once the last is done);
 	# posted again on a later visit while it is still open (leaving the zone drops it).
 	if not z.dungeons.is_empty():
@@ -148,11 +150,32 @@ func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 			if int(lairs_done.get(key, -1)) >= lair_round(key):
 				lairs[key] = {"round": lair_round(key) + 1, "dead": []}
 			lair_offered[key] = lair_round(key)
-		if int(lair_offered.get(key, -1)) == lair_round(key) and not lairs_done.has(key) \
+		if int(lair_offered.get(key, -1)) == lair_round(key) and not lairs_done.has(key) and town_quests() < TOWN_LOG \
 				and not active.any(func(q): return q.zone == key and q.has("lair")):      # (the lair's quest once only)
 			_post_lair(z)
 			posted = true
+	if town_quests() < TOWN_LOG and _post_champion(z, int(rounds.get(key, 0))):
+		posted = true
+	var kept := clampi(SideQuests.on_offer(z, self), 0, maxi(0, GIVEN_LOG - given_quests()))
+	var n := active.size()
+	_post(z, TOWN_LOG - town_quests() - kept)
+	posted = posted or active.size() > n
 	return done
+
+
+## The open quests the townsfolk gave (GIVEN).
+func given_quests() -> int:
+	return active.filter(func(q): return String(q.get("find", "")) in GIVEN).size()
+
+
+## The open quests from the towns: the boards' and the townsfolk's.
+func town_quests() -> int:
+	return active.filter(func(q): return q.has("champion") or q.has("lair") or is_hunt(q)).size() + given_quests()
+
+
+## Whether the townsfolk may give the hero one more.
+func room_for_given() -> bool:
+	return given_quests() < GIVEN_LOG and town_quests() < TOWN_LOG
 
 
 ## The lair quest's count of bosses set to the lair as it is built (`total`): a quest posted
@@ -256,14 +279,14 @@ static func is_hunt(q: Dictionary) -> bool:
 	return not (q.has("champion") or q.has("lair") or q.has("farm") or q.has("book") or q.has("figure") or q.has("lamp") or q.has("find"))
 
 
-## The board's hunts topped up to PER_ZONE open at once.
-func _post(z: Zone) -> void:
+## The board's hunts topped up to PER_ZONE open at once, `most` new ones.
+func _post(z: Zone, most: int) -> void:
 	var key := key_of(z.cell)
 	if not rounds.has(key):
 		rounds[key] = 0
 	var round := int(rounds[key])
 	var open: Array = active.filter(func(q): return q.zone == key and is_hunt(q))
-	var room := PER_ZONE - open.size()
+	var room := mini(PER_ZONE - open.size(), most)
 	if room <= 0:
 		return
 	var taken: Array = open.map(func(q): return q.kind)

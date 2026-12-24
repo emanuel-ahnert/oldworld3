@@ -81,6 +81,14 @@ const HAMSTRING_TIME := 15.0       ## s the target is slowed
 const HAMSTRING_SLOW := 0.6         ## by this much
 const WHIRL_RAGE := 10.0
 const WHIRL_RADIUS := 4.0
+## Bloodlust (shaman, level 10): melee swings BLOODLUST_SWING times and casts BLOODLUST_CAST times
+## as fast for BLOODLUST_TIME s; every kill takes BLOODLUST_KILL_CD s off its cooldown
+## and, while it lasts, makes it BLOODLUST_KILL_TIME s longer.
+const BLOODLUST_TIME := 30.0
+const BLOODLUST_SWING := 1.25
+const BLOODLUST_CAST := 1.3
+const BLOODLUST_KILL_CD := 5.0
+const BLOODLUST_KILL_TIME := 5.0
 const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill
 const WHIRL_SPIN := 3.4
 
@@ -224,6 +232,7 @@ const ABILITIES_SHAMAN := [
 	{"id": "lightning_shield", "name": "Lightning Shield", "key": 4, "level": 7, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "shield": true},
 	{"id": "windfury_weapon", "name": "Windfury Weapon", "key": 11, "level": 14, "mana": 20, "cd": 0.0, "self": true, "weapon_enchant": true},
 	{"id": "flametongue_weapon", "name": "Flametongue Weapon", "key": 12, "level": 16, "mana": 20, "cd": 0.0, "power": 20.0, "self": true, "weapon_enchant": true},
+	{"id": "bloodlust", "name": "Bloodlust", "key": 14, "level": 10, "mana": 0, "cd": 120.0, "self": true},
 	{"id": "ancestral_recall", "name": "Ancestral Recall", "key": 13, "level": 10, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Air"},
 ]
 
@@ -1501,6 +1510,11 @@ func gcd_of(a: Dictionary) -> float:
 	return MARKSMAN_GCD if a.get("id", "") in SHOTS and has_passive("Master Marksman") else GCD
 
 
+## An ability's cast time now (0: instant): shorter with more cast speed (Bloodlust).
+func cast_time(a: Dictionary) -> float:
+	return float(a.get("cast", 0.0)) / stats.buff_mult("cast_speed")
+
+
 ## The shaman's shocks share their cooldown: any of them used, none is ready until it is over.
 const SHOCKS := ["flame_shock", "stone_shock", "frost_shock"]
 const SHOCK_BURN_TICKS := 5          ## Flame Shock: every 3 s for 15 s
@@ -1665,7 +1679,7 @@ func use_ability(key: int) -> void:
 		return
 	if float(a.get("cast", 0.0)) > 0.0:
 		# Cast time: the spell goes off at the end, if the hero didn't move (see _cast_process).
-		casting = {"a": a, "start": t, "end": t + float(a.cast), "target": target}
+		casting = {"a": a, "start": t, "end": t + cast_time(a), "target": target}
 		gcd_until = t + gcd_of(a)
 		gcd_len = gcd_of(a)
 		return
@@ -1682,7 +1696,7 @@ func use_ability(key: int) -> void:
 func _hold_swing(a: Dictionary, t: float) -> void:
 	if not (cls in CASTERS) or bear or _base_mana(a) <= 0.0 or a.id == "stormstrike" or a.get("weapon_enchant", false):      # (for the weapon blows themselves)
 		return
-	var ends := t + float(a.get("channel", a.get("cast", 0.0)))
+	var ends := t + (float(a.channel) if a.has("channel") else cast_time(a))
 	_swing_at = maxf(_swing_at, ends + stats.swing_time)
 
 
@@ -1865,6 +1879,8 @@ func _execute(a: Dictionary) -> void:
 			target.engage()
 		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "shadow_bolt", "storm_bolt", "thorn_lash", "moonbeam":
 			_bolt(a)
+			if a.id == "storm_bolt":
+				_overload(target, OVERLOAD_CAST)
 		"steady_shot", "venom_arrow", "aimed_shot":
 			_arrow(target, float(a.power), String(a.element), a.id)     # (Aimed Shot: twice Steady Shot's power, cast 2 s)
 		"tame_beast":
@@ -1980,12 +1996,14 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("heal")
 		"flame_shock", "stone_shock", "frost_shock":
 			model.anim.play_shot("release")
-			_spell_hit(target, float(a.power), String(a.element))
+			_elemental_hit(target, float(a.power), String(a.element), "shock")
+			_overload(target, OVERLOAD_SHOCK)
 			match a.id:
 				"flame_shock":
 					# (a hit of its own power "burn", rolled now and dealt over SHOCK_BURN_TICKS ticks)
 					var burn := int(stats.roll_spell(target.stats, float(a.burn), "Fire").amount)
 					target.stats.add_dot_amount("burn", SHOCK_BURN_TICKS, roundi(float(burn) / SHOCK_BURN_TICKS), stats)
+					target.stats.dots.burn.shock = true         # (not an enchantment's: a kill by it counts as the shock's)
 				"stone_shock":
 					target.interrupt(4.0, "Stone Shock")
 				"frost_shock":
@@ -1994,20 +2012,8 @@ func _execute(a: Dictionary) -> void:
 			target.engage()
 		"chain_lightning":
 			model.anim.play_shot("release")
-			var take := randi_range(1, 6)          # (soft: heard all the time; the takes evened out in loudness)
-			Audio.sfx("chain_lightning%d" % take, [-6.0, -8.0, -9.0, -6.0, -4.0, -6.0][take - 1], randf_range(0.94, 1.06))
-			var hit: Array[Enemy] = [target]
-			for e in World.enemies:
-				if hit.size() >= 3:
-					break
-				if not e.stats.dead and e != target and e.global_position.distance_to(target.global_position) < 10.0 and in_sight(target.global_position, e):
-					hit.append(e)
-			for e in hit:
-				_spell_hit(e, float(a.power), "Air")
-				e.engage()
-			for i in range(1, hit.size()):          # (heard jumping on to each further one, apart enough to count them)
-				get_tree().create_timer(0.25 * i, false).timeout.connect(
-					Audio.sfx.bind("chain_jump%d" % randi_range(1, 3), -16.0 - 1.0 * i, 0.94 + 0.07 * i + randf_range(-0.04, 0.04)))
+			_chain_lightning(target, _weapon_tip())
+			_overload(target, OVERLOAD_CAST)
 		"rejuvenate":
 			stats.add_dot("rejuvenate", 24.0, 0.04, stats, true)
 			Audio.sfx("heal", -4.0)
@@ -2264,6 +2270,11 @@ func _execute(a: Dictionary) -> void:
 			_town_teleport("Arcane")
 		"ancestral_recall":
 			_town_teleport("Air")
+		"bloodlust":
+			stats.add_buff("bloodlust", BLOODLUST_TIME, {"attack_speed": BLOODLUST_SWING, "cast_speed": BLOODLUST_CAST})
+			model.anim.play_shot("release")
+			Audio.sfx("battle_cry", -3.0, 0.8)
+			SpellFx.Bloodlust.start(self, stats)
 		"arcane_power":
 			# +30% damage for ARCANE_POWER s (a running one, lengthened by kills, isn't cut short).
 			var left := ARCANE_POWER
@@ -2373,7 +2384,10 @@ func _bolt(a: Dictionary) -> void:
 	Projectile.spell(from, e, String(a.element), func():
 		if e.stats.dead:
 			return
-		_spell_hit(e, float(a.power), a.element)
+		if a.id == "storm_bolt":
+			_elemental_hit(e, float(a.power), a.element, "cast")
+		else:
+			_spell_hit(e, float(a.power), a.element)
 		if ice:
 			e.stats.slow(6.0, 0.6, String(a.name))
 			_frostbite(e)
@@ -2408,10 +2422,16 @@ func _smoke_miss(e: Enemy) -> bool:
 func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 1.0, hit_sound := true) -> void:
 	if aimed and _smoke_miss(e):
 		return
-	var r := stats.roll_spell(e.stats, power, element, mult)
+	var focus := _elemental != "" and has_passive("Elemental Focus")
+	var r := stats.roll_spell(e.stats, power, element, mult, (FOCUS_SHOCK if _elemental == "shock" else FOCUS_CAST) if focus else 0.0)
 	var hp0 := e.stats.hp
 	e.stats.take_damage(r.amount, r.crit, stats)
 	stats.mark_combat()
+	if focus and r.crit:
+		var back := minf(stats.max_mana * FOCUS_MANA, stats.max_mana - stats.mana)
+		stats.mana += back
+		if back >= 1.0:
+			World.float_text(global_position + Vector3(0, 2.4, 0), "+%d mana" % roundi(back), Color(0.45, 0.7, 1.0), 32, self)
 	if element == "Dark":
 		_shadow_heal(hp0 - maxi(e.stats.hp, 0))
 	if element == "Holy" and has_passive("Holy Fire") and not e.stats.dead:
@@ -2423,6 +2443,79 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 
 	if element == "Fire" and has_passive("Firestarter") and not e.stats.dead and not e.stats.dots.has("ignite"):
 		# Firestarter (mage, level 12): whatever a fire spell hits burns (Ignite's burn).
 		e.stats.add_dot("ignite", 24.0, 0.05, stats)
+
+
+## The shaman's elemental passives. Elemental Focus (9): more crit chance with his shocks
+## (FOCUS_SHOCK) and cast spells (FOCUS_CAST, every Chain Lightning's hits too), each crit gives
+## FOCUS_MANA of the max mana. Elemental Overload (14): a shock cast (OVERLOAD_SHOCK) or a spell
+## with a cast time over 1 s (OVERLOAD_CAST) may bring a free Chain Lightning at its target; an enemy
+## killed by one of them sends one from it to a random fighting enemy within OVERLOAD_REACH m
+## (on_kill). A free one brings no further ones, by chance or by its kills.
+const FOCUS_SHOCK := 0.15
+const FOCUS_CAST := 0.25
+const FOCUS_MANA := 0.1
+const OVERLOAD_SHOCK := 0.1
+const OVERLOAD_CAST := 0.3
+const OVERLOAD_REACH := 10.0
+const OVERLOAD_DELAY := 0.35         ## s after the spell, to be seen as one more
+const CHAIN_REACH := 10.0            ## m from its target Chain Lightning jumps
+const CHAIN_HITS := 3
+var _elemental := ""                 ## the hit being dealt: "shock", "cast", "free" (an extra Chain Lightning) or ""
+var overloads := 0                   ## extra Chain Lightnings (counted for the tests)
+
+
+func _elemental_hit(e: Enemy, power: float, element: String, kind: String) -> void:
+	_elemental = kind
+	_spell_hit(e, power, element, kind != "free")
+	_elemental = ""
+
+
+## Chain Lightning from `from` at `e`, jumping on to the next ones. A `free` one jumps only to
+## enemies already fighting (it comes unasked: it mustn't pull others in).
+func _chain_lightning(e: Enemy, from: Vector3, free := false) -> void:
+	var take := randi_range(1, 6)          # (soft: heard all the time; the takes evened out in loudness)
+	Audio.sfx("chain_lightning%d" % take, [-6.0, -8.0, -9.0, -6.0, -4.0, -6.0][take - 1], randf_range(0.94, 1.06))
+	var hit: Array[Enemy] = [e]
+	for o in World.enemies:
+		if hit.size() >= CHAIN_HITS:
+			break
+		if o != e and (_fighting(o) if free else not o.stats.dead) and o.global_position.distance_to(e.global_position) < CHAIN_REACH \
+				and in_sight(e.global_position, o):
+			hit.append(o)
+	var at := hit.map(func(o): return o.aim_point())
+	SpellFx.lightning_arc(from, at[0])
+	for i in range(1, hit.size()):          # (seen and heard jumping on to each further one, apart enough to count them)
+		get_tree().create_timer(0.25 * i, false).timeout.connect(func():
+			SpellFx.lightning_arc(at[i - 1], at[i])
+			Audio.sfx("chain_jump%d" % randi_range(1, 3), -16.0 - 1.0 * i, 0.94 + 0.07 * i + randf_range(-0.04, 0.04)))
+	for o in hit:
+		_elemental_hit(o, float(ability_by_id("chain_lightning").power), "Air", "free" if free else "cast")
+		o.engage()
+
+
+func _overload(e: Enemy, chance: float) -> void:
+	if not has_passive("Elemental Overload") or randf() >= chance:
+		return
+	get_tree().create_timer(OVERLOAD_DELAY, false).timeout.connect(func():
+		if not stats.dead and is_instance_valid(e) and not e.stats.dead:
+			overloads += 1
+			_chain_lightning(e, _weapon_tip(), true))
+
+
+## A kill by a shock (Flame Shock's burn too) or a cast spell: Chain Lightning from the dead one.
+func _overload_kill(e: Enemy) -> void:
+	if not has_passive("Elemental Overload"):
+		return
+	var burned: bool = e.stats.ticking and e.stats.tick_dot == "burn" and e.stats.dots.get("burn", {}).get("shock", false)
+	if not (_elemental in ["shock", "cast"] or burned):
+		return
+	var from := e.aim_point()
+	var spot := e.global_position
+	get_tree().create_timer(OVERLOAD_DELAY, false).timeout.connect(func():
+		var foe := _random_foe(OVERLOAD_REACH, spot)
+		if foe and not stats.dead:
+			overloads += 1
+			_chain_lightning(foe, from, true))
 
 
 ## Frostbite (mage, level 6): an Ice spell's slow roots the target in place for 3 s, 30% of the
@@ -3001,43 +3094,70 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 
 
 ## The shaman's passives on every melee hit that lands. Lord of Thunder (12): THUNDER_ORB makes a
-## lightning orb. Stormbringer (16): STORM_FURY sends a Windfury attack at a random enemy in melee
-## reach (Windfury Weapon on; its own attacks bring none), STORM_ORB a bolt from the Lightning
-## Shield, no orb spent, at a random one within STORM_REACH m.
+## lightning orb, and one comes by itself every THUNDER_TICK s; with the Lightning Shield up
+## THUNDER_BOLT sends a bolt from it, no orb spent, at a random enemy within THUNDER_REACH m.
+## Stormbringer (16): STORM_FURY sends a Windfury attack at a random enemy in melee reach
+## (Windfury Weapon on; its own attacks bring none), and every kill sends one for sure, whatever
+## is on his weapons (on_kill; a kill by it sends the next).
 const THUNDER_ORB := 0.3
+const THUNDER_TICK := 5.0
+const THUNDER_BOLT := 0.2
+const THUNDER_REACH := 10.0
+var _thunder_at := 0.0
 const STORM_FURY := 0.3
-const STORM_ORB := 0.2
-const STORM_REACH := 10.0
 
 
 func _storm_passives(off: bool) -> void:
-	if has_passive("Lord of Thunder") and randf() < THUNDER_ORB:
-		_make_orb()
+	if has_passive("Lord of Thunder"):
+		if randf() < THUNDER_ORB:
+			_make_orb()
+		if stats.has_buff("lightning_shield") and randf() < THUNDER_BOLT:
+			var foe := _random_foe(THUNDER_REACH)
+			if foe:
+				_lightning_orb(foe, "Lord of Thunder", false)
 	if not has_passive("Stormbringer"):
 		return
 	if stats.has_buff("windfury_weapon") and not _fury_blow and randf() < STORM_FURY:
-		# (a little after Windfury's own, when both come at once)
-		get_tree().create_timer(EXTRA_DELAY * 1.7, false).timeout.connect(func():
-			var foe := _random_foe(0.0)
-			if foe:
-				_windfury(off, foe))
-	if stats.has_buff("lightning_shield") and randf() < STORM_ORB:
-		var foe := _random_foe(STORM_REACH)
+		_storm_fury(off)
+
+
+## Stormbringer's Windfury attack at a random enemy in melee reach (a little after Windfury's own,
+## when both come at once).
+func _storm_fury(off: bool) -> void:
+	get_tree().create_timer(EXTRA_DELAY * 1.7, false).timeout.connect(func():
+		var foe := _random_foe(0.0)
 		if foe:
-			_lightning_orb(foe, "Stormbringer", false)
+			_windfury(off, foe))
 
 
-## A random enemy fighting now within `reach` m (0: in melee reach), in sight; none held by a
-## Polymorph, Sap or Gouge, and none that hasn't noticed him.
-func _random_foe(reach: float) -> Enemy:
+## An enemy fighting now: none held by a Polymorph, Sap or Gouge, and none that hasn't noticed him.
+func _fighting(o: Enemy) -> bool:
+	return is_instance_valid(o) and not o.stats.dead and o.visible and o.controller == null and o.state == Enemy.State.CHASE \
+			and not (o.is_sheep() or o.stats.has_buff("sap") or o.stats.has_buff("gouge"))
+
+
+## A random enemy fighting now (_fighting) within `reach` m of `at`, him by default (0: in melee
+## reach), and in sight from there.
+func _random_foe(reach: float, at := global_position) -> Enemy:
 	var near: Array[Enemy] = []
 	for o in World.enemies:
-		if not is_instance_valid(o) or o.stats.dead or not o.visible or o.controller != null or o.state != Enemy.State.CHASE \
-				or o.is_sheep() or o.stats.has_buff("sap") or o.stats.has_buff("gouge"):
-			continue
-		if o.global_position.distance_to(global_position) <= (reach if reach > 0.0 else _melee_reach(o)) and in_sight(global_position, o):
+		if _fighting(o) and o.global_position.distance_to(at) <= (reach if reach > 0.0 else _melee_reach(o)) and in_sight(at, o):
 			near.append(o)
 	return near.pick_random() if not near.is_empty() else null
+
+
+## Lord of Thunder's orb every THUNDER_TICK s, in a fight or not. With all of them up the wait
+## starts anew, so the next comes a full THUNDER_TICK after one is spent, and they don't run out.
+func _thunder_process() -> void:
+	var now := Combatant.now()
+	if stats.dead or not has_passive("Lord of Thunder"):
+		_thunder_at = now + THUNDER_TICK
+	elif stats.has_buff("lightning_shield") and int(stats.buffs.lightning_shield.charges) >= SHIELD_ORBS:
+		_thunder_at = now + THUNDER_TICK
+		stats.buffs.lightning_shield.until = now + SHIELD_TIME
+	elif now >= _thunder_at:
+		_thunder_at = now + THUNDER_TICK
+		_make_orb()
 
 
 ## One more lightning orb (up to SHIELD_ORBS), beside whatever other shield is up: "made" ones
@@ -3056,7 +3176,7 @@ func _make_orb() -> void:
 	else:
 		return
 	if OS.get_cmdline_user_args().has("--dmg-log"):
-		print("THUNDER orb made: %d" % int(stats.buffs.lightning_shield.charges))      # test
+		print("THUNDER orb made at %.1f: %d" % [Combatant.now(), int(stats.buffs.lightning_shield.charges)])      # test
 
 
 ## The shaman's weapon enchants, on for good (through death and saves, as the paladin's auras), on both weapons (beside an orb's enchantment
@@ -3624,7 +3744,7 @@ func _from_stealth() -> bool:
 ## (each blow as strong: more damage a second).
 func _swing() -> float:
 	return stats.swing_time / (1.15 if has_passive("Combat Specialization") else 1.0) / (MONGOOSE_HASTE if stats.has_buff("mongoose_bite") else 1.0) \
-		/ stats.buff_mult("attack_speed")                # (Grace of Air Totem)
+		/ stats.buff_mult("attack_speed")                # (Grace of Air Totem, Bloodlust)
 
 
 func _break_stealth() -> void:
@@ -3702,6 +3822,8 @@ func _combat_process(t: float) -> void:
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * WATER_REGEN)
 		if OS.get_cmdline_user_args().has("--dmg-log"):
 			print("SHIELD water beat at %.1f: mana %.1f" % [Combatant.now(), stats.mana])      # test
+	if cls == "shaman":
+		_thunder_process()
 	if _weapon_look != "":
 		_show_enchants()                 # (gone with death: the look goes)
 	if weapon_enchant != "":
@@ -4400,6 +4522,13 @@ func on_kill(e: Enemy) -> void:
 		# Every kill takes WHIRL_KILL_CD s off Whirlwind's cooldown.
 		cooldowns["whirlwind"] = float(cooldowns["whirlwind"]) - WHIRL_KILL_CD
 		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WHIRL_KILL_CD), Color(1, 0.8, 0.3), 32, self)
+	if float(cooldowns.get("bloodlust", 0.0)) > Combatant.now():
+		cooldowns["bloodlust"] = float(cooldowns["bloodlust"]) - BLOODLUST_KILL_CD
+		if not stats.has_buff("bloodlust"):          # (while it lasts, the time gained is shown instead)
+			World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(BLOODLUST_KILL_CD), Color(1, 0.35, 0.25), 32, self)
+	if stats.has_buff("bloodlust"):
+		stats.buffs.bloodlust.until = float(stats.buffs.bloodlust.until) + BLOODLUST_KILL_TIME
+		World.float_text(global_position + Vector3(0, 2.6, 0), "+%d s" % int(BLOODLUST_KILL_TIME), Color(1, 0.35, 0.25), 32, self)
 	kills += 1
 	_combat_spec(40.0)
 	if cls == "warrior" and stats.level >= int(ability_by_id("victory_rush").get("level", 5)):
@@ -4416,6 +4545,9 @@ func on_kill(e: Enemy) -> void:
 		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
 		# is done with: a kill by it strikes on in turn).
 		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
+	_overload_kill(e)                                      # shaman (level 14)
+	if has_passive("Stormbringer"):
+		_storm_fury(false)                                 # shaman (level 16): a kill, Windfury at another enemy
 	if has_passive("Thrill of the Hunt"):
 		var back := roundi(stats.max_mana * 0.15)          # hunter (level 5): every kill, 15% of max mana
 		stats.mana = minf(stats.max_mana, stats.mana + back)

@@ -1102,7 +1102,7 @@ static func money_text(bronze: int) -> String:
 static func slot_name(item: Dictionary) -> String:
 	if item.slot == "main" and two_handed(String(item.get("kind", ""))):
 		return "Two-handed"
-	return SLOT_NAMES[item.slot]
+	return String(SLOT_NAMES.get(item.slot, ""))      # (none for a potion or a quest thing: an error here cut the selling list short)
 
 
 static func kind_name(item: Dictionary) -> String:

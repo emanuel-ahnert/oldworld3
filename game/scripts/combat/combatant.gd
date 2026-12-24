@@ -52,6 +52,7 @@ var master_of_arms := false           ## warrior passive: +15% crit, +2% more pe
 var poison_resist := false
 var deep_wounds := false           ## warrior perk: own crits bleed 30% more over 9 s (add_wound)
 var sitting := false                  ## resting at a camp fire: every hit on it is a crit
+var tick_dot := ""                    ## which one it is (not set for the wounds, add_wound)
 var ticking := false                  ## true while a damage-over-time tick is being applied            ## rogue passive: poison ticks do 75% less
 var reflected := false                ## true while thorns or a reflecting ward hurt it: sets off no thorns, no shield orbs in turn
 var periodic_hit := false             ## true while a ground effect's tick is being applied (take_periodic)
@@ -414,8 +415,8 @@ func roll_damage(target: Combatant, power: float, auto := false, extra := 1.0) -
 
 
 ## A spell hit: Magic vs. Resistance, element chart against the target's types.
-func roll_spell(target: Combatant, power: float, element: String, mult := 1.0) -> Dictionary:
-	var crit := rng.randf() < _crit_vs(target) + (0.25 if element == "Dark" and has_buff("shadowform") else 0.0)     # Shadow Form (Player.SHADOWFORM_CRIT)
+func roll_spell(target: Combatant, power: float, element: String, mult := 1.0, more_crit := 0.0) -> Dictionary:
+	var crit := rng.randf() < _crit_vs(target) + more_crit + (0.25 if element == "Dark" and has_buff("shadowform") else 0.0)     # Shadow Form (Player.SHADOWFORM_CRIT)
 	var aff := 1.5 if element in affinities else 1.0
 	var em := Rules.element_mult(element, target.types)
 	if element == "Dark" and has_buff("shadowform"):
@@ -618,10 +619,12 @@ func _process(dt: float) -> void:
 				if poison_resist and k == "poison":
 					amt = maxi(1, amt / 4)
 				ticking = true
+				tick_dot = k
 				if not is_instance_valid(d.source):
 					d.source = null              # (its caster gone: a dungeon left, a zone unloaded)
 				take_damage(amt, false, d.source)
 				ticking = false
+				tick_dot = ""
 				if d.get("drain", false) and d.source and not d.source.dead:
 					d.source.heal(d.amount)
 				if d.get("dark", false) and d.source and not d.source.dead and d.source.has_buff("shadowform"):

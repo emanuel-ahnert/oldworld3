@@ -2075,6 +2075,79 @@ class ShieldOrbs extends Node3D:
 		return at
 
 
+## Bloodlust (shaman): a burst of red rays, then he is tinted red (body, gear and weapons:
+## shaders/bloodlust.gdshader), red embers rising round him and a dim red light, for as long as
+## the buff lasts.
+class Bloodlust extends Node3D:
+	const RED := Color(1.0, 0.12, 0.06)
+	var stats: Combatant
+	var _embers: GPUParticles3D
+	var _light := OmniLight3D.new()
+	var _mat := ShaderMaterial.new()
+	var _fading := false
+	var _amount := 0.0
+	var _scan := 0.0
+
+	static func start(body: Node3D, p_stats: Combatant) -> void:
+		SpellFx.light_rays(body.global_position + Vector3(0, 1.2, 0), 1.0, RED)
+		if body.has_node("BloodlustFx"):
+			return                          # (still on from the last one)
+		var fx := Bloodlust.new()
+		fx.name = "BloodlustFx"
+		fx.stats = p_stats
+		body.add_child(fx)
+
+	func _ready() -> void:
+		_embers = SpellFx.particles(40, 0.9, 0.08, Color(1.0, 0.25, 0.12, 0.9), RED, true, 15.0, Vector2(0.8, 1.7), Vector3(0, 0.4, 0), 0.5)
+		_embers.position.y = 0.6
+		add_child(_embers)
+		_mat.shader = load("res://shaders/bloodlust.gdshader")
+		_light.light_color = RED
+		_light.light_energy = 0.7
+		_light.omni_range = 3.0
+		_light.position.y = 1.2
+		add_child(_light)
+
+	func _process(dt: float) -> void:
+		_amount = move_toward(_amount, 0.0 if _fading else 1.0, dt * 2.0)
+		_mat.set_shader_parameter("amount", _amount)
+		_scan -= dt
+		if not _fading and _scan <= 0.0:
+			_scan = 0.5                     # (gear changed meanwhile: tinted too)
+			_cover(true)
+		if _fading or (stats and not stats.dead and stats.has_buff("bloodlust")):
+			return
+		_fading = true
+		name = "BloodlustOld"
+		_embers.emitting = false
+		var tw := create_tween()
+		tw.tween_property(_light, "light_energy", 0.0, 0.6)
+		tw.tween_interval(0.6)
+		tw.tween_callback(queue_free)
+
+	func _exit_tree() -> void:
+		_cover(false)
+
+	## The tint laid over every part of the figure, or taken off; not the enchantments' effects.
+	func _cover(on: bool) -> void:
+		var model = get_parent().get("model")
+		if model == null:
+			return
+		for g: GeometryInstance3D in (model as Node).find_children("*", "MeshInstance3D", true, false):
+			if on and g.material_overlay == null and not _enchant(g, model):
+				g.material_overlay = _mat
+			elif not on and g.material_overlay == _mat:
+				g.material_overlay = null
+
+	func _enchant(g: Node, model: Node) -> bool:
+		var n := g.get_parent()
+		while n and n != model:
+			if n is EnchantFx:
+				return true
+			n = n.get_parent()
+		return false
+
+
 ## Inner Fire (priest passive): holy flames, white-gold, licking up round the priest's body from
 ## a ring at his feet, with bright sparks rising out of them and a warm flickering light, for as
 ## long as the buff lasts; fewer flames as its charges run down. It comes on with a burst of

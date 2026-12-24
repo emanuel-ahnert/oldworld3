@@ -146,6 +146,15 @@ func _retire(z: Zone) -> void:
 		World.enemies.erase(e)
 	z.visible = false
 	z.process_mode = Node.PROCESS_MODE_DISABLED
+	# Left while its nodes were still being added: those waiting go too, first of all. (Added
+	# later on, a villager asked for the height of the ground already freed: the game crashed.)
+	var others: Array = []
+	for pc in _staging:
+		if is_instance_valid(pc[0]) and (pc[0] as Node).get_parent() == z:
+			_retiring.append(pc[1])
+		else:
+			others.append(pc)
+	_staging = others
 	for section in z.get_children():
 		for c in section.get_children():
 			_retiring.append(c)

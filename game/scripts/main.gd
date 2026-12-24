@@ -129,6 +129,8 @@ extends Node3D
 ##                     hero at six distances ("SHIMMER", less is calmer); a picture of each beside the shot
 ##   --totem-spots     test (with --dungeon): where totems would rise from 150 places in there: how many in the rock
 ##                     or a prop, or out of his sight ("SPOTS")
+##   --bloodlust-test  test (a shaman, level 16): Bloodlust's speeds, its cooldown after kills, Stormbringer's chain of kills ("LUST")
+##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
 ##   --storm-test      test (a shaman, level 16): Lord of Thunder and Stormbringer over 500 blows, the shields ("STORM")
 ##   --cast-test KINDS test: foes "kind[:champion|:boss],..." before a hero who doesn't die; with --cast-log their
 ##                     spells and mana ("CAST"); --cast-break: the last one's casts broken off three ways
@@ -1563,6 +1565,16 @@ func _storm_test() -> void:
 		p._enchant_weapons("windfury_weapon")
 		print("STORM passives %s, %s" % [p.passive_loadout, state.call()])
 	elif _frame == 90:
+		# The bolts (only they reach the foe 8 m off) are Lord of Thunder's, not Stormbringer's.
+		var both: Array = p.passive_loadout.duplicate()
+		p._make_orb()
+		for only in ["Stormbringer", "Lord of Thunder"]:
+			p.passive_loadout.assign([only])
+			var before: int = _ct_foes[2].stats.hp
+			for i in 500:
+				p._melee_land(_ct_foes[0], 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
+			print("STORM only %s, 500 blows: the foe 8 m off lost %d; %s" % [only, before - _ct_foes[2].stats.hp, state.call()])
+		p.passive_loadout.assign(both)
 		for i in 500:
 			p._melee_land(_ct_foes[0], 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
 		print("STORM 500 blows on the first: %s" % state.call())
@@ -1580,6 +1592,204 @@ func _storm_test() -> void:
 			p._make_orb()
 	elif _frame == 240:
 		print("STORM look: %s, orbs shown %d" % [state.call(), p.get_node("LightningShieldFx")._orbs.size()])
+		# From none, with no blow struck: one every 5 s, no fourth; one spent comes back after 5 s.
+		p.stats.buffs.erase("lightning_shield")
+		p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
+		print("STORM none left at %.1f: %s" % [Combatant.now(), state.call()])
+		await get_tree().create_timer(18.0, false).timeout
+		print("STORM 18 s on: %s" % state.call())
+		p._lightning_orb(_ct_foes[0], "test")
+		print("STORM one spent at %.1f: %s" % [Combatant.now(), state.call()])
+		await get_tree().create_timer(6.0, false).timeout
+		print("STORM 6 s on: %s, orbs shown %d" % [state.call(), p.get_node("LightningShieldFx")._orbs.size()])
+		# No Windfury Weapon: the one 8 m off killed, Windfury fells one beside him, that kill the other.
+		p.stats.buffs.erase("windfury_weapon")
+		p.auto_attacking = false
+		_ct_foes[0].stats.hp = 1
+		_ct_foes[1].stats.hp = 1
+		_ct_foes[2].stats.take_damage(200000000, false, p.stats)
+		print("STORM kill: dead %s" % [_ct_foes.map(func(e): return e.stats.dead)])
+		await get_tree().create_timer(4.0, false).timeout
+		print("STORM 4 s after the kill: dead %s" % [_ct_foes.map(func(e): return not is_instance_valid(e) or e.stats.dead)])
+
+
+class SlowToFree extends Node:
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			OS.delay_msec(5)
+
+
+## Test (--leave-test): the merchant's goods listed ("LEAVE shop"), then the next zone built, attached
+## and left again at once, its nodes still waiting to be added and its ground freed first (that crashed the game).
+func _leave_test() -> void:
+	player.global_position = zones.zone_at(player.global_position).settlement.to_global(Settlement.MERCHANT_AT + Vector3(2.0, 0.5, 1.0))
+	await get_tree().create_timer(1.0, false).timeout
+	if not _bags.visible:
+		_bags.toggle()
+	await get_tree().create_timer(1.0, false).timeout
+	print("LEAVE shop: %d goods, listed: %s" % [_bags._shop.size(), ", ".join(_bags._shop_list.get_children().map(func(b): return String(b.get("text"))))])
+	var cell := Vector2i(1, 0)
+	zones.request(cell)
+	while not zones.zones.has(cell):
+		await get_tree().process_frame
+	var z: Zone = zones.zones[cell]
+	print("LEAVE zone attached, %d nodes waiting, %d enemies known" % [zones._staging.size(), World.enemies.size()])
+	var ground := z.terrain
+	var folk := z.settlement.get_children().filter(func(n): return n is Villager).size()
+	zones._retire(z)
+	zones.zones.erase(cell)
+	# (the ground freed before the town's people are in: what a slow frame or two brings about)
+	while is_instance_valid(ground):
+		var n = zones._retiring.pop_front()
+		if is_instance_valid(n):
+			n.free()
+	for i in 60:
+		zones._retiring.push_front(SlowToFree.new())       # (each takes a frame's time for freeing, as big ground does)
+	print("LEAVE ground freed; town still there %s, %d people in it, %d nodes waiting" % [is_instance_valid(z) and is_instance_valid(z.settlement), folk, zones._staging.size()])
+	while not zones._staging.is_empty() or not zones._retiring.is_empty():
+		for i in 8:
+			zones._free_some()
+		await get_tree().process_frame
+	print("LEAVE done: zone freed %s, %d enemies known, all valid %s" % [not is_instance_valid(z), World.enemies.size(), World.enemies.all(func(e): return is_instance_valid(e))])
+
+
+## Test (--bloodlust-test): see the switch above.
+func _bloodlust_test() -> void:
+	var p := player
+	for e in World.enemies:
+		e.stats.stun_until = Combatant.now() + 600.0
+	p.stats.max_hp = 1000000
+	p.stats.hp = 1000000
+	for i in 3:
+		var at: Vector3 = p.global_position + [Vector3(0, 0, -1.5), Vector3(1.5, 0, 0), Vector3(-8, 0, 0)][i]
+		at.y = World.height_at(at.x, at.z)
+		var e := Enemy.new()
+		e.setup("bandit", 16, at)
+		e.no_respawn = true
+		e.prepare()
+		p.get_parent().add_child(e)
+		e.global_position = at
+		e.stats.max_hp = 100000000
+		e.stats.hp = 100000000
+		e.engage()
+		e.stats.stun_until = Combatant.now() + 600.0
+		_ct_foes.append(e)
+		World.enemies.append(e)
+	p.set_target(_ct_foes[0])
+	p.auto_attacking = false
+	var bolt: Dictionary = p.ability_by_id("storm_bolt")
+	var cast := func() -> String:
+		p.gcd_until = 0.0
+		p.loadout[0] = "storm_bolt"
+		p.rotation.y = 0.0                       # (toward the first foe)
+		var why := p.ability_problem(bolt)
+		p.use_ability(1)
+		if p.casting.is_empty():
+			return "no cast: '%s'" % why
+		var t0 := Combatant.now()
+		while not p.casting.is_empty() and Combatant.now() - t0 < 4.0:
+			await get_tree().physics_frame
+		return "a bolt cast in %.2f s (listed %.2f, now %.2f)" % [Combatant.now() - t0, bolt.cast, p.cast_time(bolt)]
+	print("LUST before: swing %.2f s, %s" % [p._swing(), await cast.call()])
+	p.gcd_until = 0.0
+	p.loadout[1] = "bloodlust"
+	print("LUST problem '%s'" % p.ability_problem(p.ability_by_id("bloodlust")))
+	p.use_ability(2)
+	var t1 := Combatant.now()
+	print("LUST on: buff %s for %.1f s, cooldown %.1f s, swing %.2f s, %s" % [p.stats.has_buff("bloodlust"), float(p.stats.buffs.bloodlust.until) - t1, float(p.cooldowns.bloodlust) - t1, p._swing(), await cast.call()])
+	# The one 8 m off killed (no Windfury Weapon): Stormbringer fells one beside him, that kill the other. 3 kills, 15 s.
+	p.auto_attacking = false
+	p.passive_loadout.assign(["Stormbringer", "", ""])
+	_ct_foes[0].stats.hp = 1
+	_ct_foes[1].stats.hp = 1
+	var was := float(p.cooldowns.bloodlust)
+	var until := float(p.stats.buffs.bloodlust.until)
+	_ct_foes[2].stats.take_damage(200000000, false, p.stats)
+	await get_tree().create_timer(3.0, false).timeout
+	print("LUST kills: dead %s, cooldown shorter by %.1f s, lasts %.1f s longer" % [_ct_foes.map(func(e): return not is_instance_valid(e) or e.stats.dead), was - float(p.cooldowns.bloodlust), float(p.stats.buffs.bloodlust.until) - until])
+	p.stats.buffs.bloodlust.until = Combatant.now() + 0.5
+	await get_tree().create_timer(2.5, false).timeout
+	print("LUST over: swing %.2f s, cast %.2f s, effect gone %s" % [p._swing(), p.cast_time(bolt), not p.has_node("BloodlustFx") and not p.has_node("BloodlustOld") and p.model.find_children("*", "MeshInstance3D", true, false).all(func(g): return g.material_overlay == null)])
+
+
+## Test (--overload-test): see the switch above.
+func _overload_test() -> void:
+	var p := player
+	if _frame == 60:
+		for e in World.enemies:
+			e.stats.stun_until = Combatant.now() + 600.0
+		p.stats.max_hp = 1000000
+		p.stats.hp = 1000000
+		for i in 5:
+			# the target 6 m off, two near it, one 14 m from it, one near it that hasn't noticed him
+			var at: Vector3 = p.global_position + [Vector3(0, 0, -6), Vector3(3, 0, -7), Vector3(-3, 0, -7), Vector3(0, 0, 8), Vector3(0, 0, -11)][i]
+			at.y = World.height_at(at.x, at.z)
+			var e := Enemy.new()
+			e.setup("bandit", 16, at)
+			e.no_respawn = true
+			e.prepare()
+			p.get_parent().add_child(e)
+			e.global_position = at
+			e.stats.max_hp = 100000000
+			e.stats.hp = 100000000
+			if i < 4:
+				e.engage()
+			e.stats.stun_until = Combatant.now() + 600.0
+			_ct_foes.append(e)
+			World.enemies.push_front(e)
+		p.set_target(_ct_foes[0])
+		return
+	var lost := func() -> Array: return _ct_foes.map(func(e): return e.stats.max_hp - e.stats.hp)
+	var wait := func(s: float) -> void: await get_tree().create_timer(s, false).timeout
+	print("OVERLOAD base crit %.3f, states %s" % [p.stats._crit_vs(_ct_foes[0].stats), _ct_foes.map(func(e): return p._fighting(e))])
+	for on in [[], ["Elemental Focus"]]:
+		p.passive_loadout.assign((on + ["", "", ""]).slice(0, 3))
+		for kind: String in ["shock", "cast", ""]:
+			var crits := 0
+			var gain := 0.0
+			for i in 1000:
+				p.stats.mana = 0.0
+				var hp0: int = _ct_foes[0].stats.hp
+				p._elemental = kind
+				p._spell_hit(_ct_foes[0], 25.0, "Air", true, 1.0, false)
+				p._elemental = ""
+				if p.stats.mana > 0.0:
+					crits += 1
+					gain = p.stats.mana / p.stats.max_mana
+			print("OVERLOAD %s, 1000 hits of kind '%s': %d crits gave mana, %.2f of the max each" % [on, kind, crits, gain])
+			await get_tree().process_frame
+	p.passive_loadout.assign(["Elemental Overload", "", ""])
+	for id: String in ["flame_shock", "stone_shock", "storm_bolt", "chain_lightning", "stormstrike"]:
+		p.overloads = 0
+		var a: Dictionary = p.ability_by_id(id)
+		for i in 200:
+			p.set_target(_ct_foes[0])
+			p._execute(a)
+			if i % 20 == 19:
+				await get_tree().process_frame
+		await wait.call(1.5)
+		print("OVERLOAD 200 x %s: %d extra; hp lost %s" % [id, p.overloads, lost.call()])
+	# Kills: the target dead by a shock, a burn, a bolt; by none of them (a bare hit): nothing.
+	for how: String in ["shock", "burn", "storm_bolt", "bare"]:
+		p.passive_loadout.assign(["Elemental Overload", "", ""])
+		var e: Enemy = _ct_foes[0]
+		e.stats.dead = false
+		e.stats.dots.clear()
+		e.stats.hp = 1
+		p.overloads = 0
+		for o in _ct_foes.slice(1): o.stats.hp = o.stats.max_hp
+		p.set_target(e)
+		match how:
+			"shock": p._elemental_hit(e, 25.0, "Fire", "shock")
+			"burn":
+				e.stats.hp = 1000000
+				p._execute(p.ability_by_id("flame_shock"))
+				e.stats.hp = 1
+				await wait.call(3.2)
+			"storm_bolt": p._elemental_hit(e, 25.0, "Air", "cast")
+			"bare": p._spell_hit(e, 25.0, "Air")
+		await wait.call(1.2)
+		print("OVERLOAD kill by %s: dead %s, %d extra; hp lost by the others %s" % [how, e.stats.dead, p.overloads, lost.call().slice(1)])
 
 
 func _weapon_saved() -> String:
@@ -1847,6 +2057,8 @@ func _book_clicks(book: SpellBook) -> void:
 
 
 func _process(_dt: float) -> void:
+	if args.has("leave-test") and player and _frame == 60:
+		_leave_test()
 	if args.has("unload-test") and _frame == int(args["unload-test"]):
 		for k in zones.zones.keys():               # test: every zone but the hero's own unloaded at once (as on leaving them behind)
 			if k != zones.cell_of(player.global_position):
@@ -3336,6 +3548,10 @@ func _process(_dt: float) -> void:
 		_weapon_test()
 	if args.has("cast-test") and player and _frame >= 60:
 		_cast_test(String(args["cast-test"]))
+	if args.has("bloodlust-test") and player and _frame == 60:
+		_bloodlust_test()
+	if args.has("overload-test") and player and _frame in [60, 90]:
+		_overload_test()
 	if args.has("storm-test") and player and _frame in [60, 90, 150, 240, 300]:
 		_storm_test()
 	if args.has("shimmer-test") and player and _frame == 90:
@@ -4483,6 +4699,33 @@ func _side_test(t: String) -> void:
 			if f == 190: tp.call((node.call("mine") as SideQuests.Mine)._ore.global_position + Vector3(0.8, 0, 0))
 			if f == 230 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(12, 0, 0)))
 			if f == 260 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(1.0, 0, 1.0)))
+		"limit":
+			# The town's quests, round after round (the board, everyone asked, all but one done): never more than allowed.
+			if f != 60: return
+			player.quests.active.clear()
+			player.stats.max_hp = 1000000
+			player.stats.hp = 1000000
+			var kc := node.call("kidnap") as SideQuests.KidnapCamp
+			var list := func() -> String: return ", ".join(player.quests.active.map(func(q): return String(q.title)))
+			for turn in 9:
+				player.bag.clear()
+				player.visit_inn(z)
+				print("LIMIT %d board: %s; the townsfolk have %d left" % [turn, list.call(), SideQuests.on_offer(z, player.quests)])
+				for c: Array in [["merchant", "M"], ["blacksmith", "B"], ["leatherworker", "L"], ["tanner", "T"]]:
+					var said := SideQuests.greet(st, player, c[0], c[1] if c[0] != "leatherworker" else String(SideQuests.pelt_buyer(st)[1]))
+					print("LIMIT   %s: %s" % [c[0], ("work or a word" if said else "greets")])
+				if kc and player.quests.find_state("kidnap", key) == "" and player.quests.find_quest("kidnap", key).is_empty() and player.quests.room_for_given():
+					kc.ask(player, st.get_node("Mother"))
+				if turn == 0:
+					player.quests.take_find("bottle", z, "A message in a bottle", 3)
+				print("LIMIT   asked: %s; town %d, townsfolk %d%s" % [list.call(), player.quests.town_quests(), player.quests.given_quests(),
+					"" if player.quests.town_quests() <= Quests.TOWN_LOG and player.quests.given_quests() <= Quests.GIVEN_LOG else " TOO MANY"])
+				for q in player.quests.active.duplicate():
+					if q == player.quests.active.back() and turn % 2 == 0: continue
+					q.have = q.need
+					if String(q.get("find", "")) in Quests.GIVEN:
+						player.quests.active.erase(q)
+						player.quests.set_find(String(q.find), key, "done")
 		"mine-look":
 			# The old mine by day, the hero --side-dist m before it, --side-from DEG off its middle line.
 			if f == 40 and node.call("mine"):
