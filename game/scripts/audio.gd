@@ -93,6 +93,8 @@ func _play_sfx(name: String, volume_db: float, pitch := 1.0) -> void:
 			s.volume_db = -4 + volume_db
 			s.pitch_scale = pitch
 			s.play()
+			if OS.get_cmdline_user_args().has("--sfx-log"):
+				print("SFX %s %.1f dB pitch %.2f at %d ms" % [name, volume_db, pitch, t])      # test
 			return
 
 

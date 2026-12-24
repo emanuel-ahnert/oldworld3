@@ -7,7 +7,7 @@ extends RefCounted
 ##              hero's health until a wizard destroys it
 ##   wrappings  a mummy's wrappings on an altar by the pyramids (Ancient Desert): his servant
 ##              rises; slain, he leaves a scarab amulet a wizard buys
-##   hides      the tanner wants pelts of the zone's beasts (they drop while it is open)
+##   hides      the leatherworker wants pelts of the zone's beasts (they drop while it is open)
 ##   ore        the blacksmith's mine was taken by raiders: their foreman slain, a sack of ore
 ##              back to him, and he forges something fine
 ##   caravan    the merchant's caravan was waylaid on a road: its crates back to him
@@ -115,11 +115,17 @@ static func progress(p: Player, q: Dictionary) -> void:
 
 
 ## A side quest handed in: `who` says `line`, money and XP, an item of `rarity` ("" none).
-## False (nothing done) when the bags have no room for the item.
-static func pay(p: Player, q: Dictionary, z: Zone, who: String, line: String, rarity := "rare") -> bool:
-	if rarity != "" and p.bag.size() >= Items.BAG_SIZE:
-		p.message.emit("Your bags are full: make room for your reward")
+## False (nothing done) when the bags have no room for the item. `gives`: the quest item handed
+## over for it (its kind), out of the bags first: its room takes the reward.
+static func pay(p: Player, q: Dictionary, z: Zone, who: String, line: String, rarity := "rare", gives := "") -> bool:
+	var frees := 1 if gives != "" and bag_index(p, gives) >= 0 else 0
+	if rarity != "" and p.bag.size() - frees >= Items.BAG_SIZE:
+		if Combatant.now() > _full_told + 5.0 or Combatant.now() < _full_told:       # (asked every frame by some)
+			_full_told = Combatant.now()
+			p.message.emit("Your bags are full: make room for your reward")
 		return false
+	if frees > 0:
+		take_item(p, gives)
 	if who != "" and line != "":
 		p.npc_say(who, line)
 	p.quests.active.erase(q)
@@ -143,6 +149,9 @@ static func pay(p: Player, q: Dictionary, z: Zone, who: String, line: String, ra
 	p.quests_changed.emit()
 	p.saved_point.emit()
 	return true
+
+
+static var _full_told := -10.0
 
 
 # --- materials and shapes ---------------------------------------------------------------
@@ -399,7 +408,7 @@ static func _shore(sp: Spawner, terrain: Terrain, rng: RandomNumberGenerator) ->
 
 ## A townsperson with a trade greets the hero (Settlement): their side quest's offer or its
 ## hand-in, true when they said that (instead of their greeting). `trade`: merchant, wizard,
-## tanner, blacksmith.
+## tanner, leatherworker, blacksmith.
 static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool:
 	var z := st.get_parent() as Zone
 	var key := zone_key(z)
@@ -415,14 +424,15 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 						"level": level_of(z), "big": true}
 					p.quests.active.append(q)
 				var line: String = (IDOL_SAYS if kind == "cursed_idol" else SCARAB_SAYS).pick_random()
-				if pay(p, q, z, who, line, "rare" if kind == "cursed_idol" else ""):
-					take_item(p, kind)
+				pay(p, q, z, who, line, "rare" if kind == "cursed_idol" else "", kind)
 				return true
-		"tanner":
+		"leatherworker", "tanner":
+			if trade != pelt_buyer(st)[0]:
+				return false
 			var q := p.quests.find_quest("hides", key)
 			if not q.is_empty():
 				if int(q.have) >= int(q.need):
-					pay(p, q, z, who, (TANNER_THANKS as Array).pick_random() % String(q.pelts).to_lower(), "uncommon")
+					pay(p, q, z, who, (PELT_THANKS as Array).pick_random() % String(q.pelts).to_lower(), "uncommon")
 				else:
 					p.npc_say(who, "Still short of %s: %d more, and mind you don't ruin them." % [String(q.pelts).to_lower(), int(q.need) - int(q.have)])
 				return true
@@ -439,20 +449,28 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				q = p.quests.take_find("hides", z, "%s for %s" % [pelts, who], level_of(z) + 1,
 					{"kind": beast, "need": need, "pelts": pelts, "pelt": String(BEASTS[beast][0]),
 					"hint": "from the %s" % plural(beast).to_lower(),
-					"done_hint": "to %s the tanner" % who})
+					"done_hint": "to %s the %s" % [who, trade]})
 				p.npc_say(who, "I'm short of %s. Bring me %d and I'll make it worth your while: they're no good to me torn to shreds, mind." % [pelts.to_lower(), need])
 				started(p, q)
 				return true
 		"blacksmith":
 			var q := p.quests.find_quest("ore", key)
 			if bag_index(p, "iron_ore") >= 0:
+				# (Another zone's ore: that quest is done with it, it stayed open for good.)
+				if q.is_empty() or int(q.have) < int(q.need):
+					for o in p.quests.active:
+						if String(o.get("find", "")) == "ore" and int(o.have) >= int(o.need):
+							q = o
 				if q.is_empty():
 					q = {"find": "ore", "zone": key, "title": "The old mine", "level": level_of(z) + 1, "big": true}
 					p.quests.active.append(q)
-				if pay(p, q, z, who, (ORE_THANKS as Array).pick_random(), "epic"):
-					take_item(p, "iron_ore")
+				pay(p, q, z, who, (ORE_THANKS as Array).pick_random(), "epic", "iron_ore")
 				return true
 			if not q.is_empty():
+				if int(q.have) >= int(q.need):         # (its sack went to another smith, before that was put right: another one)
+					q.have = 0
+					q.erase("carry")
+					p.quests_changed.emit()
 				p.npc_say(who, "The mine, friend. No ore, no work.")
 				return true
 			var mine: Mine = z.spawner.side.get("mine") if z.spawner else null
@@ -482,6 +500,14 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 	return false
 
 
+## Who in the town wants the pelts, [trade, name]: the leatherworker (the tanner in a town without one).
+static func pelt_buyer(st: Settlement) -> Array:
+	for c: Dictionary in st.crafters:
+		if c.trade == "leatherworker":
+			return [c.trade, String(c.name)]
+	return ["tanner", st.tanner_name]
+
+
 const BEASTS := {
 	"wolf": ["Wolf Pelt", "Wolf Pelts"], "bear": ["Bear Pelt", "Bear Pelts"], "boar": ["Boar Hide", "Boar Hides"],
 	"snow_wolf": ["Snow Wolf Pelt", "Snow Wolf Pelts"], "dire_wolf": ["Dire Wolf Pelt", "Dire Wolf Pelts"],
@@ -489,7 +515,7 @@ const BEASTS := {
 	"cobra": ["Cobra Skin", "Cobra Skins"], "crab": ["Crab Shell", "Crab Shells"], "scarab": ["Scarab Shell", "Scarab Shells"],
 	"ice_troll": ["Troll Hide", "Troll Hides"], "ghoul": ["Ghoul Hide", "Ghoul Hides"],
 }
-const TANNER_THANKS := ["Fine %s, hardly a scratch on them. Here, you've earned this.", "The %s! Now I can get back to work. Take this, with my thanks.",
+const PELT_THANKS := ["Fine %s, hardly a scratch on them. Here, you've earned this.", "The %s! Now I can get back to work. Take this, with my thanks.",
 	"That's the %s I needed. A fair price, and a little more."]
 const ORE_THANKS := ["Good iron, this. Give me a moment... There. Finest I've made in years, and it's yours.",
 	"The mine's free, the forge is hot. Take this: forged it for someone like you.",
@@ -515,8 +541,16 @@ static func town_process(st: Settlement, p: Player) -> void:
 	if not sq.is_empty() and wife == null:
 		wife = town_npc(st, "SoldiersWife", String(sq.wife), "Soldier's wife", Vector3(9.5, 0, -2.5), "female", hash([key, "wife"]))
 	if wife and not sq.is_empty() and bag_index(p, "soldier_sword") >= 0 and wife.global_position.distance_to(p.global_position) < TALK:
-		if pay(p, sq, z, String(sq.wife), (WIFE_SAYS as Array).pick_random() % String(sq.soldier), "rare"):
-			take_item(p, "soldier_sword")
+		pay(p, sq, z, String(sq.wife), (WIFE_SAYS as Array).pick_random() % String(sq.soldier), "rare", "soldier_sword")
+	# The pelts: a quest from when the tanner asked for them is the leatherworker's now.
+	var hq := p.quests.find_quest("hides", key)
+	if not hq.is_empty():
+		var buyer := pelt_buyer(st)
+		var hint := "to %s the %s" % [buyer[1], buyer[0]]
+		if String(hq.done_hint) != hint:
+			hq.done_hint = hint
+			hq.title = "%s for %s" % [hq.pelts, buyer[1]]
+			p.quests_changed.emit()
 	# The mother: there until her child is home.
 	var kc: KidnapCamp = z.spawner.side.get("kidnap") if z.spawner else null
 	if kc == null:
@@ -560,7 +594,7 @@ const WIFE_SAYS := ["His sword... %s's sword. I knew it, I knew when he didn't c
 
 # --- kills ------------------------------------------------------------------------------
 
-## An enemy fell to the hero (Player.on_kill): a side quest's own (by its tag), the tanner's
+## An enemy fell to the hero (Player.on_kill): a side quest's own (by its tag), the leatherworker's
 ## pelts, a servant's last breath.
 static func on_kill(p: Player, e: Enemy) -> void:
 	if e.on_slain.is_valid():
@@ -649,6 +683,7 @@ class Bottle extends Node3D:
 class Treasure extends Node3D:
 	var zone: Zone
 	var chest: Chest
+	var _dug := false
 
 	func setup(p_zone: Zone) -> void:
 		zone = p_zone
@@ -659,11 +694,8 @@ class Treasure extends Node3D:
 			SideQuests.part(self, SideQuests.ball(0.15 - 0.015 * k), stone, Vector3(cos(a) * 0.17, 0.08, sin(a) * 0.17))
 		SideQuests.part(self, SideQuests.ball(0.12), stone, Vector3(0, 0.22, 0))
 
-	func _ready() -> void:
-		if World.player and World.player.quests.find_state("bottle", SideQuests.zone_key(zone)) in ["dug", "done"]:
-			_chest(false)
-
 	func _chest(rise: bool) -> void:
+		_dug = true
 		chest = Chest.new()
 		chest.setup("%s:bottle" % SideQuests.zone_key(zone), SideQuests.level_of(zone) + 1, zone.terrain)
 		chest.rich = true
@@ -680,11 +712,17 @@ class Treasure extends Node3D:
 
 	func _process(_dt: float) -> void:
 		var p := World.player
-		if p == null or chest or p.stats.dead:
+		if p == null or _dug or p.stats.dead:
 			return
 		var key := SideQuests.zone_key(zone)
+		if p.quests.find_state("bottle", key) in ["dug", "done"]:
+			_chest(false)                  # (dug up before; here, not in _ready: the first zone is built before the save is applied)
+			return
 		var q := p.quests.find_quest("bottle", key)
-		if q.is_empty() or SideQuests.hero_dist(self) > 3.5:
+		if q.is_empty():
+			return
+		q.goal = [global_position.x, global_position.z]      # (taken when it still lay elsewhere)
+		if SideQuests.hero_dist(self) > 3.5:
 			return
 		_chest(true)
 		p.quests.set_find("bottle", key, "dug")
@@ -1119,6 +1157,8 @@ class Wreck extends Node3D:
 			crates[i].visible = not (i in taken) and state != "done"
 		if q.is_empty() or int(q.have) >= int(q.need) or p.stats.dead:
 			return
+		if q.has("goal"):
+			q.goal = [global_position.x, global_position.z]      # (taken when it still lay elsewhere)
 		if raiders.is_empty() and SideQuests.hero_dist(self) < SideQuests.RAIDERS_NEAR:
 			var kind := SideQuests.raider_kind(zone)
 			for k in 3:
@@ -1150,9 +1190,11 @@ class KidnapCamp extends Node3D:
 	var child_name := ""
 	var _cry_at := 0.0
 	var _waiting := false
+	var _resumed := false            ## the open quest's camp marked (ask, _resume)
+	var _pay_at := 0.0
 
 	const MOTHERS := ["Alys", "Bertha", "Elsbeth", "Hedda", "Ida", "Juliana", "Margery", "Odile", "Petra", "Wynn"]
-	const CHILDREN := ["Lina", "Mira", "Tilda", "Ella", "Nell", "Rosa", "Greta", "Ada", "Kit", "Lotte"]
+	const GIRLS := ["Lina", "Mira", "Tilda", "Ella", "Nell", "Rosa", "Greta", "Ada", "Lucy", "Lotte"]
 	const BOYS := ["Pip", "Tom", "Emil", "Finn", "Jory", "Oskar", "Wim", "Bram", "Nico", "Ansel"]
 	var boy := false
 
@@ -1161,18 +1203,40 @@ class KidnapCamp extends Node3D:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([SideQuests.zone_key(zone), "kidnap names"])
 		mother_name = MOTHERS[rng.randi() % MOTHERS.size()]
-		child_name = CHILDREN[rng.randi() % CHILDREN.size()]
+		child_name = GIRLS[rng.randi() % GIRLS.size()]
 		boy = rng.randf() < 0.5
 		if boy:
 			child_name = BOYS[rng.randi() % BOYS.size()]
+
+	## An open quest taken up again (a save loaded, the hero back in the zone): the camp's people
+	## marked again (they came back unmarked: the slain didn't count and the child stayed bound), no
+	## more wanted than there are; the child and the place as the quest has them (from before there
+	## were boys, or with the camp elsewhere then).
+	func _resume(q: Dictionary, key: String) -> void:
+		_resumed = true
+		var was := String(q.title).trim_prefix("Ransom for ")
+		if was != "":
+			child_name = was
+			boy = String(q.get("hint", "")).begins_with("free him")
+		var alive := _alive()
+		for e: Enemy in alive:
+			e.quest_tag = "kidnap@" + key
+		if String(q.get("stage", "")) == "":
+			q.goal = [global_position.x, global_position.z]
+			if int(q.have) < int(q.need):
+				q.need = mini(int(q.need), int(q.have) + maxi(1, alive.size()))
+
+	func _alive() -> Array:
+		return (group.members as Array).filter(func(e): return is_instance_valid(e) and not (e as Enemy).stats.dead)
 
 	## The mother asks the hero (town_process): the camp's people marked, counted.
 	func ask(p: Player, mother: Villager) -> void:
 		asked = true
 		var key := SideQuests.zone_key(zone)
-		var alive: Array = (group.members as Array).filter(func(e): return is_instance_valid(e) and not (e as Enemy).stats.dead)
+		var alive := _alive()
 		for e: Enemy in alive:
 			e.quest_tag = "kidnap@" + key
+		_resumed = true
 		var ransom := Items.money_text(SideQuests.level_of(zone) * 1200)
 		var camp := global_position
 		var q := p.quests.take_find("kidnap", zone, "Ransom for %s" % child_name, SideQuests.level_of(zone) + 1,
@@ -1190,8 +1254,23 @@ class KidnapCamp extends Node3D:
 		var key := SideQuests.zone_key(zone)
 		var q := p.quests.find_quest("kidnap", key)
 		if q.is_empty():
+			if p.quests.find_state("kidnap", key) != "done":
+				# Dropped (the hero left the zone): the child is back at the camp, not where it was left.
+				_resumed = false
+				if child:
+					child.queue_free()
+					child = null
 			return
+		if not _resumed:
+			_resume(q, key)
 		var stage := String(q.get("stage", ""))
+		if stage == "home":
+			# The thanks, a moment after they meet; again while his bags are full (or after a load).
+			var mum := zone.settlement.get_node_or_null("Mother") as Villager
+			if mum and Combatant.now() > _pay_at and not p.stats.dead and mum.global_position.distance_to(p.global_position) < 12.0:
+				_pay_at = Combatant.now() + 6.0
+				SideQuests.pay(p, q, zone, mother_name, "Thank you, thank you. I've nothing to match it, but take this. Please.", "rare")
+			return
 		if child == null and (SideQuests.hero_dist(self) < SideQuests.RAIDERS_NEAR or stage == "follow"):
 			_make_child(p, stage)
 		if child == null:
@@ -1199,6 +1278,9 @@ class KidnapCamp extends Node3D:
 		var d := child.global_position.distance_to(p.global_position)
 		if stage == "":
 			# Held at the camp: calling out as the hero comes; free once they are all slain.
+			if int(q.have) < int(q.need) and _alive().is_empty():
+				q.have = q.need                # (nobody left to hold the child, whoever slew them)
+				SideQuests.progress(p, q)
 			if int(q.have) < int(q.need):
 				if d < 30.0 and Combatant.now() > _cry_at:
 					_cry_at = Combatant.now() + 9.0
@@ -1219,8 +1301,7 @@ class KidnapCamp extends Node3D:
 				child.stay = mother.position + Vector3(0.9, 0, 0.6)
 				child.stay_speed = Villager.WALK * 3.0
 				mother.say("%s! Oh, my %s! You're safe..." % [child_name, child_name])
-				var tw := child.create_tween()
-				tw.tween_callback(func(): SideQuests.pay(p, q, zone, mother_name, "Thank you, thank you. I've nothing to match it, but take this. Please.", "rare")).set_delay(3.0)
+				_pay_at = Combatant.now() + 3.0
 				return
 			if d > 45.0:
 				if not _waiting:

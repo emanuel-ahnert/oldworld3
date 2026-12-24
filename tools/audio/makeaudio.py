@@ -788,6 +788,75 @@ def sfx():
     wave = sweep_filter(noise(0.35, sr_), np.linspace(4200, 600, wave_n // 1024 + 1)) * env(wave_n, 0.01, 0.1, 0.35, 0.2)
     rumble = fft_filter(sr_.uniform(-1, 1, n), low=200, high=35) * np.exp(-t / 0.25) * np.clip(t / 0.03, 0, 1)
     S["stormstrike"] = reverb(mix((0, crack), (0, zaps), (0, thump(140, 38, dur, 0.18) * 0.6), (0, body), (0.01, wave * 0.6), (0, rumble * 0.7)), 0.9, 0.18, seed=47)
+    # Chain Lightning (shaman): an electric crackle, the Thunder Clap's sparks (a few ms of noise over
+    # 2 kHz or so each) without its thunder: bursts of them stuttering along 7 to 15 ms apart, as a wire
+    # arcs, between them single ones. Noise only (a falling tone and a buzz made it a laser), no bang at
+    # its start (a pistol), nothing low (a drum, or thunder). Heard over and over (a spell to be cast
+    # all the time): short, the sharpest highs rounded off, six takes, one at random. The jump to
+    # each further enemy is a sound of its own (chain_jump): one short burst,
+    # the crackle alone. (The strike too has one burst only: with more, the jumps were lost in them.)
+    # Under the strike's crackle a softer part, or it is thin, each a layer of noise over a wide range
+    # (a buzz of like snaps in the middle was wooden) that swells in behind the sparks and never
+    # starts with them (that was a bang, or a drum): `air`, the Thunder Clap's shockwave, darkening as
+    # it goes; `roll`, thunder a way off, high enough for small speakers; `sizzle`, fine sparks.
+    def crackle(r, dur, bursts, strays, seed_, room, air=0.0, roll=0.0, sizzle=0.0, wet=0.14, gap=0.0035, grain=0.0008, tone=(1800, 7000), lasts=0.5):
+        n = int(dur * SR)
+        t = t_of(dur)
+        out = np.zeros(n)
+        glow = np.zeros(n)
+        lr = np.random.default_rng(seed_ * 7)
+
+        def spark(at, g):
+            m = int(r.uniform(0.004, 0.012) * SR)
+            c = fft_filter(r.uniform(-1, 1, m), low=r.uniform(4500, 9000), high=r.uniform(1300, 2500))
+            place(out, at, c * np.exp(-np.arange(m) / SR / r.uniform(0.0018, 0.0036)) * np.clip(np.arange(m) / SR / 0.0004, 0, 1), g)
+
+        for at, length, g in bursts:
+            u = 0.0
+            while u < length:
+                spark(at + u, g * r.uniform(0.35, 1.0) * min(1.0, 0.5 + 8.0 * u / length) * (1 - 0.6 * u / length))
+                u += r.uniform(0.007, 0.015) * (1 + 0.8 * u / length)          # (slowing as it dies)
+            x = np.clip((t - at) / length, 0, None)
+            glow += g * np.clip(x / 0.1, 0, 1) * np.exp(-x * 2.2)
+        for k in range(strays):
+            spark(r.uniform(0.02, dur * 0.65), 0.45 * (1 - k / (strays * 1.5)))
+        steps = np.arange(0, dur + 0.02, 0.006)
+        flick = np.interp(t, steps, r.uniform(0.0, 1.0, len(steps)) ** 2)
+        fizz = fft_filter(r.uniform(-1, 1, n), low=8000, high=2600) * flick * glow
+        snap = fft_filter(r.uniform(-1, 1, n), low=2400, high=700) * flick * glow          # (a little body: not a hiss)
+        top = fft_filter(out + fizz * 0.16 + snap * 0.6, low=8500, high=600)
+        rms = lambda x: np.sqrt(np.mean(x ** 2)) + 1e-9
+        level = rms(top)
+        top = np.tanh(top / (level * 3.0)) * level * 3.0 * 0.72          # (no spark leaping out)
+        long = int(max(0.75, lasts + 0.05) * SR)
+        lt = np.arange(long) / SR
+        base = np.zeros(long)
+        base[:n] = top
+        if air:
+            x = sweep_filter(lr.uniform(-1, 1, long), np.linspace(3800, 500, long // 1024 + 1))
+            x = fft_filter(x, high=350) * np.sin(np.pi * np.clip(lt / 0.45, 0, 1) ** 0.6) ** 1.5
+            base += x / rms(x[:n]) * level * air
+        if roll:
+            lumps = np.interp(lt, np.arange(0, 0.85, 0.05), lr.uniform(0.35, 1.0, 17))
+            x = fft_filter(lr.uniform(-1, 1, long), low=420, high=130) * lumps * np.clip(lt / 0.14, 0, 1) ** 1.5 * np.clip((0.72 - lt) / 0.5, 0, 1)
+            base += x / rms(x[:n]) * level * roll
+        if sizzle:
+            x = np.zeros(long)
+            u = 0.03
+            while u < lasts:
+                k = int(grain * 3.75 * SR)
+                place(x, u, fft_filter(lr.uniform(-1, 1, k), low=tone[1], high=tone[0]) * np.exp(-np.arange(k) / SR / grain), lr.uniform(0.2, 1.0) * min(1.0, u / 0.12) * (1 - u / (lasts * 1.04)))
+                u += lr.exponential(gap)
+            base += x / rms(x[:n]) * level * sizzle
+        top = base if air or roll or sizzle else top
+        return reverb(top, room, wet, seed=seed_, damp=6000)
+
+    for i in range(3):
+        S[f"chain_lightning{i + 1}"] = crackle(np.random.default_rng(311 + 10 * i), 0.5, [(0.0, 0.17, 1.0)], 2, 59 + i, 0.9, sizzle=0.7)
+        # (three more takes with fewer, bigger sparks in the sizzle)
+        S[f"chain_lightning{i + 4}"] = crackle(np.random.default_rng(311 + 10 * i), 0.5, [(0.0, 0.17, 1.0)], 2, 59 + i, 0.9, sizzle=0.8, gap=0.011, grain=0.002, tone=(1200, 6000))
+        S[f"chain_jump{i + 1}"] = crackle(np.random.default_rng(313 + 10 * i), 0.35, [(0.0, 0.13, 1.0)], 3, 63 + i, 0.5)
+
     # Windfury Weapon (shaman): a gust whirling round him twice, swelling and dying away, a thin
     # whistle in it.
     wr = np.random.default_rng(53)

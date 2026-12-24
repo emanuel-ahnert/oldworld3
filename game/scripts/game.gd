@@ -203,25 +203,6 @@ static func delete_save(cls: String) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path(cls)))
 
 
-## A hero's name, made up from two parts (Brannoc, Aldric, Thorvald...): the title screen's
-## suggestion for a new hero.
-const NAME_START := ["Al", "Bran", "Cor", "Dar", "Ed", "Fen", "Gar", "Hal", "Ivo", "Jor", "Kel", "Leo", "Mor", "Ned", "Os",
-	"Per", "Ra", "Sig", "Tor", "Ul", "Val", "Wen", "Bal", "Ger", "Thor", "Al", "Ro", "Cad", "Ew", "Har"]
-const NAME_END := ["dric", "noc", "ric", "an", "win", "mund", "vald", "bert", "ald", "ard", "en", "ius", "mar", "wyn",
-	"stan", "gar", "ulf", "ric", "red", "ion", "rin", "olf", "mer", "dan", "ten"]
-
-
-static func random_name(not_this := "") -> String:
-	while true:
-		var a: String = NAME_START[randi() % NAME_START.size()]
-		var b: String = NAME_END[randi() % NAME_END.size()]
-		if a.right(1) == b.left(1):
-			b = b.substr(1)
-		if a + b != not_this:          # (another one: the same again looked like a dead button)
-			return a + b
-	return ""
-
-
 ## Small text over the game (the HUD's lines, hints): a thin black outline and a drop shadow.
 ## A thick outline (5-6 px at 13-17 px text) filled the gap under the dot of an "i" and it read
 ## as an "l"; the shadow keeps the contrast a thick outline gave.

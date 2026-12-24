@@ -280,6 +280,8 @@ func _process(_dt: float) -> void:
 		return                                     # (thanked for the raid: the pig another time)
 	var key := _key()
 	var q := p.quests.farm_quest(key, index)
+	if not q.is_empty() and not _pig_known:
+		_check_pig(p, q)
 	# While the quest is open, the two stand by the pen watching (until it is handed in).
 	var watching := not q.is_empty()
 	if watching and _man.stay == Vector3.INF:
@@ -331,26 +333,14 @@ func _raid(p: Player, inside: bool) -> bool:
 		if String(aq.get("find", "")) == "raid" and String(aq.get("find_key", "")) == rkey:
 			q = aq
 	if q.is_empty():
-		if _raided:
+		if _raided or _hiding:
 			_raided = false                        # (dropped, leaving the zone: again next time)
 			_hide(false)
 		if not inside or p.stats.dead or p.stats.in_combat() or Combatant.now() - p.respawned_at < 3.0 \
 				or not p.quests.farm_quest(zkey, index).is_empty():
 			return false
-		_raided = true
-		var hero := p.global_position
-		var mid := to_global(_center)
-		var away := Vector3(mid.x - hero.x, 0, mid.z - hero.z).normalized()
-		if away.length() < 0.5:
-			away = Vector3.FORWARD
-		var side := away.cross(Vector3.UP)
 		var kind := SideQuests.raider_kind(z)
-		for k in RAIDERS:
-			var at := mid + away * 26.0 + side * (k - (RAIDERS - 1) * 0.5) * 3.0
-			var e := SideQuests.spawn(z, kind, SideQuests.level_of(z), at, "raid@" + rkey)
-			e.leash = RAID_LEASH
-			e.leash_grace = RAID_GRACE
-			e.engage(false)
+		_raiders(p, z, "raid@" + rkey, RAIDERS)
 		q = p.quests.take_find("raid", z, "Defend %s" % farm_name, SideQuests.level_of(z) + 1,
 			{"big": true, "need": RAIDERS, "tag": "raid@" + rkey, "find_key": rkey,
 			"hint": "drive off the %s" % SideQuests.plural(kind).to_lower(), "done_hint": "to the %ss" % family})
@@ -362,6 +352,13 @@ func _raid(p: Player, inside: bool) -> bool:
 		return true
 	if int(q.have) < int(q.need):
 		_hide(true)
+		if not _raided:
+			# A save loaded in the middle of the raid: what is left of them, once he is back on the farm.
+			if inside and not p.stats.dead and Combatant.now() - p.respawned_at >= 3.0:
+				_raiders(p, z, "raid@" + rkey, int(q.need) - int(q.have))
+		elif _raiders_left("raid@" + rkey).is_empty():
+			q.have = q.need                        # (none left, whoever slew them)
+			SideQuests.progress(p, q)
 		return true
 	# Driven off: they come out again; the farmer pays once the hero comes to him.
 	_hide(false)
@@ -377,6 +374,47 @@ func _raid(p: Player, inside: bool) -> bool:
 		else:
 			_turn_in_at = Combatant.now() + 5.0
 	return true
+
+
+func _raiders_left(tag: String) -> Array:
+	return _zone().enemies.filter(func(e): return is_instance_valid(e) and e.quest_tag == tag and not e.stats.dead)
+
+
+## `n` raiders at the farm: those left from an earlier visit, the rest new, running at it from the
+## side away from the hero.
+func _raiders(p: Player, z: Zone, tag: String, n: int) -> void:
+	_raided = true
+	var left := _raiders_left(tag)
+	for e: Enemy in left:
+		e.engage(false)
+	var mid := to_global(_center)
+	var away := Vector3(mid.x - p.global_position.x, 0, mid.z - p.global_position.z).normalized()
+	if away.length() < 0.5:
+		away = Vector3.FORWARD
+	var side := away.cross(Vector3.UP)
+	for k in range(left.size(), n):
+		var at := mid + away * 26.0 + side * (k - (RAIDERS - 1) * 0.5) * 3.0
+		var e := SideQuests.spawn(z, SideQuests.raider_kind(z), SideQuests.level_of(z), at, tag)
+		e.leash = RAID_LEASH
+		e.leash_grace = RAID_GRACE
+		e.engage(false)
+
+
+var _pig_known := false          ## the open quest's pig is one of the farm's (_check_pig)
+
+
+## A quest from when the farm's pigs had other names: about one of those it has.
+func _check_pig(p: Player, q: Dictionary) -> void:
+	var z := _zone()
+	var pigs := z.enemies.filter(func(e): return is_instance_valid(e) and e.farm_i == index and e.pet_name != "") if z else []
+	if pigs.is_empty():
+		return
+	_pig_known = true
+	if int(q.have) >= int(q.need) or pigs.any(func(e): return e.pet_name == String(q.pig)):
+		return
+	var n: String = pigs[0].pet_name
+	q.merge({"pig": n, "plural": n, "farm_name": farm_name, "title": "Help the farmer: %s" % n}, true)
+	p.quests_changed.emit()
 
 
 ## The farmer asks: one of the pigs alive, by name.

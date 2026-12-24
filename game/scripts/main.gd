@@ -518,7 +518,7 @@ func _ready() -> void:
 	player.rotation.y = face          # facing the plaza (south)
 	player.hero_name = String(Game.loaded.get("name", "")) if not Game.loaded.is_empty() else Game.hero_name
 	if player.hero_name == "":
-		player.hero_name = Game.random_name()        # (saves from before names, test runs)
+		player.hero_name = HeroNames.roll(player.cls)        # (saves from before names, test runs)
 	_apply_save(Game.loaded)
 	if args.has("strip"):
 		# Test: all armor off (the plain clothes under it); weapons stay.
@@ -3900,22 +3900,38 @@ func _process(_dt: float) -> void:
 			player.equipped["head"] = {"name": "Hide Mask of the Boar", "slot": "head", "kind": "leather", "ilvl": 5, "rarity": "uncommon",
 				"stats": {"defense": 3, "attack": 2}, "color": ["5a3a20", "2a1a10"], "dye": Items.dyes_for("leather")[1]}     # test: a found mask, to be recut
 			player.apply_gear()
+		if _frame == 50 and args.has("crafter-kind"):
+			# Test: --crafter-kind K: found chest, legs, hands and feet of armour type K worn.
+			for sl: String in ["chest", "legs", "hands", "feet"]:
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash(sl)
+				player.equipped[sl] = Items.make(sl, 6, "epic", "", rng, false, String(args["crafter-kind"]))
+			player.apply_gear()
 		if _frame == 60:
 			_bags.toggle()
 		if _frame == 90:
 			_bags._cr_pick = player.equipped.get(String(args.get("crafter-slot", "chest")), {})
 			_bags._dirty = true
-			print("CRAFTER near '%s' (%s), %s look '%s' of %s, crafter %s, cost %d" % [player.near_crafter(), player.crafter_name, _bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick),
-				Items.looks(_bags._cr_pick, player.cls).map(func(l): return l[0]), Items.crafter_for(_bags._cr_pick, player.cls), Items.reforge_cost(_bags._cr_pick) if not _bags._cr_pick.is_empty() else -1])
+			print("CRAFTER near '%s' (%s), %s look '%s' of %s, cost %d" % [player.near_crafter(), player.crafter_name, _bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick),
+				Items.looks(_bags._cr_pick, player.cls, player.near_crafter()).map(func(l): return l[0]), Items.reforge_cost(_bags._cr_pick) if not _bags._cr_pick.is_empty() else -1])
 		if _frame == 120 and not _bags._cr_pick.is_empty():
 			var before := player.money
-			var lks := Items.looks(_bags._cr_pick, player.cls).map(func(l): return String(l[0]))
+			var lks := Items.looks(_bags._cr_pick, player.cls, player.near_crafter()).map(func(l): return String(l[0]))
 			var want := String(args.get("crafter-style", ""))
 			if want == "" and not lks.is_empty():
 				want = lks[(lks.find(Items.look(_bags._cr_pick)) + 1) % lks.size()]
 			player.reforge_item(_bags._cr_pick, want)
 			_bags._dirty = true
 			print("CRAFTER after: %s look '%s' style '%s' pattern '%s', paid %d" % [_bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick), _bags._cr_pick.get("style", ""), _bags._cr_pick.get("pattern", ""), before - player.money])
+		if _frame == 130 and args.has("crafter-all"):
+			# Test: every piece worn cut to the class's own, to each other look and back; the stats stay.
+			for sl: String in ["head", "chest", "legs", "hands", "feet"]:
+				var it: Dictionary = player.equipped.get(sl, {})
+				var had := str(it.get("stats", {}))
+				for lk: Array in Items.looks(it, player.cls, player.near_crafter()) + [["own", ""]]:
+					player.reforge_item(it, String(lk[0]))
+					print("CRAFTER %s -> %s: %s (%s, class %s, dye %s, pattern %s) look %s, stats %s" % [sl, lk[0], it.get("name", ""), it.get("kind", ""), it.get("class", "-"),
+						it.get("dye", "-"), it.get("pattern", "-"), Items.look(it) == lk[0], "same" if str(it.stats) == had else "CHANGED"])
 		if _frame == 150 and args.has("crafter-view"):
 			_bags.toggle()
 			if args.has("crafter-hide"):
@@ -4447,15 +4463,18 @@ func _side_test(t: String) -> void:
 			if f == 120 and (node.call("altar") as SideQuests.Altar).servant: (node.call("altar") as SideQuests.Altar).servant.stats.take_damage(10000000, false, player.stats)
 			if f == 160: tp.call(st.to_global(Settlement.WIZARD_AT + Vector3(1.5, 0, 0)))
 		"hides":
-			if f == 40: tp.call(st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, 0)))
+			var lw := st.crafters.filter(func(c): return c.trade == "leatherworker")
+			var la: Vector3 = (lw[0].at as Vector3) if not lw.is_empty() else Settlement.TANNER_AT
+			if f == 40: tp.call(st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, 0)))       # (nothing from the tanner)
+			if f == 85: tp.call(st.to_global(la + Vector3(1.0, 0, 1.0)))
 			if f == 100:
 				var q := player.quests.find_quest("hides", key)
 				for k in 20:
 					if not q.is_empty() and int(q.have) < int(q.need):
 						var e := SideQuests.spawn(z, String(q.kind), 3, player.global_position + Vector3(12, 0, 0), "")
 						e.stats.take_damage(10000000, false, player.stats)
-			if f == 140: tp.call(st.to_global(Settlement.TANNER_AT + Vector3(12, 0, 0)))
-			if f == 170: tp.call(st.to_global(Settlement.TANNER_AT + Vector3(1.5, 0, 0)))
+			if f == 140: tp.call(st.to_global(la + Vector3(12, 0, 0)))
+			if f == 170: tp.call(st.to_global(la + Vector3(1.0, 0, 1.0)))
 		"ore":
 			var bs := st.crafters.filter(func(c): return c.trade == "blacksmith")
 			if f == 40 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(1.0, 0, 1.0)))
@@ -4506,6 +4525,8 @@ func _side_test(t: String) -> void:
 				hx.stats.hp = 100000
 				hx.engage(false)
 				player.set_target(hx)
+				for k in int(args.get("side-more", 0)):          # (--side-more N: others beside it)
+					SideQuests.spawn(z, "goblin_hexer", player.stats.level, hx.global_position + player.global_basis.x * (2.5 * (k + 1)), "")
 			if f % 10 == 0 and player.target:
 				print("SILENCE f%d t=%.2f casts %s locked %s dist %.1f %s" % [f, Combatant.now(), player.target._cast.get("name", "-"), player.target._locked, player.target.global_position.distance_to(player.global_position), player.target.stats.buffs.keys()])
 		"raid-run":
@@ -4533,11 +4554,37 @@ func _side_test(t: String) -> void:
 				for n in get_tree().get_nodes_in_group("farms"):
 					if n is Farm and (n as Farm).index == 0 and (n as Farm)._zone() == z:
 						tp.call((n as Farm)._man.global_position + Vector3(2.0, 0, 0))
+		"resume":
+			# A save loaded with quests under way: what the zone made of them.
+			if f in [60, 200]:
+				var tr := node.call("treasure") as SideQuests.Treasure
+				print("SIDEQ resume: treasure chest %s; quests %s" % [("at %s, opened %s, in the world %s" % [tr.chest.position.snapped(Vector3.ONE), tr.chest.opened, tr.chest.is_inside_tree()]) if tr and tr.chest else "none",
+					player.quests.active.map(func(q): return "%s %s goal %s" % [q.title, q.get("pig", ""), q.get("goal", "-")])])
+			if f == 60:
+				for n: String in ["treasure", "wreck"]:
+					print("SIDEQ %s is at %s" % [n, node.call(n).global_position if node.call(n) else "-"])
+				for n in get_tree().get_nodes_in_group("farms"):
+					print("SIDEQ farm %d of %s: %s, pigs %s" % [(n as Farm).index, (n as Farm)._key(), (n as Farm).farm_name, (n as Farm)._pigs().map(func(e): return e.pet_name)])
+		"kidnap-drop":
+			# The quest dropped with the child on its way home, taken again.
+			var kc := node.call("kidnap") as SideQuests.KidnapCamp
+			if f == 40: tp.call(st.to_global(Vector3(-5.0, 0, 7.0)))
+			if f == 80: tp.call(kc.global_position + Vector3(20, 0, 0))
+			if f == 120: kill.call("kidnap@" + key)
+			if f == 140: tp.call(kc.child.global_position + Vector3(1.5, 0, 0))
+			if f == 170: player.quests.active.erase(player.quests.find_quest("kidnap", key))
+			if f == 172: tp.call(st.to_global(Vector3(-5.0, 0, 30.0)))
+			if f == 200: tp.call(st.to_global(Vector3(-5.0, 0, 7.0)))
+			if f == 240: tp.call(kc.global_position + Vector3(4, 0, 0))
+			if f in [160, 175, 230, 300]:
+				print("KIDNAP %d: child %s, quest %s" % [f, "%.1f m off" % kc.child.global_position.distance_to(player.global_position) if kc.child else "-", player.quests.find_quest("kidnap", key)])
 		"kidnap":
 			var kc := node.call("kidnap") as SideQuests.KidnapCamp
 			if f == 40: tp.call(st.to_global(Vector3(-5.0, 0, 7.0)))
 			if f == 90 and kc: tp.call(kc.global_position + Vector3(20, 0, 0))
 			if f == 150: kill.call("kidnap@" + key)
+			if f in [30, 145, 175, 235] and kc:
+				print("KIDNAP %d: child %s (%s) %s, quest %s" % [f, kc.child_name, "boy" if kc.boy else "girl", "%.1f m off" % kc.child.global_position.distance_to(player.global_position) if kc.child else "-", player.quests.find_quest("kidnap", key)])
 			if f == 180 and kc and kc.child: tp.call(kc.child.global_position + Vector3(1.5, 0, 0))
 			if f == 240 and kc and kc.child:
 				tp.call(st.to_global(Vector3(-5.0, 0, 12.0)))

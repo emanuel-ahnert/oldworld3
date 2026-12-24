@@ -2,7 +2,7 @@ extends Control
 ## Title screen in Oldworld2's style (design/game-design.md, 7.4), made for the keyboard:
 ##   Main page: Continue (the hero played last), Load game (with more than one), New game, Quit.
 ##   Load game: every class's hero (a save per class: Game.save_path), Back.
-##   New game:  Name (a made-up one to start with: type over it, Left/Right another), Class < … >,
+##   New game:  Name (a made-up one of the class to start with: type over it, Left/Right another), Class < … >,
 ##              Zone < … >, Seed, Start, Back, with the class's description, affinities and
 ##              first abilities, and the class's hero standing on the right.
 ##   Confirm:   starting a new game replaces that class's save (only that one).
@@ -13,7 +13,7 @@ extends Control
 
 enum Page { MAIN, SETUP, CONFIRM, LOAD }
 const ROWS := ["Name", "Class", "Zone", "Seed", "Start", "Back"]
-const NAME_MAX := 16
+const NAME_MAX := HeroNames.MAX
 const CLASS_IDS := ["warrior", "mage", "rogue", "priest", "paladin", "warlock", "hunter", "shaman", "druid"]
 ## The classes a new game can start with; the others are shown but not designed yet (Start does
 ## nothing for them). Test runs (--class) and old saves are not limited by this.
@@ -29,7 +29,7 @@ var _class := 0
 var _zone := 0
 var _seed := str(Game.DEFAULT_SEED)
 var _seed_typed := false          ## the first digit replaces the default seed
-var _name := Game.random_name()
+var _name := ""
 var _name_typed := false          ## the first letter replaces the made-up name
 var _saves: Array = []            ## Game.saves(): the most recently played first
 var _has_save := false
@@ -93,6 +93,7 @@ func _ready() -> void:
 	_saves = Game.saves()
 	_has_save = not _saves.is_empty()
 	_class = maxi(0, CLASS_IDS.find(Game.cls))
+	_name = HeroNames.roll(CLASS_IDS[_class])
 	_zone = maxi(0, ZoneTypes.START_TYPES.find(Game.start_type))
 	_build()
 	_refresh()
@@ -385,7 +386,7 @@ func _row(i: int, label: String, value: String) -> Control:
 		b.add_theme_color_override("font_color", INK)
 		b.add_theme_color_override("font_hover_color", GILT)
 		b.pressed.connect(func():
-			_name = Game.random_name(_name)
+			_name = HeroNames.roll(CLASS_IDS[_class], _name)
 			_name_typed = false
 			_refresh())
 		h.add_child(b)
@@ -498,7 +499,7 @@ func _name_key(ev: InputEventKey) -> bool:
 			_name = _name.substr(0, _name.length() - 1)
 			return true
 		KEY_LEFT, KEY_RIGHT:
-			_name = Game.random_name(_name)
+			_name = HeroNames.roll(CLASS_IDS[_class], _name)
 			_name_typed = false
 			return true
 	var ch := ev.unicode
@@ -518,10 +519,13 @@ func _change(d: int) -> void:
 		return
 	match ROWS[_cursor]:
 		"Name":
-			_name = Game.random_name(_name)
+			_name = HeroNames.roll(CLASS_IDS[_class], _name)
 			_name_typed = false
 		"Class":
 			_class = (_class + d + CLASS_IDS.size()) % CLASS_IDS.size()
+			if not _name_typed or _name.strip_edges() == "":
+				_name = HeroNames.roll(CLASS_IDS[_class])        # (a made-up name follows the class, a typed one stays)
+				_name_typed = false
 		"Zone":
 			_zone = (_zone + d + ZoneTypes.START_TYPES.size()) % ZoneTypes.START_TYPES.size()
 
@@ -613,7 +617,7 @@ func _new_game() -> void:
 	Game.seed = int(_seed) if _seed.is_valid_int() else randi() % 1000000
 	Game.home = ZoneTypes.nearest(Game.start_type, Game.seed)
 	Game.loaded = {}
-	Game.hero_name = _name.strip_edges() if _name.strip_edges() != "" else Game.random_name()
+	Game.hero_name = _name.strip_edges() if _name.strip_edges() != "" else HeroNames.roll(CLASS_IDS[_class])
 	Game.delete_save(Game.cls)
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 

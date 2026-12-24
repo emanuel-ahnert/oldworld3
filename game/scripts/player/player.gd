@@ -1994,7 +1994,8 @@ func _execute(a: Dictionary) -> void:
 			target.engage()
 		"chain_lightning":
 			model.anim.play_shot("release")
-			Audio.sfx("magic")
+			var take := randi_range(1, 6)          # (soft: heard all the time; the takes evened out in loudness)
+			Audio.sfx("chain_lightning%d" % take, [-6.0, -8.0, -9.0, -6.0, -4.0, -6.0][take - 1], randf_range(0.94, 1.06))
 			var hit: Array[Enemy] = [target]
 			for e in World.enemies:
 				if hit.size() >= 3:
@@ -2004,6 +2005,9 @@ func _execute(a: Dictionary) -> void:
 			for e in hit:
 				_spell_hit(e, float(a.power), "Air")
 				e.engage()
+			for i in range(1, hit.size()):          # (heard jumping on to each further one, apart enough to count them)
+				get_tree().create_timer(0.25 * i, false).timeout.connect(
+					Audio.sfx.bind("chain_jump%d" % randi_range(1, 3), -16.0 - 1.0 * i, 0.94 + 0.07 * i + randf_range(-0.04, 0.04)))
 		"rejuvenate":
 			stats.add_dot("rejuvenate", 24.0, 0.04, stats, true)
 			Audio.sfx("heal", -4.0)
@@ -5670,10 +5674,10 @@ func _thanks(who: String, trade: String) -> void:
 ## look `style` (one of Items.looks), for Items.reforge_cost; only by the crafter of its kind.
 func reforge_item(it: Dictionary, style: String) -> void:
 	var trade := near_crafter()
-	if trade == "" or Items.crafter_for(it, cls) != trade or Items.look(it) == style:
+	if trade == "" or Items.look(it) == style:
 		return
 	var label := ""
-	for lk: Array in Items.looks(it, cls):
+	for lk: Array in Items.looks(it, cls, trade):
 		if lk[0] == style:
 			label = lk[1]
 	if label == "":

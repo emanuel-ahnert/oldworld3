@@ -116,7 +116,10 @@ the Tanner's price). Its stats, dye and pattern stay; what a class can wear stay
 - Cloth headgear: cap or hood (the name follows). Plate helmets: great helm, barbute, kettle hat,
   nasal helm (`Items.PLATE_HELMS`; older ones by their name, as before). Plate legs: skirted or
   cuisses.
-- Pieces with a single look (gloves, boots, mail and leather headgear, the classes' own
+- A class with leather gear of its own (`CLASS_HEADS`, `CLASS_GEAR`): the leatherworker cuts any
+  leather piece as the class's own and back, and makes cloth over as it too: that turns into
+  leather, for good, its stats kept (a cloth dye goes).
+- Pieces with a single look (other gloves and boots, mail headgear, the other classes' own
   headgear) are not offered.
 
 **The shaman's two headgears** (`Items.CLASS_HEADS`, `CLASS_HEADS_TOO`): the Spirit Band and the

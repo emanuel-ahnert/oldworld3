@@ -85,7 +85,7 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
 - **The scarab amulet** (Ancient Desert): wrappings on an altar by the pyramids. Taking them
   wakes a "Cursed Servant" (a champion mummy) out of the sand; slain, he leaves a scarab amulet,
   which any wizard buys (`120 × level`, no item).
-- **The tanner's pelts**: the tanner asks for 6 pelts (4 of an elite beast) of the zone's
+- **The leatherworker's pelts**: the leatherworker asks for 6 pelts (4 of an elite beast) of the zone's
   first beast (wolves, bears, boars, snakes, scorpions, crabs...); while it is open, 60% of those
   killed leave one (counted, not carried). Handed in to him: an uncommon item.
 - **The old mine**: the blacksmith's ore stopped coming; raiders (the land's own) hold the old
