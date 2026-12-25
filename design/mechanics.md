@@ -195,7 +195,7 @@ Oldworld2's curve, unchanged:
 ```
 KillsNeeded(L) = round(2 + 2 × log2(L))       # same-level trash kills from L to L+1
 EnemyXP        = 10 × EnemyLevel × TierMod × LevelMod
-(every gain, kills and quests, then × 0.5: Rules.XP_RATE, since 0.17)
+(every gain, kills and quests, then × 0.4: Rules.XP_RATE; 0.5 from 0.17 to 0.62)
 XPToNext(L)    = KillsNeeded(L) × 10 × L
 LevelMod       = clamp(1 + 0.1 × (EnemyLevel − PlayerLevel), 0.1, 1.5)
 TierMod        = trash 1, elite 2, champion 3, boss 5

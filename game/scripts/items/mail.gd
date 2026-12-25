@@ -2,7 +2,8 @@ class_name Mail
 extends RefCounted
 ## Items sent between the player's characters (design/items.md, 6): every town's mailbox (Mailbox)
 ## leads to the same post. Each character has SLOTS places for incoming mail, kept beside the saves
-## in one file: {version, zone_size, boxes: {class: [{item, from, class}, ...]}}, oldest first.
+## in one file: {version, zone_size, boxes: {hero: [{item, from, class}, ...]}}, oldest first; hero:
+## his save's id (Game.save_path), class: the sender's.
 
 const SLOTS := 5
 const PATH := "user://save/mail.json"
@@ -11,22 +12,22 @@ static var _boxes: Dictionary = {}
 static var _read := false
 
 
-## The mail waiting for `cls`'s character: [{item, from (its sender's name), class}].
-static func waiting(cls: String) -> Array:
+## The mail waiting for hero `id`: [{item, from (its sender's name), class}].
+static func waiting(id: String) -> Array:
 	_load()
-	return _boxes.get(cls, [])
+	return _boxes.get(id, [])
 
 
-static func full(cls: String) -> bool:
-	return waiting(cls).size() >= SLOTS
+static func full(id: String) -> bool:
+	return waiting(id).size() >= SLOTS
 
 
-## The characters `cls` can write to: every other saved one, [{class, name, level}].
-static func others(cls: String) -> Array:
+## Who hero `id` can write to: every other saved one, [{id, class, name, level}].
+static func others(id: String) -> Array:
 	var out := []
 	for s: Dictionary in Game.saves():
-		if s["class"] != cls:
-			out.append({"class": s["class"], "name": String(s.data.get("name", s["class"])), "level": int(s.data.get("level", 1))})
+		if s.id != id:
+			out.append({"id": s.id, "class": s["class"], "name": String(s.data.get("name", s["class"])), "level": int(s.data.get("level", 1))})
 	return out
 
 
@@ -48,9 +49,9 @@ static func send(item: Dictionary, to: String, from_name: String, from_cls: Stri
 	return true
 
 
-## Takes letter i out of `cls`'s mailbox.
-static func take(cls: String, i: int) -> bool:
-	var box := waiting(cls)
+## Takes letter i out of hero `id`'s mailbox.
+static func take(id: String, i: int) -> bool:
+	var box := waiting(id)
 	if i < 0 or i >= box.size():
 		return false
 	var letter: Dictionary = box[i]
@@ -59,6 +60,13 @@ static func take(cls: String, i: int) -> bool:
 		box.insert(i, letter)
 		return false
 	return true
+
+
+## A deleted hero's mailbox, with what is in it.
+static func drop_box(id: String) -> void:
+	if not waiting(id).is_empty():
+		_boxes.erase(id)
+		_write()
 
 
 static func _load() -> void:

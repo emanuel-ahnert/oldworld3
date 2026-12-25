@@ -162,6 +162,7 @@ const ABILITIES_PRIEST := [
 	{"id": "shadowform", "name": "Shadow Form", "key": 11, "level": 6, "mana_pct": 0.5, "cd": 1.5, "cast": 0.0, "self": true},
 	{"id": "mind_control", "name": "Mind Control", "key": 6, "level": 7, "mana": 40, "cd": 30.0, "cast": 1.5, "element": "Dark", "range": 30.0},
 	{"id": "mind_pain", "name": "Mind Pain", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 43.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "dark_command", "name": "Dark Command", "key": 10, "level": 20, "mana": 30, "cd": 10.0, "cast": 0.0, "element": "Dark", "range": 30.0},
 ]
 
 ## Paladin: holy melee with mana, a stun, defense and heals.
@@ -1467,6 +1468,11 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "No target"
 	if a.id == "mind_control" and not target.can_mind_control():
 		return "Already yours" if target.controller == self else "Too strong to control"     # (champions and bosses)
+	if a.id == "dark_command":
+		if target.controller != null:
+			return "It obeys you already"
+		if target.command_immune():
+			return "Immune"
 	var d := _target_distance()
 	if a.has("range") and float(a.range) > 0.0:
 		if d > ability_range(a):
@@ -1568,7 +1574,7 @@ func _queue_process() -> void:
 
 
 ## Abilities without the "self" flag that are no attack (they don't start auto-attack).
-const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth", "mind_control"]
+const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth", "mind_control", "dark_command"]
 ## Attacks that don't start (and Gouge stops) the auto-attack: they take the target out.
 const NO_AUTO := ["gouge", "sap", "tame_beast", "pet_attack"]
 
@@ -1632,6 +1638,9 @@ func use_ability(key: int) -> void:
 			_queued_until = Combatant.now() + QUEUE_WINDOW + 0.1
 			return
 		message.emit(why)
+		return
+	if a.id == "dark_command" and target.command_foe() == null:
+		message.emit("No one near it to attack")      # (looked for on the press only: a search through all enemies)
 		return
 	_queued_key = 0
 	if stats.has_buff("shadowform") and a.id != "shadowform" and a.get("element", "") != "Dark":
@@ -2258,6 +2267,12 @@ func _execute(a: Dictionary) -> void:
 			set_target(null)
 			stats.mark_combat()
 			Audio.sfx("magic")
+		"dark_command":
+			# Dark Command (priest, level 20): the target fights its own for a while (Enemy.dark_command).
+			model.anim.play_shot("release")
+			stats.mark_combat()
+			Audio.sfx("magic")
+			target.dark_command(self, target.command_foe())
 		"polymorph":
 			model.anim.play_shot("release")
 			# One sheep at a time: a new Polymorph turns the last one back.
@@ -2450,7 +2465,8 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 
 ## FOCUS_MANA of the max mana. Elemental Overload (14): a shock cast (OVERLOAD_SHOCK) or a spell
 ## with a cast time over 1 s (OVERLOAD_CAST) may bring a free Chain Lightning at its target; an enemy
 ## killed by one of them sends one from it to a random fighting enemy within OVERLOAD_REACH m
-## (on_kill). A free one brings no further ones, by chance or by its kills.
+## (on_kill). A free one brings no further ones, by chance or by its kills. Any kill, however made, ends
+## the shocks' cooldown.
 const FOCUS_SHOCK := 0.15
 const FOCUS_CAST := 0.25
 const FOCUS_MANA := 0.1
@@ -4545,7 +4561,10 @@ func on_kill(e: Enemy) -> void:
 		# ... and he strikes the nearest other enemy at once (an auto-attack's blow; after this kill
 		# is done with: a kill by it strikes on in turn).
 		_strike_near.call_deferred(e.global_position, null, Rules.swing_power(stats.swing_time), 1.0)
-	_overload_kill(e)                                      # shaman (level 14)
+	if has_passive("Elemental Overload"):
+		for id: String in SHOCKS:
+			cooldowns.erase(id)                            # shaman (level 14): any kill, the shocks ready again
+	_overload_kill(e)
 	if has_passive("Stormbringer"):
 		_storm_fury(false)                                 # shaman (level 16): a kill, Windfury at another enemy
 	if has_passive("Thrill of the Hunt"):
@@ -4883,6 +4902,7 @@ func _physics_process(dt: float) -> void:
 		global_position.y = ground + 0.5
 		velocity = Vector3.ZERO
 	_deep_water(dt)
+	_wash()
 	if t < _charge_until and _charge_target and not _charge_target.stats.dead:
 		_do_charge(dt)
 		return
@@ -5378,6 +5398,8 @@ func equip(i: int) -> void:
 		bag.append(equipped[clash])
 		equipped.erase(clash)
 	equipped[to] = it
+	if to == "head":
+		clean_head()               # (what a bird left on the last one)
 	Audio.sfx("stat_up", -6.0)
 	apply_gear()
 
@@ -5518,7 +5540,93 @@ func unequip(slot: String) -> void:
 		return
 	bag.append(equipped[slot])
 	equipped.erase(slot)
+	if slot == "head":
+		clean_head()
 	apply_gear()
+
+
+# --- a bird's dropping on the head (world/birds.gd) ---------------------------------------
+
+## It stays, through death and saves, until he washes it off in water WASH_DEPTH deep (or
+## swimming), or changes what he wears on his head (taking it off and on again will do).
+const WASH_DEPTH := 1.0            ## m of water over his feet
+const SPLAT := "res://assets/nature/birds/splat.png"
+const SPLAT_NORMAL := "res://assets/nature/birds/splat_normal.png"
+var soiled := false
+var _splat: Decal
+
+
+## Whether a bird would pick him: up and about in his own shape in the open, clean so far.
+func can_be_soiled() -> bool:
+	return not soiled and not stats.dead and not stealthed and not flying() and not swimming and model.visible and World.dungeon == null
+
+
+## The top of his head (world), what he wears on it included.
+func head_top() -> Vector3:
+	var at := model.bone_global("Head")
+	return (at if at.is_finite() else global_position + Vector3(0, 1.6, 0)) + Vector3(0, minf(model.head_height(), 0.3), 0)
+
+
+func soil(quiet := false, by := "bird") -> void:
+	soiled = true
+	if _splat == null:
+		# Laid over whatever he has on his head, hair or hat, and only over him (the doll's
+		# layer: Inventory). It is seen on the doll as well.
+		var on := 1 << (Inventory.DOLL_LAYER - 1)
+		_splat = Decal.new()
+		_splat.texture_albedo = load(SPLAT)
+		_splat.texture_normal = load(SPLAT_NORMAL)
+		_splat.size = Vector3(0.27, 0.36, 0.27)
+		_splat.upper_fade = 0.02
+		_splat.lower_fade = 0.6
+		_splat.normal_fade = 0.25
+		_splat.layers = 1 | on
+		_splat.cull_mask = on
+		model.attach_node("Head", _splat, Vector3.ZERO)
+	_splat.visible = true
+	_fit_splat()
+	if not quiet:
+		Audio.sfx("bird_splat", -6.0)
+		message.emit("A %s has relieved itself on your head" % {"tit": "blue tit", "pigeon": "wood pigeon"}.get(by, by))
+
+
+## Its place on the head: a little to the back (where he is mostly seen from), at the top of what
+## he wears.
+func _fit_splat() -> void:
+	if _splat:
+		var turn := _splat.get_meta("turn", randf() * TAU) as float
+		_splat.set_meta("turn", turn)
+		# On a feather headdress: across the back of the feathers, darker (white on white
+		# from above, it was lost there).
+		var feathers := model.head_height() > 0.4
+		_splat.modulate = Color(0.3, 0.26, 0.14) if feathers else Color.WHITE
+		_splat.texture_normal = null if feathers else load(SPLAT_NORMAL)
+		_splat.normal_fade = 0.0 if feathers else 0.25
+		_splat.transform = model.hold_on("Head", Vector3(0.02, 0.25, -0.1) if feathers else Vector3(0, minf(model.head_height(), 0.32) - 0.1, -0.03),
+				Vector3(-72 if feathers else -14, 0, 0)) \
+			* Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
+		for v: VisualInstance3D in model.find_children("*", "VisualInstance3D", true, false):
+			v.set_layer_mask_value(Inventory.DOLL_LAYER, true)
+
+
+func clean_head() -> void:
+	soiled = false
+	if _splat:
+		_splat.get_parent().queue_free()          # (its hold on the bone)
+		_splat = null
+
+
+## In water deep enough he washes it off.
+func _wash() -> void:
+	if not soiled or World.zones == null or World.dungeon or flying():
+		return
+	var level: float = World.zones.water_level(global_position.x, global_position.z)
+	if is_nan(level) or not (swimming or level - global_position.y > WASH_DEPTH):
+		return
+	clean_head()
+	Wake.splash(Vector3(global_position.x, level, global_position.z))
+	Audio.sfx("water", -4.0)
+	message.emit("You wash the bird droppings off your head")
 
 
 ## The town's or farm's person `who` (Villager.title) says `text` in a speech bubble over the
@@ -5711,7 +5819,7 @@ func near_mailbox() -> bool:
 	return Combatant.now() < mailbox_until
 
 
-## Bag item i sent to the character of class `to` (Mail); a stack of potions goes whole.
+## Bag item i sent to the character `to` (Mail.others); a stack of potions goes whole.
 func send_mail(i: int, to: Dictionary) -> void:
 	if not near_mailbox() or i < 0 or i >= bag.size():
 		return
@@ -5722,10 +5830,10 @@ func send_mail(i: int, to: Dictionary) -> void:
 	if not Mail.sendable(it):
 		message.emit("Quest items can't be sent.")
 		return
-	if Mail.full(to["class"]):
+	if Mail.full(to.id):
 		message.emit("%s's mailbox is full." % to.name)
 		return
-	if not Mail.send(it, to["class"], hero_name, cls):
+	if not Mail.send(it, to.id, hero_name, cls):
 		message.emit("The mail could not be sent.")
 		return
 	bag.remove_at(i)
@@ -5737,14 +5845,14 @@ func send_mail(i: int, to: Dictionary) -> void:
 
 ## Letter i out of his own mailbox into the bags.
 func take_mail(i: int) -> void:
-	var box := Mail.waiting(cls)
+	var box := Mail.waiting(Game.slot)
 	if not near_mailbox() or i < 0 or i >= box.size():
 		return
 	var it: Dictionary = box[i].item
 	if bag.size() >= Items.BAG_SIZE and not (it.slot == "potion" and potion_count() > 0):
 		message.emit("Your bags are full.")
 		return
-	if not Mail.take(cls, i):
+	if not Mail.take(Game.slot, i):
 		message.emit("The mailbox won't open.")
 		return
 	add_item(it)

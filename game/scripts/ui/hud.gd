@@ -784,7 +784,9 @@ const LOOT_GAP := 46.0          ## px kept free over the action bars (the stamin
 
 
 func show_message(text: String, seconds := 2.5, color := MessageLog.TOLD) -> void:
-	message_log.add(text, color)
+	# (A key pressed too early is only told on the screen: in the log it buried everything else.)
+	if not (text in ["Can't do that now", "Not ready yet"] or text.begins_with("Potion not ready")):
+		message_log.add(text, color)
 	_msg.text = text
 	_msg_until = Combatant.now() + seconds
 
@@ -1002,7 +1004,7 @@ func _update_quests() -> void:
 	for q in player.quests.active:
 		var title := String(q.title).replace("[", "[lb]")
 		var way := Quests.has_way(q)
-		var col := (player.quests.color_of(q) if way else Minimap.QUEST_COLOR).to_html(false)     # (its arrow's on the minimap)
+		var col := player.quests.color_of(q).to_html(false) if Quests.has_color(q) else "7fe06a"     # (its marks' on the minimap)
 		if way:
 			title = "► " + title
 		if q.has("find"):
@@ -1024,5 +1026,5 @@ func _update_quests() -> void:
 		elif q.has("champion"):
 			lines.append("[color=#%s]%s[/color]  %d/%d" % [col, title, int(q.have), int(q.need)])
 		else:
-			lines.append("%s  %d/%d" % [title, int(q.have), int(q.need)])
+			lines.append("[color=#%s]%s[/color]  %d/%d" % [col, title, int(q.have), int(q.need)])
 	_quests.text = ("Quests\n" + "\n".join(lines)) if not lines.is_empty() else ""

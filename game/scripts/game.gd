@@ -1,8 +1,9 @@
 class_name Game
 extends RefCounted
 ## Game state between scenes and the autosave (design/game-design.md, section 8;
-## design/tech-stack.md, section 6): a save per class in user://save/<class>.json (so every
-## class can have its own hero), written when something changed.
+## design/tech-stack.md, section 6): a save per hero, as many as one likes, in user://save/<id>.json,
+## written when something changed. A hero's id is his class ("priest", the first one), then "priest-2",
+## "priest-3"...
 
 const SAVE_DIR := "user://save"
 const OLD_SAVE := "user://save/hero.json"     ## the one save of 0.20 and before: moved to its class's
@@ -14,6 +15,7 @@ static var start_type := "grassland"      ## the zone type a new game starts in 
 static var home := Vector2i.ZERO          ## the start zone (difficulty 1)
 static var cls := "warrior"              ## the hero's class for a new game
 static var loaded: Dictionary = {}      ## save data to apply when the world starts ({} = new game)
+static var slot := ""                    ## the id of the hero played ("": his class's first: test runs)
 static var hero_name := ""               ## the new hero's name (title screen); a save brings its own
 
 
@@ -44,8 +46,26 @@ static func quit(tree: SceneTree) -> void:
 	tree.quit()
 
 
-static func save_path(cls: String) -> String:
-	return "%s/%s.json" % [SAVE_DIR, cls]
+static func save_path(id: String) -> String:
+	return "%s/%s.json" % [SAVE_DIR, id]
+
+
+## The class a hero's id belongs to; "" when it is none (another file among the saves).
+static func class_of(id: String) -> String:
+	var c := id.get_slice("-", 0)
+	if not Player.CLASSES.has(c) or (id != c and not (id.trim_prefix(c + "-").is_valid_int() and int(id.trim_prefix(c + "-")) > 1)):
+		return ""
+	return c
+
+
+## An id for a new hero of the class: one with neither a save nor letters waiting.
+static func new_id(of_class: String) -> String:
+	var id := of_class
+	var n := 1
+	while FileAccess.file_exists(save_path(id)) or not Mail.waiting(id).is_empty():
+		n += 1
+		id = "%s-%d" % [of_class, n]
+	return id
 
 
 ## The save from before saves per class: moved to its class's file (if that has none yet).
@@ -58,18 +78,18 @@ static func _migrate() -> void:
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(OLD_SAVE), ProjectSettings.globalize_path(save_path(cls)))
 
 
-## A save of this class (or, "", of any).
-static func has_save(cls := "") -> bool:
+## A save of this hero (or, "", of any).
+static func has_save(id := "") -> bool:
 	_migrate()
-	if cls != "":
-		return FileAccess.file_exists(save_path(cls))
+	if id != "":
+		return FileAccess.file_exists(save_path(id))
 	return not saves().is_empty()
 
 
-static func read_save(cls: String) -> Dictionary:
-	if not has_save(cls):
+static func read_save(id: String) -> Dictionary:
+	if not has_save(id):
 		return {}
-	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path(cls)))
+	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path(id)))
 	return _reslot(_rescale(_rezone(d))) if d is Dictionary else {}
 
 
@@ -151,21 +171,25 @@ static func _rescale(d: Dictionary) -> Dictionary:
 	return d
 
 
-## Every class's save, the most recently played first: [{class, data}].
+## Every hero's save, the most recently played first: [{id, class, data, time}].
 static func saves() -> Array:
 	_migrate()
 	var out: Array = []
-	for cls in Player.CLASSES:
-		var path := save_path(cls)
-		if FileAccess.file_exists(path):
+	if not DirAccess.dir_exists_absolute(SAVE_DIR):
+		return out
+	for file in DirAccess.get_files_at(SAVE_DIR):
+		var id := file.get_basename()
+		var of_class := class_of(id) if file.get_extension() == "json" else ""
+		if of_class != "":
+			var path := save_path(id)
 			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if d is Dictionary:
-				out.append({"class": cls, "data": _reslot(_rescale(_rezone(d))), "time": FileAccess.get_modified_time(path)})
+				out.append({"id": id, "class": of_class, "data": _reslot(_rescale(_rezone(d))), "time": FileAccess.get_modified_time(path)})
 	out.sort_custom(func(x, y): return int(x.time) > int(y.time))
 	return out
 
 
-## Writes the hero's state into its class's save; a temp file renamed over the old one, so a
+## Writes the hero's state into his save; a temp file renamed over the old one, so a
 ## crash can't corrupt it.
 static func write_save(p: Player) -> void:
 	if p == null:
@@ -181,6 +205,7 @@ static func write_save(p: Player) -> void:
 		"hp": p.stats.hp, "loadout": p.loadout, "known": p.ability_ids(), "passives": p.passive_loadout, "known_passives": p.passives().map(func(ps): return ps[1]),
 		"totems": p.totem_loadout, "known_totems": p.totems().map(func(tt): return tt[1]),
 		"weapon_enchant": p.weapon_enchant,                # (the shaman's)
+		"soiled": p.soiled,                                # (by a bird)
 		"aura": p.aura,                                    # (the paladin's)
 		"shadowform": p.stats.has_buff("shadowform"),     # (a priest saved in Shadow Form comes back in it)
 		"pos": [p.global_position.x, p.global_position.y, p.global_position.z] if World.dungeon == null else [World.dungeon.outside.x, World.dungeon.outside.y, World.dungeon.outside.z],
@@ -188,7 +213,7 @@ static func write_save(p: Player) -> void:
 		"checkpoint": [p.checkpoint.x, p.checkpoint.y, p.checkpoint.z],
 		"pet": {"kind": p.pet_kind, "state": p.pet_state, "hp": p.pet_hp},     # (the hunter's beast)
 	}
-	var path := save_path(p.cls)
+	var path := save_path(slot if slot != "" else p.cls)
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -198,9 +223,11 @@ static func write_save(p: Player) -> void:
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
 
 
-static func delete_save(cls: String) -> void:
-	if has_save(cls):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path(cls)))
+## A hero gone for good, with the mail waiting for him.
+static func delete_save(id: String) -> void:
+	if has_save(id):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path(id)))
+		Mail.drop_box(id)
 
 
 ## Small text over the game (the HUD's lines, hints): a thin black outline and a drop shadow.

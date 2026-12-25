@@ -10,6 +10,7 @@ const TYPES := {
 		"ground": {"grass": "res://assets/terrain/grass.png", "dirt": "res://assets/terrain/dirt.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png"},
 		"ground_tint": Color(1, 1, 1), "snow": 0.0, "snow_line": 82.0,
 		"trees": {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1},
+		"birds": 14,           # in the trees round the hero (world/birds.gd)
 		"bushes": true,
 		"farms": 2, "enemies": {"wolf": 12, "boar": 10, "spider": 6, "bear": 5, "goblin": 6, "bandit": 6},
 		"dungeons": ["goblin_lair"],     # design/dungeons.md
@@ -114,7 +115,7 @@ const TYPES := {
 		# A dark, dense, misty forest with a sickly green hue; eyes flare up in the bushes
 		# (BushEyes). grass_tint: color the grass is pulled toward, alpha = how far.
 		"ground_tint": Color(1, 1, 1), "grass_tint": Color(0.4, 0.45, 0.33, 0.35), "snow": 0.5, "bare": 0.9, "tree_density": 1.5, "forest_min": 0.52, "view_range": 105.0,
-		"trees": {"deadtree": 0.4, "darkpine": 0.6},
+		"trees": {"deadtree": 0.4, "darkpine": 0.6}, "birds": 10, "bird_mix": ["raven"], "bird_trees": ["deadtree"],     # (seen against the sky; black in the black pines they weren't)
 		"bushes": true, "bush_kind": "deadbush", "bush_density": 2.5, "eyes": true,
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
 		"farms": 1, "enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
@@ -143,7 +144,7 @@ const TYPES := {
 			"sand": "res://assets/terrain/undead_path.png", "shore_tint": Color(0.42, 0.4, 0.33), "shore_base": 0.3, "shore_detail": 0.9},
 		"ground_tint": Color(1, 1, 1), "grass_tint": Color(0.46, 0.39, 0.26, 0.3), "snow": 0.5, "bare": 0.9, "tree_density": 1.1, "forest_min": 0.55, "view_range": 110.0,
 		# Bare dead trees and tree-sized rotten mushrooms, crows in them; half-eaten bodies in the grass.
-		"trees": {"shroomtree": 0.2, "shroomtall": 0.2, "rottree": 0.25, "baretree": 0.35}, "crows": 0.15,
+		"trees": {"shroomtree": 0.2, "shroomtall": 0.2, "rottree": 0.25, "baretree": 0.35}, "crows": 0.15, "birds": 7, "bird_mix": ["vulture"],
 		"bushes": true, "bush_kind": {"fungus": 0.4, "sickbush": 0.3, "bonepile": 0.18, "cadaver": 0.12}, "bush_density": 1.6, "eyes": false,
 		"graveyards": 6,
 		"farms": 1, "enemies": {"necromancer": 8, "zombie": 12, "ghoul": 10, "skeleton": 12, "death_knight": 4, "abomination": 3},

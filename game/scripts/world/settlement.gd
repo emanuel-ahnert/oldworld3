@@ -110,6 +110,11 @@ func _greet(who: String, d: float, reach: float) -> bool:
 	return true
 var _at_wizard := false
 var _at_merchant := false
+var board_name: Label3D                 ## the notice board's name, its quest mark over it (SideQuests.town_marks)
+var board_name_h := 0.0
+var _marks_at := 0.0
+const MARKS_EVERY := 0.4                ## s
+const MARKS_NEAR := 130.0               ## m from the town's middle
 var _in_town = null             ## null until first checked (starting in the town: no banner)
 var checkpoints: Array[Dictionary] = []     ## {name, pos, spawn}
 
@@ -282,6 +287,8 @@ func build(zone: Zone, seed: int) -> void:
 	bl.visibility_range_end = 45.0
 	add_child(bl)
 	bl.position = BOARD_AT + Vector3(0, terrain.height_at(BOARD_AT.x, BOARD_AT.z) + 4.1, 0)
+	board_name = bl
+	board_name_h = (ThemeDB.fallback_font.get_height(bl.font_size) * 2.0 + bl.line_spacing + bl.outline_size * 0.5) * bl.pixel_size
 	Mailbox.build(self, terrain, MAILBOX_AT, atan2(-MAILBOX_AT.x, -MAILBOX_AT.z))
 	_place("res://assets/props/stall.glb", terrain, Vector3(11, 0, -17), 4.0, -0.4)
 	# Village people: the merchant beside the stall, two villagers strolling over the plaza.
@@ -583,7 +590,7 @@ func _process(_dt: float) -> void:
 		p.entered_town.emit(z.town_name, z.zone_name)
 	if in_town and _in_town != true:
 		_bind(p)                              # (starting in the town too: no banner, but the inn)
-		var mail := Mail.waiting(p.cls).size()
+		var mail := Mail.waiting(Game.slot).size()
 		if mail > 0:
 			p.message.emit("You have mail: %d item%s in the mailbox by the notice board." % [mail, "" if mail == 1 else "s"])
 	_in_town = in_town
@@ -655,6 +662,9 @@ func _process(_dt: float) -> void:
 			p.crafter_trade = cr.trade
 	_at_crafter = at_crafter
 	SideQuests.town_process(self, p)      # (the soldier's wife, the kidnapped child's mother)
+	if Combatant.now() >= _marks_at and p.global_position.distance_to(c0) < MARKS_NEAR:
+		_marks_at = Combatant.now() + MARKS_EVERY
+		SideQuests.town_marks(self, p)
 	if p.stats.in_combat():
 		return
 	for i in checkpoints.size():

@@ -436,12 +436,10 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				else:
 					p.npc_say(who, "Still short of %s: %d more, and mind you don't ruin them." % [String(q.pelts).to_lower(), int(q.need) - int(q.have)])
 				return true
-			if p.quests.find_state("hides", key) == "" and not p.stats.in_combat():
+			if p.quests.find_state("hides", key) == "" and not p.stats.in_combat() and offered(z, p.quests, "hides"):
 				var beast := beast_of(z)
 				if beast == "":
 					return false
-				if not p.quests.room_for_given():
-					return _busy(p, who)
 				var pelts: String = BEASTS[beast][1]
 				var need := 4 if EnemyData.get_kind(beast).tier == "elite" else 6
 				q = p.quests.take_find("hides", z, "%s for %s" % [pelts, who], level_of(z) + 1,
@@ -472,9 +470,7 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				p.npc_say(who, "The mine, friend. No ore, no work.")
 				return true
 			var mine: Mine = z.spawner.side.get("mine") if z.spawner else null
-			if mine and p.quests.find_state("ore", key) == "" and not p.stats.in_combat():
-				if not p.quests.room_for_given():
-					return _busy(p, who)
+			if mine and p.quests.find_state("ore", key) == "" and not p.stats.in_combat() and offered(z, p.quests, "ore"):
 				q = p.quests.take_find("ore", z, "The old mine", level_of(z) + 1, {"big": true,
 					"goal": [mine.global_position.x, mine.global_position.z], "tag": "ore@" + key, "count_tag": false,
 					"hint": "a sack of ore from the old mine", "done_hint": "to %s the blacksmith" % who})
@@ -490,9 +486,7 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 					p.npc_say(who, "Any sign of my crates? %d of them, on the road." % (int(q.need) - int(q.have)))
 				return true
 			var wreck: Wreck = z.spawner.side.get("wreck") if z.spawner else null
-			if wreck and p.quests.find_state("caravan", key) == "" and not p.stats.in_combat():
-				if not p.quests.room_for_given():
-					return _busy(p, who)
+			if wreck and p.quests.find_state("caravan", key) == "" and not p.stats.in_combat() and offered(z, p.quests, "caravan"):
 				q = p.quests.take_find("caravan", z, "The lost caravan", level_of(z) + 1, {"big": true, "need": Wreck.CRATES,
 					"goal": [wreck.global_position.x, wreck.global_position.z], "tag": "caravan@" + key, "count_tag": false,
 					"hint": "its crates, on the road", "done_hint": "to %s the merchant" % who})
@@ -500,17 +494,6 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				started(p, q)
 				return true
 	return false
-
-
-## They have work, but the hero has enough of it (Quests.GIVEN_LOG, TOWN_LOG): they say so.
-static func _busy(p: Player, who: String) -> bool:
-	p.npc_say(who, (BUSY_SAYS as Array).pick_random())
-	return true
-
-
-const BUSY_SAYS := ["I'd have work for you, but you've plenty on your hands. Come back when you've seen to it.",
-	"There's something I need done. It'll keep till you've finished what you've started.",
-	"You look like you're wanted everywhere at once. See me when you've time for one more job."]
 
 
 ## The beast of zone z whose pelts are wanted, "" if it has none.
@@ -521,16 +504,69 @@ static func beast_of(z: Zone) -> String:
 	return ""
 
 
-## How many quests zone z's townsfolk have still to give.
-static func on_offer(z: Zone, quests: Quests) -> int:
+## Whether zone z's townsfolk offer the hero quest `t` now (one of the town's plan: Quests.town_plan).
+static func offered(z: Zone, quests: Quests, t: String) -> bool:
+	return t in quests.town_plan(z).given
+
+
+## Which quests zone z's townsfolk have still to give, on offer now or later (of Quests.GIVEN).
+static func offers(z: Zone, quests: Quests) -> Array:
 	if z.settlement == null:
-		return 0
+		return []
 	var key := zone_key(z)
 	var side: Dictionary = z.spawner.side if z.spawner else {}
 	var there := {"hides": beast_of(z) != "" and String(pelt_buyer(z.settlement)[1]) != "",
 		"ore": side.get("mine") != null and z.settlement.crafters.any(func(c): return c.trade == "blacksmith"),
 		"caravan": side.get("wreck") != null, "kidnap": side.get("kidnap") != null}
-	return Quests.GIVEN.filter(func(t): return there[t] and quests.find_state(t, key) == "" and quests.find_quest(t, key).is_empty()).size()
+	return Quests.GIVEN.filter(func(t): return there[t] and quests.find_state(t, key) == "" and quests.find_quest(t, key).is_empty())
+
+
+## The mark over the townsperson with trade `who` (greet's trades, "mother", "wife"): "?" a quest
+## to hand in to them, "!" one they offer now, "".
+static func mark_of(st: Settlement, p: Player, who: String) -> String:
+	var z := st.get_parent() as Zone
+	var key := zone_key(z)
+	var gives := ""                    # the quest that is theirs to give (Quests.GIVEN)
+	match who:
+		"wizard":
+			return "?" if not p.quests.book_quests().is_empty() or bag_index(p, "cursed_idol") >= 0 or bag_index(p, "scarab_amulet") >= 0 else ""
+		"wife":
+			return "?" if not p.quests.find_quest("soldier", key).is_empty() and bag_index(p, "soldier_sword") >= 0 else ""
+		"merchant":
+			if p.lamp_at() >= 0 or p.figure_at(key) >= 0:
+				return "?"
+			gives = "caravan"
+		"blacksmith":
+			if bag_index(p, "iron_ore") >= 0:
+				return "?"
+			gives = "ore"
+		"leatherworker", "tanner":
+			if who != pelt_buyer(st)[0]:
+				return ""
+			gives = "hides"
+		"mother":
+			gives = "kidnap"
+	if gives == "":
+		return ""
+	var q := p.quests.find_quest(gives, key)
+	if not q.is_empty():
+		if gives == "kidnap":
+			return "?" if String(q.get("stage", "")) != "" else ""      # (her child on the way home, or there)
+		return "?" if gives != "ore" and int(q.have) >= int(q.need) else ""      # (the ore: the sack itself, above)
+	return "!" if offered(z, p.quests, gives) else ""
+
+
+## The marks over the town's people and its notice board brought up to date (Settlement, now and then).
+static func town_marks(st: Settlement, p: Player) -> void:
+	for n in st.get_children():
+		var v := n as Villager
+		if v == null:
+			continue
+		var who := {"Mother": "mother", "SoldiersWife": "wife"}.get(String(v.name), v.outfit) as String
+		if who in ["merchant", "wizard", "tanner", "leatherworker", "blacksmith", "mother", "wife"]:
+			v.mark(mark_of(st, p, who))
+	if st.board_name:
+		QuestMark.put(st.board_name, p.quests.board_mark(st.get_parent() as Zone), 0.0, st.board_name_h)
 
 
 ## Who in the town wants the pelts, [trade, name]: the leatherworker (the tanner in a town without one).
@@ -597,11 +633,8 @@ static func town_process(st: Settlement, p: Player) -> void:
 	var kq := p.quests.find_quest("kidnap", key)
 	var near := mother.global_position.distance_to(p.global_position) < TALK
 	if kq.is_empty() and state == "" and near and not kc.asked and not p.stats.in_combat():
-		if p.quests.room_for_given():
+		if offered(z, p.quests, "kidnap"):
 			kc.ask(p, mother)
-		else:
-			kc.asked = true
-			mother.say("Please, my %s... No, you have your hands full. Come back to me as soon as you can. Please!" % kc.child_name)
 	elif not near and kq.is_empty():
 		kc.asked = false
 
@@ -814,7 +847,9 @@ class Soldier extends Node3D:
 			return
 		var key := SideQuests.zone_key(zone)
 		if p.quests.find_state("soldier", key) != "" or not p.quests.find_quest("soldier", key).is_empty():
+			QuestMark.put(self, "", 0.9)
 			return
+		QuestMark.put(self, "!", 0.9, 0.0, _bubble)
 		if SideQuests.hero_dist(self) > SideQuests.TALK or p.stats.in_combat():
 			return
 		if p.bag.size() >= Items.BAG_SIZE:

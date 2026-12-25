@@ -51,6 +51,8 @@ var _cr_trade := ""
 var _mail_box: VBoxContainer         ## the mailbox's (Mail)
 var _mail_hint: Label
 var _mail_to_list: VBoxContainer
+var _mail_to_scroll: ScrollContainer
+const MAIL_TO_ROWS := 7              ## heroes seen at once in it
 var _mail_in_title: Label
 var _mail_in_list: VBoxContainer
 var _mail_others: Array = []         ## the player's other characters (Mail.others), read on arriving
@@ -226,7 +228,10 @@ func _ready() -> void:
 	_mail_hint.custom_minimum_size.x = 260
 	_mail_box.add_child(_mail_hint)
 	_mail_to_list = VBoxContainer.new()
-	_mail_box.add_child(_mail_to_list)
+	_mail_to_scroll = ScrollContainer.new()          # (any number of heroes: the list scrolls)
+	_mail_to_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_mail_to_scroll.add_child(_mail_to_list)
+	_mail_box.add_child(_mail_to_scroll)
 	_mail_in_title = _title("Your mail")
 	_mail_box.add_child(_mail_in_title)
 	_mail_in_list = VBoxContainer.new()
@@ -460,7 +465,7 @@ func _mail_rebuild() -> void:
 	else:
 		_mail_hint.text = "Right-click an item in your bags to send it to %s." % _mail_to.name
 	for o: Dictionary in _mail_others:
-		var n := Mail.waiting(o["class"]).size()
+		var n := Mail.waiting(o.id).size()
 		var b := _item_button({}, 260, "%s, %s %d — %s" % [o.name, Player.CLASSES[o["class"]].name, int(o.level),
 			"mailbox full" if n >= Mail.SLOTS else "%d/%d" % [n, Mail.SLOTS]])
 		b.custom_minimum_size.y = 34
@@ -476,7 +481,8 @@ func _mail_rebuild() -> void:
 			_mail_to = o
 			_dirty = true)
 		_mail_to_list.add_child(b)
-	var box := Mail.waiting(player.cls)
+	_mail_to_scroll.custom_minimum_size = Vector2(272, 38 * mini(_mail_others.size(), MAIL_TO_ROWS))
+	var box := Mail.waiting(Game.slot)
 	_mail_in_title.text = "Your mail  %d/%d" % [box.size(), Mail.SLOTS]
 	for i in maxi(Mail.SLOTS, box.size()):
 		if i >= box.size():
@@ -653,11 +659,11 @@ func _process(_dt: float) -> void:
 	if mail_open != _mail_box.visible:
 		_mail_box.visible = mail_open
 		if mail_open:
-			_mail_others = Mail.others(player.cls)
-			var was := String(_mail_to.get("class", ""))
+			_mail_others = Mail.others(Game.slot)
+			var was := String(_mail_to.get("id", ""))
 			_mail_to = {}
 			for o: Dictionary in _mail_others:
-				if o["class"] == was or _mail_others.size() == 1:
+				if o.id == was or _mail_others.size() == 1:
 					_mail_to = o
 		_dirty = true
 	var trade := player.near_crafter()

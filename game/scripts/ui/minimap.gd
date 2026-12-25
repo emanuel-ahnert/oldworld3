@@ -345,13 +345,12 @@ static func _nearest_node(dg: Dungeon, q: Vector2) -> int:
 	return best
 
 
-## Quest targets (enemies a quest still needs) are seen from further off on the map: a common
-## hunt's in this cyan, those of a quest with a colour of its own (Quests.color_of) in that.
+## Quest targets (enemies a quest still needs) are seen from further off on the map, in their
+## quest's colour (Quests.color_of).
 const QUEST_SEEN := 180.0
-const QUEST_COLOR := Color(0.3, 0.92, 1.0)
 
 
-## What the active quests still need: {kinds, champions, tags, lair}: champions and
+## What the active quests still need: {kinds, champions, tags, lair}: kinds, champions and
 ## tags -> their quest, lair (its bosses count) a quest too, null for none.
 func _needed() -> Dictionary:
 	var kinds := {}
@@ -368,7 +367,8 @@ func _needed() -> Dictionary:
 		elif q.has("lair"):
 			lair = q
 		else:
-			kinds[String(q.kind)] = true
+			if not kinds.has(String(q.kind)):
+				kinds[String(q.kind)] = q
 	return {"kinds": kinds, "champions": champs, "lair": lair, "tags": tags}
 
 
@@ -394,8 +394,9 @@ func _quest_dot(v: Control, m: Vector2, e: Enemy, need: Dictionary) -> void:
 		q = need.lair
 	elif e.champion != "":
 		q = need.champions.get(Quests.champion_key(e))
-	# (a quest that only counts, without a way to it: cyan as the hunts)
-	var c := player.quests.color_of(q) if q != null and Quests.has_way(q) else QUEST_COLOR
+	else:
+		q = need.kinds.get(e.kind)
+	var c := player.quests.color_of(q) if q != null else Quests.CHAMPION_COLOR
 	var big := e.champion != "" or e.rank == "boss"
 	v.draw_circle(m, 5.5 if big else 3.6, Color(0, 0, 0, 0.8))
 	v.draw_circle(m, 4.2 if big else 2.6, c)

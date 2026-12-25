@@ -121,6 +121,25 @@ func _lean_flames(w: Weather) -> void:
 		f.gravity = Vector3(dir.x * k, float(f.get_meta("wind_up", 1.2)), dir.y * k)
 
 
+## How far a point `p` (world) of a tree rooted at `root`, `height` m tall, is moved by the wind
+## now: shaders/wind's wind_bend and wind_branch, for what sits in it (Birds).
+func sway(p: Vector3, root: Vector3, height: float) -> Vector3:
+	var f := force()
+	var q := (Vector2(root.x, root.z) - shift) * (TAU / 1000.0)
+	var g := sin(q.dot(Vector2(11, 7)) + 0.3) * 0.35 + sin(q.dot(Vector2(-9, 16)) + 1.7) * 0.3 \
+		+ sin(q.dot(Vector2(23, -19)) + 4.1) * 0.2 + sin(q.dot(Vector2(-31, -27)) + 2.6) * 0.15
+	g = clampf(0.5 + g, 0.0, 1.0) * (0.55 + 0.45 * gust)
+	var h := clampf((p.y - root.y) / height, 0.0, 1.5)
+	var ph := Vector2(root.x, root.z).dot(Vector2(0.37, 0.71))
+	var freq := 1.5 / sqrt(maxf(height, 0.8) / 8.0)
+	var sw := sin(clock * freq + ph) * 0.65 + sin(clock * freq * 2.3 + ph * 1.7) * 0.25
+	var o := (dir * (f * (0.45 + 0.9 * g) + sw * (0.06 + 0.5 * f * g)) + Vector2(-dir.y, dir.x) * sw * (0.03 + 0.12 * f)) * h * h * height * 0.08
+	var out := Vector3(o.x, -o.dot(o) / maxf(2.0 * height * maxf(h, 0.1), 0.1), o.y)
+	var r := Vector2(p.x - root.x, p.z - root.z).length()
+	var s := sin(clock * 2.0 + p.dot(Vector3(0.45, 0.3, 0.55)))
+	return out + Vector3(dir.x * 0.5, 1.0, dir.y * 0.5) * s * (0.006 + 0.05 * f * (0.3 + g)) * r
+
+
 ## How hard the wind pushes (0 still .. about 0.7 in a gale): what bends trees and grass.
 func force() -> float:
 	return speed * speed / (speed * speed + 120.0)

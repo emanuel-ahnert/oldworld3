@@ -210,7 +210,7 @@ The weapon stays, unenchanted; the orb has the weapon's item level.
 - Each character has **5 places** for incoming mail (`Mail.SLOTS`); a full mailbox takes no more.
   Anything but quest items can be sent, a stack of potions whole; free and at once.
 - Its brass flag is up while mail waits, and coming into a town says so.
-- Kept in `user://save/mail.json`, by class like the saves.
+- Kept in `user://save/mail.json`, by hero (his save's id).
 
 ## 7. Later
 

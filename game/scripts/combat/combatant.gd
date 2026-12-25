@@ -247,6 +247,8 @@ func auras() -> Array:
 				debuff = true
 		if float(b.get("dmg_taken", 1.0)) > 1.0:
 			debuff = true                   # (more damage taken: a debuff though the number is up)
+		if b.get("debuff", false):
+			debuff = true                   # (one that changes no number: Dark Command)
 		var left := float(b.until) - t
 		var nm := k.capitalize() + (" (%d)" % int(b.charges) if b.has("charges") else "")     # (Inner Fire's charges left)
 		var entry := {"name": nm, "id": k, "left": left if left < 590.0 else -1.0, "debuff": debuff}

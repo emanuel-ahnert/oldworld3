@@ -201,6 +201,11 @@ func _ready() -> void:
 		_name_h = (ThemeDB.fallback_font.get_height(l.font_size) * (2 if role != "" else 1) + l.line_spacing + l.outline_size * 0.5) * l.pixel_size
 
 
+## The quest mark over the head: "!", "?" or "" (QuestMark).
+func mark(kind: String) -> void:
+	QuestMark.put(self, kind, (2.15 if title != "" else 1.95) * size * tall, _name_h, _bubble)
+
+
 ## Says something: a speech bubble over the name (SpeechBubble), `seconds` long (0: long
 ## enough to read it).
 func say(text: String, seconds := 0.0) -> void:

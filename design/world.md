@@ -161,6 +161,23 @@
   talking in between; a boy's and a girl's model of their own (`Villager.child_look`).
 - Zone name generated in the style of English place names, shown on entering (from Oldworld2).
 
+**Birds** (`world/birds.gd`, `world/bird.gd`; zone key `birds`: 14): blackbirds, robins, blue tits, wood
+pigeons and magpies, made in code. About 14 keep within ~100 m of the hero, sitting on limbs
+that bear them (they sway along with the tree) and flying to another tree every 9–45 s (at night
+they mostly sleep). Decoration: no collision, not to be targeted.
+Where they can sit is worked out beforehand for each tree model (`tools/pipeline/perches.py` →
+`assets/nature/birds/perches.json`, read by `world/perches.gd`; run it again when a tree model of theirs changes, or for
+a new one): limbs thick enough to be seen under a bird of that size, not too steep, never a twig's tip, with room for its body, seen from the
+ground; on leafy crowns small birds also sit on the foliage where there are real leaves under them. They face
+across the limb, one to a perch, and aren't drawn on a tree too far off to be drawn itself.
+The Unholy lands have ravens (10, only in the bare dead trees), the Undead lands vultures (7, gliding on broad wings; `world/vulture_mesh.gd`, feathers by `shaders/plumage`); the
+zone key `bird_mix` says which kinds.
+When the hero crosses a bird's way (7 m), it goes for him a quarter of the time: low over his head,
+and drops something on it; then 4 min of peace. Not while he is dead, stealthed, swimming, flying, shapeshifted,
+in a dungeon, or under a roof. The dropping stays on his head (`Player.soil`, a decal over whatever he wears;
+on the paper doll too, and in the save) until he stands in water 1 m deep or swims, or
+changes his headgear (off and on again will do). No effect on play.
+
 ## 4. Enemies
 
 Enemies are a creature plus an optional class, as in Oldworld2. Tiers:
@@ -297,8 +314,8 @@ dungeons, treasure.
   texture's colour shifted), no green left in the trees: bare dead trees (`baretree`: the dead
   tree without its leaf cards), rotting trees (`rottree`), and rotten mushrooms as big as trees
   (`shroomtree`, `shroomtall`, matte; the tall one recoloured from a red toadstool by
-  `tools/pipeline/recolor.py`). Crows sit in 15% of the trees, one to three on upward-facing
-  spots of the upper crown (`Scatter._perches`; zone key `crows`, decoration only, no collision,
+  `tools/pipeline/recolor.py`). Crows sit in 15% of the trees, one to three on the
+  birds' perches (`Perches`; zone key `crows`, decoration only, no collision,
   drawn within 60 m). Among the bushes: pale fungus, bone piles, brown thickets and
   half-eaten bodies (`cadaver`). A pale yellow-green haze. Six graveyards, the
   Mausoleum, one farm (rotten pumpkins). Plague houses, a rotten chapel, a plague doctor's

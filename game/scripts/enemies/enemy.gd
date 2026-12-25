@@ -822,6 +822,8 @@ func _physics_process(dt: float) -> void:
 		if _sleep % 15 != 0:
 			return
 	_sleep = 0
+	if commander != null:
+		_command_check(t)
 	if _sheep != null and _sheep.visible:
 		_sheep_process(dt, t)
 		return
@@ -883,6 +885,11 @@ func _physics_process(dt: float) -> void:
 				var mv := _mc_move(dt, t)
 				want = mv[0]
 				speed = mv[1]
+			elif commander != null:
+				# Dark Command (priest): it goes for one of its own (_command_move).
+				var cv := _command_move(dt, t)
+				want = cv[0]
+				speed = cv[1]
 			elif _fighting_guard():
 				# A town guard struck it: it turns on him instead of the hero (Villager._strike),
 				# for as long as he keeps after it. (Guards have no health to lose: the blows only show.)
@@ -1680,7 +1687,7 @@ func _begin_cast(id: String, time: float, dist: float) -> void:
 ## Broken off (no mana spent): stunned, afraid, a sheep, turned to another foe, the hero gone.
 func _check_cast(t: float) -> void:
 	var held := stats.stunned() or is_feared() or is_sheep()
-	if not held and state == State.CHASE and controller == null and not _fighting_guard():
+	if not held and state == State.CHASE and controller == null and commander == null and not _fighting_guard():
 		return
 	_break_cast(t, held)
 
@@ -2713,7 +2720,7 @@ const THUNDER_CLAP_RADIUS := 8.0
 func _hit_later(delay: float, power: float, label: String) -> void:
 	get_tree().create_timer(delay, false).timeout.connect(func():
 		var p := World.player
-		if stats.dead or state != State.CHASE or p == null or p.stats.dead or stats.stunned() or controller != null:
+		if stats.dead or state != State.CHASE or p == null or p.stats.dead or stats.stunned() or controller != null or commander != null:
 			return
 		if p.global_position.distance_to(global_position) > float(data.reach) + 2.5:
 			Audio.sfx("miss", -8.0)
@@ -2890,6 +2897,12 @@ func _on_died(killer: Combatant) -> void:
 	# Killed by one under the priest's Mind Control: his kill (experience, loot, quests).
 	if killer and killer.body is Enemy and (killer.body as Enemy).controller != null:
 		killer = (killer.body as Enemy).controller.stats
+	elif killer and killer.body is Enemy and is_instance_valid((killer.body as Enemy).commander):
+		killer = (killer.body as Enemy).commander.stats          # (by one under his Dark Command too)
+	if commander != null:
+		if is_instance_valid(commander):
+			commander.cooldowns.erase("dark_command")              # dead while it lasted: ready again
+		_end_command()
 	if pet_of == null:
 		_drop_control()
 	state = State.DEAD
@@ -3198,6 +3211,7 @@ func revive_pet(at: Vector3, frac: float) -> void:
 ## comes back in time as any slain monster does, with no kill, loot or experience for anyone.
 func vanish_tamed() -> void:
 	_drop_control()
+	_end_command()
 	_rush_end()
 	stats.dead = true
 	state = State.DEAD
@@ -3212,6 +3226,7 @@ func can_mind_control() -> bool:
 
 
 func mind_control(p: Player) -> void:
+	_end_command()
 	controller = p
 	_foe = null
 	guard_foe = null
@@ -3435,7 +3450,7 @@ func _mc_attack(foe: Enemy) -> void:
 		delay = CharAnimator.impact(clip)
 	var reach := float(data.reach) + 2.5 + float(foe.data.get("radius", 0.5))
 	get_tree().create_timer(delay, false).timeout.connect(func():
-		if stats.dead or controller == null or stats.stunned() or not is_instance_valid(foe) or foe.stats.dead:
+		if stats.dead or (controller == null and commander == null) or stats.stunned() or not is_instance_valid(foe) or foe.stats.dead:
 			return
 		if foe.global_position.distance_to(global_position) > reach:
 			Audio.sfx("miss", -8.0)
@@ -3445,6 +3460,122 @@ func _mc_attack(foe: Enemy) -> void:
 		_pet_hit()
 		Audio.hit(hit_sound(), r.crit, -4.0, foe.surface())
 		_mc_draw(foe))
+
+
+## Dark Command (priest, level 20): `commander` the priest who gave it. For up to COMMAND_TIME s it
+## fights a random enemy within COMMAND_REACH m of it (`_foe`; one under Mind Control too), the next
+## one when that falls, and leaves the priest be. It stays an enemy: he can strike it all the while. Every
+## second it may break free (command_break); so it does with no one left near it. Dead under it, the
+## ability is ready again (_on_died); what it kills is the priest's kill. No boss obeys.
+var commander: Player
+var _command_from := 0.0
+var _command_beat := 0
+var _command_fx: Node3D
+const COMMAND_TIME := 20.0
+const COMMAND_REACH := 10.0
+
+
+## The chance to break free, asked every second, `s` seconds in.
+static func command_break(s: int) -> float:
+	if s < 5:
+		return 0.0
+	if s < 8:
+		return 0.1
+	if s < 12:
+		return 0.2
+	return 0.3 if s < 15 else 0.5
+
+
+func command_immune() -> bool:
+	return rank == "boss" or stats.tier == "boss" or data.get("dragon", false)
+
+
+## A random one near it to set it on: hostile or under Mind Control, awake, with nothing solid between.
+func command_foe() -> Enemy:
+	var near: Array[Enemy] = []
+	for o in World.enemies:
+		if is_instance_valid(o) and o.global_position.distance_to(global_position) <= COMMAND_REACH and _command_valid(o) \
+				and (o.state == State.CHASE or o.data.behavior != "defensive") and World.player.in_sight(global_position, o):
+			near.append(o)
+	return null if near.is_empty() else near[randi() % near.size()]
+
+
+func _command_valid(o: Enemy) -> bool:
+	return is_instance_valid(o) and o != self and not o.stats.dead and o.state != State.DEAD and o.state != State.RETURN \
+		and o.visible and not o.is_sheep() and not o.stats.has_buff("sap")
+
+
+func dark_command(p: Player, foe: Enemy) -> void:
+	_end_command()
+	commander = p
+	_foe = foe
+	guard_foe = null
+	_command_from = Combatant.now()
+	_command_beat = 0
+	_rush_end()
+	_charge_until = 0.0
+	_breath_until = 0.0
+	state = State.CHASE
+	stats.mark_combat()
+	_swing_at = Combatant.now() + 0.4
+	stats.add_buff("dark_command", COMMAND_TIME, {"debuff": true})
+	_command_fx = SpellFx.particles(26, 1.0, 0.12, Color(0.9, 0.2, 0.45, 0.9), Color(0.25, 0.0, 0.15, 0.0), true, 180.0,
+		Vector2(0.1, 0.35), Vector3(0, 0.25, 0), 0.25)
+	_command_fx.local_coords = true
+	add_child(_command_fx)
+	_command_fx.global_position = aim_point() + Vector3(0, 0.55 * float(data.get("scale", 1.0)), 0)
+	SpellFx.impact(aim_point(), "Dark", 0.9)
+	World.float_text(text_point(), "Dark Command", SpellFx.SHADOW, 32, self)
+
+
+func _end_command() -> void:
+	if commander == null:
+		return
+	commander = null
+	_foe = null
+	stats.buffs.erase("dark_command")
+	if is_instance_valid(_command_fx):
+		_command_fx.emitting = false
+		get_tree().create_timer(1.2, false).timeout.connect(_command_fx.queue_free)
+	_command_fx = null
+
+
+## Every frame while it lasts: over, broken free, or the next foe.
+func _command_check(t: float) -> void:
+	var over := not is_instance_valid(commander) or commander.stats.dead or state != State.CHASE or t - _command_from >= COMMAND_TIME
+	var broke := false
+	while not over and not broke and _command_beat < int(t - _command_from):
+		_command_beat += 1
+		broke = randf() < command_break(_command_beat)
+	if not over and not broke and not _command_valid(_foe):
+		_foe = command_foe()
+		over = _foe == null
+	if over or broke:
+		if broke:
+			World.float_text(text_point(), "Broke free", Color(0.85, 0.85, 0.85), 28, self)
+		_end_command()
+
+
+func _command_move(dt: float, t: float) -> Array:
+	stats.mark_combat()
+	if stats.stunned() or not is_instance_valid(_foe):
+		return [Vector3.ZERO, 0.0]
+	var tf := _foe.global_position - global_position
+	tf.y = 0.0
+	var reach := float(data.reach) + 0.45 + float(_foe.data.get("radius", 0.5))
+	if shoots():
+		reach = float(data.ranged)
+	if tf.length() > reach:
+		_steer_goal = _foe.global_position
+		_way_used = t
+		return [tf.normalized(), data.speed * stats.move_factor()]
+	_face(tf, dt, 10.0)
+	if t >= _swing_at:
+		_swing_at = t + stats.swing_time / maxf(stats.buff_mult("attack_speed"), 0.1)
+		if _foe.state == State.IDLE:
+			_foe.turn_on_guard(self)         # (one that stood by defends itself; it doesn't call its group on the priest)
+		_mc_attack(_foe)
+	return [Vector3.ZERO, 0.0]
 
 
 ## An enemy it strikes may turn on it (else it keeps after the priest).

@@ -34,6 +34,12 @@ static func stir(body: Node3D, speed: float) -> void:
 	_inst._stir(body, speed)
 
 
+## A splash on the water at `pos` (its surface).
+static func splash(pos: Vector3, power := 1.0) -> void:
+	if _inst and is_instance_valid(_inst):
+		_inst._splash(pos, power)
+
+
 func _stir(body: Node3D, speed: float) -> void:
 	var t := Combatant.now()
 	var id := body.get_instance_id()

@@ -1,0 +1,358 @@
+class_name Birds
+extends Node3D
+## Birds in a land's trees (zone info "birds": how many keep round the hero; "bird_mix": which, MIX
+## otherwise): small birds in the Grassland, ravens in the Unholy lands, vultures in the Undead's. They
+## sit on limbs that bear them (Perches) and look about; now and then one flies over to another tree.
+## Once in a while, when the hero walks across a bird's way, it changes its mind, comes down low over
+## him and lets something drop on his head (Player.soil), then flies on to its tree.
+## Decoration only: no collision, not to be targeted. One per zone (Scatter); only the birds near the hero
+## are there at all: one left far behind takes up a tree ahead of him, out of sight.
+
+const SEEN := 110.0            ## m: drawn up to here
+const NEAR := Vector2(12.0, 85.0)      ## m from the hero: where one takes up a tree
+const LEFT := 105.0            ## m: farther than this, it moves up to the hero
+const HOP := Vector2(12.0, 60.0)       ## m: how far to the next tree
+const REST := Vector2(9.0, 45.0)       ## s on a tree
+const SPEED := 8.5             ## m/s
+const CROSS := 7.0             ## m: the hero this close to its way ahead is crossing it
+const CHANCE := 0.25           ## that it then goes for him (once a flight)
+const PAUSE := 240.0           ## s of peace after one did
+const LOW := 1.3               ## m over his head as it passes
+const CELL := 24.0             ## m, the trees' lookup
+const MIX := ["blackbird", "blackbird", "robin", "robin", "tit", "tit", "pigeon", "magpie"]
+static var test := false       ## --birds: short rests, and every crossing (or any flight near him) is one
+static var _peace_until := 0.0
+
+var count := 14
+var mix: Array = MIX
+var trees: Array = []          ## [mesh -> zone transform, perches (Perches.of), root, height, give in the wind, its MultiMeshInstance3D]
+var _cells := {}               ## Vector2i -> [tree index]
+var _birds: Array = []         ## Dictionary: node, fits (Perches.set_for), tree, perch, way (flying)
+var _drops: Array = []         ## [node, s falling, from]
+var _check := 0.0
+var _middles := {}             ## a chunk of trees (MultiMeshInstance3D) -> the middle of its bounds (world)
+
+
+func _ready() -> void:
+	for i in trees.size():
+		var o: Vector3 = trees[i][2]
+		var c := Vector2i(floori(o.x / CELL), floori(o.z / CELL))
+		if not _cells.has(c):
+			_cells[c] = []
+		_cells[c].append(i)
+
+
+func _process(dt: float) -> void:
+	var p := World.player
+	if p == null or trees.is_empty():
+		return
+	_fall(dt, p)
+	var l := to_local(p.global_position)
+	var here := World.dungeon == null and absf(l.x) < Terrain.HALF + SEEN and absf(l.z) < Terrain.HALF + SEEN
+	visible = here
+	if not here:
+		return
+	_check -= dt
+	if _check <= 0.0:
+		_check = 0.5
+		if _birds.size() < count:
+			_add(l)
+	var cam := get_viewport().get_camera_3d()
+	for b: Dictionary in _birds:
+		(b.node as Bird).visible = b.has("way") or cam == null or _tree_seen(b.tree, cam.global_position)
+		if b.has("way"):
+			_fly(b, dt, p)
+		else:
+			_sit(b, dt, l)
+
+
+## Another one, on a tree about; the first ones all over, near the hero too.
+func _add(l: Vector3) -> void:
+	for i in count - _birds.size():
+		var kind: String = mix[randi() % mix.size()]
+		var fits := Perches.set_for(Bird.KINDS[kind].size)
+		var t := _tree_near(l, NEAR.x, NEAR.y, fits)
+		if t < 0:
+			return
+		var on := _free_perch(t, fits)
+		if on < 0:
+			continue
+		var n := Bird.new()
+		add_child(n)
+		n.setup(kind)
+		var b := {"node": n, "fits": fits}
+		_perch(b, t, on)
+		n.rotation.y = _facing(b)
+		_birds.append(b)
+
+
+## Whether tree `i` is still drawn, seen from `eye`: whole chunks of trees fade out by the distance to
+## their middle (a bird on one that has gone would sit in the air).
+func _tree_seen(i: int, eye: Vector3) -> bool:
+	var m: MultiMeshInstance3D = trees[i][5]
+	if not _middles.has(m):
+		_middles[m] = m.global_transform * m.get_aabb().get_center()
+	return eye.distance_to(_middles[m]) < m.visibility_range_end - m.visibility_range_end_margin * 0.5
+
+
+## One of a tree's perches for a bird of that set, with no other bird on it or close by (there or coming);
+## -1: all of them are inside a giant mushroom that grew into the tree.
+func _free_perch(tree: int, fits: String) -> int:
+	var all: Array = trees[tree][1][fits]
+	var size: float = (trees[tree][0] as Transform3D).basis.get_scale().y
+	var taken := []
+	for b: Dictionary in _birds:
+		if b.tree == tree:
+			taken.append(trees[tree][1][b.fits][b.perch][0])
+	var i := randi() % all.size()
+	var other := -1
+	for k in all.size():
+		var j := (i + k) % all.size()
+		if _smothered(tree, (trees[tree][0] as Transform3D) * (all[j][0] as Vector3)):
+			continue
+		if not taken.any(func(o): return (o as Vector3).distance_to(all[j][0]) * size < 0.7):
+			return j
+		other = j
+	return other
+
+
+## Whether a spot (zone-local) on `tree` is in the cap of another tree, a giant mushroom (they grow through
+## each other here and there). Their models are 1 high, the cap the upper half, about round.
+func _smothered(tree: int, at: Vector3) -> bool:
+	for dx: int in [-1, 0, 1]:
+		for dz: int in [-1, 0, 1]:
+			for i: int in _cells.get(Vector2i(floori(at.x / CELL) + dx, floori(at.z / CELL) + dz), []):
+				if i == tree or not String(trees[i][5].name).begins_with("shroom") or (trees[i][2] as Vector3).distance_to(at) > 14.0:
+					continue
+				var inv := (trees[i][0] as Transform3D).affine_inverse()
+				for up: float in [0.0, 0.45, 0.8]:           # (its feet, its body, its head)
+					var q := inv * (at + Vector3(0, up, 0))
+					if q.y > -0.05 and q.y < 0.52 and Vector2(q.x, q.z).length() < 0.54 * sqrt(1.0 - pow(maxf(q.y - 0.05, 0.0) / 0.48, 2.0)):
+						return true
+	return false
+
+
+## The way a bird faces on its perch.
+func _facing(b: Dictionary) -> float:
+	return Perches.facing(trees[b.tree][0], trees[b.tree][1][b.fits][b.perch])
+
+
+## A tree between `lo` and `hi` m from a spot (zone-local) with a perch for a bird of the set `fits`,
+## any; -1: none found.
+func _tree_near(at: Vector3, lo: float, hi: float, fits: String, not_this := -1) -> int:
+	for _try in 40:
+		var a := randf() * TAU
+		var r := lerpf(lo, hi, sqrt(randf()))
+		var c: Array = _cells.get(Vector2i(floori((at.x + cos(a) * r) / CELL), floori((at.z + sin(a) * r) / CELL)), [])
+		if c.is_empty():
+			continue
+		var i: int = c[randi() % c.size()]
+		var o: Vector3 = trees[i][2]
+		var d := Vector2(o.x - at.x, o.z - at.z).length()
+		if i != not_this and d >= lo and d <= hi and not (trees[i][1].get(fits, []) as Array).is_empty():
+			return i
+	return -1
+
+
+func _perch(b: Dictionary, tree: int, perch: int) -> void:
+	b.erase("way")
+	b.tree = tree
+	b.perch = perch
+	b.rest = randf_range(REST.x, REST.y) if not test else randf_range(1.0, 5.0)
+	if DayNight.instance and DayNight.instance.elevation() < 0.0 and not test:
+		b.rest *= 5.0                  # (asleep, mostly)
+	var n := b.node as Bird
+	n.position = _spot(tree, perch, b.fits)
+	n.sit()
+
+
+## Where a perch is now (zone-local): it goes with its tree in the wind (Wind.sway).
+func _spot(tree: int, perch: int, fits: String) -> Vector3:
+	var t: Array = trees[tree]
+	var v: Vector3 = (t[0] as Transform3D) * (t[1][fits][perch][0] as Vector3)
+	if Wind.instance == null:
+		return v
+	return v + Wind.instance.sway(position_of(v), position_of(t[2]), t[3]) * float(t[4])
+
+
+## Zone-local -> world (zones are only moved, never turned).
+func position_of(v: Vector3) -> Vector3:
+	return global_position + v
+
+
+func _sit(b: Dictionary, dt: float, l: Vector3) -> void:
+	var n := b.node as Bird
+	n.position = _spot(b.tree, b.perch, b.fits)
+	n.rotation.y = lerp_angle(n.rotation.y, _facing(b), 1.0 - exp(-7.0 * dt))      # (a last hop round, across the limb)
+	n.idle(dt)
+	b.rest -= dt
+	if b.rest > 0.0:
+		return
+	var far := Vector2(n.position.x - l.x, n.position.z - l.z).length()
+	if far > LEFT:
+		var t := _tree_near(l, minf(60.0, NEAR.y), NEAR.y, b.fits)
+		var on := _free_perch(t, b.fits) if t >= 0 else -1
+		if on >= 0:
+			_perch(b, t, on)
+			n.rotation.y = _facing(b)
+		return
+	var to := _tree_near(n.position, HOP.x, HOP.y, b.fits, b.tree)
+	if to < 0:
+		b.rest = 10.0
+		return
+	_take_off(b, to, Vector3.ZERO)
+
+
+## Off to tree `to`: a curve from here (going `vel` already, or up off the twig) down onto a perch
+## there, over the ground between.
+func _take_off(b: Dictionary, to: int, vel: Vector3) -> void:
+	var n := b.node as Bird
+	var on := _free_perch(to, b.fits)
+	if on < 0:
+		b.rest = 1.0
+		return
+	b.tree = to
+	b.perch = on
+	var a := n.position
+	var d := _spot(to, b.perch, b.fits)
+	var len := maxf(a.distance_to(d), 4.0)
+	var flat := Vector3(d.x - a.x, 0, d.z - a.z).normalized()
+	var top := maxf(a.y, d.y)
+	for i: int in 3:
+		var m := position_of(a.lerp(d, (i + 1) / 4.0))
+		top = maxf(top, World.height_at(m.x, m.z) - global_position.y + 6.0)
+	var p1 := a + flat * len * 0.3 + Vector3.UP * (top - a.y + randf_range(1.0, 3.5))
+	if vel != Vector3.ZERO:
+		p1 = a + vel.normalized() * len * 0.35
+	var p2 := d - flat * len * 0.3 + Vector3.UP * (top - d.y + randf_range(1.0, 3.0))
+	b.way = [a, p1, p2, d]
+	b.len = len * 1.1
+	b.u = 0.0
+	b.speed = maxf(vel.length(), 3.0)
+	b.vel = vel
+	b.asked = vel != Vector3.ZERO           # (once a flight)
+	b.erase("at_him")
+
+
+func _fly(b: Dictionary, dt: float, p: Player) -> void:
+	var n := b.node as Bird
+	var was: Vector3 = b.vel
+	if b.has("at_him"):
+		_dive(b, dt, p)
+	else:
+		var left: float = (1.0 - b.u) * b.len
+		b.speed = move_toward(b.speed, clampf(left * 1.3, 2.5, SPEED), dt * 9.0)
+		b.u = minf(1.0, b.u + b.speed * dt / b.len)
+		var w: Array = b.way
+		var goal := _spot(b.tree, b.perch, b.fits)              # (the twig sways)
+		var at := (w[0] as Vector3).bezier_interpolate(w[1], w[2], goal, b.u)
+		if dt > 0.0:
+			b.vel = (at - n.position) / dt
+		n.position = at
+		if b.u >= 1.0:
+			_perch(b, b.tree, b.perch)
+			return
+		if not b.asked:
+			_crossed(b, p)
+	var turned := 0.0
+	var v: Vector3 = b.vel
+	if dt > 0.0 and Vector2(was.x, was.z).length() > 0.5 and Vector2(v.x, v.z).length() > 0.5:
+		turned = Vector2(v.x, v.z).angle_to(Vector2(was.x, was.z)) / dt
+	b.bank = lerpf(float(b.get("bank", 0.0)), turned, 1.0 - exp(-6.0 * dt))
+	var land := 0.0 if b.has("at_him") else smoothstep(4.0, 0.8, (1.0 - b.u) * b.len)
+	n.fly(dt, v, b.bank, land)
+
+
+## The hero across its way ahead: does it go for him?
+func _crossed(b: Dictionary, p: Player) -> void:
+	var n := b.node as Bird
+	var h := to_local(p.global_position)
+	var a := Vector2(n.position.x, n.position.z)
+	var goal: Vector3 = b.way[3]
+	var on := Geometry2D.get_closest_point_to_segment(Vector2(h.x, h.z), a, Vector2(goal.x, goal.z))
+	var off := on.distance_to(Vector2(h.x, h.z))
+	var ahead := on.distance_to(a)
+	if off > (CROSS if not test else 30.0) or ahead < 5.0 or ahead > 40.0:
+		return
+	b.asked = true
+	if (randf() > CHANCE or Combatant.now() < _peace_until) and not test:
+		return
+	if not p.can_be_soiled() or not _clear(n, p):
+		return
+	_peace_until = Combatant.now() + PAUSE
+	b.at_him = 0.0
+	if test:
+		print("BIRD %s goes for him from %.1f m, %.1f m up" % [n.kind, ahead, n.global_position.y - p.global_position.y])
+
+
+## Nothing solid between it and his head (a roof, a rock, a trunk).
+func _clear(n: Bird, p: Player) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(n.global_position, p.head_top() + Vector3(0, 0.4, 0), 1)
+	q.exclude = [p.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Down at him, and over: let go right above his head, then on to its tree.
+func _dive(b: Dictionary, dt: float, p: Player) -> void:
+	var n := b.node as Bird
+	b.at_him += dt
+	var head := to_local(p.head_top())
+	var flat := Vector2(head.x - n.position.x, head.z - n.position.z).length()
+	var to := head + Vector3(0, LOW + clampf((flat - 4.0) * 0.45, 0.0, 12.0), 0)
+	b.speed = move_toward(b.speed, maxf(SPEED + 1.5, p.velocity.length() + 4.5), dt * 10.0)
+	var want := (to - n.position).normalized() * float(b.speed)
+	b.vel = (b.vel as Vector3).lerp(want, 1.0 - exp(-(3.0 + 1.5 * float(b.at_him)) * dt))
+	n.position += b.vel * dt
+	b.look = float(b.get("look", 0.0)) - dt
+	var give_up: bool = b.at_him > 7.0 or not p.can_be_soiled()
+	if b.look <= 0.0 and flat > 2.0:
+		b.look = 0.3
+		give_up = give_up or not _clear(n, p)
+	if flat < maxf(0.45, b.speed * dt) and n.position.y - head.y < LOW + 1.2:
+		_drop(n)
+		give_up = true
+	elif give_up and test:
+		print("BIRD %s gives up after %.1f s, %.1f m off" % [n.kind, b.at_him, flat])
+	if give_up:
+		var v := b.vel as Vector3
+		v.y = maxf(v.y, 0.0) + v.length() * 0.3
+		b.erase("look")
+		_take_off(b, b.tree, v)
+
+
+func _drop(n: Bird) -> void:
+	var mi := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.028
+	s.height = 0.11
+	s.radial_segments = 8
+	s.rings = 4
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.93, 0.92, 0.85)
+	m.roughness = 0.3
+	s.material = m
+	mi.mesh = s
+	add_child(mi)
+	mi.position = n.position
+	_drops.append([mi, 0.0, n.position, n.kind])
+
+
+## What fell: down onto his head wherever he goes meanwhile (it is a short way).
+const FALL := 0.42             ## s
+
+func _fall(dt: float, p: Player) -> void:
+	for i in range(_drops.size() - 1, -1, -1):
+		var d: Array = _drops[i]
+		d[1] += dt
+		var u := clampf(float(d[1]) / FALL, 0.0, 1.0)
+		var head := to_local(p.head_top())
+		var from: Vector3 = d[2]
+		var mi := d[0] as MeshInstance3D
+		mi.position = Vector3(lerpf(from.x, head.x, u), lerpf(from.y, head.y, u * u), lerpf(from.z, head.z, u))
+		if u >= 1.0:
+			mi.queue_free()
+			_drops.remove_at(i)
+			if p.can_be_soiled():
+				p.soil(false, String(d[3]))
+				if test:
+					print("BIRD hit")

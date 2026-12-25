@@ -61,12 +61,15 @@ const FIND_MONEY := {"bottle": 30, "soldier": 40, "idol": 90, "wrappings": 120, 
 const LAMP_PRICE := 300          ## bronze per quest level the merchant pays for the lamp
 
 
-## A quest with a way to it (a place, a champion, a lair) has a colour of its own: its arrow, its
-## mark and its enemies' dots on the minimap and its title in the tracker. Clear of the map's other
-## colours: the cyan of the common hunts' targets, the mobs' red, orange-red and yellow, the town's
-## cream, the hero's white, the green of a finished quest.
-const COLORS: Array[Color] = [Color(1.0, 0.4, 0.8), Color(1.0, 0.62, 0.15), Color(0.72, 0.5, 1.0), Color(0.8, 1.0, 0.2),
-	Color(0.4, 0.6, 1.0), Color(1.0, 0.56, 0.5), Color(0.2, 0.85, 0.65), Color(0.9, 0.78, 1.0), Color(0.8, 0.58, 0.32)]
+## The colours of the quests: their arrows, marks and enemies' dots on the minimap and their titles
+## in the tracker. A champion's bounty is always cyan, a dungeon's quest always orange; every other
+## open quest (the hunts too) has one of COLORS to itself. Those are clear of the two and of the
+## map's other colours: the mobs' red, orange-red and yellow, the town's cream, the hero's white,
+## the green of a finished quest.
+const CHAMPION_COLOR := Color(0.3, 0.92, 1.0)
+const LAIR_COLOR := Color(1.0, 0.62, 0.15)
+const COLORS: Array[Color] = [Color(1.0, 0.4, 0.8), Color(0.8, 1.0, 0.2), Color(0.66, 0.45, 1.0), Color(1.0, 0.62, 0.6),
+	Color(0.38, 0.56, 1.0), Color(0.92, 0.8, 1.0), Color(0.7, 0.68, 0.36), Color(0.82, 0.3, 0.58)]
 
 
 ## Whether the minimap points the way to `q` now.
@@ -76,15 +79,24 @@ static func has_way(q: Dictionary) -> bool:
 	return (q.has("champion") or q.has("lair")) and int(q.have) < int(q.need)
 
 
-## The colour of `q` (one of `active`), kept with it from the first time asked: the first one no
-## other quest under way has (more quests than colours: the least used).
+## Whether `q` is shown in its colour: still to do, or with a way to go (a finished one is green).
+static func has_color(q: Dictionary) -> bool:
+	return int(q.have) < int(q.need) or has_way(q)
+
+
+## The colour of `q` (one of `active`). One of COLORS is kept with it from the first time asked:
+## the first one no other open quest has (more quests than colours: the least used).
 func color_of(q: Dictionary) -> Color:
+	if q.has("champion"):
+		return CHAMPION_COLOR
+	if q.has("lair"):
+		return LAIR_COLOR
 	if not q.has("hue"):
 		var used := []
 		used.resize(COLORS.size())
 		used.fill(0)
 		for o: Dictionary in active:
-			if o.has("hue") and has_way(o):
+			if o.has("hue") and has_color(o) and not o.has("champion") and not o.has("lair"):
 				used[int(o.hue) % COLORS.size()] += 1
 		q["hue"] = used.find(used.min())
 	return COLORS[int(q.hue) % COLORS.size()]
@@ -137,30 +149,115 @@ func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 			e.respawn_soon()
 	if closed:
 		return done                    # finished quests handed in, nothing new for an outgrown zone
-	# The board, as far as the log has room (TOWN_LOG): the lair's quest first, then the champion's
-	# bounty, then the hunts, at most PER_ZONE open at once, topped up on every visit from the kinds
-	# not yet hunted, and leaving the townsfolk their places while they have work to give.
-	# A round (quest level +1) per PER_ZONE hunts handed in.
+	# The board's part of the town's plan (town_plan). A round (quest level +1) per PER_ZONE hunts
+	# handed in.
 	if done.any(is_hunt):
 		rounds[key] = maxi(int(rounds.get(key, 0)), (finished.get(key, []) as Array).size() / PER_ZONE)
-	# The champion's bounty handed in: the lair's quest (a new round once the last is done);
-	# posted again on a later visit while it is still open (leaving the zone drops it).
-	if not z.dungeons.is_empty():
-		if champion_done:
-			if int(lairs_done.get(key, -1)) >= lair_round(key):
-				lairs[key] = {"round": lair_round(key) + 1, "dead": []}
-			lair_offered[key] = lair_round(key)
-		if int(lair_offered.get(key, -1)) == lair_round(key) and not lairs_done.has(key) and town_quests() < TOWN_LOG \
-				and not active.any(func(q): return q.zone == key and q.has("lair")):      # (the lair's quest once only)
-			_post_lair(z)
-			posted = true
-	if town_quests() < TOWN_LOG and _post_champion(z, int(rounds.get(key, 0))):
-		posted = true
-	var kept := clampi(SideQuests.on_offer(z, self), 0, maxi(0, GIVEN_LOG - given_quests()))
-	var n := active.size()
-	_post(z, TOWN_LOG - town_quests() - kept)
-	posted = posted or active.size() > n
+	# The champion's bounty handed in: the lair's quest is to be had (a new round once the last is
+	# done), also on a later visit while it is still open (leaving the zone drops it).
+	if champion_done and not z.dungeons.is_empty():
+		if int(lairs_done.get(key, -1)) >= lair_round(key):
+			lairs[key] = {"round": lair_round(key) + 1, "dead": []}
+		lair_offered[key] = lair_round(key)
+	var plan := town_plan(z)
+	if plan.lair:
+		_post_lair(z)
+	if plan.champion:
+		_post_champion(z, int(rounds.get(key, 0)))
+	_post(z, plan.hunts)
+	posted = plan.lair or plan.champion or not (plan.hunts as Array).is_empty()
 	return done
+
+
+## The mark over zone z's notice board: "?" a quest to hand in there, "!" one that a visit would
+## bring (visit_inn's own rules), "" neither.
+func board_mark(z: Zone) -> String:
+	var key := key_of(z.cell)
+	if not finished_at(key).is_empty():
+		return "?"
+	var plan := town_plan(z)
+	return "!" if plan.lair or plan.champion or not (plan.hunts as Array).is_empty() else ""
+
+
+## What zone z's town has for the hero now: {"given": [the townsfolk's (GIVEN)], "hunts": [kinds],
+## "champion": bool, "lair": bool}. Settled beforehand, the easiest first (_ease), only as many as he
+## may have at once (TOWN_LOG, GIVEN_LOG, PER_ZONE) with those already open: whatever is offered can be
+## taken, and taking one leaves the others on offer. What didn't get in isn't shown at all, and
+## comes up when something is handed in.
+func town_plan(z: Zone) -> Dictionary:
+	var key := key_of(z.cell)
+	var here: Array = active.filter(func(q): return q.zone == key)
+	var on: Array = []                 # [ease, group, which]
+	for t: String in SideQuests.offers(z, self):
+		on.append([_ease(z, t), "given", t])
+	var hunts: Array = here.filter(is_hunt).map(func(q): return q.kind)
+	for k: String in _hunts_left(z, hunts):
+		on.append([_ease(z, k), "hunts", k])
+	if not here.any(func(q): return q.has("champion")) \
+			and z.enemies.any(func(e): return is_instance_valid(e) and (e as Enemy).champion != "" and (e as Enemy).champion_slot >= 0):
+		on.append([_ease(z, "champion"), "champion", ""])
+	if not z.dungeons.is_empty() and int(lair_offered.get(key, -1)) == lair_round(key) and not lairs_done.has(key) \
+			and not here.any(func(q): return q.has("lair")):
+		on.append([_ease(z, "lair"), "lair", ""])
+	for i in on.size():
+		on[i][0] = float(on[i][0]) + i * 0.0001         # (equals keep their order)
+	on.sort_custom(func(a, b): return a[0] < b[0])
+	var room := {"given": GIVEN_LOG - given_quests(), "hunts": PER_ZONE - hunts.size(), "champion": 1, "lair": 1}
+	var all := TOWN_LOG - town_quests()
+	var plan := {"given": [], "hunts": [], "champion": false, "lair": false}
+	for o: Array in on:
+		if all <= 0:
+			break
+		if int(room[o[1]]) <= 0:
+			continue
+		room[o[1]] -= 1
+		all -= 1
+		if plan[o[1]] is Array:
+			plan[o[1]].append(o[2])
+		else:
+			plan[o[1]] = true
+	return plan
+
+
+## How hard a town's quest is, about in levels: a hunt by its kind (_hardness), the pelts a little over
+## their beast's hunt, then the caravan, the child and the mine with their raiders, the champion, the
+## lair. Kept once known: the order must not change while its marks are up.
+var _eases := {}
+
+func _ease(z: Zone, what: String) -> float:
+	var id := key_of(z.cell) + what
+	if _eases.has(id):
+		return _eases[id]
+	var top := 5.0 * z.difficulty                # (the zone's normal enemies: up to this level)
+	var e := 0.0
+	match what:
+		"hides": return _ease(z, SideQuests.beast_of(z)) + 0.5
+		"caravan": e = top + 1.0
+		"kidnap": e = top + 2.0
+		"ore": e = top + 3.0
+		"champion": e = top + 8.0
+		"lair": e = top + 9.0
+		_:
+			e = _hardness(z, what)
+			if e >= 500.0:
+				return e                       # (none about, or not there yet: asked again)
+	_eases[id] = e
+	return e
+
+
+## The kinds of zone z still to be hunted for its board but for those open (`open`), in the zone's
+## own order. A hunt handed in is not posted again (only the champion's bounty comes back).
+func _hunts_left(z: Zone, open: Array) -> Array:
+	var key := key_of(z.cell)
+	var kinds: Array = z.info.enemies.keys().filter(func(k): return not finished.get(key, []).has(k) and not open.has(k))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([key, 31])
+	for i in range(kinds.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = kinds[i]
+		kinds[i] = kinds[j]
+		kinds[j] = tmp
+	return kinds
 
 
 ## The open quests the townsfolk gave (GIVEN).
@@ -171,11 +268,6 @@ func given_quests() -> int:
 ## The open quests from the towns: the boards' and the townsfolk's.
 func town_quests() -> int:
 	return active.filter(func(q): return q.has("champion") or q.has("lair") or is_hunt(q)).size() + given_quests()
-
-
-## Whether the townsfolk may give the hero one more.
-func room_for_given() -> bool:
-	return given_quests() < GIVEN_LOG and town_quests() < TOWN_LOG
 
 
 ## The lair quest's count of bosses set to the lair as it is built (`total`): a quest posted
@@ -279,34 +371,15 @@ static func is_hunt(q: Dictionary) -> bool:
 	return not (q.has("champion") or q.has("lair") or q.has("farm") or q.has("book") or q.has("figure") or q.has("lamp") or q.has("find"))
 
 
-## The board's hunts topped up to PER_ZONE open at once, `most` new ones.
-func _post(z: Zone, most: int) -> void:
+## New hunts on the board, for `kinds` (town_plan).
+func _post(z: Zone, kinds: Array) -> void:
 	var key := key_of(z.cell)
 	if not rounds.has(key):
 		rounds[key] = 0
 	var round := int(rounds[key])
-	var open: Array = active.filter(func(q): return q.zone == key and is_hunt(q))
-	var room := mini(PER_ZONE - open.size(), most)
-	if room <= 0:
-		return
-	var taken: Array = open.map(func(q): return q.kind)
-	# A hunt handed in here is not posted again (only the champion's bounty comes back).
-	var kinds: Array = z.info.enemies.keys().filter(func(k): return not finished.get(key, []).has(k) and not taken.has(k))
-	# Shuffled the same way every time (the zone's own order), then the first ones.
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([key, 31])
-	for i in range(kinds.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var tmp = kinds[i]
-		kinds[i] = kinds[j]
-		kinds[j] = tmp
-	# The easy ones first (wolves before bandits); the shuffled order only between equals.
-	var order := {}
-	for i in kinds.size():
-		order[kinds[i]] = _hardness(z, kinds[i]) + i * 0.0001
-	kinds.sort_custom(func(a, b): return float(order[a]) < float(order[b]))
 	var lo := 5 * z.difficulty - 4
-	for k in kinds.slice(0, room):
+	for k: String in kinds:
 		rng.seed = hash([key, k, round])
 		var d := EnemyData.get_kind(k)
 		var elite: bool = d.tier != "trash"
@@ -329,7 +402,7 @@ static func _hardness(z: Zone, kind: String) -> float:
 		if is_instance_valid(e) and (e as Enemy).kind == kind and (e as Enemy).champion == "" and (e as Enemy).rank == "":
 			sum += (e as Enemy).stats.level
 			n += 1
-	return (1000.0 if EnemyData.get_kind(kind).tier != "trash" else 0.0) + (snappedf(sum / n, 0.1) if n > 0 else 500.0)
+	return (6.0 if EnemyData.get_kind(kind).tier != "trash" else 0.0) + (snappedf(sum / n, 0.1) if n > 0 else 500.0)
 
 
 ## The champions' bounties, one at a time: while none is open in the zone, one on the champion

@@ -80,11 +80,14 @@ const TREES := {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1}
 
 var counts := {}
 ## Crows perched in the trees (zone info "crows": the share of trees with some; the Undead
-## lands): decoration only, no collision, not targetable. On upward-facing spots of the upper
-## crown (branches, mushroom caps: _perches), CROW_SIZE m tall, 1-3 to a tree.
+## lands): decoration only, no collision, not targetable. On the trees' perches (limbs, mushroom
+## caps: Perches), CROW_SIZE m tall, 1-3 to a tree.
 const CROW := "res://assets/nature/crow.glb"
 const CROW_SIZE := 0.45
 var _crows := 0.0
+var _bird_count := 0           ## birds in the trees that fly about (zone info "birds", Birds)
+var _bird_mix: Array = Birds.MIX
+var _bird_trees: Array = []     ## the only kinds of trees they sit in (empty: any)
 var _eyes := false             ## eyes flare up in the bushes (Unholy lands, BushEyes)
 var forest: FastNoiseLite      ## forest density noise (also used by the enemy spawner)
 var _trees: Dictionary = TREES
@@ -111,6 +114,9 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 	var forest_min: float = info.get("forest_min", 0.62)       ## forest noise above this grows trees
 	_eyes = info.get("eyes", false)
 	_crows = float(info.get("crows", 0.0))
+	_bird_count = int(info.get("birds", 0))
+	_bird_mix = info.get("bird_mix", Birds.MIX)
+	_bird_trees = info.get("bird_trees", [])
 	var oasis: bool = info.get("oasis", false)        ## palms only by the water holes (and rings of them there)
 	_palm = info.get("palm", "palm")                  ## the zone's palm (the Ancient Desert: the broad one)
 	forest = FastNoiseLite.new()
@@ -247,6 +253,12 @@ func build() -> void:
 		_collide("CanopyCollision", origin + Vector3(0, hgt * 0.62, 0), sph)
 	var crow_model := _load_mesh(CROW) if _crows > 0.0 and ResourceLoader.exists(CROW) else {}
 	var crows := {}          ## chunk key -> [Transform3D]
+	var birds: Birds = null
+	if _bird_count > 0:
+		birds = Birds.new()
+		birds.name = "Birds"
+		birds.count = _bird_count
+		birds.mix = _bird_mix
 	for kind in KINDS:
 		var spec: Dictionary = KINDS[kind]
 		if not ResourceLoader.exists(spec.path):
@@ -257,8 +269,11 @@ func build() -> void:
 			continue
 		var mesh: Mesh = model.mesh
 		var aabb: AABB = model.aabb
-		if not crow_model.is_empty() and spec.trunk > 0.0 and not model.has("perch"):
-			model.perch = _perches(mesh, aabb)          # (only where crows sit: read once, kept)
+		var base := String(spec.path).get_file().get_basename()
+		var perches: Dictionary = Perches.of(base) if float(spec.trunk) > 0.0 and (birds != null or not crow_model.is_empty()) else {}
+		var crow_perches: Array = perches.get("middle", [])
+		var birds_here: bool = birds != null and not perches.is_empty() and (_bird_trees.is_empty() or kind in _bird_trees)
+		var give := float(WIND.get(base, 1.0)) if base in CARD_TREES else 0.0      # (the generated ones stand still in the wind)
 		counts[kind] = 0
 		for key in placed[kind]:
 			var list: Array = placed[kind][key]
@@ -266,6 +281,7 @@ func build() -> void:
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = mesh
 			mm.instance_count = list.size()
+			var mmi := MultiMeshInstance3D.new()
 			Zone.breathe()
 			var xf := []
 			xf.resize(list.size())
@@ -275,8 +291,10 @@ func build() -> void:
 				# Scale to the wanted height and put the model's bottom on the ground.
 				var local := Transform3D(Basis().scaled(Vector3.ONE * s), Vector3(-aabb.get_center().x * s, -aabb.position.y * s, -aabb.get_center().z * s))
 				xf[k] = t * local
-				if not crow_model.is_empty() and model.has("perch") and not (model.perch as PackedVector3Array).is_empty():
-					_perch_crows(xf[k], model.perch, crow_model, t.origin, crows, key)
+				if not crow_model.is_empty() and not crow_perches.is_empty():
+					_perch_crows(xf[k], crow_perches, crow_model, t.origin, crows, key)
+				if birds_here:
+					birds.trees.append([xf[k], perches, t.origin, float(list[k][1]), give, mmi])
 				if kind == "boulder":
 					# Boulders block like walls (the hero, monsters, line of sight): a cylinder a
 					# little inside the rock's footprint, as tall as it stands out of the ground.
@@ -285,7 +303,6 @@ func build() -> void:
 					cy.height = maxf(0.5, float(list[k][1]) - float(spec.sink))
 					_collide("TreeCollision", t.origin + Vector3(0, float(spec.sink) + cy.height * 0.5, 0), cy)
 			World.mm_fill(mm, xf)
-			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.visibility_range_end = view_range
 			mmi.visibility_range_end_margin = 20.0
@@ -310,6 +327,8 @@ func build() -> void:
 			mmi.name = "crow_%d_%d" % [key.x, key.y]
 			add_child(mmi)
 			counts["crow"] += crows[key].size()
+	if birds:
+		add_child(birds)
 	if _eyes and placed.has("deadbush"):
 		var eyes := BushEyes.new()
 		eyes.name = "BushEyes"
@@ -321,7 +340,7 @@ func build() -> void:
 
 ## 1-3 crows on a tree (placed by its transform `tree`, the model's perches), for _crows of the
 ## trees; the same ones each time (seeded by the tree's spot).
-func _perch_crows(tree: Transform3D, perch: PackedVector3Array, crow: Dictionary, at: Vector3, crows: Dictionary, key: Vector2i) -> void:
+func _perch_crows(tree: Transform3D, perch: Array, crow: Dictionary, at: Vector3, crows: Dictionary, key: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([roundi(at.x * 10.0), roundi(at.z * 10.0), "crows"])
 	if rng.randf() >= _crows:
@@ -330,35 +349,13 @@ func _perch_crows(tree: Transform3D, perch: PackedVector3Array, crow: Dictionary
 	var s := CROW_SIZE / aabb.size.y
 	if not crows.has(key):
 		crows[key] = []
-	for i in rng.randi_range(1, 3):
-		var p := tree * perch[rng.randi() % perch.size()]
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+	var first := rng.randi() % perch.size()
+	for i in mini(rng.randi_range(1, 3), perch.size()):
+		var on: Array = perch[(first + i) % perch.size()]
+		var p := tree * (on[0] as Vector3)
+		var b := Basis(Vector3.UP, Perches.facing(tree, on) + rng.randf_range(-0.25, 0.25)).scaled(Vector3.ONE * s)
 		var off := b * Vector3(-aabb.get_center().x, -aabb.position.y, -aabb.get_center().z)
 		crows[key].append(Transform3D(b, p + off))
-
-
-## Where a crow can sit on a model: vertices of the upper crown (above 40% of its height) facing
-## up, at most 64 of them spread over the model.
-static func _perches(mesh: Mesh, aabb: AABB) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	var lo := aabb.position.y + aabb.size.y * 0.4
-	var hi := aabb.end.y - aabb.size.y * 0.02
-	for si in mesh.get_surface_count():
-		var a := mesh.surface_get_arrays(si)
-		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-		if n.size() != v.size():
-			continue
-		for i in v.size():
-			if v[i].y > lo and v[i].y < hi and n[i].y > 0.8:
-				out.append(v[i])
-	if out.size() > 64:
-		var step := out.size() / 64.0
-		var few := PackedVector3Array()
-		for i in 64:
-			few.append(out[int(i * step)])
-		out = few
-	return out
 
 
 ## First mesh of a glTF scene and its bounds. Generated models are a single mesh on an

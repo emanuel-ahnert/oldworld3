@@ -63,6 +63,9 @@ extends Node3D
 ##                     (with --start ocean: the waves, the wash and the wet sand)
 ##   --river           test: on the start zone's river bank, looking downstream (--feature river)
 ##   --river-mouth     test: the same near its end, where it runs into its lake or the sea
+##   --birds           test: birds with short rests, that go for the hero at every chance ("BIRD"); with
+##                     --birds-test hit in the woods, then cleaned each way ("BIRDS"); --birds-show: all
+##                     kinds side by side; --soiled: hit already
 ##   --bench SECONDS   run forward with vsync off and print the average FPS, then quit
 ##   --at-lair         test: start 14 m in front of the start zone's dungeon entrance, facing it
 ##   --dungeon         test: go into the start zone's first dungeon (--dungeon-at X,Z: then to
@@ -130,6 +133,7 @@ extends Node3D
 ##   --totem-spots     test (with --dungeon): where totems would rise from 150 places in there: how many in the rock
 ##                     or a prop, or out of his sight ("SPOTS")
 ##   --bloodlust-test  test (a shaman, level 16): Bloodlust's speeds, its cooldown after kills, Stormbringer's chain of kills ("LUST")
+##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
 ##   --storm-test      test (a shaman, level 16): Lord of Thunder and Stormbringer over 500 blows, the shields ("STORM")
 ##   --cast-test KINDS test: foes "kind[:champion|:boss],..." before a hero who doesn't die; with --cast-log their
@@ -477,6 +481,8 @@ func _ready() -> void:
 	player = Player.new()
 	player.name = "Player"
 	player.cls = String(args.get("class", Game.cls))
+	if Game.slot == "" or Game.class_of(Game.slot) != player.cls:
+		Game.slot = player.cls                   # (a test run)
 	add_child(player)
 	World.player = player
 	# Ground clutter, amount by the graphics quality (test runs: --quality Low|Medium|High).
@@ -1206,6 +1212,8 @@ func _apply_save(d: Dictionary) -> void:
 		player.load_totems(tl, d.get("known_totems", null))
 	player.aura = String(d.get("aura", ""))
 	player.weapon_enchant = String(d.get("weapon_enchant", ""))
+	if d.get("soiled", false):
+		player.soil(true)                 # (a bird's, not washed off yet)
 	if d.get("shadowform", false) and player.ability_by_id("shadowform").size() > 0 and player.stats.level >= 6:
 		player.shadowform_on.call_deferred()      # (saved in Shadow Form: back in it, once he is in the world)
 	player.xp = int(d.get("xp", 0))
@@ -1712,6 +1720,113 @@ func _bloodlust_test() -> void:
 	print("LUST over: swing %.2f s, cast %.2f s, effect gone %s" % [p._swing(), p.cast_time(bolt), not p.has_node("BloodlustFx") and not p.has_node("BloodlustOld") and p.model.find_children("*", "MeshInstance3D", true, false).all(func(g): return g.material_overlay == null)])
 
 
+## Test (--command-test): see the switch above.
+func _command_test() -> void:
+	var p := player
+	for e in World.enemies:
+		e.stats.stun_until = Combatant.now() + 600.0
+	p.stats.max_hp = 1000000
+	p.stats.hp = 1000000
+	p.passive_loadout.assign(["", "", ""])
+	# Out in the open: the way round from the hero with nothing between the spots used below.
+	var turn := 0.0
+	var spot := func(off: Vector3, y: float) -> Vector3:
+		var v := p.global_position + off.rotated(Vector3.UP, turn)
+		return Vector3(v.x, World.height_at(v.x, v.z) + y, v.z)
+	var space := get_viewport().world_3d.direct_space_state
+	var open := false
+	while not open and turn < TAU:
+		open = true
+		for w: Array in [[Vector3.ZERO, Vector3(0, 0, -9)], [Vector3.ZERO, Vector3(-4, 0, -11)], [Vector3(0, 0, -9), Vector3(3, 0, -11)], [Vector3(-3, 0, -9), Vector3(-4, 0, -11)], [Vector3(-3, 0, -9), Vector3(0, 0, -9)], [Vector3(-4, 0, -11), Vector3(3, 0, -11)]]:
+			for y: float in [0.7, 1.2]:
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot.call(w[0], y), spot.call(w[1], y), 1, [p.get_rid()]))
+				if open and not hit.is_empty():
+					open = false
+					print("COMMAND turned %.1f: %s in the way at %s" % [turn, (hit.collider as Node).name, hit.position])
+		if not open:
+			turn += 0.3
+	print("COMMAND open ground %s, turned %.1f" % [open, turn])
+	var foe := func(off: Vector3) -> Enemy:
+		var at: Vector3 = spot.call(off, 0.0)
+		var e := Enemy.new()
+		e.setup("bandit", 20, at)
+		e.no_respawn = true
+		e.prepare()
+		p.get_parent().add_child(e)
+		e.global_position = at
+		e.stats.max_hp = 1000000
+		e.stats.hp = 1000000
+		World.enemies.push_front(e)
+		return e
+	var told := [""]
+	p.message.connect(func(m: String) -> void: told[0] = m)
+	var press := func() -> String:
+		told[0] = ""
+		p.stats.mana = p.stats.max_mana
+		p.gcd_until = 0.0
+		p.look_at(Vector3(p.target.global_position.x, p.global_position.y, p.target.global_position.z))
+		p.loadout[0] = "dark_command"
+		p.use_ability(1)
+		return told[0]
+	var wait := func(s: float) -> void: await get_tree().create_timer(s, false).timeout
+	var a: Enemy = foe.call(Vector3(0, 0, -9))
+	p.set_target(a)
+	print("COMMAND alone: '%s', commanded %s, cooldown %s" % [press.call(), a.commander != null, p.cooldowns.has("dark_command")])
+	var b: Enemy = foe.call(Vector3(3, 0, -11))
+	var far: Enemy = foe.call(Vector3(0, 0, -24))
+	print("COMMAND with one idle 3.6 m from it: '%s', commanded %s, its foe the near one %s, cooldown %.1f s, auto-attack %s" % [press.call(), a.commander == p, a._foe == b, float(p.cooldowns.get("dark_command", 0.0)) - Combatant.now(), p.auto_attacking])
+	await wait.call(4.5)
+	print("COMMAND 4.5 s later: still %s, the near one lost %d and fights back %s, the far one %d, the hero %d; aura %s" % [a.commander == p, b.stats.max_hp - b.stats.hp, b.guard_foe == a, far.stats.max_hp - far.stats.hp,
+		p.stats.max_hp - p.stats.hp, a.stats.auras().filter(func(x): return x.id == "dark_command")])
+	p.set_target(b)
+	var kills := p.kills
+	b.stats.hp = 1
+	for i in 40:
+		if b.stats.dead or a.commander == null: break
+		await wait.call(0.1)
+	await wait.call(0.2)
+	print("COMMAND its foe dead %s: the hero's kills +%d; no one left near: over %s" % [b.stats.dead, p.kills - kills, a.commander == null])
+	var c: Enemy = foe.call(Vector3(-3, 0, -9))
+	p.cooldowns.clear()
+	p.set_target(a)
+	press.call()
+	a.stats.take_damage(200000000, false, p.stats)
+	print("COMMAND it dies under it: dead %s, cooldown left %s" % [a.stats.dead, p.cooldowns.has("dark_command")])
+	# One under Mind Control beside another: that one is set on it; the controlled one can't be commanded.
+	c.mind_control(p)
+	p.controlled.append(c)
+	var d: Enemy = foe.call(Vector3(-4, 0, -11))
+	p.set_target(d)
+	print("COMMAND beside a mind controlled one: '%s', its foe that one %s" % [press.call(), d._foe == c])
+	d.rank = "boss"
+	p.cooldowns.clear()
+	print("COMMAND a boss: '%s'" % p.ability_problem(p.ability_by_id("dark_command")))
+	d.rank = ""
+	d._end_command()
+	# How long it lasts: 4000 rolls of the clock.
+	var ends := {}
+	var sum := 0.0
+	for i in 4000:
+		var s := 1
+		while s < 20 and randf() >= Enemy.command_break(s):
+			s += 1
+		ends[s] = int(ends.get(s, 0)) + 1
+		sum += s
+	var keys := ends.keys()
+	keys.sort()
+	print("COMMAND lasts %.1f s on average; ended at: %s" % [sum / 4000.0, ", ".join(keys.map(func(k): return "%d s %.1f%%" % [k, ends[k] / 40.0]))])
+	for i in 3:
+		p.cooldowns.clear()
+		d.stats.dead = false
+		var t0 := Combatant.now()
+		d.dark_command(p, c)
+		d._command_from -= 4.0
+		d._command_beat = 4
+		while d.commander != null:
+			await get_tree().process_frame
+		print("COMMAND run %d in the game: over after %.1f s" % [i, 4.0 + Combatant.now() - t0])
+
+
 ## Test (--overload-test): see the switch above.
 func _overload_test() -> void:
 	var p := player
@@ -1779,6 +1894,8 @@ func _overload_test() -> void:
 		p.overloads = 0
 		for o in _ct_foes.slice(1): o.stats.hp = o.stats.max_hp
 		p.set_target(e)
+		for id: String in Player.SHOCKS:
+			p.cooldowns[id] = Combatant.now() + 60.0
 		match how:
 			"shock": p._elemental_hit(e, 25.0, "Fire", "shock")
 			"burn":
@@ -1789,7 +1906,8 @@ func _overload_test() -> void:
 			"storm_bolt": p._elemental_hit(e, 25.0, "Air", "cast")
 			"bare": p._spell_hit(e, 25.0, "Air")
 		await wait.call(1.2)
-		print("OVERLOAD kill by %s: dead %s, %d extra; hp lost by the others %s" % [how, e.stats.dead, p.overloads, lost.call().slice(1)])
+		print("OVERLOAD kill by %s: dead %s, %d extra; hp lost by the others %s; shocks on cooldown: %s" % [how, e.stats.dead, p.overloads, lost.call().slice(1),
+			Player.SHOCKS.filter(func(id): return float(p.cooldowns.get(id, 0.0)) > Combatant.now())])
 
 
 func _weapon_saved() -> String:
@@ -2654,6 +2772,78 @@ func _process(_dt: float) -> void:
 	if args.has("jump-test") and player:
 		_jump_test()
 	BushEyes.test = args.has("eyes")
+	Birds.test = args.has("birds")          # (birds that fly often and never miss a chance)
+	if args.has("birds-test") and player:
+		_birds_test()
+	if args.has("soiled") and player and _frame == 30:
+		player.soil(true)
+	if args.has("birds-look") and player and _frame >= 45:
+		# The hero before a bird sitting low, looking up at it.
+		var bs := zones.zone_at(player.global_position).scatter.get_node("Birds") as Birds
+		if _frame == 45 or _frame == 60:
+			var low: Dictionary = {}
+			for b: Dictionary in bs._birds:
+				b.rest = 60.0
+				if not b.has("way") and (low.is_empty() or b.node.position.y - bs.trees[b.tree][2].y < low.node.position.y - bs.trees[low.tree][2].y):
+					low = b
+			if _frame == 45 and String(args["birds-look"]).contains(":"):      # (--birds-look KIND:N: on the N-th perch of the nearest tree of that kind)
+				var want := String(args["birds-look"]).split(":")
+				var near := -1
+				for i in bs.trees.size():
+					if String(bs.trees[i][5].name).begins_with(want[0] + "_") and not (bs.trees[i][1][low.fits] as Array).is_empty() \
+							and (near < 0 or bs.trees[i][2].distance_to(bs.to_local(player.global_position)) < bs.trees[near][2].distance_to(bs.to_local(player.global_position))):
+						near = i
+				bs._perch(low, near, int(want[1]) % (bs.trees[near][1][low.fits] as Array).size())
+				low.node.rotation.y = bs._facing(low)
+				low.rest = 60.0
+				print("BIRD %s on %s, perch %d of %d" % [low.node.kind, want[0], low.perch, (bs.trees[near][1][low.fits] as Array).size()])
+			set_meta("low", low.node if _frame == 45 else get_meta("low"))
+			var n := get_meta("low") as Bird
+			var out := (n.global_position - bs.position_of(bs.trees[low.tree][2])) if _frame == 45 else n.global_position - player.global_position
+			if _frame == 45:
+				var w := n.global_position + Vector3(out.x, 0, out.z).normalized() * 5.0
+				w.y = World.height_at(w.x, w.z) + 0.2
+				player.global_position = w
+			var d := n.global_position - player.global_position
+			player.rotation.y = atan2(-d.x, -d.z)
+			player.cam_yaw = 0.0
+			player.cam_pitch = atan2(d.y - 2.0, Vector2(d.x, d.z).length() + 1.5)
+			if _frame == 60:
+				var cam := Camera3D.new()        # (its own, past the hero)
+				World.root.add_child(cam)
+				cam.fov = 30.0
+				cam.global_position = n.global_position - Vector3(d.x, 0, d.z).normalized() * 4.5 - Vector3(0, 1.2, 0)
+				cam.look_at(n.global_position)
+				cam.make_current()
+			print("BIRDS look at a %s, %.1f m up, %.1f m off" % [n.kind, d.y, d.length()])
+	if args.has("birds-show") and player and _frame >= 30:
+		var kinds: Array = Array(String(args["birds-show"]).split(",")) if String(args["birds-show"]).split(",")[0] in Bird.KINDS else Bird.KINDS.keys()
+		# Every kind beside each other in front of the hero: sitting, and flying (over them).
+		if _frame == 30:
+			var row := []
+			for i in kinds.size() * 2:
+				var n := Bird.new()
+				World.root.add_child(n)
+				n.setup(kinds[i % kinds.size()])
+				var side := (i % kinds.size() - (kinds.size() - 1) * 0.5) * (0.75 if kinds.size() > 3 else 2.4)
+				n.global_position = player.global_position + player.global_basis * Vector3(side, 1.1 if i < kinds.size() else 1.9, -2.2)
+				n.rotation.y = player.rotation.y + 2.2
+				row.append(n)
+			set_meta("bird_row", row)
+			if args.has("birds-close"):          # (a camera of its own on the last kind, sitting and flying)
+				var cam := Camera3D.new()
+				World.root.add_child(cam)
+				cam.fov = 40.0
+				var mid := (row[kinds.size() - 1] as Bird).global_position.lerp((row[-1] as Bird).global_position, 0.55) + Vector3(0, 0.1, 0)
+				cam.global_position = mid + player.global_basis * (Vector3(-1.3, 0.3, 0.9) if String(args["birds-close"]) != "top" else Vector3(-0.6, 2.0, 1.4)) if String(args["birds-close"]) != "profile" else (row[0] as Bird).to_global(Vector3(-0.95, 0.5, -0.75))
+				cam.look_at({"top": (row[-1] as Bird).global_position, "profile": (row[0] as Bird).to_global(Vector3(0, 0.33, -0.05))}.get(String(args["birds-close"]), mid))
+				cam.make_current()
+		for i in kinds.size() * 2:
+			var n := get_meta("bird_row")[i] as Bird
+			if i < kinds.size():
+				n.idle(get_process_delta_time())
+			else:
+				n.fly(get_process_delta_time(), player.global_basis * Vector3(-3.0, 0.2, 5.0 - i), 0.0, 0.0)
 	if args.has("keys") and _frame >= 40 and (_frame - 40) % 4 == 0:
 		# Test: press keys one after another (--keys down,down,space; --keys k,alt+3).
 		var list: PackedStringArray = String(args["keys"]).split(",")
@@ -3550,6 +3740,8 @@ func _process(_dt: float) -> void:
 		_cast_test(String(args["cast-test"]))
 	if args.has("bloodlust-test") and player and _frame == 60:
 		_bloodlust_test()
+	if args.has("command-test") and player and _frame == 60:
+		_command_test()
 	if args.has("overload-test") and player and _frame in [60, 90]:
 		_overload_test()
 	if args.has("storm-test") and player and _frame in [60, 90, 150, 240, 300]:
@@ -3998,23 +4190,23 @@ func _process(_dt: float) -> void:
 			for k in 9:
 				player.bag.append(Items.make(["main", "head", "ring", "off", "chest"][k % 5], 12, "rare", player.cls if k < 4 else "mage", mrng))
 			player.bag.append(Items.golden_figure(3, "0,0"))
-			var tos := Mail.others(player.cls)
+			var tos := Mail.others(Game.slot)
 			print("MAIL others %s, near %s" % [tos.map(func(o): return "%s (%s %d)" % [o.name, o["class"], o.level]), player.near_mailbox()])
 			player.send_mail(9, tos[0])
 			for k in 6:
 				player.send_mail(0, tos[0])
-			print("MAIL sent: %d in %s's box, %d left in the bags" % [Mail.waiting(tos[0]["class"]).size(), tos[0].name, player.bag.size()])
+			print("MAIL sent: %d in %s's box, %d left in the bags" % [Mail.waiting(tos[0].id).size(), tos[0].name, player.bag.size()])
 			for k in 3:
-				Mail.send(Items.make("main", 10 + k, "epic", player.cls, mrng), player.cls, "Brannoc", "warrior")
+				Mail.send(Items.make("main", 10 + k, "epic", player.cls, mrng), Game.slot, "Brannoc", "warrior")
 			var sword := {"name": "Test Sword", "slot": "main", "kind": "sword", "ilvl": 12, "rarity": "rare", "stats": {"damage": 9}}
 			var charmed := sword.merged({"enchant": "flame", "enchant_lvl": 30})
 			print("MAIL levels: item 12 at 6 '%s', at 7 '%s'; with a level 30 enchantment at 24 '%s', at 25 '%s'; orb 30 at 24 '%s', at 25 '%s'" % [Items.problem(sword, "warrior", 6), Items.problem(sword, "warrior", 7),
 				Items.problem(charmed, "warrior", 24), Items.problem(charmed, "warrior", 25), Items.problem(Items.orb("flame", 30), "warrior", 24), Items.problem(Items.orb("flame", 30), "warrior", 25)])
 		if _frame == 90:
 			Mail._read = false
-			print("MAIL read anew: %s" % [Mail.waiting(player.cls).map(func(l): return "%s from %s" % [l.item.name, l.from])])
+			print("MAIL read anew: %s" % [Mail.waiting(Game.slot).map(func(l): return "%s from %s" % [l.item.name, l.from])])
 			player.take_mail(0)
-			print("MAIL taken: %s; %d left; bags %d" % [player.bag[-1].name, Mail.waiting(player.cls).size(), player.bag.size()])
+			print("MAIL taken: %s; %d left; bags %d" % [player.bag[-1].name, Mail.waiting(Game.slot).size(), player.bag.size()])
 	if args.has("staff-test") and _frame == 30:
 		# Test: "STAFF" a staff's stats against a dagger's and an orb's together, for every rarity; an
 		# old staff grown; who may use one.
@@ -4646,6 +4838,83 @@ func _jump_test() -> void:
 
 
 ## Test (--side-test T): drives a side quest through in the start zone (SideQuests).
+## --birds --birds-test: into the woods, hit by a bird, then the three ways to be clean again ("BIRDS").
+var _bt := 0
+var _bt_at := 0
+func _birds_test() -> void:
+	var z := zones.zone_at(player.global_position)
+	if z == null or _frame < 40:
+		return
+	var b := z.scatter.get_node_or_null("Birds") as Birds
+	var go := func(w: Vector3) -> void:
+		w.y = World.height_at(w.x, w.z) + 0.3
+		player.global_position = w
+		player.velocity = Vector3.ZERO
+	match _bt:
+		0:
+			# A clearing among trees: the spot with the most of them between 12 and 45 m, none within 7.
+			var best := Vector3.ZERO
+			var most := -1
+			for i in range(0, b.trees.size(), maxi(1, b.trees.size() / 60)):
+				var c: Vector3 = b.trees[i][2] + Vector3(11, 0, 0)
+				var n := 0
+				for t: Array in b.trees:
+					var d := (t[2] as Vector3).distance_to(c)
+					if d < 7.0:
+						n = -999
+					elif d > 12.0 and d < 45.0:
+						n += 1
+				if n > most and z.terrain.normal_at(c.x, c.z).y > 0.97 and is_nan(World.zones.water_level(c.x + z.position.x, c.z + z.position.z)):
+					most = n
+					best = c
+			print("BIRDS %d trees, %d about the spot; perches %s" % [b.trees.size(), most, b.trees[0][1].size()])
+			go.call(b.position_of(best))
+			_bt = 1
+			_bt_at = _frame
+		1:
+			if player.soiled:
+				print("BIRDS soiled after %d frames; head %.2f m over its bone; worn %s" % [_frame - _bt_at, player.model.head_height(), player.equipped.get("head", {}).get("name", "nothing")])
+				_bt = 2
+				_bt_at = _frame
+		2:
+			if _frame == _bt_at + int(args.get("birds-hold", 5)):
+				if player.equipped.has("head"):
+					var i := player.bag.size()
+					player.unequip("head")
+					var off := player.soiled
+					player.soil(true)
+					player.equip(i)
+					print("BIRDS head gear off: soiled %s; dirty bareheaded, then on: soiled %s" % [off, player.soiled])
+				player.soil(true)
+				# Along the shore of the nearest water: 0.6 m deep, then 1.2 m.
+				var at := {}
+				for r in range(5, 600, 3):
+					for a in 24:
+						var w := player.global_position + Vector3(cos(a * TAU / 24.0), 0, sin(a * TAU / 24.0)) * r
+						var l := World.zones.water_level(w.x, w.z)
+						if is_nan(l):
+							continue
+						var deep := l - World.height_at(w.x, w.z)
+						for want: float in [0.6, 1.2]:
+							if absf(deep - want) < 0.12 and not at.has(want):
+								at[want] = w
+					if at.size() == 2:
+						break
+				set_meta("bt", at)
+				print("BIRDS water at %s" % at)
+				_bt = 3
+				_bt_at = _frame
+		3:
+			var at: Dictionary = get_meta("bt")
+			if _frame == _bt_at + 1 and at.has(0.6): go.call(at[0.6])
+			if _frame == _bt_at + 20:
+				print("BIRDS in %.2f m of water: soiled %s" % [World.zones.water_level(player.global_position.x, player.global_position.z) - player.global_position.y, player.soiled])
+				if at.has(1.2): go.call(at[1.2])
+			if _frame == _bt_at + 40:
+				print("BIRDS in %.2f m of water: soiled %s" % [World.zones.water_level(player.global_position.x, player.global_position.z) - player.global_position.y, player.soiled])
+				_bt = 4
+
+
 func _side_test(t: String) -> void:
 	var z := zones.zone_at(Vector3(Game.home.x * Terrain.SIZE, 0, Game.home.y * Terrain.SIZE))
 	if z == null or z.spawner == null:
@@ -4699,6 +4968,44 @@ func _side_test(t: String) -> void:
 			if f == 190: tp.call((node.call("mine") as SideQuests.Mine)._ore.global_position + Vector3(0.8, 0, 0))
 			if f == 230 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(12, 0, 0)))
 			if f == 260 and not bs.is_empty(): tp.call(st.to_global(Vector3(bs[0].at) + Vector3(1.0, 0, 1.0)))
+		"marks-new", "marks-done":     # (a picture: the board and the merchant with "!", or with "?")
+			if f == 40:
+				player.quests.active.clear()
+				tp.call(st.to_global(Vector3(0, 0, -9)))
+				if t == "marks-done":
+					player.visit_inn(z)
+					SideQuests.greet(st, player, "merchant", "M")
+					for q in player.quests.active:
+						q.have = q.need
+		"marks":
+			# The quest marks: as found, with the town's quests taken, then done ("MARKS").
+			var marks := func(what: String) -> void:
+				SideQuests.town_marks(st, player)
+				var got := []
+				for n in st.find_children("QuestMark", "", true, false):
+					if (n as QuestMark).text != "":
+						got.append("%s %s" % [String(n.get_parent().get("title")) + " " + String(n.get_parent().get("role")) if n.get_parent() is Villager else "Board", n.text])
+				print("MARKS %s: %s; %d from the town, %d given" % [what, ", ".join(got), player.quests.town_quests(), player.quests.given_quests()])
+			if f == 40:
+				player.quests.active.clear()
+				tp.call(st.to_global(Vector3(0, 0, -6)))
+			if f == 60: marks.call("nothing taken yet")
+			if f == 62:
+				player.visit_inn(z)
+				marks.call("board visited")
+				SideQuests.greet(st, player, "merchant", "M")
+				marks.call("the merchant's taken")
+				SideQuests.greet(st, player, String(SideQuests.pelt_buyer(st)[0]), String(SideQuests.pelt_buyer(st)[1]))
+				marks.call("the pelt buyer's taken")
+				for q in player.quests.active:
+					q.have = q.need
+				marks.call("all done")
+				player.add_item(SideQuests.item("Sack of Iron Ore", "iron_ore", 5, ""))
+				player.add_item(SideQuests.item("Cursed Idol", "cursed_idol", 5, ""))
+				marks.call("ore and idol in the bags")
+				player.visit_inn(z)
+				marks.call("handed in at the board")
+				print("MARKS farms: %s; soldier %s" % [z.farms.size(), node.call("soldier") != null])
 		"limit":
 			# The town's quests, round after round (the board, everyone asked, all but one done): never more than allowed.
 			if f != 60: return
@@ -4709,17 +5016,28 @@ func _side_test(t: String) -> void:
 			var list := func() -> String: return ", ".join(player.quests.active.map(func(q): return String(q.title)))
 			for turn in 9:
 				player.bag.clear()
+				var on: Dictionary = player.quests.town_plan(z)
+				print("LIMIT %d on offer: %s" % [turn, on])
 				player.visit_inn(z)
-				print("LIMIT %d board: %s; the townsfolk have %d left" % [turn, list.call(), SideQuests.on_offer(z, player.quests)])
-				for c: Array in [["merchant", "M"], ["blacksmith", "B"], ["leatherworker", "L"], ["tanner", "T"]]:
-					var said := SideQuests.greet(st, player, c[0], c[1] if c[0] != "leatherworker" else String(SideQuests.pelt_buyer(st)[1]))
-					print("LIMIT   %s: %s" % [c[0], ("work or a word" if said else "greets")])
-				if kc and player.quests.find_state("kidnap", key) == "" and player.quests.find_quest("kidnap", key).is_empty() and player.quests.room_for_given():
-					kc.ask(player, st.get_node("Mother"))
+				var left: Array = player.quests.town_plan(z).given
+				print("LIMIT   board: %s%s" % [list.call(), "" if left == on.given else " VANISHED %s -> %s" % [on.given, left]])
+				for c: Array in [["merchant", "M", "caravan"], ["blacksmith", "B", "ore"], [SideQuests.pelt_buyer(st)[0], SideQuests.pelt_buyer(st)[1], "hides"], ["mother", "", "kidnap"]]:
+					var was: Array = player.quests.town_plan(z).given
+					var n := player.quests.active.size()
+					if c[0] != "mother":
+						SideQuests.greet(st, player, c[0], c[1])
+					elif "kidnap" in was and kc:
+						kc.ask(player, st.get_node("Mother"))
+					var now: Array = player.quests.town_plan(z).given
+					var took := player.quests.active.size() > n
+					print("LIMIT   %s: %s%s" % [c[0], "gives" if took else "no quest", "" if now == was.filter(func(t): return t != c[2]) and took == (c[2] in was) else " VANISHED %s -> %s" % [was, now]])
 				if turn == 0:
 					player.quests.take_find("bottle", z, "A message in a bottle", 3)
 				print("LIMIT   asked: %s; town %d, townsfolk %d%s" % [list.call(), player.quests.town_quests(), player.quests.given_quests(),
 					"" if player.quests.town_quests() <= Quests.TOWN_LOG and player.quests.given_quests() <= Quests.GIVEN_LOG else " TOO MANY"])
+				if args.has("one-round"):        # (left open: their colours in the tracker and on the map)
+					player.quests_changed.emit()
+					return
 				for q in player.quests.active.duplicate():
 					if q == player.quests.active.back() and turn % 2 == 0: continue
 					q.have = q.need

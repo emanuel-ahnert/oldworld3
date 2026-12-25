@@ -8,10 +8,16 @@
   there are no dialogs; the tracker under the minimap shows them.
 - **At most five quests from the town at once** (`Quests.TOWN_LOG`), so a player can keep them in mind: the
   board's and the townsfolk's together, at most two of them the townsfolk's (`GIVEN_LOG`: the pelts, the old
-  mine, the lost caravan, the kidnapped child). The board gives the dungeon quest first, then the champion's
-  bounty, then hunts, and leaves the townsfolk their two places while they have work to give. Townsfolk
-  with work for a hero who has enough of it say so, and give it once there is room. Quests
+  mine, the lost caravan, the kidnapped child). The town settles beforehand which ones it offers
+  (`Quests.town_plan`): the easiest first, by about the level they need (`_ease`: common hunts and the pelts, then the
+  caravan, the child, the mine and the elites' hunts, then the champion's bounty, last the dungeon quest), and
+  only as many as the hero may have with those he has. So everything marked can be taken, and taking
+  one never makes another go away; the rest isn't shown, and comes up when something is handed in. Quests
   from out in the land (farms, the soldier, the bottle, the golden figure...) don't count and are never held back.
+- **Marks over the heads** (`QuestMark`): a yellow "!" over whoever has a quest on offer
+  (the town's plan, above), a yellow "?" over whoever a finished one is handed in to:
+  the merchant, the wizard, the crafters, the mother, the soldier and his wife, the farmers, and the
+  notice board itself. Seen from 60 m; it makes room for a speech bubble.
 - Kills count anywhere. A finished quest says "complete! Ready to turn in".
 - Arriving at the notice board of that zone (within 10 m) hands in the finished quests. Reward: XP like five kills of
   the quest's level (at most half a level), `25 × quest level` bronze, and an uncommon item
@@ -113,6 +119,6 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
 quest markers on the minimap.
 
-Every quest with a way to it (a place, a champion, a lair) has a colour of its own
-(`Quests.color_of`): its title in the tracker (with a ►), its arrow and mark on the minimap and its
-enemies' dots there. The common hunts' targets stay cyan.
+Every open quest has a colour (`Quests.color_of`): its title in the tracker (with a ► when there is a
+way to it), its arrow and mark on the minimap and its enemies' dots there. A champion's bounty is
+always cyan and a dungeon's quest always orange; all others, the hunts too, each get another colour.

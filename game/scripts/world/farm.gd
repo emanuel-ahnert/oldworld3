@@ -269,6 +269,9 @@ func _process(_dt: float) -> void:
 	_see_to_door()
 	var hero := p.global_position
 	var mid := to_global(_center)
+	if Combatant.now() >= _mark_at and hero.distance_to(mid) < 120.0:
+		_mark_at = Combatant.now() + 0.4
+		_man.mark(_mark(p))
 	var inside := Vector2(hero.x - mid.x, hero.z - mid.z).length() < NEAR
 	if inside and _in == 0 and Combatant.now() - p.respawned_at > 3.0:
 		p.entered_town.emit(farm_name, "")         # (its name, like a town's)
@@ -305,6 +308,25 @@ func _process(_dt: float) -> void:
 			_thanked = true
 		if not p.hand_in_farm(q, _zone()):
 			_turn_in_at = Combatant.now() + 5.0     # (bags full: asked again in a while)
+
+
+var _mark_at := 0.0
+
+
+## The mark over the farmer: "?" the raid or the pig seen to, "!" the pig still to be asked for
+## (not while a raid is to come first, or just paid for), "".
+func _mark(p: Player) -> String:
+	var key := _key()
+	var rkey := "%s:%d" % [key, index]
+	for q in p.quests.active:
+		if String(q.get("find", "")) == "raid" and String(q.get("find_key", "")) == rkey:
+			return "?" if int(q.have) >= int(q.need) else ""
+	var fq := p.quests.farm_quest(key, index)
+	if not fq.is_empty():
+		return "?" if int(fq.have) >= int(fq.need) else ""
+	if _asked or _rest or p.quests.farm_done(key, index) or p.quests.find_state("raid", rkey) != "done":
+		return ""
+	return "!" if _pigs().any(func(e): return e.pet_name != "") else ""
 
 
 ## The raid (SideQuests "raid", once per farm): the first time the hero comes onto the farm

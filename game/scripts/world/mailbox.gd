@@ -86,7 +86,7 @@ func _make() -> void:
 func _process(dt: float) -> void:
 	if World.player == null:
 		return
-	var up := not Mail.waiting(World.player.cls).is_empty()
+	var up := not Mail.waiting(Game.slot).is_empty()
 	_flag.rotation.x = move_toward(_flag.rotation.x, 0.0 if up else PI / 2.0, dt * 5.0)
 
 

@@ -590,6 +590,21 @@ func bone_turn(bone: String) -> Basis:
 	return (sb * local * sb.inverse()).orthonormalized()
 
 
+## The top of what is on the head (hair, a hat, a helm, a headdress), in m over the head's bone, as the
+## body stands at rest.
+func head_height() -> float:
+	if _head < 0:
+		return 0.25
+	var base := _skel.get_bone_global_rest(_head).origin.y
+	var top := base + 0.2
+	for part: String in _layers:
+		if "_head" in part or "_cap" in part or "hair" in part or part.begins_with("gear/shaman_"):
+			var mi := _layers[part] as MeshInstance3D
+			if mi and mi.visible and mi.mesh:
+				top = maxf(top, mi.mesh.get_aabb().end.y)
+	return clampf(top - base, 0.15, 0.6)
+
+
 func attach_to_bone(bone: String, node: Node3D, offset := Vector3.ZERO) -> BoneAttachment3D:
 	if _skel.find_bone(bone) < 0:
 		return null
@@ -973,6 +988,11 @@ func _update_grip() -> void:
 
 ## A held model's transform under its bone: placed in character space (Y up, +Z = the body's
 ## front) relative to the bone's rest.
+## Where something sits on `bone` at `offset` (m, up and forward as the body faces at rest), turned `rot_deg`.
+func hold_on(bone: String, offset: Vector3, rot_deg := Vector3.ZERO) -> Transform3D:
+	return _hold_xf(_skel.find_bone(bone), offset, rot_deg, 1.0)
+
+
 func _hold_xf(idx: int, offset: Vector3, rot_deg: Vector3, scale_f: float) -> Transform3D:
 	var rel := Transform3D()
 	var n: Node = _skel

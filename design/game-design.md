@@ -104,11 +104,11 @@ Checkpoints are activated by interacting with them; they also heal fully.
 
 ## 8. Save System
 
-An autosave per class (`user://save/<class>.json`), so every class can have its own hero; a
-new game replaces only the save of its class (the title asks first). The hero has a name, given
+An autosave per hero, any number of them, several of a class too (`user://save/<id>.json`: the class for
+its first hero, then `priest-2`, `priest-3`…); a new game never replaces one. The hero has a name, given
 on the new-game page (a made-up one filled in: type over it, Left/Right another), shown in the
 HUD's hero frame and over the paper doll. The title's Continue picks up the hero played last;
-Load game lists every hero. The one save of 0.20 and before (`hero.json`) moves to its class's
+Load game lists every hero (the list scrolls); Delete there takes one away, asking first. The one save of 0.20 and before (`hero.json`) moves to its class's
 file. Saved parts (world seed, position, last checkpoint, hero,
 money, defeated unique enemies, opened chests) are written only when they change: events save at
 once (level-up, death, checkpoint, entering a zone), the position at most every 30 s, everything

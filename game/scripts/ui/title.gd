@@ -1,11 +1,12 @@
 extends Control
 ## Title screen in Oldworld2's style (design/game-design.md, 7.4), made for the keyboard:
-##   Main page: Continue (the hero played last), Load game (with more than one), New game, Quit.
-##   Load game: every class's hero (a save per class: Game.save_path), Back.
+##   Main page: Continue (the hero played last), Load game, New game, Quit.
+##   Load game: every hero (Game.saves; any number, the list scrolls), Back; Delete takes the one at the
+##              cursor away.
 ##   New game:  Name (a made-up one of the class to start with: type over it, Left/Right another), Class < … >,
 ##              Zone < … >, Seed, Start, Back, with the class's description, affinities and
 ##              first abilities, and the class's hero standing on the right.
-##   Confirm:   starting a new game replaces that class's save (only that one).
+##   Confirm:   deleting a hero.
 ## Keys: Up/Down or W/S move the cursor, Left/Right or A/D change a value, Enter or Space
 ## selects, Escape or B goes back, digits type the seed (Backspace deletes). The mouse works too
 ## (hover moves the cursor, click selects). Test runs with command line arguments (see main.gd)
@@ -33,6 +34,9 @@ var _name := ""
 var _name_typed := false          ## the first letter replaces the made-up name
 var _saves: Array = []            ## Game.saves(): the most recently played first
 var _has_save := false
+const LOAD_ROWS := 12             ## heroes shown at once on the Load page
+var _top := 0                     ## the first one shown
+var _doomed := {}                 ## the save the Confirm page asks about
 var _shot := ""
 var _frames := 0
 ## The typed value on the cursor's row (Name, Seed) and its text: its "_" blinks in place (a
@@ -70,7 +74,8 @@ func _ready() -> void:
 		Game.home = Vector2i.ZERO
 		if "--continue" in args and Game.has_save():
 			var cls_given := "--class" in args
-			Game.loaded = Game.read_save(Game.cls) if cls_given else Game.saves()[0].data
+			Game.slot = Game.cls if cls_given else String(Game.saves()[0].id)
+			Game.loaded = Game.read_save(Game.slot)
 			Game.seed = int(Game.loaded.get("seed", 1))
 			Game.cls = String(Game.loaded.get("class", "warrior"))
 		get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
@@ -243,9 +248,9 @@ func _fancy_panel() -> PanelContainer:
 func _items() -> Array:
 	match _page:
 		Page.MAIN:
-			return (["Continue"] if _has_save else []) + (["Load game"] if _saves.size() > 1 else []) + ["New game", "Options", "Quit"]
+			return (["Continue"] if _has_save else []) + (["Load game"] if _has_save else []) + ["New game", "Options", "Quit"]
 		Page.CONFIRM:
-			return ["Start the new game", "Back"]
+			return ["Delete", "Back"]
 		Page.LOAD:
 			return _saves.map(func(sv): return _save_name(sv.data)) + ["Back"]
 	return ROWS
@@ -260,7 +265,16 @@ func _refresh() -> void:
 		c.queue_free()
 	var items := _items()
 	_cursor = clampi(_cursor, 0, items.size() - 1)
+	if _page == Page.LOAD:
+		_top = clampi(_top, maxi(0, mini(_cursor, _saves.size() - 1) - LOAD_ROWS + 1), mini(_cursor, maxi(0, _saves.size() - LOAD_ROWS)))
+		if _saves.size() > LOAD_ROWS:
+			_more("▲  %d more" % _top if _top > 0 else "")
 	for i in items.size():
+		if _page == Page.LOAD and i < _saves.size() and (i < _top or i >= _top + LOAD_ROWS):
+			continue
+		if _page == Page.LOAD and i == _saves.size() and i > LOAD_ROWS:
+			var below := i - _top - LOAD_ROWS
+			_more("▼  %d more" % below if below > 0 else "")
 		var label: String = items[i]
 		var value := ""
 		if _page == Page.SETUP:
@@ -282,8 +296,8 @@ func _refresh() -> void:
 			value = _save_text(_saves[i].data, false)
 		_rows.add_child(_row(i, label, value))
 	_panel.custom_minimum_size = Vector2(520 if _page != Page.MAIN else 420, 0)
-	_set_background(_main_background() if _page == Page.MAIN else _main_background(_cursor) if _page == Page.LOAD else _background(ZoneTypes.START_TYPES[_zone], CLASS_IDS[_class]))
-	var show_hero := _page != Page.MAIN and _page != Page.LOAD
+	_set_background(_main_background() if _page == Page.MAIN else _main_background(_cursor) if _page == Page.LOAD else _pic_path if _page == Page.CONFIRM else _background(ZoneTypes.START_TYPES[_zone], CLASS_IDS[_class]))
+	var show_hero := _page == Page.SETUP
 	_preview.get_parent().visible = show_hero
 	if _page == Page.SETUP:
 		var cid: String = CLASS_IDS[_class]
@@ -299,15 +313,37 @@ func _refresh() -> void:
 		_show_hero(cid)
 	elif _page == Page.CONFIRM:
 		_sep()
-		var old := Game.read_save(CLASS_IDS[_class])
-		_line("This replaces your saved %s." % _save_text(old, true), Color(1, 0.6, 0.5), 18)
+		var post := Mail.waiting(_doomed.id).size()
+		_line("Delete %s for good?%s" % [_save_text(_doomed.data, true), "" if post == 0 else " The %s in the mailbox goes too." % ("item" if post == 1 else "%d items" % post)], Color(1, 0.6, 0.5), 18)
 	_hint.text = {
 		Page.MAIN: "Up/Down choose    Enter select",
-		Page.SETUP: ("type a name    Left/Right another one    Up/Down choose    Enter next    Esc back" if ROWS[_cursor] == "Name"
+		Page.SETUP: ("type a name    Left/Right another one    Up/Down choose    Enter next    Esc back" if _page == Page.SETUP and ROWS[_cursor] == "Name"
 			else "Up/Down choose    Left/Right change    digits type the seed    Enter select    Esc back"),
-		Page.CONFIRM: "Enter start    Esc back",
-		Page.LOAD: "Up/Down choose    Enter play    Esc back",
+		Page.CONFIRM: "Up/Down choose    Enter select    Esc back",
+		Page.LOAD: "Up/Down choose    Enter play    Del delete    Esc back",
 	}[_page]
+
+
+## A line over or under the Load page's list: how many more there are that way.
+func _more(text: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(0, 22)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", FADED)
+	_rows.add_child(l)
+
+
+## The mouse wheel over the Load page's list.
+func _wheel(d: int) -> void:
+	if _page != Page.LOAD or _saves.size() <= LOAD_ROWS:
+		return
+	var to := clampi(_top + d, 0, _saves.size() - LOAD_ROWS)
+	if to != _top:
+		_cursor = clampi(_cursor + to - _top, to, to + LOAD_ROWS - 1)
+		_top = to
+		_refresh()
 
 
 ## A save's hero: its name (saves from before names: the class).
@@ -397,7 +433,9 @@ func _row(i: int, label: String, value: String) -> Control:
 	h.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_cursor = i
-			_select())
+			_select()
+		elif ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_wheel(-1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1))
 	return h
 
 
@@ -467,6 +505,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not event.echo:
 				_back()
 				return
+		KEY_DELETE:
+			if _page == Page.LOAD and _cursor < _saves.size() and not event.echo:
+				_doomed = _saves[_cursor]
+				_page = Page.CONFIRM
+				_cursor = 1                      # (on Back: Enter pressed once too often deletes no one)
 		KEY_BACKSPACE:
 			if _page == Page.SETUP and _seed != "":
 				_seed = _seed.substr(0, _seed.length() - 1)
@@ -536,7 +579,7 @@ func _select() -> void:
 		Page.MAIN:
 			match item:
 				"Continue":
-					_continue(_saves[0].class)
+					_continue(_saves[0].id)
 					return
 				"Load game":
 					_page = Page.LOAD
@@ -560,7 +603,7 @@ func _select() -> void:
 			if item == "Back" and _cursor == _saves.size():
 				_back()
 				return
-			_continue(_saves[_cursor].class)
+			_continue(_saves[_cursor].id)
 			return
 		Page.SETUP:
 			match item:
@@ -573,12 +616,8 @@ func _select() -> void:
 				"Start":
 					if not CLASS_IDS[_class] in PLAYABLE:
 						return
-					if Game.has_save(CLASS_IDS[_class]):
-						_page = Page.CONFIRM
-						_cursor = 0
-					else:
-						_new_game()
-						return
+					_new_game()
+					return
 				"Back":
 					_back()
 					return
@@ -586,23 +625,27 @@ func _select() -> void:
 			if item == "Back":
 				_back()
 				return
-			_new_game()
+			Game.delete_save(_doomed.id)
+			_saves = Game.saves()
+			_has_save = not _saves.is_empty()
+			_back()
 			return
 	_refresh()
 
 
 func _back() -> void:
 	if _page == Page.CONFIRM:
-		_page = Page.SETUP
-		_cursor = ROWS.find("Start")
+		_page = Page.LOAD if _has_save else Page.MAIN
+		_cursor = maxi(0, _saves.find(_doomed))
 	elif _page == Page.SETUP or _page == Page.LOAD:
 		_page = Page.MAIN
 		_cursor = 0
 	_refresh()
 
 
-func _continue(cls: String) -> void:
-	var save := Game.read_save(cls)
+func _continue(id: String) -> void:
+	var save := Game.read_save(id)
+	Game.slot = id
 	Game.seed = int(save.get("seed", 1))
 	Game.cls = String(save.get("class", "warrior"))
 	Game.loaded = save
@@ -618,7 +661,7 @@ func _new_game() -> void:
 	Game.home = ZoneTypes.nearest(Game.start_type, Game.seed)
 	Game.loaded = {}
 	Game.hero_name = _name.strip_edges() if _name.strip_edges() != "" else HeroNames.roll(CLASS_IDS[_class])
-	Game.delete_save(Game.cls)
+	Game.slot = Game.new_id(Game.cls)
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
@@ -635,7 +678,7 @@ func _process(dt: float) -> void:
 		if _frames >= 4 and _frames < 4 + list.size():
 			var ev := InputEventKey.new()
 			ev.keycode = {"down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "enter": KEY_ENTER,
-				"esc": KEY_ESCAPE, "1": KEY_1, "7": KEY_7, "back": KEY_BACKSPACE}[list[_frames - 4]]
+				"esc": KEY_ESCAPE, "1": KEY_1, "7": KEY_7, "back": KEY_BACKSPACE, "del": KEY_DELETE}[list[_frames - 4]]
 			ev.unicode = ev.keycode if ev.keycode >= KEY_0 and ev.keycode <= KEY_9 else 0
 			ev.pressed = true
 			Input.parse_input_event(ev)
