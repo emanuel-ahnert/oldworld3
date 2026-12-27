@@ -26,6 +26,8 @@
   - low rolling hills everywhere (amplitude ~8 m, wavelength ~150 m)
   - a few larger hills (up to ~25 m) away from the center
   - flattened areas for the settlement, roads and camps
+  - gentle roads (`Terrain._grade_roads`): along a road the ground climbs about 10% at most; hills
+    and cliff tops in its way are lowered, dips partly filled, fading out to the sides
   - steep rims at the zone border (cliffs / mountains) where there is no crossing
 - **Water:** a river or lakes where the terrain is carved below the water level.
   In the Desert and the Ancient Desert the lakes are oases (date palms; in the Ancient Desert
@@ -46,7 +48,7 @@
 - **Footprints** (`world/footprints.gd`): in snow (the North, and snow caps above a zone's
   snow line) and sand (Desert, Ancient Desert) the hero leaves a print every 0.72 m, left and
   right, pressed into the slope (deepest under the ball and the heel, the waist between them
-  fainter); each lasts 12 s, fading over the last 5. Not in water, a
+  fainter); dark grey instead of bluish on the North's roads, beaches and rock (`_bare`); each lasts 12 s, fading over the last 5. Not in water, a
   dungeon or on something standing on the ground. Test: `--prints-log`.
 - Walkable: slopes up to 45°; steeper is a wall.
 - Collision: Godot `HeightMapShape3D` per chunk.
@@ -161,16 +163,17 @@
   talking in between; a boy's and a girl's model of their own (`Villager.child_look`).
 - Zone name generated in the style of English place names, shown on entering (from Oldworld2).
 
-**Birds** (`world/birds.gd`, `world/bird.gd`; zone key `birds`: 14): blackbirds, robins, blue tits, wood
-pigeons and magpies, made in code. About 14 keep within ~100 m of the hero, sitting on limbs
-that bear them (they sway along with the tree) and flying to another tree every 9–45 s (at night
-they mostly sleep). Decoration: no collision, not to be targeted.
+**Birds** (`world/birds.gd`, `world/bird.gd`; zone key `birds`: 22): blackbirds, robins, blue tits, wood
+pigeons and magpies, made in code. About 22 keep within ~60 m of the hero (one left behind turns up on a tree ahead of him), at most three to a tree, sitting on limbs
+that bear them (they sway along with the tree) and flying to another tree every 6–26 s (at night
+they mostly sleep). A hero running up to 15 m makes them fly off, often low across his way. Decoration: no collision, not to be targeted.
 Where they can sit is worked out beforehand for each tree model (`tools/pipeline/perches.py` →
 `assets/nature/birds/perches.json`, read by `world/perches.gd`; run it again when a tree model of theirs changes, or for
 a new one): limbs thick enough to be seen under a bird of that size, not too steep, never a twig's tip, with room for its body, seen from the
-ground; on leafy crowns small birds also sit on the foliage where there are real leaves under them. They face
+ground, with the sides it is open to (a bird takes one the hero can see it on, in a tree with few others in between); on leafy crowns small birds also sit on the foliage where there are real leaves under them. They face
 across the limb, one to a perch, and aren't drawn on a tree too far off to be drawn itself.
-The Unholy lands have ravens (10, only in the bare dead trees), the Undead lands vultures (7, gliding on broad wings; `world/vulture_mesh.gd`, feathers by `shaders/plumage`); the
+The North has ravens, hooded crows and bullfinches (20), the Mediterranean collared doves, magpies, hoopoes,
+golden orioles and bee-eaters (22). The Unholy lands have ravens (14, only in the bare dead trees), the Undead lands vultures (9, gliding on broad wings; `world/vulture_mesh.gd`, feathers by `shaders/plumage`); the
 zone key `bird_mix` says which kinds.
 When the hero crosses a bird's way (7 m), it goes for him a quarter of the time: low over his head,
 and drops something on it; then 4 min of peace. Not while he is dead, stealthed, swimming, flying, shapeshifted,
@@ -206,6 +209,23 @@ Level-1 values; health is Oldworld2's × 4. Abilities in real time (cooldowns in
 | Boar | Gore (auto-attack, 2.4 s); **Tusk Charge** when the hero is 8–20 m away: rushes in, power 55, knocks back 3 m; 12 s cooldown |
 | Goblin | Club (auto-attack, 2.0 s); **Sling Stone** from 10–25 m before closing in: power 30, slow 30% for 4 s; 8 s cooldown |
 | Bandit | Quick Stab (auto-attack 1.8 s, 20% crit); **Poisoned Blade** (Poison 15 s, 12 s cooldown); **Smoke Screen** once per fight at 70% health: a 5 m cloud for 9 s; the hero's attacks from inside it miss 50% (Overwhelm answers that) |
+
+**The sandworm** (`Sandworm`, `WormBody`, `SandRidge`, `WormBones`; one in each Desert and Ancient
+Desert zone, level 5d + 2, a boss with a name): about 25 m of ringed rock-coloured plates with five
+jaws that open like petals, living under the open sand.
+- **Seen:** every 3–6 min on the sand a ridge runs by at 35–55 m, or it leaps out of the dunes far
+  off and dives again. Common monsters within 20 m of the ridge run from it.
+- **It hunts** a hero on deep sand (`deep_sand`: off the roads, shores, rock, steep slopes, towns, camps
+  and buildings) at most every 10–14 min, never one more than 4 levels below it, in a fight or
+  camping. Its **hunting ground** out in the sand, marked by a great beast's bones, is different: walking in
+  (30 m) always brings it.
+- **The strike:** the ridge comes for him, the sand under him runs in (a circle of 3.7 m, 2 s), it bursts out
+  there: heavy damage and a throw to who is still inside. Then it stands out of the sand for 10 s: a
+  **bite** where he stood, a **fall** along a marked line (12.5 m), a **spray** of sand that hurts and slows
+  him (a cone of 17 m). It dives and comes again; under 35% health three strikes in a row.
+- **Safe ground:** off the deep sand it circles for 14 s and gives up (whole again); so it does when he gets
+  75 m away. Immune to sheep, fear, sap, gouge and mind control; stuns hold it.
+- Slain: an item of at least rare quality and its tooth (quests.md); another has moved in 20 min later.
 
 **Rare beasts** (`Spawner._spawn_rare`, ZoneTypes `"rare"`; by the zone's seed, out in the
 open far from the village and the roads):

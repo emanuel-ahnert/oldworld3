@@ -29,6 +29,7 @@ var _shot_until := 0.0
 var _shot := ""
 var _dead_until := 0.0
 var _skip := 0
+var _on_move := ""                      ## the one attack that needs no legs (the bear's bite), for blows on the move
 var _acc := 0.0
 var _scene: Node3D
 ## The model's bounding sphere (m, measured once it is in the world): a dragon's feet are far
@@ -52,6 +53,8 @@ static func attach(scene: Node, glb_path: String, with_tree := true) -> Creature
 	var ca := CreatureAnim.new()
 	ca.player = players[0]
 	ca._scene = scene as Node3D
+	if glb_path.get_file().begins_with("bear") and ca.player.has_animation("attack3"):
+		ca._on_move = "attack3"
 	var json := glb_path.get_basename() + ".json"
 	if FileAccess.file_exists(json):
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(json))
@@ -229,7 +232,10 @@ func leap() -> bool:
 
 ## A one-shot ("attack", "hit"); a hit does not cut off an attack.
 ## When a clip's blow lands (s after its start): a little before the middle of the clip.
+## ("attack": of the one shot() picked last.)
 func impact(clip: String) -> float:
+	if clip == "attack" and _shot.begins_with("attack"):
+		clip = _shot
 	if tree == null or not player.has_animation(clip):
 		return 0.3
 	return clampf(player.get_animation(clip).length * 0.42, 0.15, 0.7)
@@ -240,7 +246,7 @@ func shot(clip: String) -> void:
 		return
 	if clip == "attack":
 		# One of its attacks, at random (the bear: a left swipe, a right swipe, a bite).
-		clip = _shots.filter(func(c): return String(c).begins_with("attack")).pick_random()
+		clip = _shots.filter(func(c): return String(c).begins_with("attack")).pick_random() if _on_move == "" or _state == "idle" else _on_move
 	if clip == "hit" and String(_shot).begins_with("attack") and _now() < _shot_until:
 		return
 	_shot = clip

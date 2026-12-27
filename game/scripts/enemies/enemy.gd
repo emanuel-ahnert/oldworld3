@@ -184,6 +184,9 @@ func prepare() -> void:
 		_visual.rotation.y = PI          # (built facing +Z like the generated creatures)
 		_visual.scale = Vector3.ONE * (1.4 if m == "serpent" else 1.1)    # (a giant cobra: the old model stood 1.5 m tall reared up)
 		_model.add_child(_visual)
+	elif m == "worm":
+		_visual = WormBody.new()           # (Sandworm moves it)
+		_model.add_child(_visual)
 	elif m.begins_with("creature:"):
 		var path := m.trim_prefix("creature:")
 		if not ResourceLoader.exists(path):
@@ -866,7 +869,7 @@ func _physics_process(dt: float) -> void:
 			w.y = 0
 			if _wander_to != Vector3.ZERO and w.length() > 0.8:
 				want = w.normalized()
-				speed = 1.6
+				speed = 1.6 if t > _run_until else float(data.speed) * 0.9
 				# Stuck (against a wall, a tree): no headway in 1.5 s, it gives up and stands.
 				if t > _wander_check:
 					if global_position.distance_to(_wander_from) < 0.4:
@@ -1065,8 +1068,13 @@ func _physics_process(dt: float) -> void:
 	if not data.get("float", 0.0) and World.player and global_position.distance_squared_to(World.player.global_position) < 3600.0:
 		Wake.stir(self, Vector2(velocity.x, velocity.z).length())     # wading through a lake
 	_animate(dt, speed)
-	nameplate.visible = state == State.CHASE or (p != null and p.target == self) \
-			or (plates_all and p != null and global_position.distance_to(p.global_position) < 30.0)
+	_update_plate(dt, t, state == State.CHASE or (p != null and p.target == self) \
+			or (plates_all and p != null and global_position.distance_to(p.global_position) < 30.0))
+
+
+## The name plate, `shown` or not: its bars and debuffs, turned to the camera, about the same size near and far.
+func _update_plate(dt: float, t: float, shown: bool) -> void:
+	nameplate.visible = shown
 	if nameplate.visible:
 		_plate_bar.set_instance_shader_parameter("fill", float(stats.hp) / stats.max_hp)
 		if _mana_bar:
@@ -1967,6 +1975,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 				if dist < float(data.reach) + 0.6:
 					_cooldowns[a] = t + 8.0
 					var r := stats.roll_damage_elem(World.player.stats, 50.0, "Holy")
+					r.amount = World.player.holy_block(r.amount, self)
 					World.player.stats.take_damage(r.amount, r.crit, stats)
 					if humanoid:
 						humanoid.anim.play_shot("strike")
@@ -2760,6 +2769,8 @@ func _hit_player(power: float, label: String, melee := true) -> void:
 	if melee and label == "" and not r.crit and randf() < Combatant.crush_chance(lv):
 		r.amount = roundi(r.amount * Combatant.CRUSH_MULT)
 		World.float_text(p.global_position + Vector3(0, 2.3, 0), "Crushing", Color(1.0, 0.45, 0.3), 30, p)
+	if melee:
+		r.amount = p.holy_block(r.amount, self)      # (the paladin's Holy Shield)
 	p.stats.take_damage(r.amount, r.crit, stats)
 	Audio.hit(hit_sound(), r.crit, -3.0, p.surface())
 
@@ -2769,7 +2780,7 @@ func _hit_player(power: float, label: String, melee := true) -> void:
 ## What a blow on this enemy lands on (Audio.hit): flesh by default (beasts; leather, hides
 ## and cloth), armor, bone, an insect's shell, or a spirit's body of light.
 const SURFACES := {"hoplite": "metal", "living_statue": "bone", "tomb_guardian": "metal", "mummy": "bone",
-	"spider": "chitin", "scorpion": "chitin", "scarab": "chitin", "crab": "chitin",
+	"spider": "chitin", "scorpion": "chitin", "sandworm": "chitin", "scarab": "chitin", "crab": "chitin",
 	"frost_wisp": "spirit", "ember_spirit": "spirit", "wind_spirit": "spirit"}
 
 
@@ -3601,6 +3612,23 @@ var patrol: Array = []             ## [a, b] global: idle, it walks between them
 var _patrol_i := 1
 var _patrol_wait := 0.0
 var wander_r := -1.0              ## >= 0: its own stroll radius (a farm's pigs keep to their pen)
+
+
+var _run_until := 0.0
+
+
+## Away from `from` for a few seconds (the sandworm's ridge coming by): an idle one only.
+func run_from(from: Vector3) -> void:
+	if state != State.IDLE or not _prepared or stats.stunned() or not patrol.is_empty() or wander_r >= 0.0:
+		return
+	var d := global_position - from
+	d.y = 0.0
+	var t := Combatant.now()
+	_wander_to = global_position + d.normalized().rotated(Vector3.UP, randf_range(-0.5, 0.5)) * 16.0
+	_wander_at = t + randf_range(5.0, 8.0)
+	_wander_check = t + 1.5
+	_wander_from = global_position
+	_run_until = t + 3.0
 
 
 func _wander_spot() -> Vector3:

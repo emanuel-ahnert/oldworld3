@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 NATURE = ROOT / "game/assets/nature"
 # model: its smallest and middle height in the game (Scatter.KINDS "h")
 TREES = {"beech": (12, 14.5), "linden": (10, 12), "birch": (9, 11.5), "oak": (9, 11), "deadtree": (7, 9),
-         "rottree": (6, 7.75), "shroomtree": (5, 6.5), "shroomtall": (6, 7.75)}
+         "rottree": (6, 7.75), "shroomtree": (5, 6.5), "shroomtall": (6, 7.75),
+         "pine": (11, 14), "snowpine": (8, 10), "olive": (5, 6.5), "cypress": (9, 11.5)}
 SIZES = {"small": 0.38, "middle": 0.6, "large": 1.05}      # m, beak to tail
 GIRTH = {"small": 0.035, "middle": 0.055, "large": 0.09}   # m, the limb's least thickness
 KEEP = 40
@@ -181,10 +182,25 @@ def seen(t, p, size, on_leaves):
             # Leaves all about right under the feet, not one spray that is but a line seen from its edge.
             side = d.cross(UP).normalized()
             at = [p - UP * y + side * x for x, y in ((-0.07, 0.06), (0, 0.05), (0.07, 0.06), (-0.05, 0.13), (0.05, 0.13))]
-            floats += sum(t.any(q + d * 3.0, -d, 3.25) is not None for q in at) < 4
-    if on_leaves and floats > 0.03 * n:
+            floats += sum(t.any(q + d * 3.0, -d, 3.25) is not None for q in at) < 3
+    if on_leaves and floats > 0.04 * n:
         return 0.0
     return n / len(VIEWS)
+
+
+SIDES = 16
+
+
+def open_to(t, p, size):
+    """The sides (bits, i * 360/16 degrees round from +z to +x) from which someone on the ground sees the bird."""
+    body = p + UP * 0.3 * size
+    bits = 0
+    for i in range(SIDES):
+        a = 2 * math.pi * i / SIDES
+        if all(t.any(body + d * 0.17 * size, d, 30.0) is None for d in
+               (Vector((math.sin(a) * math.cos(e), math.sin(e), math.cos(a) * math.cos(e))) for e in (-0.38, -0.15))):
+            bits |= 1 << i
+    return bits
 
 
 def spots(t, cls, rng):
@@ -217,11 +233,11 @@ def spots(t, cls, rng):
                 continue
             s = seen(t, hit, size, False)
             if s >= 0.3:
-                out.append((s + 0.4 * hit.y / t.height, hit.copy(), face, "wood"))
+                out.append((s + 0.4 * hit.y / t.height if t.leaves is None or t.name == "deadtree" else s + 0.15 * hit.y / t.height, hit.copy(), face, "wood"))
         if len(out) > 1500:
             break
-    if cls == "small" and t.leaves is not None and t.name != "deadtree":      # (it has hardly any)
-        for _ in range(9000):
+    if cls != "large" and t.leaves is not None and t.name != "deadtree":      # (it has hardly any)
+        for _ in range(14000):
             x, z = rng.uniform(lo[0], hi[0]), rng.uniform(lo[2], hi[2])
             a = Vector((x, t.height + 1.0, z))
             d = t.any(a, DOWN, a.y - bottom)
@@ -236,15 +252,19 @@ def spots(t, cls, rng):
                 continue
             s = seen(t, p, size, True)
             if s >= 0.3:
-                out.append((s * 0.8 + 0.3 * p.y / t.height, p, face, "leaves"))
-    # The best ones, well apart.
+                out.append((s + 0.15 * p.y / t.height, p, face, "leaves"))
+    # The best ones, well apart: first some for each side they can be seen from, then any.
     out.sort(key=lambda o: -o[0])
+    out = [(*o, open_to(t, o[1], size)) for o in out[:500]]
     kept = []
-    for o in out:
-        if all((o[1] - k[1]).length > max(0.5, size) for k in kept):
-            kept.append(o)
-        if len(kept) >= KEEP:
-            break
+    for want in (1, 2, 3, 0):
+        for side in range(SIDES if want else 1):
+            for o in out:
+                if len(kept) >= KEEP or (want and sum(k[4] >> side & 1 for k in kept) >= want):
+                    break
+                if (o[4] >> side & 1 if want else o[4]) and all((o[1] - k[1]).length > max(0.5, size) for k in kept):
+                    kept.append(o)
+    print("PERCH %s %s, perches to be seen from each side: %s" % (t.name, cls, [sum(k[4] >> i & 1 for k in kept) for i in range(SIDES)]))
     print("PERCH %s %s: %d limbs fit, %d good, kept %d (%d on wood), seen %.2f..%.2f" % (t.name, cls, tried, len(out), len(kept),
         sum(k[3] == "wood" for k in kept), min([k[0] for k in kept] or [0]), max([k[0] for k in kept] or [0])), flush=True)
     return kept
@@ -260,10 +280,10 @@ for name in only:
     result[name] = {}
     for cls in SIZES:
         rows = []
-        for _s, p, face, _on in spots(t, cls, rng):
+        for _s, p, face, _on, sides in spots(t, cls, rng):
             m = t.model(p - UP * 0.012 * SIZES[cls])
             # (flat(face) is the way it looks; a node turned by yaw looks along -z turned: yaw = face + pi)
-            rows.append([round(float(c), 4) for c in m] + [round((face + math.pi) % (2 * math.pi), 3)])
+            rows.append([round(float(c), 4) for c in m] + [round((face + math.pi) % (2 * math.pi), 3), sides])
         result[name][cls] = rows
 out = NATURE / "birds/perches.json"
 if len(only) < len(TREES) and out.exists():

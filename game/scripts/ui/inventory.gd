@@ -524,7 +524,7 @@ func _crafter_rebuild() -> void:
 		var worn := player.equipped.values().any(func(e): return is_same(e, it))
 		var now := String(it.kind).capitalize()          # (cloth at the leatherworker's)
 		for lk: Array in Items.looks(it, player.cls, _cr_trade):
-			if lk[0] == Items.look(it):
+			if lk[0] == Items.look(it, player.cls):
 				now = lk[1]
 		var b := _item_button(it, 260, "%s%s\n%s" % [it.name, "  (worn)" if worn else "", now])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -550,7 +550,7 @@ func _crafter_rebuild() -> void:
 	var cost := Items.reforge_cost(_cr_pick)
 	_cr_cost.text = "%s: %s" % [_cr_pick.name, Items.money_text(cost)]
 	_cr_cost.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7) if player.money >= cost else Color(0.6, 0.5, 0.45))
-	var current := Items.look(_cr_pick)
+	var current := Items.look(_cr_pick, player.cls)
 	for lk: Array in Items.looks(_cr_pick, player.cls, _cr_trade):
 		var lb := Button.new()
 		lb.text = lk[1]

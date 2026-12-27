@@ -114,13 +114,16 @@ the Tanner's price). Its stats, dye and pattern stay; what a class can wear stay
 - Chests: their cuts (`CHEST_STYLES`; a brigandine gets its rivets, a jerkin made of one loses
   them). The name follows the cut (a Robe made a Tunic).
 - Cloth headgear: cap or hood (the name follows). Plate helmets: great helm, barbute, kettle hat,
-  nasal helm (`Items.PLATE_HELMS`; older ones by their name, as before). Plate legs: skirted or
+  nasal helm, winged helmet (`Items.PLATE_HELMS`; those without a style by their name, as before;
+  one in five found or sold is a Winged Helmet, `WINGED_CHANCE`, and says so in its name). Plate legs: skirted or
   cuisses.
-- A class with leather gear of its own (`CLASS_HEADS`, `CLASS_GEAR`): the leatherworker cuts any
-  leather piece as the class's own and back, and makes cloth over as it too: that turns into
+- The classes' own headgear and armour (`CLASS_HEADS`, `CLASS_GEAR`): any piece of the class's armour
+  type can be made its own and back (a pattern goes then), by that class only. Another class's own
+  piece can be made a plain one of its armour type, never that class's.
+- The leatherworker also makes a shaman's cloth over as the shaman's own gear: that turns into
   leather, for good, its stats kept (a cloth dye goes).
-- Pieces with a single look (other gloves and boots, mail headgear, the other classes' own
-  headgear) are not offered.
+- Gloves, boots, mail coifs and the leggings but plate have one plain look: offered only to a class
+  with a piece of its own for the slot, or to make a class's piece plain.
 
 **The shaman's two headgears** (`Items.CLASS_HEADS`, `CLASS_HEADS_TOO`): the Spirit Band and the
 Feather Headdress, each half of the shaman's class headgear found or gambled for. A new shaman
@@ -132,7 +135,7 @@ the bag if something is already worn on the head.
 beaded strips, a bone breastplate), Fringed Leggings with a breechcloth, Beaded Gauntlets and
 Moccasins. They are what a shaman starts in, and 35% of the time a leather piece
 would drop for those slots one of these does instead
-(like class headgear: shaman only, gambled for by name, dyed in the leather dyes, not reforged).
+(like class headgear: shaman only, gambled for by name, dyed in the leather dyes).
 Any mace in a shaman's hands is a stone war club, any axe a tomahawk, any shield a
 painted hide one (`Player.CLASS_WEAPONS`, `tools/pipeline/tribal_weapons.py`). The old starting
 hides of earlier saves are made over into these (`Player.KIT` 4).
@@ -159,7 +162,9 @@ Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; 
 | Life Steal Orb ("Vampiric") | 50%: 1.33 R Dark damage (two thirds of Lightning's, the rest paid in healing), and the wielder is healed for the damage it did | a dark crimson haze clinging to the blade, red motes in it; a dim red light |
 
 Melee orbs work on melee and bow hits (50% each). **Caster orbs** work when a caster (Mage,
-Priest, Warlock, Shaman, Druid) casts a spell at a target (30%: `Player._cast_enchant`), and the
+Priest, Warlock, Shaman, Druid) casts a spell at a target (30%: `Player._cast_enchant`), or a
+Paladin Exorcism or Absolution (`_procs_cast`; Judgment Hammer lands as a blow: melee orbs), and at 20% with every hit
+of his Holy Seal (`_melee_land`); the
 tooltips say which ("Melee:" / "Spells:"):
 
 | Orb | On a spell cast at a target | Look on the weapon |

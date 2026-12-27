@@ -7,7 +7,7 @@ class_name Icons
 const DIR := "res://assets/ui/icons/%s.png"
 const ALIASES := {"shadow_vulnerability": "shadow_bolt", "dazed": "slowed", "frozen": "slowed", "slow": "slowed",
 	"stun": "stunned", "root": "rooted", "terrified": "fear", "dazzled": "stunned",
-	"shadow_form": "shadowform", "concussed": "concussive_shots", "crippled": "poisoned_blade"}     # (Shadow Form: its id and buff are "shadowform", the name gives "shadow_form")
+	"shadow_form": "shadowform", "devotion_aura": "devotion", "aspect_of_the_cheetah": "aspect_cheetah", "concussed": "concussive_shots", "crippled": "poisoned_blade"}     # (Shadow Form: its id and buff are "shadowform", the name gives "shadow_form"; the same for Devotion Aura, Aspect of the Cheetah)
 
 static var _cache := {}
 

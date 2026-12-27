@@ -21,6 +21,7 @@ uniform float road_sat = 0.5;                              // how much of the di
 // stones' color against the ground's (sand) own.
 uniform vec2 road_stones = vec2(0.0, 0.34);
 uniform vec3 road_stone_color = vec3(1.04, 0.99, 0.92);
+uniform float rock_k = 1.0;                             // 0: no rock however steep (the sandworm's heaps)
 uniform vec3 rock_tint : source_color = vec3(1.0);        // per zone: warm, cool or purple rock
 uniform vec4 rock_moss = vec4(0.33, 0.42, 0.18, 0.0);     // rgb: moss on rock facing up, a: how much
 uniform vec4 grass_tint = vec4(1.0, 1.0, 1.0, 0.0);   // rgb: color the grass is pulled toward, a: how far
@@ -329,7 +330,7 @@ void fragment() {
 	fnorm *= sign(fnorm.y + 1e-4);
 	vec3 rnorm = normalize(mix(wnorm, fnorm, smoothstep(0.15, 0.4, wnorm.y - fnorm.y)));
 	float slope = 1.0 - rnorm.y;
-	float rock_w = smoothstep(0.16, 0.30, slope);
+	float rock_w = smoothstep(0.16, 0.30, slope) * rock_k;
 	if (rock_w > 0.001) {
 		// Mountains: the rock at two scales (faces don't repeat every few meters), warm and cool
 		// tints over the range, darker strata bands.

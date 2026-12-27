@@ -1333,6 +1333,48 @@ def sfx():
     S["dragon_breath"] = reverb(mix((0, roar * 0.7), (0, band(dur, 35, 200, 5.0, r) * env(n, 0.1, 0.2, 0.8, 0.5) * 0.6),
                                     (0.15, cracks(r, 30, dur - 0.5, 800, 6000, 0.01) * 0.35)), 1.6, 0.3, seed=37)
 
+    # The sandworm (enemies/sandworm.gd). Its running under the sand: a deep uneven rumble, felt more
+    # than heard, with grit hissing over it. The burst: a thump and tons of sand thrown up and
+    # raining down. The roar: a hollow bellow out of a throat a man could stand in, falling, with a
+    # rattle of plates in it. The snap: jaws of bone. The slam: its length on the sand. The spray: a
+    # long blast of sand.
+    wr = np.random.default_rng(7171)
+    def low_noise(dur, lo, hi):
+        return fft_filter(wr.uniform(-1, 1, int(dur * SR)), low=hi, high=lo)
+    dur = 2.6
+    n = int(dur * SR); t = t_of(dur)
+    bump = 0.6 + 0.4 * np.sin(2 * np.pi * (3.1 * t + 0.35 * np.sin(2 * np.pi * 0.9 * t)))
+    S["worm_rumble"] = np.tanh(2.2 * normalize(low_noise(dur, 26, 130) * bump, 1.0)) * env(n, 0.5, 0.2, 0.9, 0.9) \
+        + normalize(low_noise(dur, 90, 420), 1.0) * 0.28 * env(n, 0.5, 0.2, 0.9, 0.9) + normalize(low_noise(dur, 1800, 7000), 1.0) * 0.05 * bump * env(n, 0.6, 0.2, 0.8, 0.9)
+    dur = 3.0
+    n = int(dur * SR); t = t_of(dur)
+    boom_ = np.sin(2 * np.pi * (38 * t + 46 * 0.12 * (1 - np.exp(-t / 0.12)))) * np.exp(-t / 0.35)
+    flung = sweep_filter(wr.uniform(-1, 1, n), np.concatenate([np.linspace(4200, 1500, n // 2048 + 1), np.linspace(1500, 700, n // 2048 + 1)])) * np.exp(-t / 0.55) * np.clip(t / 0.01, 0, 1)
+    fall_ = normalize(low_noise(dur, 1200, 8000), 1.0) * np.clip((t - 0.35) / 0.5, 0, 1) * np.exp(-np.clip(t - 0.85, 0, None) / 0.7)
+    S["worm_burst"] = reverb(mix((0, boom_ * 1.1), (0, normalize(flung, 0.9)), (0, normalize(low_noise(dur, 30, 200), 1.0) * 0.7 * np.exp(-t / 0.8)), (0, fall_ * 0.22)), 1.8, 0.22, seed=43)
+    dur = 3.2
+    n = int(dur * SR); t = t_of(dur)
+    f0 = 47 * (1 + 0.5 * np.exp(-((t - 0.45) / 0.4) ** 2)) * (1 - 0.22 * np.clip((t - 1.2) / 2.0, 0, 1)) * (1 + 0.02 * np.sin(2 * np.pi * 6.3 * t))
+    flut = 0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 17 * t + 2 * np.sin(2 * np.pi * 2.3 * t)))
+    pipe = osc("saw", f0, dur) + 0.8 * osc("saw", f0 * 1.007, dur) + 0.5 * osc("tri", f0 * 2.98, dur)
+    hollow = fft_filter(pipe, low=420, high=60) + 0.6 * fft_filter(pipe, low=1150, high=780) + 0.25 * fft_filter(pipe, low=2700, high=2200)
+    breathy = sweep_filter(wr.uniform(-1, 1, n), np.concatenate([np.linspace(600, 1900, n // 2048 + 1), np.linspace(1900, 500, n // 2048 + 1)]))
+    held = env(n, 0.18, 0.4, 0.75, 1.3)
+    S["worm_roar"] = reverb(mix((0, np.tanh(1.8 * normalize(hollow, 1.0)) * flut * held * 0.7), (0, normalize(breathy, 1.0) * flut * held * 0.4),
+                                (0.2, cracks(wr, 26, 2.2, 500, 2600, 0.012) * 0.3)), 2.6, 0.38, seed=47)
+    dur = 0.6
+    n = int(dur * SR); t = t_of(dur)
+    S["worm_snap"] = reverb(mix((0, cracks(wr, 5, 0.05, 700, 4200, 0.02) * 0.9), (0, np.sin(2 * np.pi * 95 * t) * np.exp(-t / 0.06) * 0.9),
+                                (0.03, cracks(wr, 4, 0.08, 1500, 6000, 0.008) * 0.5)), 0.9, 0.2, seed=49)
+    dur = 2.0
+    n = int(dur * SR); t = t_of(dur)
+    S["worm_slam"] = reverb(mix((0, np.sin(2 * np.pi * (34 * t + 3.4 * (1 - np.exp(-t / 0.08)))) * np.exp(-t / 0.4) * 1.1), (0, normalize(low_noise(dur, 60, 900), 1.0) * np.exp(-t / 0.22) * 0.9),
+                                (0.05, normalize(low_noise(dur, 900, 6000), 1.0) * np.exp(-t / 0.45) * 0.3)), 1.6, 0.25, seed=53)
+    dur = 2.2
+    n = int(dur * SR); t = t_of(dur)
+    S["worm_spray"] = reverb(mix((0, normalize(low_noise(dur, 700, 7500), 1.0) * env(n, 0.08, 0.2, 0.8, 0.8) * (0.8 + 0.2 * np.sin(2 * np.pi * 9 * t)) * 0.7),
+                                 (0, normalize(low_noise(dur, 60, 400), 1.0) * env(n, 0.05, 0.3, 0.6, 0.8) * 0.6)), 1.4, 0.2, seed=59)
+
     # Sandstorm (world/weather.gd, looped): a low roar of wind and the hiss of sand driven in it,
     # both rising and falling in gusts. 12 s that loop without a seam: the noise is filtered in
     # the frequency domain over the whole buffer (circular) and the gusts are sines of whole
@@ -1425,6 +1467,39 @@ def sfx():
     rumble = fft_filter(rr.uniform(-1, 1, n), low=160, high=25) * roll
     mid = fft_filter(rr.uniform(-1, 1, n), low=700, high=150) * roll * 0.25
     S["thunder"] = reverb((crack * 0.5 + rumble * 1.4 + mid) * env(n, 0.002, 0.1, 1.0, 1.2), 2.4, 0.3, seed=41)
+
+    # The paladin's seals. Holy Seal: a warm chord of voices swelling with the raised weapon, a
+    # bright bell as the emblem closes, its sparks falling after. Seal of Wisdom: the same shape,
+    # calmer: a deep glassy bowl and slow bells going down, a page turned under them. holy_hit:
+    # the seal's extra hit, a short bright chime (it plays with every blow).
+    rs = np.random.default_rng(871)
+
+    def voices(ns, dur, a, r):
+        tv = t_of(dur)
+        v = sum(osc("sine", hz(k) * (1 + 0.003 * np.sin(2 * np.pi * 5.2 * tv + k)), dur) + 0.3 * osc("tri", hz(k) * 1.004, dur) for k in ns)
+        return v * env(len(v), a, 0.25, 0.6, r) / len(ns)
+
+    nair = int(0.6 * SR)
+    air = sweep_filter(noise(0.6, rs), np.linspace(700, 5200, nair // 1024 + 1)) * np.linspace(0, 1, nair) ** 2 * env(nair, 0.05, 0.1, 1.0, 0.08)
+    S["seal_holy"] = reverb(mix((0, voices((62, 69, 74, 78), 1.25, 0.32, 0.6) * 0.6), (0, air * 0.2),
+                                (0.42, bell(hz(86), 1.1, 0.5) * 0.5), (0.42, bell(hz(93), 0.9, 0.35) * 0.25),
+                                *[(0.66 + i * 0.06, bell(hz(k), 0.4, 0.14) * 0.14) for i, k in enumerate((102, 98, 95, 93, 90))]), 1.6, 0.36, seed=61)
+    page = fft_filter(noise(0.3, rs), low=5200, high=1100) * np.sin(np.linspace(0, np.pi, int(0.3 * SR))) ** 2
+    bowl = sum(g * osc("sine", hz(57) * m, 1.7) * decay(int(1.7 * SR), tau) for m, g, tau in ((1, 1.0, 0.8), (2.71, 0.4, 0.5), (5.15, 0.15, 0.25)))
+    bowl *= env(len(bowl), 0.06, 0.1, 1.0, 0.3)
+    S["seal_wisdom"] = reverb(mix((0, voices((57, 64, 71), 1.3, 0.35, 0.6) * 0.4), (0.05, page * 0.3), (0.1, bowl * 0.45),
+                                  *[(0.42 + i * 0.15, bell(hz(k), 0.9, 0.42) * g) for i, (k, g) in enumerate(((88, 0.36), (83, 0.28), (81, 0.22)))]), 1.9, 0.4, seed=63)
+    # Holy Shield: a struck steel shield ringing out under a short swell of the seals' voices.
+    steel = sum(g * osc("sine", 415 * m, 1.3) * decay(int(1.3 * SR), tau) for m, g, tau in ((1, 1.0, 0.35), (1.52, 0.6, 0.3), (2.43, 0.45, 0.22), (3.9, 0.25, 0.12)))
+    S["holy_shield"] = reverb(mix((0, steel * 0.4), (0, fft_filter(noise(0.08, rs), low=6000, high=900) * decay(int(0.08 * SR), 0.015) * 0.5),
+                                  (0.04, voices((66, 74, 81), 0.95, 0.2, 0.5) * 0.5)), 1.4, 0.32, seed=67)
+    S["holy_hit"] = reverb(mix((0, bell(hz(90), 0.4, 0.13) * 0.6), (0.025, bell(hz(97), 0.35, 0.1) * 0.35),
+                               (0, fft_filter(noise(0.1, rs), low=9000, high=3500) * decay(int(0.1 * SR), 0.02) * 0.25)), 0.7, 0.2, seed=65)
+
+    # Consecration: the ground struck, a low swell of voices rising out of it, sparkles after.
+    sweep = sweep_filter(noise(1.3, rs), np.linspace(300, 3800, int(1.3 * SR) // 1024 + 1)) * np.sin(np.linspace(0, np.pi, int(1.3 * SR))) ** 2
+    S["consecration"] = reverb(mix((0, thump(95, 38, 0.5, 0.2) * 0.8), (0.02, voices((50, 57, 62, 69, 74), 1.9, 0.45, 0.9) * 0.7), (0.05, sweep * 0.16),
+                                   *[(0.5 + i * 0.09, bell(hz(k), 0.6, 0.2) * 0.13) for i, k in enumerate((86, 93, 90, 98, 95, 102))]), 2.0, 0.4, seed=69)
 
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]

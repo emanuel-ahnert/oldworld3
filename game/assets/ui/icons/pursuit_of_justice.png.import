@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dkwwkcaqn10u8"
-path="res://.godot/imported/healing_light.png-1cd43e7b3bedcb3f8f13434fe21a8a3c.ctex"
+uid="uid://b4of7twv52prc"
+path="res://.godot/imported/pursuit_of_justice.png-388efe2c74debe2d6a76a52b6934b969.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/icons/healing_light.png"
-dest_files=["res://.godot/imported/healing_light.png-1cd43e7b3bedcb3f8f13434fe21a8a3c.ctex"]
+source_file="res://assets/ui/icons/pursuit_of_justice.png"
+dest_files=["res://.godot/imported/pursuit_of_justice.png-388efe2c74debe2d6a76a52b6934b969.ctex"]
 
 [params]
 

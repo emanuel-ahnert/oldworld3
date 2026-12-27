@@ -17,6 +17,8 @@ quad weights: wings=1 (with core: the wings rigid on the chest), limb_r=share (t
               only that near the leg), soft=share (a bone's region fading out over that much of
               the length, not ending at a hard line), neck2=1 / neck3=1 (the neck in two or
               three bones)
+lunge=share: how far the wolves leap at a bite (1).
+paws=1: the forepaws on bones of their own, turned at the wrist (the bear's swipe).
 hock=1: hind legs with a knee and a hock, walk and run made from the paws' paths (the wolves).
 straighten=1: a head and tail modelled turned to one side set straight first (the wolf).
 options: turn=deg (rotate first: the crab's claws pointed sideways), preview=<dir> (strips of
@@ -857,6 +859,12 @@ def quad():
             bones += [(name + "_up", top, knee, parent), (name + "_lo", knee, ankle, name + "_up"),
                       (name + "_pw", ankle, tip_, name + "_lo")]
             ankles[name] = ankle
+        elif OPT.get("paws") == "1" and name[0] == "F":
+            # (its tail where the leg's was: the feet's height is measured there)
+            ankle = at(name, 0.11 * H).copy()
+            bones += [(name + "_up", top, knee, parent), (name + "_lo", knee, ankle, name + "_up"),
+                      (name + "_pw", ankle, foot, name + "_lo")]
+            ankles[name] = ankle
         else:
             bones += [(name + "_up", top, knee, parent), (name + "_lo", knee, foot, name + "_up")]
         leg_top[name] = top
@@ -1213,10 +1221,126 @@ def paw_gait(rig, name, frames, phases, stance, fore, hind, lift, push, flex, bo
     return (fore[0] + fore[1] + hind[0] + hind[1]) / 2 * LEN / (frames / FPS * stance)
 
 
+def on_paws(rig, pose, loc, feet):
+    """The pose with its legs set so that each paw is where feet says (hock=1: the wolves): {leg: (dy, dz,
+    tilt)}, moved from where it stands at rest (shares of LEN and H; tilt: degrees up on its toes). A paw
+    that stays put while the body moves over it stands on the ground; swung by angles they all slid and hung."""
+    b = rig.data.bones
+    restq = {x.name: (Vector(x.head_local), Vector(x.tail_local)) for x in b}
+    ang = lambda v: math.atan2(v.z, v.y)
+    wrap = lambda a: (a + math.pi) % (2 * math.pi) - math.pi
+    p = merge(pose, {})
+    set_pose(rig, p, loc)
+    turn = lambda bone: sum(d for ax, d in pose.get(bone, []) if ax == X)
+
+    def two(root, target, l1, l2):
+        d = target - root
+        dist = min(max(d.length, abs(l1 - l2) + 1e-4), 0.999 * (l1 + l2))
+        u = d.normalized()
+        k = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
+        side = Vector((0, u.z, -u.y))
+        if side.y > 0:
+            side = -side
+        return root + u * k + side * math.sqrt(max(l1 * l1 - k * k, 0.0)), root + u * dist
+    for leg in ("FL", "FR", "HL", "HR"):
+        dy, dz, tilt = feet.get(leg, (0.0, 0.0, 0.0))
+        up, lo = leg + "_up", leg + "_lo"
+        root = rig.pose.bones[up].head.copy()
+        pitch = turn("Hips") + (turn("Chest") if leg[0] == "F" else 0.0)
+        off = Vector((0, dy * LEN, dz * H))
+        rest_up, rest_lo = restq[up][1] - restq[up][0], restq[lo][1] - restq[lo][0]
+        c = math.radians(tilt)
+        if leg[0] == "F":
+            pw = leg + "_pw"
+            rest_pw = restq[pw][1] - restq[pw][0]
+            wrist = restq[pw][1] + off - Matrix.Rotation(c, 3, "X") @ rest_pw
+            wrist.x = root.x
+            mid, end = two(root, wrist, rest_up.yz.length, rest_lo.yz.length)
+            a_ = wrap(ang(mid - root) - ang(rest_up))
+            k = wrap(ang(end - mid) - ang(rest_lo))
+            p[up], p[lo] = [(X, math.degrees(a_) - pitch)], [(X, math.degrees(wrap(k - a_)))]
+            p[pw] = [(X, math.degrees(wrap(c - k)))]
+        else:
+            sh = leg + "_sh"
+            rest_sh = restq[sh][1] - restq[sh][0]
+            off.z += 0.07 * LEN * max(0.0, math.sin(c))          # (up on its toes: they stay on the ground)
+            hock = restq[lo][1] + off - Matrix.Rotation(c, 3, "X") @ rest_lo
+            hock.x = root.x
+            mid, end = two(root, hock, rest_up.yz.length, rest_sh.yz.length)
+            a_ = wrap(ang(mid - root) - ang(rest_up))
+            k = wrap(ang(end - mid) - ang(rest_sh))
+            p[up], p[sh] = [(X, math.degrees(a_) - pitch)], [(X, math.degrees(wrap(k - a_)))]
+            p[lo] = [(X, math.degrees(wrap(c - k)))]
+    return p
+
+
+def wolf_bites(rig, tail):
+    """The wolves' two attacks, as keys: the spring (it sinks down over its planted paws, head low,
+    springs off its hind legs with the forepaws reaching and the jaws wide, bites as it lands and
+    wrenches from side to side, then hops back) and the slash (a snap from the side, low to high,
+    the head torn away with it)."""
+    far = float(OPT.get("lunge", 1.0))
+
+    def key_(f, y, z, hips, chest, neck, head, jaw, mouth, tails, feet, twist=0.0):
+        """neck, head: (X, Z) and (X, Z, Y) degrees; twist: the chest's turn."""
+        p = {"Hips": [(X, hips), (Z, -0.4 * twist)], "Chest": [(X, chest), (Z, twist)],
+             "Neck": [(X, neck[0]), (Z, neck[1])], "Head": [(X, head[0]), (Z, head[1]), (Y, head[2])],
+             "Jaw": [(X, jaw)], "_mouth": [(None, 1.0 if mouth else MOUTH_SHUT)]}
+        # (lunge=: a small wolf leaps farther for its length, to reach the hero)
+        loc = (0, min(y, y * far) * LEN, z * H)
+        feet = {n: (dy * far, dz, tilt) for n, (dy, dz, tilt) in feet.items()}
+        return (f, on_paws(rig, merge(p, tail(*tails)), loc, feet), loc)
+    paws = lambda fl, fr, hl, hr: {"FL": fl, "FR": fr, "HL": hl, "HR": hr}  # noqa: E731
+    flat = (0.0, 0.0, 0.0)
+    still = (0, {}, (0, 0, 0))
+    spring = [
+        still,
+        key_(4, 0.05, -0.08, 3, 5, (16, 0), (-16, 0, 0), 6, False, (2, 6), paws(flat, flat, flat, flat)),
+        key_(7, 0.10, -0.15, 2, 9, (24, 0), (-28, 0, 0), 14, True, (-4, -8), paws(flat, flat, flat, flat)),
+        # Off the hind legs, stretched out, the forepaws reaching.
+        key_(10, -0.13, -0.03, -13, -9, (14, 0), (-14, 0, 0), 44, True, (-6, 10),
+             paws((-0.26, 0.20, 42), (-0.18, 0.25, 55), (0.0, 0.0, 38), (0.0, 0.0, 30))),
+        key_(12, -0.36, 0.01, -9, -6, (14, 0), (-20, 0, 0), 52, True, (4, 14),
+             paws((-0.46, 0.09, 10), (-0.38, 0.13, 26), (-0.02, 0.03, 62), (-0.06, 0.05, 56))),
+        # The bite, landing on the forepaws; the hind legs come after.
+        key_(13, -0.43, -0.01, -6, -3, (12, 0), (-8, 0, 0), 1, True, (8, 10),
+             paws((-0.47, 0.0, 0), (-0.39, 0.0, 0), (-0.10, 0.08, 56), (-0.16, 0.09, 48))),
+        key_(16, -0.40, -0.06, -3, 1, (10, 17), (-6, 22, 20), 2, True, (-10, -16),
+             paws((-0.47, 0.0, 0), (-0.39, 0.0, 0), (-0.24, 0.0, 0), (-0.30, 0.0, 0)), twist=8),
+        key_(19, -0.35, -0.08, -2, 2, (10, -18), (-6, -24, -22), 2, True, (12, 18),
+             paws((-0.47, 0.0, 0), (-0.39, 0.0, 0), (-0.24, 0.0, 0), (-0.30, 0.0, 0)), twist=-9),
+        # Let go, and back in a hop.
+        key_(23, -0.19, -0.03, -5, -4, (4, -4), (-10, -4, 0), 18, True, (4, 8),
+             paws((-0.24, 0.09, 24), (-0.16, 0.12, 32), (-0.24, 0.0, 10), (-0.30, 0.0, 8))),
+        key_(27, -0.04, -0.06, 2, 3, (8, 0), (-8, 0, 0), 5, False, (2, 4),
+             paws((-0.02, 0.0, 0), flat, (-0.04, 0.04, 14), (-0.10, 0.06, 18))),
+        (31, {}, (0, 0, 0))]
+    slash = [
+        still,
+        key_(4, 0.04, -0.12, 2, 8, (24, 20), (-14, 14, 16), 12, True, (-8, -12), paws(flat, flat, flat, flat), twist=9),
+        key_(7, -0.05, -0.12, 1, 6, (26, 26), (-18, 16, 24), 46, True, (-12, -18),
+             paws(flat, (-0.16, 0.10, 30), flat, flat), twist=13),
+        key_(9, -0.24, -0.08, -3, 0, (24, 12), (-22, 6, 14), 50, True, (0, 0),
+             paws((-0.18, 0.09, 24), (-0.36, 0.0, 0), (0.0, 0.0, 34), (0.0, 0.0, 22)), twist=4),
+        key_(11, -0.35, -0.06, -4, -2, (12, -8), (-12, -8, -8), 1, True, (10, 16),
+             paws((-0.40, 0.0, 0), (-0.36, 0.0, 0), (-0.06, 0.05, 50), (-0.02, 0.0, 44)), twist=-6),
+        # Torn away, up and to the other side.
+        key_(14, -0.29, -0.07, -5, -5, (-4, -30), (-10, -20, -28), 3, True, (16, 24),
+             paws((-0.40, 0.0, 0), (-0.36, 0.0, 0), (-0.22, 0.0, 0), (-0.10, 0.05, 26)), twist=-13),
+        key_(18, -0.17, -0.06, 0, 1, (6, -12), (-10, -8, -8), 16, True, (6, 10),
+             paws((-0.22, 0.09, 24), (-0.36, 0.0, 6), (-0.22, 0.0, 6), (-0.16, 0.0, 0)), twist=-5),
+        key_(22, -0.04, -0.05, 1, 2, (6, 0), (-6, 0, 0), 5, False, (2, 4),
+             paws((-0.02, 0.0, 0), (-0.12, 0.07, 20), (-0.10, 0.05, 16), (-0.04, 0.0, 0))),
+        (26, {}, (0, 0, 0))]
+    return spring, slash
+
+
 def quad_clips(rig, has_tail, style, has_jaw=False):
     global LEG_LEN
     b = rig.data.bones
     LEG_LEN = (b["FL_up"].length + b["FL_lo"].length + b["HL_up"].length + b["HL_lo"].length) / 2
+    if OPT.get("paws") == "1":
+        LEG_LEN += b["FL_pw"].length / 2
     tail = (lambda a1, a2=None: {"Tail1": [(Z, a1)], "Tail2": [(Z, a2 if a2 is not None else a1)]}) if has_tail \
         else (lambda a1, a2=None: {})
     # Idle: breathing, a slow look around, the tail swaying.
@@ -1288,31 +1412,88 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
                 (12, snap, (0, -0.36 * L, 0)), (15, tug, (0, -0.33 * L, 0)), (20, back, (0, -0.08 * L, 0)),
                 (28, rest, (0, 0, 0))]
 
-    def swipe(s_):
-        """A forepaw swung sideways in a wide arc (s_ = 1 the left paw, -1 the right): the leg nearly
-        straight (folded, turning it hardly moved the paw), raised to shoulder height out to its
-        own side with the body rising on the other three legs and leaning away, then swept in
-        across the front of the chest in steps (an arc, not a jump), the chest turning with it
-        and the body lunging after it, a roar on the way; it follows through low and across."""
-        side, other = ("FL", "FR") if s_ > 0 else ("FR", "FL")
-        base = {"HL": -10, "HR": -10, other: 6}
+    def lunge_bite():
+        """The bear's bite, its whole weight thrown behind it: it crouches back on its haunches, the
+        head drawn in low, then springs, the hind legs driving it forward, both forepaws off the
+        ground and reaching, neck and head stretched out with the jaws wide; it lands on its
+        forepaws as they snap shut on the hero, worries what it holds twice from side to side and
+        drops back."""
+        def paws(d):
+            return {n + "_pw": [(X, d)] for n in ("FL", "FR") if n + "_pw" in rig.pose.bones}
+        crouch = merge({"Hips": [(X, 5)], "Chest": [(X, 5)], "Neck": [(X, -4)], "Head": [(X, -8)]},
+                       legs_pose({"HL": -34, "HR": -30, "FL": -24, "FR": -20}, {"HL": -58, "HR": -52, "FL": 14, "FR": 12}),
+                       jaw(14), tail(-6, -14))
+        spring = merge({"Hips": [(X, -9)], "Chest": [(X, -5)], "Neck": [(X, 8)], "Head": [(X, -16)]},
+                       legs_pose({"HL": 34, "HR": 26, "FL": -46, "FR": -36}, {"HL": -6, "HR": 0, "FL": 34, "FR": 30}),
+                       paws(24), jaw(48), tail(6, 14))
+        reach = merge({"Hips": [(X, 2)], "Chest": [(X, 3)], "Neck": [(X, 14)], "Head": [(X, -22)]},
+                      legs_pose({"HL": 46, "HR": 38, "FL": -26, "FR": -18}, {"HL": 4, "HR": 8, "FL": 6, "FR": 6}),
+                      jaw(58), tail(8, 18))
+        hold = merge({"Hips": [(X, 6)], "Chest": [(X, 4)], "Neck": [(X, 15)], "Head": [(X, 0)]},
+                     legs_pose({"HL": 40, "HR": 34, "FL": -14, "FR": -7}, {"HL": 8, "HR": 10, "FL": 10, "FR": 10}), tail(4, 8))
+        if has_jaw:
+            hold.update({"Jaw": [(X, 3)], "_mouth": [(None, 1.0)]})
+        tug = lambda k: merge(hold, {"Head": [(Z, 17 * k), (Y, 10 * k)], "Neck": [(Z, 10 * k)], "Chest": [(Z, 5 * k)]})  # noqa: E731
+        back = merge({"Hips": [(X, -3)], "Neck": [(X, -6)], "Head": [(X, -5)]},
+                     legs_pose({"HL": 6, "HR": 0, "FL": -4, "FR": 6}, {"FL": 14, "FR": 4, "HL": 6}), jaw(14), tail(3, 6))
+        return [(0, rest, (0, 0, 0)), (6, crouch, (0, 0.1 * L, 0)), (8, crouch, (0, 0.105 * L, 0)), (11, spring, (0, -0.16 * L, 0)),
+                (13, reach, (0, -0.33 * L, 0)), (14, hold, (0, -0.38 * L, 0)), (17, tug(1), (0, -0.36 * L, 0)),
+                (20, tug(-1), (0, -0.33 * L, 0)), (26, back, (0, -0.1 * L, 0)), (33, rest, (0, 0, 0))]
 
-        def paw(lift, out, bend, chest_turn, lean, loc):
-            p = merge({"Hips": [(X, -10)], "Chest": [(Z, chest_turn * s_), (Y, -lean * s_), (X, -6)],
-                       "Neck": [(Z, 0.6 * chest_turn * s_), (X, 6)], "Head": [(X, -8)]},
-                      legs_pose(dict(base, **{side: -lift}), {side: bend, other: 6, "HL": 12, "HR": 12}), jaw(30))
-            p[side + "_up"].append((Z, out * s_))
-            return (p, loc)
-        wind = paw(80, 70, 15, -10, 10, (0, 0.05 * L, 0))       # up and out to its side
-        sw1 = paw(78, 35, 12, 0, 6, (0, -0.04 * L, 0))          # sweeping in...
-        sw2 = paw(72, -5, 10, 10, 2, (0, -0.1 * L, 0))          # ...past the middle (the blow)...
-        sw3 = paw(60, -40, 12, 18, -2, (0, -0.14 * L, 0))       # ...across the chest
-        follow = paw(35, -55, 25, 16, -4, (0, -0.15 * L, 0))   # following through, low
-        recover = merge({"Chest": [(Z, 4 * s_)], "Neck": [(Z, 3 * s_)]},
-                        legs_pose({side: -10, other: 0}, {side: 15}), jaw(6))
-        return [(0, rest, (0, 0, 0)), (7, wind[0], wind[1]), (9, sw1[0], sw1[1]), (11, sw2[0], sw2[1]),
-                (13, sw3[0], sw3[1]), (16, follow[0], follow[1]), (21, recover, (0, -0.04 * L, 0)),
-                (27, rest, (0, 0, 0))]
+    def swipe(s_):
+        """The bear's paw (s_ = 1 the left, -1 the right): it shifts its weight to the other side,
+        lifts the foreleg up and out with the elbow bent, the paw turned so that its inner side
+        faces inward and the claws lead, then rises on its haunches and swings it round in a wide
+        arc, through where the hero stands (aimed: up to two metres before its middle, at chest
+        height) and on across to the other side, chest and shoulders turning with it."""
+        side, other = ("FL", "FR") if s_ > 0 else ("FR", "FL")
+        b_ = rig.data.bones[side + "_lo"]
+        along = tuple(-(b_.tail_local - b_.head_local).normalized())    # (up the forearm: + turns the left paw inward)
+
+        def wrist(flex, turn):
+            return {side + "_lo": [(along, 0.45 * turn * s_)], side + "_pw": [(X, flex), (along, 0.55 * turn * s_)]}
+
+        def body(rise, turn, lean, face):
+            return {"Hips": [(X, -rise)], "Chest": [(X, -0.5 * rise), (Z, turn * s_), (Y, -lean * s_)],
+                    "Neck": [(Z, -0.5 * turn * s_), (X, 0.45 * rise)], "Head": [(X, 0.7 * rise), (Z, face * s_)]}
+
+        def stand(rise, d):
+            # The hind legs stay under it and planted, the other foreleg reaches down.
+            # (lunging, the hind foot on the blow's side stays behind, the other takes a step)
+            back_ = math.degrees(math.asin(max(-0.3, min(0.6, d / rig.data.bones["HL_up"].head_local.z))))
+            behind, step = ("HL", "HR") if s_ > 0 else ("HR", "HL")
+            return legs_pose({behind: back_ + rise, step: 0.15 * back_ + rise - 0.3 * max(0.0, back_), other: 0.35 * back_ + rise},
+                             {behind: 4, step: -0.4 * max(0.0, back_), other: 6}, names=("HL", "HR", other))
+
+        def paw():
+            return rig.matrix_world @ rig.pose.bones[side + "_pw"].tail
+        knobs = [(side + "_up", X, -125, 0, 5), (side + "_up", Z, -75, 95, 5), (side + "_lo", X, 0, 80, 5)]
+
+        def at(d):
+            return (0, -d * L, 0)
+
+        def key_(f, bodyp, d, flex, turn, roar, target, label, bend):
+            base = merge(bodyp, stand(bodyp["Hips"][0][1] * -1, d * L), jaw(roar))
+            # (the elbow kept about so far bent: many poses put the paw in the same place)
+            c = lambda: 0.004 * abs(ang_(side) - bend)     # noqa: E731
+            p = aim(merge(base, {side + "_pw": [(X, flex)]}), knobs, paw, Vector((cx_ + target[0] * s_, target[1], target[2])),
+                    f"swipe {side} {label}", at(d), cost=c)
+            p[side + "_lo"] = p[side + "_lo"] + wrist(0, turn)[side + "_lo"]
+            p[side + "_pw"] = p[side + "_pw"] + [(along, 0.55 * turn * s_)]
+            return (f, p, at(d))
+
+        def ang_(n):
+            u, l_ = rig.pose.bones[n + "_up"], rig.pose.bones[n + "_lo"]
+            return math.degrees((u.tail - u.head).angle(l_.tail - l_.head))
+        lift = key_(5, body(6, -8, 6, 6), -0.03, 30, 30, 8, (0.42, -0.45, 0.62), "lift", 60)
+        wind = key_(9, body(20, -24, 9, 14), -0.02, 45, 80, 34, (0.72, -0.2, 1.4), "wind", 20)
+        hold = (10, merge(wind[1], {"Chest": [(Z, -3 * s_)]}), wind[2])
+        come = key_(12, body(23, -2, 6, 6), 0.32, 60, 90, 44, (0.62, -1.05, 1.42), "come", 12)
+        blow = key_(14, body(18, 26, 0, 6), 0.52, 60, 90, 44, (0.08, -1.55, 1.15), "blow", 8)
+        cross = key_(16, body(9, 36, -5, -2), 0.52, 50, 80, 30, (-0.45, -1.4, 0.75), "cross", 15)
+        low_ = key_(20, body(2, 20, -5, -6), 0.42, 25, 45, 14, (-0.3, -0.95, 0.3), "low", 30)
+        down = merge({"Chest": [(Z, 6 * s_)], "Neck": [(Z, 2 * s_)]}, stand(0, 0.05 * L), legs_pose({side: -14}, {side: 12}, names=(side,)), jaw(4))
+        return [(0, rest, (0, 0, 0)), lift, wind, hold, come, blow, cross, low_, (27, down, at(0.14)), (34, rest, (0, 0, 0))]
 
     def peck():
         """The gryphon's beak: the head drawn up and back on the neck, the forelegs braced, then
@@ -1502,9 +1683,9 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
 
     if style == "swipe":
         # The bear: a swipe with the left paw, one with the right, and a bite (CreatureAnim picks
-        # one of attack, attack2, attack3 each time).
+        # one of attack, attack2, attack3 each time; on the move only the bite, the legs running on).
         clip(rig, "attack2", swipe(-1))
-        clip(rig, "attack3", bite())
+        clip(rig, "attack3", lunge_bite())
         keys = swipe(1)
     elif style == "dragon":
         # A dragon, standing its ground: it bites down with its long neck, or rakes with a
@@ -1526,15 +1707,20 @@ def quad_clips(rig, has_tail, style, has_jaw=False):
                      legs_pose({"HL": 15, "HR": 15, "FL": -10, "FR": -12}, {"FL": 10}))
         keys = [(0, rest, (0, 0, 0)), (5, down, (0, 0.05 * L, 0)), (9, thrust, (0, -0.14 * L, 0)),
                 (12, toss, (0, -0.16 * L, 0)), (19, rest, (0, 0, 0))]
+    elif OPT.get("hock") == "1" and has_jaw:
+        keys, slash = wolf_bites(rig, tail)
+        clip(rig, "attack2", slash, ground=None)
     else:
         keys = bite()
-    clip(rig, "attack", keys)
+    clip(rig, "attack", keys, ground=None if OPT.get("hock") == "1" and has_jaw and style == "bite" else "feet")
     hit = merge({"Hips": [(Z, 4)], "Neck": [(X, -10), (Z, -8)], "Head": [(X, -12)]},
                 legs_pose({"FL": -6, "FR": -6, "HL": -4, "HR": -4}, {"HL": 15, "HR": 15}), tail(-12))
     clip(rig, "hit", [(0, rest, (0, 0, 0)), (3, hit, (0, 0.05 * L, 0)), (10, rest, (0, 0, 0))])
     for name, side in (("death", 1), ("death2", -1)):
         if "WingL1" in rig.pose.bones:
             dragon_death(rig, name, side, tail)
+        elif OPT.get("lie") == "side":
+            side_death(rig, name, side, tail)
         else:
             quad_death(rig, name, side, tail)
     return {"walk": walk, "run": run}
@@ -1563,17 +1749,8 @@ def quad_death(rig, name, s, tail):
                 p[n + "_lo"] = [(X, 150 * k)]
         return p
     buckle = merge({"Neck": [(X, 10)], "Head": [(X, 4)], "Hips": [(Y, 8 * s)]}, lying_legs(0.55), tail(0, 10))
-    if OPT.get("lie") == "side":
-        # Heavy, pillar-legged animals (the bear) slump over onto the side, legs loosely bent;
-        # the upper side's legs sink onto the lower ones.
-        lie_legs = lying_legs(0.4)
-        for n in ("FL", "FR", "HL", "HR"):
-            if n[1] != low:
-                lie_legs[n + "_up"].append((Y, -s * 30))
-        lie = merge({"Hips": [(Y, 70 * s)], "Chest": [(Y, 8 * s)]}, lie_legs, tail(-25 * s, -20 * s))
-    else:
-        lie_legs = lying_legs(1.0)
-        lie = merge({"Hips": [(Y, 26 * s)], "Chest": [(Y, 6 * s)]}, lie_legs, tail(-25 * s, -20 * s))
+    lie_legs = lying_legs(1.0)
+    lie = merge({"Hips": [(Y, 26 * s)], "Chest": [(Y, 6 * s)]}, lie_legs, tail(-25 * s, -20 * s))
     # Ground the body first (head at rest), then bend the neck until the head lies on that
     # ground (searching with the head included in the grounding let a long snout prop up the
     # whole body).
@@ -1594,6 +1771,93 @@ def quad_death(rig, name, s, tail):
     clip(rig, name, [(0, {}, (0, 0, 0)), (4, stagger, grounded(rig, stagger, (0, 0.04 * L, 0))),
                      (12, buckle, grounded(rig, buckle, (0, 0.03 * L, 0))),
                      (19, settle, grounded(rig, settle, loc)), (24, lie, loc), (40, lie, loc)], ground=None)
+
+
+def side_death(rig, name, s, tail):
+    """A heavy, pillar-legged animal's death (the bear): the head thrown up, the forelegs give way
+    and it goes down on its wrists, the hindquarters follow, then it rolls over onto its side
+    (s = +1 the left, +X, -1 the right), the legs flopping down after the body and the head last.
+    Every leg ends lying on the ground, laid there by a search (the lower ones flat, the upper
+    ones hanging down over them until the paw touches): held out stiffly, they stuck up in the air."""
+    L = LEN
+    Wn, names = SKIN
+    dom = np.array(names)[np.argmax(Wn, axis=1)]
+    sub = np.arange(NW)[:: max(1, NW // 6000)]
+    part = lambda *bs: sub[np.isin(dom[sub], bs)]       # noqa: E731
+    core = part("Hips", "Chest")
+    low = "L" if s > 0 else "R"
+
+    def on_ground(pose, loc, idx, sink=0.0):
+        """loc at the height where the lowest of these vertices is `sink` under the ground."""
+        loc = Vector(loc)
+        set_pose(rig, pose, loc)
+        loc.z -= float(lbs(rig, idx)[:, 2].min()) + sink
+        return loc
+
+    def lying(idx):
+        h = lbs(rig, idx)[:, 2]
+        return float(np.maximum(h, 0.0).mean() + 6.0 * max(0.0, -h.min() - 0.02 * H))
+
+    # Lying: rolled fully over (a little more at the shoulders), the back a little bent.
+    lie = {"Hips": [(Y, 84 * s)], "Chest": [(Y, 5 * s), (X, 5)]}
+    loc = on_ground(lie, (0, 0.02 * L, 0), core, 0.02 * H)
+    # The legs loosely bent, the upper ones a little behind the lower so they don't lie in them.
+    for n, swing, bend in (("F" + low, -34, 26), ("H" + low, -34, -40),
+                           ("F" + ("R" if low == "L" else "L"), -8, 40), ("H" + ("R" if low == "L" else "L"), -8, -26)):
+        lie = merge(lie, legs_pose({n: swing}, {n: bend}, names=(n,)))
+        if n + "_pw" in names:
+            lie[n + "_pw"] = [(X, 40)]                     # (the wrist limp)
+        idx = part(n + "_up", n + "_lo", n + "_pw")
+        for bone, lo, hi in ((n + "_up", -62, 20), (n + "_lo", -40, 25)):
+            ang = search(rig, lie, loc, bone, Y, *sorted((lo * s, hi * s)), lambda: lying(idx), 0.0, 2.0)
+            print(f"LIE {name} {bone} {ang:.0f}")
+            lie = merge(lie, {bone: [(Y, ang)]})
+    # Neck and head: bent sideways (down, now) until they lie on the ground, the nose a little in.
+    lie = merge(lie, {"Neck": [(X, 10)], "Head": [(X, 8)]}, tail(-10 * s, -10 * s))
+    for bone, idx in (("Neck", part("Neck")), ("Head", part("Head", "Jaw"))):
+        ang = search(rig, lie, loc, bone, Z, -45, 45, lambda: lying(idx), 0.0, 1.5)
+        print(f"LIE {name} {bone} {ang:.0f}")
+        lie = merge(lie, {bone: [(Z, ang)]})
+    jaw = (lambda d: {"Jaw": [(X, d)], "_mouth": [(None, 1.0 if d >= 10 else MOUTH_SHUT)]}) if "Jaw" in rig.pose.bones else (lambda d: {})
+
+    fore = ("FL", "FR")
+    hurt = merge({"Hips": [(X, -5)], "Chest": [(X, -4), (Y, -4 * s)], "Neck": [(X, -20), (Z, -12 * s)], "Head": [(X, -16)]},
+                 legs_pose({"FL": -8, "FR": 2, "HL": -6, "HR": 4}, {"HL": -8, "HR": -4}), jaw(34), tail(-10))
+    # Down in front, on the wrists.
+    kneel = merge({"Hips": [(X, 17), (Y, 5 * s)], "Chest": [(X, 3)], "Neck": [(X, -4), (Z, 6 * s)], "Head": [(X, 2)]},
+                  legs_pose({"F" + low: -64, "F" + ("R" if low == "L" else "L"): -54, "HL": -6, "HR": 2},
+                            {"FL": 128, "FR": 118, "HL": -16, "HR": -10}), jaw(20), tail(4))
+    # The hindquarters too, and already going over.
+    down = merge({"Hips": [(X, 3), (Y, 24 * s)], "Chest": [(X, 3), (Y, 4 * s)], "Neck": [(X, 6), (Z, 4 * s)], "Head": [(X, 6)]},
+                 legs_pose({"FL": -68, "FR": -68, "HL": -58, "HR": -58}, {"FL": 128, "FR": 128, "HL": -110, "HR": -110}), jaw(14))
+
+    def between(a, b, k):
+        return merge(scaled(a, 1.0 - k), scaled(b, k))
+    # Over onto the side: the legs lag behind the body, still in the air as it lands.
+    legs = [n for n in names if n[:2] in ("FL", "FR", "HL", "HR")]
+    over = between(down, lie, 0.62)
+    land = {k: v for k, v in lie.items() if k not in legs}
+    land = merge(land, {k: v for k, v in between(down, lie, 0.6).items() if k in legs}, jaw(8))
+    land["Neck"] = land["Neck"] + [(Z, -12 * s)]            # (the head comes down last)
+    land["Head"] = land["Head"] + [(Z, -8 * s)]
+    up_l = [n for n in legs if n[1] != low and n.endswith("_up")]
+    bounce = merge(lie, {"Hips": [(Y, -4 * s)]}, {n: [(Y, 9 * s)] for n in up_l}, jaw(5))
+    every = sub
+
+    def sunk(pose, loc, k):
+        """The height between standing on whatever is lowest (0) and lying on the trunk (1): the legs
+        give under it as it goes down (held up by them, it hung in the air as it rolled over)."""
+        a_, b_ = on_ground(pose, loc, every), on_ground(pose, loc, core, 0.02 * H)
+        return a_.lerp(b_, k)
+    keys = [(0, {}, (0, 0, 0)), (5, hurt, on_ground(hurt, (0, 0.05 * L, 0), every)),
+            (12, kneel, on_ground(kneel, (0, 0.0, 0), every)),
+            (18, down, sunk(down, (0.02 * L * s, 0.0, 0), 0.45)),
+            (22, over, sunk(over, (0.06 * L * s, 0.01 * L, 0), 0.9))]
+    x = 0.09 * L * s                                       # (it falls to that side)
+    rest = Vector((x, loc.y, loc.z))
+    keys += [(26, land, on_ground(land, rest, core, 0.03 * H)), (30, bounce, rest + Vector((0, 0, 0.012 * H))),
+             (34, merge(lie, jaw(3)), rest), (44, merge(lie, jaw(3)), rest)]
+    clip(rig, name, keys, ground=None)
 
 
 def masked_min_z(mask):
@@ -2528,7 +2792,7 @@ if OPT.get("preview"):
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(cam)
     sc.camera = cam
-    cam.data.type, cam.data.ortho_scale = "ORTHO", max(LEN, H, WID) * 1.5
+    cam.data.type, cam.data.ortho_scale = "ORTHO", max(LEN, H, WID) * float(OPT.get("zoom", 1.5))
     view = {"side": (1, -0.25, 0.35), "front": (0.25, -1, 0.3), "top": (0.3, -0.3, 1),
             "quarter": (-0.8, -1, 0.35), "quarter_l": (0.8, -1, 0.35), "under": (-0.9, -0.5, -0.45), "back": (-0.3, 1, 0.3)}[OPT.get("view", "side")]
     target = Vector((float(np.median(CO[:, 0])), float(np.median(CO[:, 1])), H * 0.35))
@@ -2551,7 +2815,7 @@ if OPT.get("preview"):
             continue
         rig.animation_data.action = act
         lo_f, hi_f = (int(x) for x in act.frame_range)
-        for i, f in enumerate(np.linspace(lo_f, hi_f, 6).round().astype(int)):
+        for i, f in enumerate(np.linspace(lo_f, hi_f, int(OPT.get("shots", 6))).round().astype(int)):
             sc.frame_set(int(f))
             sc.render.filepath = str(out / f"{act.name}_{i}.png")
             bpy.ops.render.render(write_still=True)

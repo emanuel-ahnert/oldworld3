@@ -5,7 +5,7 @@ extends MultiMeshInstance3D
 ## print per step, left and right, pressed into the ground's slope; each stays a while, then
 ## fades. Not in water, not in a dungeon, not on what stands on the ground (a bridge, a floor).
 ## A pool of MAX quads in one MultiMesh, the oldest reused; each a shade of the ground it is in
-## (bluish in snow, brown in sand), lit like the ground, its texture only the shape (alpha).
+## (bluish in snow, brown in sand, dark grey on a snowy land's roads, beaches and rock), lit like the ground, its texture only the shape (alpha).
 
 const MAX := 80
 const STRIDE := 0.72             ## m between prints (left, right, left...)
@@ -118,7 +118,7 @@ func step(feet: Vector3, on_floor: bool, wading: bool) -> void:
 	multimesh.set_instance_color(i, shade)
 	_born[i] = now
 	if OS.get_cmdline_user_args().has("--prints-log"):
-		print("PRINT %d at %s, ground %.2f, feet %.2f" % [i, at, gy, feet.y])      # test
+		print("PRINT %d at %s, ground %.2f, feet %.2f, shade %s" % [i, at, gy, feet.y, shade])      # test
 
 
 func _fade(now: float) -> void:
@@ -135,6 +135,7 @@ func _fade(now: float) -> void:
 ## North, a snow cap high on a mountain) or sand (Desert, Ancient Desert).
 const SNOW_SHADE := Color(0.25, 0.32, 0.5, 1.0)
 const SAND_SHADE := Color(0.27, 0.18, 0.1, 1.0)
+const BARE_SHADE := Color(0.15, 0.15, 0.15, 1.0)
 
 func _ground_shade(feet: Vector3) -> Color:
 	if World.dungeon or World.zones == null:
@@ -143,9 +144,17 @@ func _ground_shade(feet: Vector3) -> Color:
 	if z == null:
 		return Color(0, 0, 0, 0)
 	if z.type == "north":
-		return SNOW_SHADE
+		return BARE_SHADE if _bare(z, feet) else SNOW_SHADE
 	if z.type in ["desert", "ancient"]:
 		return SAND_SHADE
 	if feet.y > float(z.info.get("snow_line", 1000.0)) + 6.0:
 		return SNOW_SHADE
 	return Color(0, 0, 0, 0)
+
+
+## No snow in a snowy land: its roads and plazas, the shores' sand, steep rock (as
+## shaders/terrain draws them, from the same weights).
+func _bare(z: Zone, feet: Vector3) -> bool:
+	var t := z.terrain
+	var k := t._sample(feet.x - z.position.x, feet.z - z.position.z)
+	return t.dirt[k] > 0.4 or t.shore[k] > 0.3 or World.ground_normal(feet.x, feet.z).y < 0.77

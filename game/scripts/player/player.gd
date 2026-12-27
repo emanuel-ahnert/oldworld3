@@ -167,14 +167,19 @@ const ABILITIES_PRIEST := [
 
 ## Paladin: holy melee with mana, a stun, defense and heals.
 const ABILITIES_PALADIN := [
-	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 20, "cd": 0.0, "power": 50.0, "element": "Holy"},
+	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 15, "cd": 0.0, "power": 50.0, "element": "Holy"},
 	{"id": "holy_seal", "name": "Holy Seal", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "self": true, "seal": true},
 	{"id": "seal_of_wisdom", "name": "Seal of Wisdom", "key": 7, "level": 2, "mana": 0, "cd": 0.0, "self": true, "seal": true},
-	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 3, "level": 2, "mana": 25, "cd": 20.0, "power": 30.0, "element": "Holy"},
-	{"id": "holy_light", "name": "Holy Light", "key": 8, "level": 3, "mana": 30, "cd": 0.0, "cast": 2.0, "heal": 0.25, "self": true},
+	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 3, "level": 2, "mana": 10, "cd": 25.0, "power": 30.0, "element": "Holy", "range": 10.0},
+	{"id": "flash_of_light", "name": "Flash of Light", "key": 8, "level": 3, "mana": 10, "cd": 0.0, "cast": 1.5, "heal": 0.15, "self": true},
+	{"id": "holy_shield", "name": "Holy Shield", "key": 11, "level": 3, "mana": 10, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "shield": true},
 	{"id": "devotion", "name": "Devotion Aura", "key": 4, "level": 4, "mana": 0, "cd": 0.0, "self": true, "aura": true},
 	{"id": "retribution_aura", "name": "Retribution Aura", "key": 9, "level": 5, "mana": 0, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "aura": true},
-	{"id": "healing_light", "name": "Healing Light", "key": 5, "level": 6, "mana": 35, "cd": 0.0, "cast": 2.0, "heal": 0.3, "self": true},
+	{"id": "vigor_aura", "name": "Vigor Aura", "key": 10, "level": 6, "mana": 0, "cd": 0.0, "self": true, "aura": true},
+	{"id": "holy_light", "name": "Holy Light", "key": 5, "level": 6, "mana": 30, "cd": 0.0, "cast": 2.5, "heal": 0.3, "self": true},
+	{"id": "exorcism", "name": "Exorcism", "key": 12, "level": 7, "mana": 40, "cd": 0.0, "cast": 2.0, "power": 40.0, "element": "Holy", "range": 20.0},
+	{"id": "absolution", "name": "Absolution", "key": 13, "level": 10, "mana": 20, "cd": 15.0, "cast": 0.0, "power": 50.0, "element": "Holy", "range": 10.0},
+	{"id": "consecration", "name": "Consecration", "key": 14, "level": 12, "mana": 50, "cd": 15.0, "cast": 0.0, "power": 10.0, "element": "Holy", "self": true},
 	{"id": "divine_shield", "name": "Divine Shield", "key": 6, "level": 8, "mana": 30, "cd": 120.0, "self": true},
 ]
 
@@ -263,7 +268,7 @@ const CLASSES := {
 	"priest": {"name": "Priest", "desc": "Spiritual leader of the people, uses methods of darkness and light to achieve his goals.", "base": {"hp": 380.0, "attack": 4.0, "defense": 8.0, "magic": 13.0, "resistance": 13.0, "mana": 300.0},
 		"outfit": "res://assets/characters/priest/priest", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/mace.glb", "swing": 2.4, "affinities": ["Holy"]},
-	"paladin": {"name": "Paladin", "desc": "Holy knight with healing abilities.", "base": {"hp": 460.0, "attack": 11.0, "defense": 15.0, "magic": 8.0, "resistance": 11.0, "mana": 300.0},
+	"paladin": {"name": "Paladin", "desc": "Holy knight in heavy armour who strikes with the power of the Light, heals his wounds and protects himself with seals and auras.", "base": {"hp": 460.0, "attack": 11.0, "defense": 15.0, "magic": 8.0, "resistance": 11.0, "mana": 300.0},
 		"outfit": "res://assets/characters/paladin/paladin", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/mace.glb", "shield": "res://assets/weapons/shield.glb", "swing": 2.4,
 		"affinities": ["Physical", "Holy"]},
@@ -418,6 +423,8 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(FLOOR_SLOPE)
 	floor_snap_length = 0.4
 
+	if cls == "paladin":
+		Consecration.prepare()
 	var c: Dictionary = CLASSES[cls]
 	stats = Combatant.new()
 	stats.name = "Stats"
@@ -631,8 +638,12 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 		"mail":
 			d["gear/mail_head"] = _mail_of(head)[0]
 		"plate":
-			# One of four helmets (Items.PLATE_HELMS), by its style, older ones by name.
+			# One of the helmets (Items.PLATE_HELMS), by its style, older ones by name.
 			d["gear/" + String(Items.PLATE_HELMS[Items.plate_helm(head)][2])] = _plate_of(head)
+			if d.has("gear/plate_head_winged"):
+				d["gear/plate_wings"] = PLATE_WINGS
+				if not head.has("dye"):
+					d["gear/plate_head_winged"] = _patterned(head, WINGED_STEEL, PLATE_GILT)
 	# The class's hairstyle and beard (HAIRSTYLES, HEADS), made for the MakeHuman head.
 	var hd: Array = HEADS.get(class_id, [])
 	var style := String(HAIRSTYLES.get(class_id, "neat"))
@@ -669,6 +680,8 @@ static func _own_gear(d: Dictionary, item: Dictionary, leather: Array) -> void:
 ## gilt on plate.
 const LEATHER_SECOND := Color(0.66, 0.52, 0.26)
 const MAIL_SECOND := Color(0.6, 0.46, 0.22)
+const WINGED_STEEL := Color(0.33, 0.315, 0.3)           ## ... its skull without a finish: dark steel
+const PLATE_WINGS := Color(0.47, 0.38, 0.28)           ## the winged helmet's wings and rims: bronze
 const PLATE_GILT := Color(0.85, 0.66, 0.28)
 
 
@@ -1254,6 +1267,14 @@ func slot_new_abilities(known: Variant) -> void:
 	loadout_changed.emit()
 
 
+## The paladin's heals were renamed: Holy Light is Flash of Light now, Healing Light is Holy Light.
+## A save from before that (`known`, its ability ids, has no Flash of Light): `ids` under the new names.
+static func renamed_heals(ids: Array, known: Variant) -> Array:
+	if known is Array and "flash_of_light" in known:
+		return ids
+	return ids.map(func(id): return {"holy_light": "flash_of_light", "healing_light": "holy_light"}.get(id, id))
+
+
 func ability_ids() -> Array:
 	return abilities().map(func(a): return a.id)
 
@@ -1405,6 +1426,13 @@ func ability_by_key(key: int) -> Dictionary:
 	return slot_ability(key - 1)
 
 
+const ABSOLUTION_BELOW := 0.2           ## Absolution: the share of its health the target must be under
+## What it leaves on a target that lives: for ABSOLUTION_TIME s it deals less, strikes slower and
+## takes more damage (a debuff named after the ability: its icon and tooltip).
+const ABSOLUTION_TIME := 20.0
+const ABSOLUTION_MARK := {"damage": 0.8, "attack_speed": 0.8, "dmg_taken": 1.2}
+
+
 ## Why an ability can't be used right now ("" = it can).
 func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	if a.is_empty():
@@ -1451,6 +1479,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	var pet_why := _pet_problem(a)
 	if pet_why != "":
 		return pet_why
+	if a.id == "holy_shield" and not holds_shield():
+		return "Needs a shield"
 	match a.id:
 		"battle_horn", "thunder_clap", "frost_ring", "mana_shield", "blink", "whirlwind", "blastwave":
 			return ""
@@ -1466,6 +1496,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return ""
 	if target == null or target.stats.dead:
 		return "No target"
+	if a.id == "absolution" and target.stats.hp >= target.stats.max_hp * ABSOLUTION_BELOW:
+		return "Only below %d%% health" % roundi(ABSOLUTION_BELOW * 100.0)
 	if a.id == "mind_control" and not target.can_mind_control():
 		return "Already yours" if target.controller == self else "Too strong to control"     # (champions and bosses)
 	if a.id == "dark_command":
@@ -1516,8 +1548,11 @@ func gcd_of(a: Dictionary) -> float:
 	return MARKSMAN_GCD if a.get("id", "") in SHOTS and has_passive("Master Marksman") else GCD
 
 
-## An ability's cast time now (0: instant): shorter with more cast speed (Bloodlust).
+## An ability's cast time now (0: instant): shorter with more cast speed (Bloodlust); Exorcism
+## none with Envoy of Light (paladin, level 12).
 func cast_time(a: Dictionary) -> float:
+	if a.get("id", "") == "exorcism" and has_passive("Envoy of Light"):
+		return 0.0
 	return float(a.get("cast", 0.0)) / stats.buff_mult("cast_speed")
 
 
@@ -1686,7 +1721,7 @@ func use_ability(key: int) -> void:
 		elif a.id == "first_aid":
 			casting.next = t + float(a.tick)  # (ticks at 1, 2 and 3 s, the last as it ends)
 		return
-	if float(a.get("cast", 0.0)) > 0.0:
+	if cast_time(a) > 0.0:
 		# Cast time: the spell goes off at the end, if the hero didn't move (see _cast_process).
 		casting = {"a": a, "start": t, "end": t + cast_time(a), "target": target}
 		gcd_until = t + gcd_of(a)
@@ -1695,7 +1730,7 @@ func use_ability(key: int) -> void:
 	_spend_and_cooldown(a, t)
 	var at := target
 	_execute(a)
-	if cls in CASTERS and a.has("element") and not a.get("self", false) and at and float(a.get("range", 0.0)) > 0.0:
+	if _procs_cast(a) and a.has("element") and not a.get("self", false) and at and float(a.get("range", 0.0)) > 0.0:
 		_cast_enchant(at)                    # an instant spell at a target (Ignite...)
 	_opener = false                      # an ability without a hit doesn't keep it for later
 
@@ -1769,7 +1804,7 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 					cooldowns[id] = t + _shock_len
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
-	if not a.id in OFF_GCD and float(a.get("cast", 0.0)) <= 0.0:
+	if not a.id in OFF_GCD and cast_time(a) <= 0.0:
 		if t + gcd_of(a) > gcd_until:
 			gcd_until = t + gcd_of(a)
 			gcd_len = gcd_of(a)
@@ -1886,7 +1921,7 @@ func _execute(a: Dictionary) -> void:
 			target.stats.slow(HAMSTRING_TIME, 1.0 - HAMSTRING_SLOW, "Hamstring")
 			Audio.sfx("hamstring", -3.0)
 			target.engage()
-		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "shadow_bolt", "storm_bolt", "thorn_lash", "moonbeam":
+		"fire_bolt", "fireball", "ice_bolt", "smite", "hex_bolt", "shadow_bolt", "storm_bolt", "thorn_lash", "moonbeam", "exorcism", "absolution":
 			_bolt(a)
 			if a.id == "storm_bolt":
 				_overload(target, OVERLOAD_CAST)
@@ -2039,9 +2074,9 @@ func _execute(a: Dictionary) -> void:
 			target.engage()
 		"bear_form":
 			_set_bear(not bear)
-		"mend", "healing_light", "holy_light":
+		"mend", "flash_of_light", "holy_light":
 			model.anim.play_shot("release")
-			# Mend heals a set amount (its heal_power, grown with Magic); Holy Light and Healing Light a share of max health.
+			# Mend heals a set amount (its heal_power, grown with Magic); Flash of Light and Holy Light a share of max health.
 			var healed := stats.scaled(float(a.heal_power)) if a.has("heal_power") else roundi(stats.max_hp * float(a.heal))
 			stats.heal(healed)
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % healed, Color(0.4, 1, 0.4), 44, self)
@@ -2145,20 +2180,44 @@ func _execute(a: Dictionary) -> void:
 		"righteous_strike":
 			_melee_hit(float(a.power), "strike", 1.0, false, 0.0, "Holy")
 		"judgment_hammer":
-			_melee_hit(float(a.power), "attack2", 1.0, false, 0.0, "Holy", _stun.bind(2.5, "Judgment Hammer"))
+			var stun := _stun.bind(6.0, "Judgment Hammer")
+			if _target_distance() <= _melee_reach(target):
+				_melee_hit(float(a.power), "attack2", 1.0, false, 0.0, "Holy", stun)
+			else:
+				# Out of the mace's reach (up to 10 m): a hammer of light thrown, the same blow where it lands.
+				var foe := target
+				model.anim.play_shot("release")
+				Audio.sfx("magic", -5.0, 0.9)
+				stats.mark_combat()
+				foe.engage()
+				Projectile.hammer(global_position + Vector3(0, 1.5, 0) - global_transform.basis.z * 0.6, foe, func():
+					if not foe.stats.dead and not stats.dead and not _smoke_miss(foe):
+						_melee_land(foe, float(a.power), "attack2", 1.0, false, 0.0, "Holy", stun, 1.0, true))
 		"holy_seal":
 			_raise_seal("holy_seal")
-			Audio.sfx("stat_up")
+			model.anim.play_shot("vow")
+			SpellFx.SealCast.start(self, "holy_seal")
+			Audio.sfx("seal_holy", -3.0)
 		"seal_of_wisdom":
 			_raise_seal("seal_of_wisdom")
-			model.anim.play_shot("release")
-			Audio.sfx("stat_up", 0.0, 1.2)
-		"devotion", "retribution_aura":
+			model.anim.play_shot("vow")
+			SpellFx.SealCast.start(self, "seal_of_wisdom")
+			Audio.sfx("seal_wisdom", -3.0)
+		"devotion", "retribution_aura", "vigor_aura":
 			aura = a.id
 			_keep_aura()
 			model.anim.play_shot("release")
 			Audio.sfx("stat_up")
 			Audio.sfx("stat_up")
+		"consecration":
+			model.anim.play_shot("seal")
+			Consecration.cast(self, float(a.power))
+			Audio.sfx("consecration", -2.0)
+		"holy_shield":
+			stats.add_buff("holy_shield", HOLY_SHIELD_TIME, {})
+			model.anim.play_shot("release")
+			SpellFx.ShieldGlow.keep(self, stats)
+			Audio.sfx("holy_shield", -4.0)
 		"divine_shield":
 			stats.immune_until = Combatant.now() + 6.0
 			Audio.sfx("heal")
@@ -2387,6 +2446,30 @@ func _bolt(a: Dictionary) -> void:
 		# Smite: no missile, it strikes at once: golden rays burst out of the target.
 		SpellFx.light_rays(e.aim_point(), e.foot_size())
 		_spell_hit(e, float(a.power), a.element)
+		e.engage()
+		return
+	if a.id == "absolution":
+		# Absolution (paladin, level 10): only on a target below ABSOLUTION_BELOW of its health: a flare in
+		# his hand, golden light closes round the target for a second.
+		SpellFx.hand_flare(model)
+		SpellFx.Engulf.on(e)
+		Audio.sfx("holy_shield", -6.0, 1.15)
+		Audio.sfx("holy_hit", -3.0, 0.8)
+		var abs_hp := e.stats.hp
+		_spell_hit(e, float(a.power), a.element)
+		_crusade(abs_hp - e.stats.hp)
+		if not e.stats.dead:
+			e.stats.add_buff("absolution", ABSOLUTION_TIME, ABSOLUTION_MARK)
+		e.engage()
+		return
+	if a.id == "exorcism":
+		# Exorcism (paladin, level 7): a golden column comes down on the target and bursts out of it.
+		SpellFx.beam(e.global_position, "Holy", Color(1.0, 0.8, 0.35))
+		SpellFx.light_rays(e.aim_point(), e.foot_size())
+		Audio.sfx("holy_hit", -4.0)
+		var hp0 := e.stats.hp
+		_spell_hit(e, float(a.power), a.element)
+		_crusade(hp0 - e.stats.hp)
 		e.engage()
 		return
 	if a.id == "moonbeam":
@@ -2622,7 +2705,7 @@ func _cast_process(t: float, moving: bool) -> void:
 		if needs_target:
 			target = e
 		_execute(a)
-		if needs_target and a.has("element") and cls in CASTERS:
+		if needs_target and a.has("element") and _procs_cast(a):
 			_cast_enchant(e)
 		if needs_target and target == e:
 			target = now_target
@@ -2992,7 +3075,7 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 	var auto := stats.auto_hit                  # an auto-attack swing (white numbers) or an ability
 	var fury := _fury_blow                      # Windfury's own extra attack
 	var swung := Combatant.now()
-	get_tree().create_timer(CharAnimator.impact(anim), false).timeout.connect(func():
+	get_tree().create_timer(_bear_anim.impact("attack") if bear and _bear_anim else CharAnimator.impact(anim), false).timeout.connect(func():
 		# (A white swing begun before a Gouge or Sap on its target is held back: it broke the
 		# Gouge the moment it landed.)
 		if is_instance_valid(e) and not e.stats.dead and not stats.dead and not (auto and e.cc_at >= swung):
@@ -3040,9 +3123,9 @@ func _melee_reach(e: Enemy) -> float:
 	return r
 
 
-func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bool, extra_crit: float, element: String, on_hit: Callable, crit_dmg := 1.0) -> void:
+func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bool, extra_crit: float, element: String, on_hit: Callable, crit_dmg := 1.0, thrown := false) -> void:
 	var to_me := global_position - e.global_position
-	if to_me.length() > _melee_reach(e) + 1.5:
+	if not thrown and to_me.length() > _melee_reach(e) + 1.5:
 		Audio.sfx("miss", -4.0)              # it got away during the swing
 		return
 	stats.mark_combat()
@@ -3079,20 +3162,29 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		var hs := stats.roll_damage_elem(e.stats, 20.0, "Holy")
 		var was_auto := stats.auto_hit
 		stats.auto_hit = false                # (its own number is yellow, with a white swing too)
+		var hs_hp := e.stats.hp
 		e.stats.take_damage(hs.amount, hs.crit, stats)
+		_crusade(hs_hp - e.stats.hp)
 		if OS.get_cmdline_user_args().has("--dmg-log"):
 			print("SEAL holy hit %d white %s, on a swing %s" % [hs.amount, e.stats.last_hit_auto, was_auto])      # test
 		stats.auto_hit = was_auto
 		dealt += int(hs.amount)
+		SpellFx.holy_glint(e.aim_point(), global_position, e.foot_size())
+		Audio.sfx("holy_hit", -11.0, randf_range(0.94, 1.07))
 	if stats.has_buff("retribution_aura"):
 		_retribution_hit(e, dealt)
 	if stats.has_buff("seal_of_wisdom"):
-		_wisdom_mana(WISDOM_HIT, "hit")
+		_wisdom_mana(WISDOM_HIT_ENVOY if has_passive("Envoy of Light") else WISDOM_HIT, "hit")
+	var hp0 := e.stats.hp
 	e.stats.take_damage(r.amount, r.crit, stats)
+	if element == "Holy":
+		_crusade(hp0 - e.stats.hp)
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
 	_sudden_death(e)
 	_blade_flurry(e, power, extra)
 	_enchant_hit(e, "off" if anim == "offhand" else "main")      # that hand's weapon's enchantment
+	if stats.has_buff("holy_seal"):
+		_cast_enchant(e, MELEE_PROC)      # the seal's Holy hit sets off a caster enchantment, as often as a blow a melee one
 	if power >= 40.0:
 		Audio.sfx("slash", -6.0)          # strong blows: the blade's swish over the impact
 	# Rage: 8 a hit, 16 a crit (32 with Rampage); none from the big rage-spending blows.
@@ -3107,6 +3199,10 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(_windfury.bind(anim == "offhand"))
 	if cls == "shaman":
 		_storm_passives(anim == "offhand")
+	if stats.auto_hit and has_passive("Judgment of Justice") and randf() < JUSTICE_CHANCE:
+		_hammer_ready("swing")
+	if element == "Holy" and anim == "strike" and has_passive("Commanding Presence") and randf() < PRESENCE_CHANCE:
+		_presence_strike(e, EXTRA_DELAY, "hit")            # (only Righteous Strike is a Holy "strike")
 
 
 ## The shaman's passives on every melee hit that lands. Lord of Thunder (12): THUNDER_ORB makes a
@@ -3153,13 +3249,85 @@ func _fighting(o: Enemy) -> bool:
 
 
 ## A random enemy fighting now (_fighting) within `reach` m of `at`, him by default (0: in melee
-## reach), and in sight from there.
-func _random_foe(reach: float, at := global_position) -> Enemy:
+## reach), and in sight from there; not `but`.
+func _random_foe(reach: float, at := global_position, but: Enemy = null) -> Enemy:
 	var near: Array[Enemy] = []
 	for o in World.enemies:
-		if _fighting(o) and o.global_position.distance_to(at) <= (reach if reach > 0.0 else _melee_reach(o)) and in_sight(at, o):
+		if o != but and _fighting(o) and o.global_position.distance_to(at) <= (reach if reach > 0.0 else _melee_reach(o)) and in_sight(at, o):
 			near.append(o)
 	return near.pick_random() if not near.is_empty() else null
+
+
+## Righteous Crusade (paladin, level 10): CRUSADE_HEAL of the health his Holy damage takes (his
+## strikes, Holy Seal, Holy Shield, Retribution Aura) heals him. The parts of one blow heal together,
+## and what is left under a whole point is kept for the next (a seal's hit of 8 gives 0.8).
+const CRUSADE_HEAL := 0.1
+var _crusade_due := 0.0
+
+
+## A second on his Consecration for the enemy `e`.
+func consecrated(e: Enemy, power: float) -> void:
+	var hp0 := e.stats.hp
+	_spell_hit(e, power, "Holy", false, 1.0, false)
+	_crusade(hp0 - e.stats.hp)
+	e.engage()
+
+
+func _crusade(taken: int) -> void:
+	if taken <= 0 or not has_passive("Righteous Crusade"):
+		return
+	_crusade_due += taken * CRUSADE_HEAL
+	_crusade_pay.call_deferred()
+
+
+func _crusade_pay() -> void:
+	var n := int(_crusade_due + 0.001)
+	if n < 1:
+		return
+	_crusade_due = maxf(0.0, _crusade_due - n)
+	if stats.dead or stats.hp >= stats.max_hp:
+		return
+	stats.heal(n)
+	World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % n, Color(1.0, 0.86, 0.45), 26, self)
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("PRESENCE crusade heals %d, %.1f left over" % [n, _crusade_due])      # test
+
+
+## Judgment of Justice (paladin, level 8): every kill, and JUSTICE_CHANCE of the auto-attacks that
+## hit, make Judgment Hammer ready again.
+const JUSTICE_CHANCE := 0.1
+
+
+func _hammer_ready(why: String) -> void:
+	if float(cooldowns.get("judgment_hammer", 0.0)) <= Combatant.now():
+		return
+	cooldowns.erase("judgment_hammer")
+	World.float_text(global_position + Vector3(0, 2.6, 0), "Judgment Hammer ready", Color(1.0, 0.85, 0.45), 32, self)
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("PRESENCE hammer ready again (%s)" % why)      # test
+
+
+## Commanding Presence (paladin, level 6): a Righteous Strike that hits brings another, free, at a
+## random other enemy within PRESENCE_REACH, PRESENCE_CHANCE of the time; every kill brings one for
+## sure, the kills by these too. A free one (its own swing, "attack3") doesn't roll for more.
+const PRESENCE_CHANCE := 0.5
+const PRESENCE_REACH := 4.0
+
+
+func _presence_strike(from: Enemy, delay: float, why: String) -> void:
+	get_tree().create_timer(delay, false).timeout.connect(func():
+		if stats.dead or stats.stunned() or not casting.is_empty():
+			return
+		var foe := _random_foe(PRESENCE_REACH, global_position, from if is_instance_valid(from) else null)
+		if foe == null:
+			return
+		var aimed := target
+		target = foe
+		_melee_hit(float(ability_by_id("righteous_strike").power), "attack3", 1.0, false, 0.0, "Holy", func(e: Enemy):
+			SpellFx.light_rays(e.aim_point(), 0.6 * e.foot_size()))
+		target = aimed
+		if OS.get_cmdline_user_args().has("--dmg-log"):
+			print("PRESENCE strike (%s) at foe %d" % [why, World.enemies.find(foe)]))      # test
 
 
 ## Lord of Thunder's orb every THUNDER_TICK s, in a fight or not. With all of them up the wait
@@ -3322,7 +3490,8 @@ func _raise_shield(id: String, gives: Dictionary) -> void:
 const SEAL_TIME := 30.0
 const WISDOM_REGEN := 0.05
 const WISDOM_TICK := 2.0
-const WISDOM_HIT := 0.03
+const WISDOM_HIT := 0.06
+const WISDOM_HIT_ENVOY := 0.08          ## (with Envoy of Light)
 var _wisdom_tick_at := 0.0
 
 
@@ -3335,6 +3504,38 @@ func _raise_seal(id: String) -> void:
 	if id == "seal_of_wisdom" and not stats.has_buff(id):
 		_wisdom_tick_at = Combatant.now() + WISDOM_TICK      # (put on again, the beat goes on)
 	stats.add_buff(id, SEAL_TIME, {})
+	SpellFx.SealGlow.keep(self, stats)
+
+
+## Holy Shield (paladin, level 3): for HOLY_SHIELD_TIME s, with a shield on his arm, HOLY_BLOCK of
+## every melee blow's damage is blocked, and the attacker takes a Holy hit of its "power".
+const HOLY_SHIELD_TIME := 20.0
+const HOLY_BLOCK := 0.2
+
+
+func holds_shield() -> bool:
+	return String(equipped.get("off", {}).get("kind", "")) == "shield"
+
+
+## A melee blow of `amount` coming in (Enemy._hit_player): what gets past Holy Shield.
+func holy_block(amount: int, e: Enemy) -> int:
+	if amount <= 0 or not stats.has_buff("holy_shield") or not holds_shield() or Combatant.now() < stats.immune_until:
+		return amount
+	var blocked := roundi(amount * HOLY_BLOCK)
+	World.float_text(global_position + Vector3(0, 2.3, 0), "Blocked %d" % blocked, Color(1.0, 0.88, 0.5), 28, self)
+	var glow := get_node_or_null("ShieldGlowFx") as SpellFx.ShieldGlow
+	if glow:
+		glow.flash()
+	Audio.sfx("holy_hit", -9.0, 0.8)
+	if not e.stats.dead:
+		SpellFx.holy_glint(e.aim_point(), global_position, e.foot_size())
+		var back := int(stats.roll_spell(e.stats, float(ability_by_id("holy_shield").power), "Holy").amount)
+		var hp0 := e.stats.hp
+		e.stats.reflect(back, stats)
+		_crusade(hp0 - e.stats.hp)
+		if OS.get_cmdline_user_args().has("--dmg-log"):
+			print("SEAL shield: blow of %d, %d blocked, %d thrown back" % [amount, blocked, back])      # test
+	return amount - blocked
 
 
 ## The paladin's auras: the one he last chose ("" none yet), on for good: through death (its buff
@@ -3342,7 +3543,9 @@ func _raise_seal(id: String) -> void:
 ## (a new aura needs only that mark, its AURAS entry and its place in the ability match).
 ## Devotion Aura: 15% less damage taken. Retribution Aura: RETRIBUTION of the damage his blows
 ## deal once more as Holy damage, and a direct hit taken strikes the attacker (its "power").
-const AURAS := {"devotion": {"dmg_taken": 0.85}, "retribution_aura": {}}
+## Vigor Aura: 30% faster (on top of Pursuit of Justice), sprinting at VIGOR_STAMINA of the stamina.
+const AURAS := {"devotion": {"dmg_taken": 0.85}, "retribution_aura": {}, "vigor_aura": {"speed": 1.3}}
+const VIGOR_STAMINA := 0.3           ## the share of the sprint stamina used under Vigor Aura
 const AURA_TIME := 1.0e7
 const RETRIBUTION := 0.1
 var aura := ""
@@ -3354,13 +3557,16 @@ func _keep_aura() -> void:
 	for id: String in AURAS:
 		stats.buffs.erase(id)
 	stats.add_buff(aura, AURA_TIME, AURAS[aura])
+	AuraRing.keep(self)
 
 
 func _retribution_hit(e: Enemy, dealt: int) -> void:
 	var was_auto := stats.auto_hit
 	stats.auto_hit = false                    # (a yellow number of its own, like the Holy Seal's)
 	var n := maxi(1, roundi(dealt * RETRIBUTION * Rules.element_mult("Holy", e.stats.types)))
+	var hp0 := e.stats.hp
 	e.stats.take_damage(n, false, stats)
+	_crusade(hp0 - e.stats.hp)
 	stats.auto_hit = was_auto
 	if OS.get_cmdline_user_args().has("--dmg-log"):
 		print("AURA retribution +%d on a blow of %d" % [n, dealt])      # test
@@ -3375,7 +3581,9 @@ func _retribution_struck(amount: int, source: Combatant) -> void:
 	stats.auto_hit = false
 	var back := int(stats.roll_spell(source, float(ability_by_id("retribution_aura").power), "Holy").amount)
 	SpellFx.impact((source.body as Enemy).aim_point(), "Holy", 0.5)
+	var hp0 := source.hp
 	source.reflect(back, stats)
+	_crusade(hp0 - source.hp)
 	stats.auto_hit = was_auto
 	if OS.get_cmdline_user_args().has("--dmg-log"):
 		print("AURA retribution struck back for %d (hit of %d taken)" % [back, amount])      # test
@@ -3866,6 +4074,8 @@ func _combat_process(t: float) -> void:
 		_ring.visible = true
 		_ring.global_position = target.global_position + Vector3(0, 0.08, 0)
 		var s: float = float(target.data.radius) * 1.6 + 0.4
+		if target is Sandworm:
+			s = 5.6                       # (outside the heap round its hole)
 		_ring.scale = Vector3(s, 1, s)
 	else:
 		_ring.visible = false
@@ -4565,6 +4775,10 @@ func on_kill(e: Enemy) -> void:
 		for id: String in SHOCKS:
 			cooldowns.erase(id)                            # shaman (level 14): any kill, the shocks ready again
 	_overload_kill(e)
+	if has_passive("Judgment of Justice"):
+		_hammer_ready("kill")                              # paladin (level 8): a kill, Judgment Hammer ready again
+	if has_passive("Commanding Presence"):
+		_presence_strike(e, EXTRA_DELAY * 1.7, "kill")     # paladin (level 6): a kill, a Righteous Strike at another enemy
 	if has_passive("Stormbringer"):
 		_storm_fury(false)                                 # shaman (level 16): a kill, Windfury at another enemy
 	if has_passive("Thrill of the Hunt"):
@@ -4685,6 +4899,25 @@ func _gain_xp(gained: int) -> void:
 
 func knockback(v: Vector3) -> void:
 	_knock = v
+
+
+## The camera shaken: `amount` 0..1, dying away within a second; `held`: at least that much for now (a
+## rumble going on, asked for every frame), not added up.
+var _shake := 0.0
+
+
+func shake(amount: float, held := false) -> void:
+	_shake = maxf(_shake, amount) if held else minf(1.0, _shake + amount)
+
+
+func _shake_process(dt: float) -> void:
+	if _shake <= 0.0:
+		return
+	_shake = maxf(0.0, _shake - dt * 1.3)
+	var k := _shake * _shake
+	var t := Time.get_ticks_msec() / 1000.0
+	camera.h_offset = 0.32 * k * (sin(t * 41.0) + 0.6 * sin(t * 67.0 + 1.0))
+	camera.v_offset = 0.26 * k * (sin(t * 47.0 + 2.0) + 0.6 * sin(t * 73.0))
 
 
 # --- camp --------------------------------------------------------------------------------
@@ -4938,8 +5171,9 @@ func _physics_process(dt: float) -> void:
 		stats.wade_factor = 1.0
 	var speed := RUN_SPEED * stats.move_factor() * ((1.2 if has_passive("Master of Subtlety") else 0.7) if stealthed else 1.0) * (0.5 if whirling else 1.0) * stats.buff_mult("speed") \
 		* (1.2 if has_passive("Superior Specimen") else 1.0) \
+		* (1.1 if has_passive("Pursuit of Justice") else 1.0) \
 		* (1.2 if has_passive("Demonic Mastery") else 1.0) \
-		* (1.3 if levitate() else 1.0)                            # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16); 30%: the priest's Levitate (perk, level 4)
+		* (1.3 if levitate() else 1.0)                            # 20% faster: warrior perk (level 4), the warlock's wings (perk, level 16); 30%: the priest's Levitate (perk, level 4); 10%: paladin perk (level 6)
 	# Sprint forward or sideways (strafing), not backward.
 	var moving := local.length() > 0.01 and fwd >= 0.0
 	# A sprint starts only with SPRINT_MIN of the bar and runs until it is empty (at zero it
@@ -4957,8 +5191,12 @@ func _physics_process(dt: float) -> void:
 		var drain := 0.2 if has_passive("Improved Sprint") else 1.0
 		if has_passive("Superior Specimen"):
 			drain *= 0.2                # warrior perk (level 4): sprinting tires a fifth as fast
+		if has_passive("Pursuit of Justice"):
+			drain *= 0.7                # paladin perk (level 6): 30% less
 		if stats.has_buff("thrill_of_the_hunt"):
 			drain *= 0.2                # hunter perk (level 5): Thrill of the Hunt, a fifth of the stamina
+		if stats.has_buff("vigor_aura"):
+			drain *= VIGOR_STAMINA      # paladin (level 6): 70% less
 		if stats.has_buff("aspect_cheetah"):
 			drain *= CHEETAH_STAMINA    # Aspect of the Cheetah: a tenth
 		if levitate():
@@ -5292,6 +5530,7 @@ func _process(dt: float) -> void:
 	_pitch.rotation.x = cam_pitch
 	_arm.spring_length = lerpf(_arm.spring_length, zoom, 0.25)
 	_arm.spring_length = minf(_arm.spring_length, _camera_room())
+	_shake_process(dt)
 
 
 # --- items (scripts/items/items.gd) ------------------------------------------------------
@@ -5309,6 +5548,8 @@ func _loot(e: Enemy) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		var rarity := Items.roll_rarity(("champion" if champ else "elite") if elite else "trash", rng)
+		if e.data.get("drop_least", "") == "rare" and rarity in ["common", "uncommon"]:
+			rarity = "rare"                            # (the sandworm's: always worth it)
 		var item := Items.generate(e.stats.level, rarity, cls if randf() < 0.6 else "", rng)
 		if add_item(item):
 			looted.emit(String(item.name), Items.color(item), 0)
@@ -5480,16 +5721,23 @@ func _enchant_hit(e: Enemy, slot := "main") -> void:
 					print("PROC venom %d stacks, %d per tick" % [k, int(e.stats.dots.venom.amount)])
 
 
+## Whether a spell can set off a caster enchantment: every caster's, and the paladin's two real
+## spells at a target (Judgment Hammer lands as a blow: melee enchantments). Holy Seal's hits do
+## too, at MELEE_PROC (_melee_land).
+func _procs_cast(a: Dictionary) -> bool:
+	return cls in CASTERS or a.id in ["exorcism", "absolution"]
+
+
 ## A caster enchantment (Items.ENCHANTS "cast") on a spell cast at a target: CAST_PROC of the time
 ## a lightning strike from the weapon (storm), Ignite (ember), Vampiric Touch (shadow) or an
 ## icicle (frost), in fixed amounts by the enchantment's level like the melee ones.
-func _cast_enchant(e: Enemy) -> void:
+func _cast_enchant(e: Enemy, chance := CAST_PROC) -> void:
 	_flametongue(e)
 	var main: Dictionary = equipped.get("main", {})
 	var en := String(main.get("enchant", ""))
 	if en == "" or not Items.ENCHANTS.get(en, {}).get("cast", false) or e == null or e.stats.dead:
 		return
-	if randf() >= CAST_PROC:
+	if randf() >= chance:
 		return
 	var n := Items.enchant_amount(en, Items.enchant_level(main))
 	if OS.get_cmdline_user_args().has("--dmg-log"):
@@ -5914,7 +6162,7 @@ func _thanks(who: String, trade: String) -> void:
 ## look `style` (one of Items.looks), for Items.reforge_cost; only by the crafter of its kind.
 func reforge_item(it: Dictionary, style: String) -> void:
 	var trade := near_crafter()
-	if trade == "" or Items.look(it) == style:
+	if trade == "" or Items.look(it, cls) == style:
 		return
 	var label := ""
 	for lk: Array in Items.looks(it, cls, trade):

@@ -177,6 +177,43 @@ static func knife(from: Vector3, p_target: Node3D, p_on_hit: Callable) -> Projec
 	return p
 
 
+## A hammer of golden light (Judgment Hammer out of the mace's reach), spinning end over end; it bursts
+## on the target like a holy bolt.
+static func hammer(from: Vector3, p_target: Node3D, p_on_hit: Callable) -> Projectile:
+	var p := Projectile.new()
+	p.target = p_target
+	p.on_hit = p_on_hit
+	p.speed = 20.0
+	p._element = "Holy"
+	p._pointed = true
+	p._height = aim_height(p_target)
+	p._spin = 0.0
+	var gold := SpellFx._emissive(Color(1.0, 0.68, 0.22), 1.3)
+	var pale := SpellFx._emissive(Color(1.0, 0.88, 0.6), 1.8)
+	var holder := Node3D.new()
+	for part: Array in [[Vector3(0.2, 0.2, 0.42), Vector3(0, 0.3, 0), gold], [Vector3(0.24, 0.24, 0.07), Vector3(0, 0.3, 0.2), pale],
+			[Vector3(0.24, 0.24, 0.07), Vector3(0, 0.3, -0.2), pale], [Vector3(0.055, 0.7, 0.055), Vector3(0, -0.1, 0), pale]]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = part[0]
+		mi.mesh = bm
+		mi.position = part[1]
+		mi.material_override = part[2]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(mi)
+	p._blade = holder
+	p.add_child(holder)
+	p.add_child(SpellFx.Tail.make(Color(1.0, 0.8, 0.35, 0.7), 0.16, 0.3))
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.8, 0.4)
+	light.light_energy = 1.5
+	light.omni_range = 3.0
+	p.add_child(light)
+	World.root.add_child(p)
+	p.global_position = from
+	return p
+
+
 static func _build_arrow_parts() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.55, 0.4, 0.24)
@@ -239,6 +276,9 @@ func _process(dt: float) -> void:
 	global_position += d.normalized() * speed * dt
 	if _pointed:
 		global_basis = Basis.looking_at(d.normalized())
+	if _blade and _spin >= 0.0:
+		_spin += KNIFE_SPIN * dt
+		_blade.basis = Basis(Vector3.RIGHT, -_spin)
 
 
 ## The callback, if the one it belongs to still lives (checked by its id, not through it).

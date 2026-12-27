@@ -66,6 +66,11 @@ extends Node3D
 ##   --birds           test: birds with short rests, that go for the hero at every chance ("BIRD"); with
 ##                     --birds-test hit in the woods, then cleaned each way ("BIRDS"); --birds-show: all
 ##                     kinds side by side; --soiled: hit already
+##   --worm            test: in the start zone (--start north puts the hero elsewhere: give a desert), at the
+##                     sandworm's hunting ground (--worm-dist M from its middle, 12); --worm-now: it hunts at once
+##                     anywhere; --worm-show: it shows itself; --worm-bot: the hero dodges and fights it;
+##                     --worm-stand: he just stands; --worm-hp K: it starts with that share of its health; --worm-out DIR: a picture every --worm-every N frames
+##                     (from the first strike's warning on); --worm-log
 ##   --bench SECONDS   run forward with vsync off and print the average FPS, then quit
 ##   --at-lair         test: start 14 m in front of the start zone's dungeon entrance, facing it
 ##   --dungeon         test: go into the start zone's first dungeon (--dungeon-at X,Z: then to
@@ -133,6 +138,8 @@ extends Node3D
 ##   --totem-spots     test (with --dungeon): where totems would rise from 150 places in there: how many in the rock
 ##                     or a prop, or out of his sight ("SPOTS")
 ##   --bloodlust-test  test (a shaman, level 16): Bloodlust's speeds, its cooldown after kills, Stormbringer's chain of kills ("LUST")
+##   --strikes CLIPS   test (with --enemy-lineup, --lineup-dist, --strikes-out DIR): pictures of an enemy's blows
+##   --birds-log       test: the birds about, every 60 frames ("BIRDS here")
 ##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
 ##   --storm-test      test (a shaman, level 16): Lord of Thunder and Stormbringer over 500 blows, the shields ("STORM")
@@ -141,7 +148,16 @@ extends Node3D
 ##   --weapon-test     test (a shaman, level 16): Windfury and Flametongue Weapon, one at a time, their procs over many
 ##                     blows and spells ("WEAPON"; --weapon-look windfury|flametongue|proc: only the look, from frame 90)
 ##   --autorun-test    test: autorun switched on with Shift held, Shift let go, tapped again ("AUTORUN")
-##   --seal-test       test (a paladin): the seals, one at a time, their mana; a Holy Light ("SEAL")
+##   --aura-up M       test (--aura): set M m higher (onto the bridge over him)
+##   --aura ID         test (a paladin): that aura on, his speed and stamina every 30 frames ("SEAL aura")
+##   --presence-test   test (a paladin): Commanding Presence's extra strikes, Judgment of Justice ("PRESENCE"; with --dmg-log)
+##   --consecration-test [slope]  test (a paladin): Consecration, on a hillside ("CONSECRATION")
+##   --exorcism-test   test (a paladin): Exorcism (or ID absolution, judgment_hammer; --kill: one that kills) at a monster 9 m off ("EXORCISM")
+##                     (--envoy: with Envoy of Light; --procs: from frame 90 cast 60 times over, a Storm Orb's enchantment on the weapon;
+##                     --sealed: 600 blows each with Holy Seal, Seal of Wisdom, none instead;
+##                     with --dmg-log "PROC storm" each time it goes off)
+##   --seal-look       test (a paladin): the seals cast and a blow, for pictures ("SEAL look")
+##   --seal-test       test (a paladin): the seals, one at a time, their mana; a Flash of Light ("SEAL")
 ##   --travel-test X,Z test: teleported to that zone, with the loading picture; --by-death: waking there
 ##   --side-test T     test: side quest T (bottle, soldier, idol, wrappings, hides, ore, caravan, raid,
 ##                     kidnap) in the start zone, driven through; "SIDEQ" the quests, bags, money
@@ -519,6 +535,10 @@ func _ready() -> void:
 			var it := Items.make(sk[0], player.stats.level, "common", player.cls, wr, true)
 			it.kind = sk[1]
 			it.erase("class")
+			if sk.size() > 2:
+				it["style"] = sk[2]       # (a cut of it, e.g. head:plate:barbute)
+				if sk[0] == "head" and sk[1] == "plate":
+					Items.name_plate_helm(it)
 			player.add_item(it)
 			player.equip(player.bag.size() - 1)
 	player.global_position = Vector3(start.x, World.height_at(start.x, start.z) + 0.2, start.z)
@@ -1045,6 +1065,42 @@ func _creature_lineup(clip: String, t: float) -> void:
 	player.visible = false
 
 
+## --enemy-lineup KIND --lineup-dist M --strikes CLIP,CLIP..: the first of them plays each clip, a picture (small,
+## <dir>/<clip>_<n>.png, --strikes-out DIR) every 0.1 s of the first 1.6 (for a sheet of the blow).
+var _strike_clip := -1
+var _strike_at := 0.0
+var _strike_n := 0
+
+
+func _strikes_test() -> void:
+	var ca: CreatureAnim = _lineup_e[0]._canim
+	var clips := String(args["strikes"]).split(",")
+	if _frame < 60 or ca == null or _strike_clip >= clips.size():
+		return
+	if _strike_clip < 0 or _strike_n > 16:
+		_strike_clip += 1
+		_strike_n = 0
+		if _strike_clip == clips.size():
+			print("STRIKES done")
+			return
+		_strike_at = Combatant.now()
+		if clips[_strike_clip].begins_with("death"):
+			ca._set_state(clips[_strike_clip], 0.1)
+			ca.dead = true
+			ca._dead_until = CreatureAnim._now() + 5.0
+		else:
+			ca._shot = clips[_strike_clip]
+			for w in ["pick", "pick_full"]:
+				ca.tree.set("parameters/%s/transition_request" % w, clips[_strike_clip])
+			ca.tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		print("STRIKES %s lands at %.2f s" % [clips[_strike_clip], ca.impact(clips[_strike_clip])])
+	if Combatant.now() - _strike_at >= _strike_n * 0.1:
+		var im := get_viewport().get_texture().get_image()
+		im.resize(960, 540)
+		im.save_png("%s/%s_%d.png" % [args["strikes-out"], clips[_strike_clip], _strike_n])
+		_strike_n += 1
+
+
 ## Test scenario: put the hero 7 m from the group of `kind` nearest to it and let it fight.
 func _setup_fight(kind: String) -> void:
 	var best: Enemy = null
@@ -1087,6 +1143,72 @@ func _setup_fight(kind: String) -> void:
 	print("FIGHT %s levels %s, hero level %d hp %d def %.0f" % [best.kind, group.map(func(e): return e.stats.level), player.stats.level, player.stats.max_hp, player.stats.defense])
 
 
+var _worm_n := 0
+var _worm_ended := false
+
+
+## Test: the sandworm (--worm).
+func _worm_test() -> void:
+	if player == null or not player.is_inside_tree():
+		return
+	var z := zones.zone_at(player.global_position)
+	var worm: Sandworm = z.spawner.worm if z and z.spawner else null
+	if worm == null:
+		return
+	if _frame == 60 and worm.ground != Vector3.INF:
+		var at := worm.ground + Vector3(float(args.get("worm-dist", 12.0)), 0, 0)
+		at.y = World.height_at(at.x, at.z) + 0.2
+		player.global_position = at
+		player.rotation.y = PI / 2
+		_fighting = args.has("worm-bot")
+		if args.has("worm-hp"):
+			worm.stats.hp = roundi(worm.stats.max_hp * float(args["worm-hp"]))
+		player.stats.damaged.connect(func(amount: int, _crit: bool, _src: Combatant) -> void: print("WORM took %d (%d/%d)" % [amount, player.stats.hp, player.stats.max_hp]))
+	if _frame == 64 and args.has("worm-quest"):
+		player.quests.active = player.quests.active.filter(func(q): return not Quests.is_hunt(q))
+		for k in ["hides", "ore", "caravan", "kidnap"]:
+			player.quests.set_find(k, Quests.key_of(z.cell), "done")
+		player.stats.last_combat = -100.0
+		print("WORM wizard's mark '%s', asked: %s, mark '%s', quests %s" % [SideQuests.mark_of(z.settlement, player, "wizard"), SideQuests.greet(z.settlement, player, "wizard", "Wiz"), SideQuests.mark_of(z.settlement, player, "wizard"), player.quests.active])
+	if args.has("worm-flee") and worm.phase == Sandworm.Phase.STALK and not _worm_ended:
+		# Onto the nearest point of a road.
+		_worm_ended = true
+		var here := z.to_local2(player.global_position)
+		var best := Vector2.INF
+		for road in z.terrain.roads:
+			for q in road:
+				if best == Vector2.INF or q.distance_to(here) < best.distance_to(here):
+					best = q
+		player.global_position = Vector3(z.position.x + best.x, World.height_at(z.position.x + best.x, z.position.z + best.y) + 0.2, z.position.z + best.y)
+		worm._at = player.global_position + Vector3(30, 0, 0)
+		print("WORM hero onto the road, deep sand there: %s" % worm.deep_sand(player.global_position.x, player.global_position.z))
+	if _frame > 60 and args.has("worm-bot"):
+		player.auto_forward = player.auto_forward and worm.visible
+		if worm.phase in [Sandworm.Phase.WARN, Sandworm.Phase.STALK]:
+			# Out of the circle, straight away from its middle.
+			var d := player.global_position - worm._at
+			if worm.phase == Sandworm.Phase.WARN and Vector2(d.x, d.z).length() < Sandworm.STRIKE_R + 1.5:
+				player.rotation.y = atan2(-d.x, -d.z)
+				player.auto_forward = true
+			else:
+				player.auto_forward = false
+		elif worm._act == "slam" and worm._act_step == 1:
+			player.rotation.y = atan2(-worm._dir.z, worm._dir.x)
+			player.auto_forward = true
+		if worm.stats.dead and not _worm_ended:
+			_worm_ended = true
+			print("WORM beaten at %.0f s, hero %d/%d, minhp %d%%, bag %s, quests %s" % [Time.get_ticks_msec() / 1000.0, player.stats.hp, player.stats.max_hp, roundi(_min_hp * 100), player.bag.map(func(i): return "%s (%s)" % [i.name, i.rarity]), player.quests.active.map(func(q): return q.title)])
+			_fighting = false
+			if args.has("worm-quest"):
+				var xp := player.xp
+				print("WORM wizard's mark '%s', brought: %s, mark '%s'; bag %s, xp +%d, state '%s'" % [SideQuests.mark_of(z.settlement, player, "wizard"), SideQuests.greet(z.settlement, player, "wizard", "Wiz"), SideQuests.mark_of(z.settlement, player, "wizard"), player.bag.map(func(i): return "%s (%s)" % [i.name, i.rarity]), player.xp - xp, player.quests.find_state("worm", Quests.key_of(z.cell))])
+	if args.has("worm-out") and worm.phase >= (Sandworm.Phase.SHOW if args.has("worm-show") else Sandworm.Phase.STALK) and _frame % int(args.get("worm-every", 10)) == 0 and _worm_n < 60:
+		var im := get_viewport().get_texture().get_image()
+		im.resize(960, 540)
+		im.save_png("%s/%02d.png" % [args["worm-out"], _worm_n])
+		_worm_n += 1
+
+
 func _fight_bot() -> void:
 	if not _fighting or player.stats.dead:
 		return
@@ -1112,6 +1234,8 @@ func _fight_bot() -> void:
 		for key in order:
 			if player.bear and key == 6:
 				continue
+			if player.target is Sandworm and player.ability_by_key(key).get("id", "") == "polymorph":
+				continue                     # (immune: he cast nothing else)
 			if player.ability_problem(player.ability_by_key(key)) == "":
 				if (player.cls == "mage" and key != 3) or key != (6 if player.cls == "warrior" else 3) or World.enemies.filter(func(e): return not e.stats.dead and e.global_position.distance_to(player.global_position) < 8.0).size() >= 2:
 					player.use_ability(key)
@@ -1202,8 +1326,13 @@ func _apply_save(d: Dictionary) -> void:
 		player.quests.load_save(qs)
 	var lo = d.get("loadout", [])
 	if lo is Array:
+		var known = d.get("known", null)
+		if player.cls == "paladin":
+			lo = Player.renamed_heals(lo, known)
+			if known is Array:
+				known = Player.renamed_heals(known, known)
 		player.set_loadout(lo)
-		player.slot_new_abilities(d.get("known", null))
+		player.slot_new_abilities(known)
 	var pl = d.get("passives", null)
 	if pl is Array:
 		player.set_passive_loadout(pl, true, d.get("known_passives", null))
@@ -1921,8 +2050,239 @@ func _weapon_looks() -> Array:
 		return "%s %s" % [k, fx.kind if fx else "-"])
 
 
+## Test (--presence-test, a paladin): Commanding Presence: Righteous Strikes at the first of three
+## monsters set round him, the last ones with it (330) and the next (370) at one health.
+func _presence_test() -> void:
+	var p := player
+	if _frame == 60:
+		_shield_test()
+		p.passive_loadout.assign(["Commanding Presence", "Judgment of Justice", "Righteous Crusade"])
+		p.stats.hp = 50000
+		p._raise_seal("holy_seal")
+		_pt_foes = [_st_foe]
+		for e in World.enemies:
+			if _pt_foes.size() < 3 and e != _st_foe and not e.stats.dead and not e.data.has("ranged") and not e.is_flying():
+				_pt_foes.append(e)
+	var place := 0                               # (the first one alive before him, the others beside)
+	for i in 3:
+		var e := _pt_foes[i]
+		if not is_instance_valid(e) or e.stats.dead:
+			continue
+		e.stats.max_hp = 100000
+		e.stats.hp = 1 if (_frame == 330 and i == 0) or _frame == 370 else 100000
+		e.stats.stun_until = Combatant.now() + 600.0
+		e.global_position = p.global_position + Vector3(0, 0.1, -1.8).rotated(Vector3.UP, p.rotation.y + [0.0, 1.2, -1.2][place])
+		place += 1
+		e.home = e.global_position            # (else it walks off, too far from home)
+		e.engage()
+	p.gcd_until = 0.0
+	p.stats.mana = p.stats.max_mana
+	p.target = null
+	for e in _pt_foes:
+		if is_instance_valid(e) and not e.stats.dead:
+			p.set_target(e)
+			break
+	p.loadout[0] = "righteous_strike"
+	var why := p.ability_problem(p.ability_by_id("righteous_strike"), true)
+	p.use_ability(1)
+	if _frame == 90:
+		var ready := 0
+		for k in 300:                          # auto-attacks landing, the hammer on its cooldown each time
+			p.cooldowns["judgment_hammer"] = Combatant.now() + 25.0
+			p.stats.auto_hit = true
+			p._melee_land(p.target, 5.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
+			ready += 0 if p.cooldowns.has("judgment_hammer") else 1
+		p.stats.auto_hit = false
+		print("PRESENCE 300 swings: the hammer ready again %d times" % ready)
+	if _frame == 290:
+		p.cooldowns["judgment_hammer"] = Combatant.now() + 25.0
+	print("PRESENCE hammer on cooldown: %s" % (float(p.cooldowns.get("judgment_hammer", 0.0)) > Combatant.now()))
+	print("PRESENCE frame %d: kills %d, mana %.0f, target %d, problem '%s', fighting %s" % [_frame, p.kills, p.stats.mana, World.enemies.find(p.target), why,
+		_pt_foes.map(func(e): return p._fighting(e))])
+
+
+var _pt_foes: Array[Enemy] = []
+
+
+## Test (--consecration-test [slope], a paladin): Consecration cast at frame 80 with three stunned monsters on it and
+## one 13 m off; "slope": on the steepest walkable hillside near. "CONSECRATION" every tick (--dmg-log), at 460 the sums.
+var _con_foes: Array = []
+var _con_ms := [[], [], []]
+
+
+func _consecration_test() -> void:
+	var p := player
+	if _frame == 55 and String(args["consecration-test"]) == "slope":
+		var best := Vector3.ZERO
+		var steep := 0.0
+		for i in 1500:
+			var q := p.global_position + Vector3(randf_range(-250, 250), 0, randf_range(-250, 250))
+			var hs := [World.height_at(q.x - 8, q.z), World.height_at(q.x + 8, q.z), World.height_at(q.x, q.z - 8), World.height_at(q.x, q.z + 8)]
+			var g := Vector2(hs[1] - hs[0], hs[3] - hs[2]).length() / 16.0
+			# (An even hillside, no crag: the ground all over it near the slope's plane.)
+			var mid := World.height_at(q.x, q.z)
+			for k in 24:
+				var o := Vector2.from_angle(k * TAU / 8.0) * (4.0 + 3.0 * (k / 8))
+				if absf(World.height_at(q.x + o.x, q.z + o.y) - mid - (o.x * (hs[1] - hs[0]) + o.y * (hs[3] - hs[2])) / 16.0) > 1.2:
+					g = 0.0
+			if g > steep and g < 0.45:
+				steep = g
+				best = Vector3(q.x, World.height_at(q.x, q.z) + 0.1, q.z)
+		p.global_position = best
+		print("CONSECRATION slope %.2f at %s" % [steep, best])
+	elif _frame == 60:
+		p.stats.max_hp = 100000
+		p.stats.hp = 50000
+		p.stats.mana = p.stats.max_mana
+		_con_foes = World.enemies.filter(func(e): return not e.stats.dead and e.rank == "" and not e.is_flying() and e.data.behavior != "defensive")
+		_con_foes.sort_custom(func(a, b): return a.global_position.distance_to(p.global_position) < b.global_position.distance_to(p.global_position))
+		_con_foes = _con_foes.slice(0, 4)
+	elif _frame == 75:
+		for i in _con_foes.size():
+			var e: Enemy = _con_foes[i]
+			var at := p.global_position + Vector3([4.0, -5.0, 1.0, 13.0][i], 0, [-3.0, -4.0, 7.0, 0.0][i])
+			e.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.05, at.z)
+			e.home = e.global_position
+			e.stats.max_hp = 100000
+			e.stats.hp = 100000
+			e.stats.stun_until = Combatant.now() + 600.0
+	elif _frame == 80:
+		p.loadout[0] = "consecration"
+		p.gcd_until = 0.0
+		p.use_ability(1)
+		print("CONSECRATION cast, mana %d of %d, on it %s" % [p.stats.mana, p.stats.max_mana, World.root.find_children("*", "Consecration", false, false).size()])
+	else:
+		print("CONSECRATION damage taken %s, his health +%d, still there %d" % [_con_foes.map(func(e): return 100000 - e.stats.hp), p.stats.hp - 50000,
+			World.root.get_children().filter(func(c): return c is Consecration).size()])
+
+
+## Test (--exorcism-test, a paladin): Exorcism cast at frame 80 at a stunned monster 9 m before him; "EXORCISM"
+## the mana, the damage and when it came, his health (Righteous Crusade).
+var _exo_hp := 0
+var _exo_t := 0.0
+
+
+var _exo_casts := 0
+
+
+func _exorcism_test() -> void:
+	var p := player
+	if _frame == 60:
+		_shield_test()
+		_st_foe.modifier = ""
+		_st_foe.stats.stun_until = Combatant.now() + 600.0
+		p.stats.mana = p.stats.max_mana
+		if args.has("envoy"):
+			p.passive_loadout.assign(["Envoy of Light", "", ""])
+		return
+	if _frame == 80:
+		_st_foe.global_position = p.global_position - p.global_transform.basis.z * 9.0
+		_st_foe.global_position.y = World.height_at(_st_foe.global_position.x, _st_foe.global_position.z)
+		p.set_target(_st_foe)
+		p.gcd_until = 0.0
+		p.stats.hp = 50000
+		var id := String(args["exorcism-test"]) if String(args["exorcism-test"]) in ["absolution", "judgment_hammer"] else "exorcism"
+		p.loadout[0] = id
+		if id == "absolution":
+			print("EXORCISM at full health: '%s'" % p.ability_problem(p.ability_by_id(id)))
+			_st_foe.stats.hp = 19000 if not args.has("kill") else 30
+		_exo_hp = _st_foe.stats.hp
+		_exo_t = Combatant.now()
+		print("EXORCISM problem '%s', mana %d, slot %d" % [p.ability_problem(p.ability_by_id(id)), p.stats.mana, p.loadout.rfind(id)])
+		_exo_hp = _st_foe.stats.hp
+		_st_foe.stats.stun_until = Combatant.now() + (0.0 if id == "judgment_hammer" else 600.0)
+		p.use_ability(1)
+	elif args.has("procs"):
+		if args.has("sealed"):
+			_seal_procs()
+			return
+		if _frame < 90 or _exo_casts >= 60:
+			return
+		if not p.casting.is_empty():
+			p.casting.end = 0.0                 # (its cast time skipped)
+			return
+		if _frame % 4 == 0:
+			p.equipped.main["enchant"] = "storm"
+			_st_foe.stats.hp = 19000
+			p.cooldowns.clear()
+			p.gcd_until = 0.0
+			p.stats.mana = p.stats.max_mana
+			p.use_ability(1)
+			_exo_casts += 1
+			if _exo_casts == 60:
+				print("EXORCISM cast 60 times")
+	elif _st_foe.stats.hp < _exo_hp:
+		print("EXORCISM stunned %s, dead %s" % [_st_foe.stats.stunned(), _st_foe.stats.dead])
+		print("EXORCISM hit for %d after %.2f s, mana %d, health %d, cooldowns %s" % [_exo_hp - _st_foe.stats.hp, Combatant.now() - _exo_t, p.stats.mana, p.stats.hp, p.cooldowns])
+		_exo_hp = 0
+		print("EXORCISM global cooldown %.2f s, casting %s" % [p.gcd_until - Combatant.now(), not p.casting.is_empty()])
+		p._raise_seal("seal_of_wisdom")
+		p.stats.mana = 0.0
+		_st_foe.global_position = p.global_position - p.global_transform.basis.z * 1.7
+		p._melee_land(_st_foe, 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
+		print("EXORCISM a blow with Seal of Wisdom: %.1f%% of the mana" % (100.0 * p.stats.mana / p.stats.max_mana))
+		var st := _st_foe.stats
+		var left := float(st.buffs.get("absolution", {"until": Combatant.now()}).until) - Combatant.now()
+		var h := st.hp
+		st.take_damage(1000, false, null)
+		print("EXORCISM mark: %.1f s, damage x%.2f, attack speed x%.2f; a hit of 1000 took %d; shown %s" % [left, st.buff_mult("damage"), st.buff_mult("attack_speed"), h - st.hp, st.auras().map(func(a): return [a.id, a.debuff])])
+
+
+## Test (--sealed): 600 blows each with Holy Seal, Seal of Wisdom and no seal, 10 a frame, the
+## weapon under a Storm Orb's enchantment.
+func _seal_procs() -> void:
+	if _frame < 90 or _frame > 270:
+		return
+	var p := player
+	var on: String = ["holy_seal", "seal_of_wisdom", ""][mini((_frame - 90) / 60, 2)]
+	if (_frame - 90) % 60 == 0:
+		print("EXORCISM 600 blows with '%s'" % on if _frame < 270 else "EXORCISM blows done")
+	if _frame == 270:
+		return
+	p.equipped.main["enchant"] = "storm"
+	p.stats.buffs.erase("holy_seal")
+	p.stats.buffs.erase("seal_of_wisdom")
+	if on != "":
+		p._raise_seal(on)
+	_st_foe.global_position = p.global_position - p.global_transform.basis.z * 1.7
+	for i in 10:
+		_st_foe.stats.hp = 19000
+		p._melee_land(_st_foe, 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
+
+
+## Test (--seal-look, a paladin): the seals as they look: at frame 80 Holy Seal is cast, at 130 Seal
+## of Wisdom, at 180 a blow with Holy Seal on lands on the monster set before him,
+## (--seal-alone: the monster out of the picture for the casts) at 200 Holy Shield, at 235 a blow taken with it, at 245 one without a shield.
+func _seal_look() -> void:
+	var p := player
+	p.gcd_until = 0.0
+	if _frame == 60:
+		_shield_test()
+		_st_foe.modifier = ""
+		_st_foe.stats.stun_until = Combatant.now() + 600.0
+	elif _frame == 180:
+		p._raise_seal("holy_seal")
+		p.model.anim.play_shot("attack1")
+		p._melee_land(_st_foe, 25.0, "attack", 1.0, true, 0.0, "Physical", Callable())
+	elif _frame == 200:
+		p.loadout[0] = "holy_shield"
+		p.use_ability(1)
+	elif _frame >= 235:
+		if _frame == 245:
+			p.equipped.erase("off")              # (no shield: nothing blocked, not to be cast)
+		var had := p.stats.hp
+		_st_foe._hit_player(40.0, "")
+		print("SEAL shield worn %s: a blow cost %d; castable: '%s'" % [p.holds_shield(), had - p.stats.hp, p.ability_problem(p.ability_by_id("holy_shield"), true)])
+	else:
+		p.loadout[0] = "holy_seal" if _frame == 80 else "seal_of_wisdom"
+		p.stats.mana = p.stats.max_mana
+		p.use_ability(1)
+		_st_foe.global_position = p.global_position - p.global_transform.basis.z * (1.7 if not args.has("seal-alone") else -14.0)
+	print("SEAL look %d: %s; the foe %s at %.1f m" % [_frame, p.stats.buffs.keys(), _st_foe.kind, _st_foe.global_position.distance_to(p.global_position)])
+
+
 ## Test (--seal-test, a paladin): the Holy Seal, then the Seal of Wisdom over it, its mana with no
-## blow struck and with blows; the Holy Seal over that; the auras; a Holy Light cast at half health.
+## blow struck and with blows; the Holy Seal over that; the auras; a Flash of Light cast at half health.
 func _seal_test() -> void:
 	var p := player
 	var press := func(id: String) -> void:
@@ -1979,7 +2339,7 @@ func _seal_test() -> void:
 		p.stats.hp = p.stats.max_hp / 2
 		p.stats.last_combat = -100.0
 	elif _frame == 350:
-		press.call("holy_light")
+		press.call("flash_of_light")
 		_st_at = Combatant.now()
 		print("SEAL light cast: %s, hp %d of %d" % [p.casting.get("a", {}).get("name", "nothing"), p.stats.hp, p.stats.max_hp])
 		p.stats.healed.connect(func(n: int) -> void: print("SEAL light healed %d after %.1f s, mana %.0f of %.0f" % [n, Combatant.now() - _st_at, p.stats.mana, p.stats.max_mana]))
@@ -2773,6 +3133,13 @@ func _process(_dt: float) -> void:
 		_jump_test()
 	BushEyes.test = args.has("eyes")
 	Birds.test = args.has("birds")          # (birds that fly often and never miss a chance)
+	if args.has("birds-log") and player and _frame % 60 == 0:
+		# How many birds there are about, drawn, how far off, which are in the picture.
+		var fl := zones.zone_at(player.global_position).scatter.get_node_or_null("Birds") as Birds
+		var eye := get_viewport().get_camera_3d()
+		print("BIRDS here: none in this land" if fl == null else "BIRDS here: %d of %d (%d trees); drawn %d; m off (h: hidden, f: flying, *x,y: where in the picture, o: open to him): %s" % [fl._birds.size(), fl.count, fl.trees.size(),
+			fl._birds.filter(func(b): return b.node.visible).size(), ", ".join(fl._birds.map(func(b): return "%s %.0f%s%s%s" % [b.node.kind, b.node.global_position.distance_to(player.global_position),
+				"" if b.node.visible else "h", "f" if b.has("way") else "", ("*%d,%d" % [eye.unproject_position(b.node.global_position).x, eye.unproject_position(b.node.global_position).y] if eye.is_position_in_frustum(b.node.global_position) else "") + ("" if b.has("way") or fl._between(b.tree) > 0 or not Perches.seen_from(fl.trees[b.tree][0], fl.trees[b.tree][1][b.fits][b.perch], fl.to_local(player.global_position)) else "o")]))])
 	if args.has("birds-test") and player:
 		_birds_test()
 	if args.has("soiled") and player and _frame == 30:
@@ -3015,6 +3382,8 @@ func _process(_dt: float) -> void:
 			print("MUSIC after ", GameMenu.load_volume("music"))
 	if args.has("sink-at") and player and _frame == int(args["sink-at"]):
 		player.global_position.y -= 20.0           # test: under the ground (an old save)
+	if args.has("strikes") and player and not _lineup_e.is_empty():
+		_strikes_test()
 	if args.has("sink-at") and player and _frame == int(args["sink-at"]) + 30:
 		print("SINK above ground: ", player.global_position.y >= World.height_at(player.global_position.x, player.global_position.z) - 0.1)
 	if args.has("kill-at") and player and _frame == int(args["kill-at"]):
@@ -3866,6 +4235,33 @@ func _process(_dt: float) -> void:
 			print("CCICON %s +%d: %s" % [ids[step / 150], step % 150, _st_foe.stats.auras().map(func(x): return "%s=%s%s" % [x.name, x.id, " (big)" if x.get("cc", false) else ""])])
 	if args.has("seal-test") and player and _frame in [60, 90, 330, 345, 350]:
 		_seal_test()
+	if args.has("aura") and player and _frame == 40:
+		var at := player.global_position
+		print("SEAL water at %s: %.2f m over the ground" % [at, World.zones.water_level(at.x, at.z) - World.height_at(at.x, at.z)])
+		if args.has("aura-up"):
+			player.global_position.y += float(args["aura-up"])
+		player.aura = String(args.aura)
+		player._keep_aura()
+	if args.has("aura") and player and _frame % 30 == 0:
+		print("SEAL aura %s: %.1f m/s, sprinting %s, stamina %.3f, on the floor %s, %.2f m over the ground" % [player.stats.buffs.keys(), Vector2(player.velocity.x, player.velocity.z).length(),
+			player.sprinting, player.stamina, player.is_on_floor(), player.global_position.y - World.height_at(player.global_position.x, player.global_position.z)])
+	if args.has("presence-test") and player and _frame in [60, 90, 130, 170, 210, 250, 290, 330, 370]:
+		_presence_test()
+	if args.has("seal-look") and player and _frame in [60, 80, 130, 180, 200, 235, 245]:
+		_seal_look()
+	if args.has("consecration-test") and player and _frame >= 62 and _frame <= 160:
+		# (What it costs the graphics chip: ms a frame before and with it.)
+		var vp := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		if _frame >= 66:
+			var part := 0 if _frame < 80 else (1 if _frame >= 100 else 2)
+			_con_ms[part].append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		if _frame == 158:
+			print("CONSECRATION gpu ms a frame: before %.2f, with it %.2f" % _con_ms.slice(0, 2).map(func(l): l.sort(); return l[l.size() / 2]))
+	if args.has("consecration-test") and player and _frame in [55, 60, 75, 80, 460]:
+		_consecration_test()
+	if args.has("exorcism-test") and player and (_frame in [60, 80] or _exo_hp > 0 or args.has("procs")):
+		_exorcism_test()
 	if args.has("shield-test") and player and _frame in [60, 90, 120, 150, 400]:
 		_shield_test()
 	if args.has("log-test") and player and _frame in [100, 130, 131, 160, 161]:
@@ -4320,17 +4716,17 @@ func _process(_dt: float) -> void:
 		if _frame == 90:
 			_bags._cr_pick = player.equipped.get(String(args.get("crafter-slot", "chest")), {})
 			_bags._dirty = true
-			print("CRAFTER near '%s' (%s), %s look '%s' of %s, cost %d" % [player.near_crafter(), player.crafter_name, _bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick),
+			print("CRAFTER near '%s' (%s), %s look '%s' of %s, cost %d" % [player.near_crafter(), player.crafter_name, _bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick, player.cls),
 				Items.looks(_bags._cr_pick, player.cls, player.near_crafter()).map(func(l): return l[0]), Items.reforge_cost(_bags._cr_pick) if not _bags._cr_pick.is_empty() else -1])
 		if _frame == 120 and not _bags._cr_pick.is_empty():
 			var before := player.money
 			var lks := Items.looks(_bags._cr_pick, player.cls, player.near_crafter()).map(func(l): return String(l[0]))
 			var want := String(args.get("crafter-style", ""))
 			if want == "" and not lks.is_empty():
-				want = lks[(lks.find(Items.look(_bags._cr_pick)) + 1) % lks.size()]
+				want = lks[(lks.find(Items.look(_bags._cr_pick, player.cls)) + 1) % lks.size()]
 			player.reforge_item(_bags._cr_pick, want)
 			_bags._dirty = true
-			print("CRAFTER after: %s look '%s' style '%s' pattern '%s', paid %d" % [_bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick), _bags._cr_pick.get("style", ""), _bags._cr_pick.get("pattern", ""), before - player.money])
+			print("CRAFTER after: %s look '%s' style '%s' pattern '%s', paid %d" % [_bags._cr_pick.get("name", ""), Items.look(_bags._cr_pick, player.cls), _bags._cr_pick.get("style", ""), _bags._cr_pick.get("pattern", ""), before - player.money])
 		if _frame == 130 and args.has("crafter-all"):
 			# Test: every piece worn cut to the class's own, to each other look and back; the stats stay.
 			for sl: String in ["head", "chest", "legs", "hands", "feet"]:
@@ -4339,7 +4735,7 @@ func _process(_dt: float) -> void:
 				for lk: Array in Items.looks(it, player.cls, player.near_crafter()) + [["own", ""]]:
 					player.reforge_item(it, String(lk[0]))
 					print("CRAFTER %s -> %s: %s (%s, class %s, dye %s, pattern %s) look %s, stats %s" % [sl, lk[0], it.get("name", ""), it.get("kind", ""), it.get("class", "-"),
-						it.get("dye", "-"), it.get("pattern", "-"), Items.look(it) == lk[0], "same" if str(it.stats) == had else "CHANGED"])
+						it.get("dye", "-"), it.get("pattern", "-"), Items.look(it, player.cls) == lk[0], "same" if str(it.stats) == had else "CHANGED"])
 		if _frame == 150 and args.has("crafter-view"):
 			_bags.toggle()
 			if args.has("crafter-hide"):
@@ -4472,6 +4868,8 @@ func _process(_dt: float) -> void:
 		if args.has("dot"):
 			player.stats.add_dot("poison", 8.0, 1.0 / 64.0, null)   # test: poisoned while resting
 	_fight_bot()
+	if args.has("worm"):
+		_worm_test()
 	if _frame % 20 == 0 and Audio.instance:
 		Audio.instance.update_music(player)
 	if _frame % (10 if player and player.eye else 30) == 0 and zones and player:

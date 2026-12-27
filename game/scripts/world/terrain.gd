@@ -158,6 +158,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 	shore.resize(N * N)
 	shore.fill(0.0)
 	_apply_coast(origin)
+	_grade_roads()
 	_apply_features()
 	if OS.get_cmdline_user_args().has("--feature-log") and not volcano.is_empty():
 		var vc: Vector2 = volcano.center
@@ -608,6 +609,78 @@ func _off_the_sea(pts: PackedVector2Array) -> PackedVector2Array:
 			eased[i] = (fine[i - 1] + fine[i] * 2.0 + fine[i + 1]) * 0.25
 		fine = eased
 	return fine
+
+
+## The roads' slopes made gentle (before the rivers and ridges, which mind the roads themselves):
+## the land's hills and the coast's cliff tops rise as they like, and a road ran 11 m up a cliff
+## top within 20 m and down again behind it. Each road gets a height along it that climbs at most
+## ROAD_GRADE, mostly by going lower through a hill, a little by filling a dip; the ground beside
+## it goes along and fades back to its own height the further out the more was moved. Its course
+## stays. Nothing moves at the plaza, on the border (both lands meet there) and on the shore.
+const ROAD_GRADE := 0.1
+const GRADE_FILL := 0.25             ## 0: hills cut through only .. 1: dips filled only
+
+func _grade_roads() -> void:
+	# Per sample: the change of the road points near it, the nearest counting by far the most (so
+	# at a step the cut above doesn't pull the ground below it down too), and their weights.
+	var sum := PackedFloat32Array()
+	var weight := PackedFloat32Array()
+	sum.resize(N * N)
+	weight.resize(N * N)
+	var any := false
+	for r in roads.size() - (0 if harbor.is_empty() else 1):          # (not the one down to the pier)
+		var pts := _resample(roads[r], 2.0)
+		var n := pts.size()
+		var own := PackedFloat32Array()
+		var at := PackedFloat32Array([0.0])                             # m along it
+		for i in n:
+			own.append(height_at(pts[i].x, pts[i].y))
+			if i > 0:
+				at.append(at[i - 1] + pts[i].distance_to(pts[i - 1]))
+		var lo := own.duplicate()
+		var hi := own.duplicate()
+		for i in range(1, n):
+			lo[i] = minf(lo[i], lo[i - 1] + (at[i] - at[i - 1]) * ROAD_GRADE)
+			hi[i] = maxf(hi[i], hi[i - 1] - (at[i] - at[i - 1]) * ROAD_GRADE)
+		for i in range(n - 2, -1, -1):
+			lo[i] = minf(lo[i], lo[i + 1] + (at[i + 1] - at[i]) * ROAD_GRADE)
+			hi[i] = maxf(hi[i], hi[i + 1] - (at[i + 1] - at[i]) * ROAD_GRADE)
+		var flat := ROAD_WIDTH * 0.5 + 1.5
+		var by := PackedFloat32Array()
+		var out := PackedFloat32Array()                                  # how far out the ground moves
+		for i in n:
+			by.append(lerpf(lo[i], hi[i], GRADE_FILL) - own[i])
+			out.append(flat + 4.0 + absf(by[i]) * 3.2 if absf(by[i]) > 0.05 else 0.0)
+		for i in n:
+			var near := 0.0
+			for m in range(maxi(0, i - 20), mini(n, i + 21), 2):
+				near = maxf(near, out[m])
+			if near <= 0.0:
+				continue
+			any = true
+			var c := pts[i]
+			var v := by[i]
+			var reach := maxf(out[i], flat + 4.0)
+			_each_sample(c - Vector2(near, near), c + Vector2(near, near), func(k: int, p: Vector2):
+				var d2 := p.distance_squared_to(c)
+				var w := 1.0 / ((d2 + 1.0) * (d2 + 1.0))
+				weight[k] += w
+				sum[k] += w * v * (1.0 - smoothstep(flat, reach, sqrt(d2))))
+	if not any:
+		return
+	for j in N:
+		for i in N:
+			var k := j * N + i
+			if sum[k] == 0.0:
+				continue
+			var by := sum[k] / weight[k]
+			var p := Vector2(-HALF + i * STEP, -HALF + j * STEP)
+			by *= smoothstep(PLAZA_RADIUS + 8.0, PLAZA_RADIUS + 30.0, p.length()) * smoothstep(4.0, 60.0, HALF - maxf(absf(p.x), absf(p.y)))
+			if not _coast.is_empty():
+				by *= smoothstep(4.0, 20.0, _coast[k])
+				if by < 0.0:                                                 # (never down to the sea)
+					by = minf(0.0, maxf(by, SEA_LEVEL + 1.2 - heights[k]))
+			heights[k] += by
 
 
 func _road_distance(p: Vector2) -> float:

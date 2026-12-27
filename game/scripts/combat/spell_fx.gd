@@ -469,9 +469,317 @@ static func light_rays(pos: Vector3, size := 1.0, tint := Color(1.0, 0.82, 0.35)
 	tw.chain().tween_callback(n.queue_free)
 
 
+static func _glint_quad(tint: Color, size: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = QuadMesh.new()                  # (1 m; the shader sizes it and turns it to the camera)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/seal.gdshader")
+	for k: Array in [["tint", tint], ["size", size], ["strength", 1.0]]:
+		m.set_shader_parameter(k[0], k[1])
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 1.0
+	return mi
+
+
+## Holy Seal's extra hit: a small golden four-pointed glint on the target's side towards the
+## hero (`from`) and a few sparks, gone in a quarter second. Small on purpose: every blow has it.
+static func holy_glint(at: Vector3, from: Vector3, size := 1.0) -> void:
+	var gold := Color(1.0, 0.84, 0.42)
+	var n := Node3D.new()
+	World.root.add_child(n)
+	var side := Vector3(from.x - at.x, 0, from.z - at.z)
+	n.global_position = at + side.limit_length(0.3 * size) + Vector3(randf_range(-0.12, 0.12), randf_range(-0.15, 0.1), randf_range(-0.12, 0.12))
+	var star := _glint_quad(gold, 0.3)
+	n.add_child(star)
+	var m := star.material_override as ShaderMaterial
+	m.set_shader_parameter("pull", 0.35 * size)
+	m.set_shader_parameter("turn", randf_range(-0.35, 0.35))
+	var sparks := particles(9, 0.4, 0.07, Color(1.0, 0.95, 0.7, 1.0), gold, true, 180.0, Vector2(0.9, 2.2), Vector3(0, -3.5, 0), 0.06)
+	sparks.one_shot = true
+	sparks.explosiveness = 0.95
+	n.add_child(sparks)
+	sparks.emitting = true
+	var full := 0.85 * clampf(size, 0.8, 1.6)
+	var tw := n.create_tween()
+	tw.tween_property(m, "shader_parameter/size", full, 0.07).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "shader_parameter/size", full * 0.6, 0.18)
+	tw.parallel().tween_property(m, "shader_parameter/strength", 0.0, 0.18)
+	tw.tween_callback(star.hide)
+	tw.tween_interval(0.4)
+	tw.tween_callback(n.queue_free)
+
+
+## Casting a paladin's seal (with the "vow" clip): the seal's own light (SealGlow) wells up from
+## his feet round the whole body, thick at first, and thins out into the faint glow that stays.
+## Holy Seal: golden tongues and sparks; Seal of Wisdom: blue motes winding up fast, then slower.
+class SealCast extends Node3D:
+	const RISE := 0.6                   ## s the light keeps welling up
+	var _spin := 0.0                    ## rad/s, dying away
+
+	static func start(body: Node3D, id: String) -> void:
+		var old := body.get_node_or_null("SealCastFx")
+		if old:
+			old.name = "SealCastOld"
+			old.queue_free()
+		var fx := SealCast.new()
+		fx.name = "SealCastFx"
+		body.add_child(fx)
+		fx._play(id == "seal_of_wisdom")
+
+	func _play(wisdom: bool) -> void:
+		var tint := Color(0.42, 0.7, 1.0) if wisdom else Color(1.0, 0.78, 0.36)
+		var parts: Array[GPUParticles3D] = []
+		if wisdom:
+			_spin = 7.0
+			parts.append(SealGlow._ring(SpellFx.particles(110, 1.1, 0.042, Color(0.75, 0.9, 1.0, 0.95), Color(0.35, 0.6, 1.0), true, 8.0,
+				Vector2(0.9, 1.9), Vector3(0, 0.3, 0)), 0.6, 0.42, 0.3))
+			var wake := SealGlow._ring(SpellFx.particles(40, 0.8, 0.2, Color(0.5, 0.75, 1.0, 0.3), Color(0.25, 0.5, 1.0), true, 6.0,
+				Vector2(1.2, 2.0), Vector3(0, 0.4, 0)), 0.55, 0.4, 0.4)
+			(wake.draw_pass_1 as QuadMesh).size = Vector2(0.04, 0.26)
+			parts.append(wake)
+		else:
+			var tongues := SealGlow._ring(SpellFx.particles(64, 0.7, 0.2, Color(1.0, 0.86, 0.45, 0.5), Color(1.0, 0.55, 0.12), true, 8.0,
+				Vector2(1.3, 2.4), Vector3(0, 0.6, 0)), 0.5, 0.3, 0.5)
+			(tongues.draw_pass_1 as QuadMesh).size = Vector2(0.06, 0.38)
+			parts.append(tongues)
+			parts.append(SealGlow._ring(SpellFx.particles(76, 1.0, 0.04, Color(1.0, 0.97, 0.8, 0.95), tint, true, 22.0,
+				Vector2(0.9, 2.0), Vector3(0, 0.3, 0)), 0.55, 0.25, 0.5))
+		for p in parts:
+			p.local_coords = true              # (with him, not left behind as he runs)
+			p.position.y = 0.3
+			add_child(p)
+		var light := OmniLight3D.new()
+		light.light_color = tint
+		light.light_energy = 0.0
+		light.omni_range = 2.6
+		light.position = Vector3(0, 0.5, -0.7)      # (before him: it shines on his front)
+		add_child(light)
+		var tw := create_tween()
+		tw.tween_property(light, "light_energy", 1.3, 0.25)
+		tw.parallel().tween_property(light, "position:y", 1.3, RISE).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func() -> void:
+			for p in parts:
+				p.emitting = false)
+		tw.tween_property(light, "light_energy", 0.0, 0.7)
+		tw.tween_interval(0.6)
+		tw.tween_callback(queue_free)
+
+	func _process(dt: float) -> void:
+		rotation.y += _spin * dt
+		_spin = move_toward(_spin, 0.0, dt * 5.0)
+
+
+## The paladin's active seal round his body for as long as it lasts, kept faint: Holy Seal a few
+## thin golden wisps and sparks rising (as Inner Fire, far fewer, no light of its own), Seal of
+## Wisdom small blue motes winding slowly up round him.
+class SealGlow extends Node3D:
+	const WAIT := 0.4                   ## s after the cast: it takes over as the surge thins out
+	var stats: Combatant
+	var _parts := {}                    ## seal -> its emitters
+	var _turning: GPUParticles3D
+	var _age := {}                      ## seal -> s it has been on
+
+	static func keep(body: Node3D, p_stats: Combatant) -> void:
+		if body.has_node("SealGlowFx"):
+			return
+		var fx := SealGlow.new()
+		fx.name = "SealGlowFx"
+		fx.stats = p_stats
+		body.add_child(fx)
+
+	func _ready() -> void:
+		var gold := Color(1.0, 0.8, 0.38)
+		var wisps := _ring(SpellFx.particles(16, 0.7, 0.2, Color(1.0, 0.86, 0.45, 0.42), Color(1.0, 0.55, 0.12), true, 8.0,
+			Vector2(1.0, 1.7), Vector3(0, 0.5, 0)), 0.46, 0.3, 0.7)
+		(wisps.draw_pass_1 as QuadMesh).size = Vector2(0.045, 0.3)      # (thin tongues, not puffs)
+		wisps.position.y = 0.45
+		var sparks := _ring(SpellFx.particles(13, 1.2, 0.055, Color(1.0, 0.97, 0.8, 0.9), gold, true, 25.0,
+			Vector2(0.5, 1.1), Vector3(0, 0.25, 0)), 0.5, 0.25, 1.0)
+		sparks.position.y = 0.75
+		_turning = _ring(SpellFx.particles(14, 2.2, 0.06, Color(0.75, 0.9, 1.0, 0.85), Color(0.35, 0.6, 1.0), true, 6.0,
+			Vector2(0.45, 0.75), Vector3.ZERO), 0.56, 0.48, 0.5)
+		# (All of them move with him: left in the world they made a tail behind him as he ran.)
+		for e: GPUParticles3D in [wisps, sparks, _turning]:
+			e.local_coords = true
+		_turning.position.y = 0.4
+		_parts = {"holy_seal": [wisps, sparks], "seal_of_wisdom": [_turning]}
+		for id: String in _parts:
+			for e: GPUParticles3D in _parts[id]:
+				e.emitting = false
+				add_child(e)
+
+	static func _ring(p: GPUParticles3D, outer: float, inner: float, high: float) -> GPUParticles3D:
+		var pm := p.process_material as ParticleProcessMaterial
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		pm.emission_ring_axis = Vector3.UP
+		pm.emission_ring_radius = outer
+		pm.emission_ring_inner_radius = inner
+		pm.emission_ring_height = high
+		return p
+
+	func _process(dt: float) -> void:
+		_turning.rotation.y += dt * 1.5
+		for id: String in _parts:
+			var on := not stats.dead and stats.has_buff(id)
+			_age[id] = float(_age.get(id, 0.0)) + dt if on else 0.0
+			for e: GPUParticles3D in _parts[id]:
+				if e.emitting != (on and _age[id] > WAIT):
+					e.emitting = not e.emitting
+
+
+## Holy Shield (paladin): the shield on his arm glows gold for as long as the buff lasts
+## (shaders/holy_shield.gdshader over it, and a small warm light), flashing when it blocks.
+class ShieldGlow extends Node3D:
+	const GOLD := Color(1.0, 0.78, 0.36)
+	var stats: Combatant
+	var _mat := ShaderMaterial.new()
+	var _light := OmniLight3D.new()
+	var _amount := 0.0
+	var _flash := 0.0
+	var _scan := 0.0
+	var _covered: Array[GeometryInstance3D] = []
+
+	static func keep(body: Node3D, p_stats: Combatant) -> void:
+		if body.has_node("ShieldGlowFx"):
+			(body.get_node("ShieldGlowFx") as ShieldGlow).flash()
+			return
+		var fx := ShieldGlow.new()
+		fx.name = "ShieldGlowFx"
+		fx.stats = p_stats
+		body.add_child(fx)
+		fx.flash()
+
+	func flash() -> void:
+		_flash = 1.0
+
+	func _ready() -> void:
+		_mat.shader = load("res://shaders/holy_shield.gdshader")
+		_mat.set_shader_parameter("tint", GOLD)
+		_light.light_color = GOLD
+		_light.omni_range = 2.2
+		_light.light_energy = 0.0
+		add_child(_light)
+
+	func _process(dt: float) -> void:
+		var on := not stats.dead and stats.has_buff("holy_shield")
+		_amount = move_toward(_amount, 1.0 if on else 0.0, dt * 3.0)
+		_flash = move_toward(_flash, 0.0, dt * 3.0)
+		_mat.set_shader_parameter("amount", _amount)
+		_mat.set_shader_parameter("flash", _flash)
+		if not on and _amount <= 0.0:
+			queue_free()
+			return
+		_scan -= dt
+		if _scan <= 0.0:
+			_scan = 0.3                     # (another shield taken up meanwhile)
+			_cover()
+		var at := _covered[0] if not _covered.is_empty() and is_instance_valid(_covered[0]) else null
+		_light.visible = at != null and at.is_visible_in_tree()
+		if at:
+			_light.global_position = at.global_transform * at.get_aabb().get_center()
+		_light.light_energy = (0.7 + 1.5 * _flash) * _amount
+
+	func _cover() -> void:
+		_covered.clear()
+		var model = get_parent().get("model")
+		var att: Node = model._held.get("shield") if model else null
+		if att == null:
+			return
+		for g: GeometryInstance3D in att.find_children("*", "MeshInstance3D", true, false):
+			_covered.append(g)
+			g.material_overlay = _mat
+
+	func _exit_tree() -> void:
+		for g in _covered:
+			if is_instance_valid(g) and g.material_overlay == _mat:
+				g.material_overlay = null
+
+
+## Absolution (paladin): a burst of golden light in his casting hand, gone in half a second.
+static func hand_flare(model: Humanoid) -> void:
+	var glow := hand_glow("Holy")
+	var att := model.attach_to_bone("RightHand", glow, Vector3(0, -0.08, 0.04))      # (the one he raises; the left is behind the shield)
+	if att == null:
+		return
+	var star := _glint_quad(Color(1.0, 0.84, 0.42), 0.0)
+	att.add_child(star)
+	var m := star.material_override as ShaderMaterial
+	var tw := att.create_tween()
+	tw.tween_method(func(v: float): m.set_shader_parameter("pull", v), 0.1, 1.3, 0.12)
+	tw.tween_method(func(v: float): m.set_shader_parameter("pull", v), 1.3, 0.05, 0.5)
+	tw.tween_callback(att.queue_free)
+
+
+## Absolution: golden light closes round the target for about a second: laid over its body
+## (shaders/holy_shield.gdshader), flames of light rising round it, a warm glow on the ground.
+## It stays with the target, also as that falls.
+class Engulf extends Node3D:
+	const TIME := 1.05
+	const GOLD := Color(1.0, 0.76, 0.3)
+	var target: Enemy
+	var _mat := ShaderMaterial.new()
+	var _light := OmniLight3D.new()
+	var _flames: Array[GPUParticles3D] = []
+	var _covered: Array[GeometryInstance3D] = []
+	var _t := 0.0
+
+	static func on(e: Enemy) -> void:
+		var fx := Engulf.new()
+		fx.target = e
+		World.root.add_child(fx)
+		fx.global_position = e.global_position
+
+	func _ready() -> void:
+		var size := target.foot_size()
+		var high := clampf((target.aim_point().y - target.global_position.y) / 0.7, 0.6, 5.0)
+		_mat.shader = load("res://shaders/holy_shield.gdshader")
+		_mat.set_shader_parameter("tint", GOLD)
+		if target.kind != "sandworm":                    # (its body is bent in its own shader)
+			for g: GeometryInstance3D in target._model.find_children("*", "MeshInstance3D", true, false):
+				if g.material_overlay == null:
+					_covered.append(g)
+					g.material_overlay = _mat
+		var tongues := SealGlow._ring(SpellFx.particles(46, 0.55, 0.3, Color(1.0, 0.86, 0.45, 0.6), Color(1.0, 0.6, 0.15), true, 6.0,
+			Vector2(1.2, 2.2) * high * 0.8, Vector3(0, 0.5, 0)), 0.75 * size, 0.35 * size, high * 0.5)
+		(tongues.draw_pass_1 as QuadMesh).size = Vector2(0.14 * size, 0.6 * high * 0.6)
+		tongues.position.y = high * 0.3
+		var sparks := SealGlow._ring(SpellFx.particles(30, 0.8, 0.07, Color(1.0, 0.97, 0.8, 1.0), GOLD, true, 30.0,
+			Vector2(0.8, 2.0), Vector3(0, 0.6, 0)), 0.8 * size, 0.2, high)
+		sparks.position.y = high * 0.5
+		_flames = [tongues, sparks]
+		for p in _flames:
+			p.local_coords = true
+			add_child(p)
+		_light.light_color = GOLD
+		_light.omni_range = 3.5 * size
+		_light.position.y = high * 0.6
+		_light.light_energy = 0.0
+		add_child(_light)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		if is_instance_valid(target):
+			global_position = target.global_position
+		var a := minf(_t / 0.12, 1.0) * clampf((TIME - _t) / 0.35, 0.0, 1.0)
+		_mat.set_shader_parameter("amount", a)
+		_mat.set_shader_parameter("flash", a)
+		_light.light_energy = 2.5 * a
+		if _t > TIME - 0.4:
+			for p in _flames:
+				p.emitting = false
+		if _t > TIME + 0.8:
+			queue_free()
+
+	func _exit_tree() -> void:
+		for g in _covered:
+			if is_instance_valid(g) and g.material_overlay == _mat:
+				g.material_overlay = null
+
+
 ## Moonbeam: a column of pale light falling onto `pos`, a flash where it lands.
-static func beam(pos: Vector3, element := "Holy") -> void:
-	var c := Color(0.75, 0.85, 1.0) if element == "Holy" else color(element)
+static func beam(pos: Vector3, element := "Holy", tint := Color(0.75, 0.85, 1.0)) -> void:
+	var c := tint if element == "Holy" else color(element)
 	var n := Node3D.new()
 	World.root.add_child(n)
 	n.global_position = pos
@@ -1176,11 +1484,10 @@ static func frost_nova(at: Vector3, radius: float) -> void:
 
 ## The ground shaken (the cyclops's Thunder Clap): a ring of dust thrown up and rolling out to
 ## `radius` round `at`, a dark wave on the ground under it, and clods flung up.
-static func quake(at: Vector3, radius: float) -> void:
+static func quake(at: Vector3, radius: float, dust := Color(0.62, 0.54, 0.42)) -> void:
 	var n := Node3D.new()
 	World.root.add_child(n)
 	n.global_position = at
-	var dust := Color(0.62, 0.54, 0.42)
 	var count := 18
 	for i in count:
 		var a := TAU * i / count + randf_range(-0.1, 0.1)

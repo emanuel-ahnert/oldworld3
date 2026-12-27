@@ -20,13 +20,18 @@ const CLIP_SPEED := {"run": 7.0, "walk": 1.6}
 const JUMP_RATE := 0.8
 ## The blows play faster than keyed, so they land soon after the key (0.33-0.36 s; IMPACT).
 const SHOT_RATE := {"attack1": 1.25, "attack2": 1.25, "attack3": 1.1, "strike": 1.5}
-const SHOTS := ["attack1", "attack2", "attack3", "strike", "hit", "cast", "release"]
+const SHOTS := ["attack1", "attack2", "attack3", "strike", "hit", "cast", "release", "seal", "vow"]
+## One-shots that blend in and out more softly than a blow ([in, out] s).
+const SOFT := {"seal": [0.14, 0.3], "vow": [0.18, 0.35]}
 ## Standing states: one-shots play on the whole body here.
 const STANDING := ["idle", "ready"]
 ## Whirlwind (warrior): the upper body holds a pose taken from a slash with the arms swung out
 ## (WHIRL_CLIP at WHIRL_AT of its length) while the hero's model spins (player.gd).
 const WHIRL_CLIP := "attack2"
 static var WHIRL_AT := 0.6
+
+const FADE := [0.06, 0.15]
+var _ones: Array[AnimationNodeOneShot] = []
 
 signal shot_started(name: String)
 
@@ -45,6 +50,7 @@ func _init(body: Node3D) -> void:
 	lib = ap.get_animation_library("")
 	SwimClips.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	DanceClip.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
+	SealClip.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	for n in lib.get_animation_list():
 		_has[String(n)] = true
 	for n in lib.get_animation_list():
@@ -221,8 +227,9 @@ func _shot_node(bt: AnimationNodeBlendTree, pick_name: String) -> AnimationNodeO
 	bt.add_node(pick_name + "_rate", AnimationNodeTimeScale.new())
 	bt.connect_node(pick_name + "_rate", 0, pick_name)
 	var one := AnimationNodeOneShot.new()
-	one.fadein_time = 0.06
-	one.fadeout_time = 0.15
+	one.fadein_time = FADE[0]
+	one.fadeout_time = FADE[1]
+	_ones.append(one)
 	return one
 
 
@@ -258,6 +265,9 @@ func play_shot(name: String) -> void:
 	if name == "hit" and _shot != "hit" and tree.get("parameters/oneshot/active"):
 		return               # a flinch doesn't cut off a swing or a cast
 	_shot = name
+	for one in _ones:
+		one.fadein_time = SOFT.get(name, FADE)[0]
+		one.fadeout_time = SOFT.get(name, FADE)[1]
 	shot_started.emit(name)
 	tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	if not _has.get(name, false):

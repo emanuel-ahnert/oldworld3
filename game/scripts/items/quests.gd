@@ -12,7 +12,7 @@ const PER_ZONE := 3
 ## soldier, a bottle, a figure...) doesn't count.
 const TOWN_LOG := 5
 const GIVEN_LOG := 2
-const GIVEN := ["hides", "ore", "caravan", "kidnap"]
+const GIVEN := ["hides", "ore", "caravan", "kidnap", "worm"]
 const CHAMPION_TITLES := ["Bounty: %s", "Slay %s", "Wanted: %s", "The end of %s"]
 const TITLES := [
 	"Thin out the %s", "Bounty: %s", "Clear out the %s", "Trouble with %s", "Hunt the %s",
@@ -57,7 +57,7 @@ var lamps := {}
 ## the world place the minimap points to, "tag": the enemies they count (Enemy.quest_tag).
 var finds := {}
 const FIND_MONEY := {"bottle": 30, "soldier": 40, "idol": 90, "wrappings": 120, "hides": 45, "ore": 70,
-	"caravan": 80, "raid": 70, "kidnap": 110}
+	"caravan": 80, "raid": 70, "kidnap": 110, "worm": 140}
 const LAMP_PRICE := 300          ## bronze per quest level the merchant pays for the lamp
 
 
@@ -235,6 +235,7 @@ func _ease(z: Zone, what: String) -> float:
 		"caravan": e = top + 1.0
 		"kidnap": e = top + 2.0
 		"ore": e = top + 3.0
+		"worm": e = top + 7.0
 		"champion": e = top + 8.0
 		"lair": e = top + 9.0
 		_:

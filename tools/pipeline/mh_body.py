@@ -1038,8 +1038,8 @@ def loft(rings, cap_top=False, cap_bottom=False):
     return verts, faces
 
 
-def export_piece(name, ob):
-    detail(ob)
+def export_piece(name, ob, ignore=None):
+    detail(ob, ignore=ignore)
     common.export_glb([rig, ob], OUT / f"{name}.glb", animations=False)
     print("PIECE", name, len(ob.data.vertices), "verts")
 
@@ -1459,7 +1459,7 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
           0.013, plus(volume(0.016, 0.006), brim(0.012)))
     # Plate helmets, built round the head (its hull was a plain dome): a flat-topped great helm
     # (eye slits, breathing holes), a barbute (a T in front), a kettle hat (a brim all round), a
-    # conical helm with a nasal, a visored helm with a point. Rigid on the head bone.
+    # conical helm with a nasal, a visored helm with a point, a winged helm (further down). Rigid on the head bone.
     HD = V[[i for i in range(len(V)) if DOM[i] == "Head"]]
     CR = HD[HD[:, 2] > EYE_Z + 0.02]                        # the skull above the brows
     HCY = float((CR[:, 1].min() + CR[:, 1].max()) / 2)
@@ -1485,17 +1485,56 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     def front(c, depth=0.5):
         return c[1] < HCY - FACE_F * depth + 0.01
 
-    # Great helm: a cylinder with rounded corners from below the chin to a flat top.
-    # (Round, not a long oval from the nose's tip to the back of the head: centred a little
-    # forward so it still clears the nose.)
+    # The closed helms sit close round the head: at every height its own outline (the convex hull,
+    # ears and nose in it, the neck too, with room to turn) SNUG out, evened out up and down and
+    # round. (As straight barrels, wide enough for the nose all round, they stood far off the temples
+    # and the jaw.)
+    SNUG = 0.007
+    ZC = TOP_Z - 0.075                                      # from here the skull's dome
+    ANGS = [2 * math.pi * j / 128 for j in range(128)]
+
+    def snug_rings(z_lo, least=0.0, z_hi=None, out=0.0):
+        """Rings from z_lo up to z_hi (ZC); least: nowhere narrower than this share of the widest
+        ring (a helm that keeps straighter sides); out: m further out."""
+        gc = np.array((0.0, HCY - (FACE_F - HRB) / 2))
+        zs_ = np.arange(z_lo, z_hi or ZC, 0.005)
+        NK = V[[i for i in range(len(V)) if DOM[i] in HEADISH]]
+        prof = []
+        for z in zs_:
+            sl = HD[np.abs(HD[:, 2] - max(z, CHIN_Z + 0.012)) < 0.009]
+            nk = (NK[np.abs(NK[:, 2] - z) < 0.009][:, :2] - gc) * 1.05 + gc
+            poly = hull2d(np.vstack([sl[:, :2], nk]))
+            prof.append([ray_radius(poly, gc, np.array((math.cos(t_), math.sin(t_)))) for t_ in ANGS])
+        prof = np.array(prof)
+        prof = np.maximum(prof, prof[:, [(64 - j) % 128 for j in range(128)]])      # (the same left and right)
+        wide = np.array([prof[max(0, i - 2):i + 3].max(axis=0) for i in range(len(prof))])
+        wide = np.maximum(wide, wide.max(axis=0) * least)
+        for _ in range(14):
+            pad = np.vstack([wide[:1], wide, wide[-1:]])
+            wide = np.maximum((pad[:-2] + 2 * wide + pad[2:]) / 4, prof)
+            wide = np.maximum((np.roll(wide, 1, 1) + 2 * wide + np.roll(wide, -1, 1)) / 4, prof)
+        print("SNUG side/front/back cm", [tuple(round((float(w_[j]) + SNUG + out) * 100, 1) for j in (0, 96, 32)) for w_ in wide[::6]])
+        return [[(math.cos(t_) * (r_ + SNUG + out), gc[1] + math.sin(t_) * (r_ + SNUG + out), z) for t_, r_ in zip(ANGS, w_)]
+                for z, w_ in zip(zs_, wide)]
+
+    def dome(last, top, shape=lambda t: (max(0.03, math.cos(t * math.pi / 2) ** 0.82), math.sin(t * math.pi / 2)), n=18):
+        """Rings closing in over the skull from the ring `last` to the height `top`; shape(t): the
+        share of the ring's width and of the height left."""
+        cy_, z_ = HCY - (FACE_F - HRB) / 2, last[0][2]
+        return [[(x * shape(t)[0], cy_ + (y - cy_) * shape(t)[0], z_ + (top - z_) * shape(t)[1]) for x, y, _z in last]
+                for t in np.linspace(0, 1, n)[1:]]
+
+    # Great helm: rather straight sides from below the chin to a flat top.
+    # (rx, rf, rb: the old barrel's, round, centred a little forward so it cleared the nose; the kettle
+    # hat and the class hats go by them.)
     z0, zt = CHIN_Z - 0.03, TOP_Z + 0.018
     GCY = HCY - (FACE_F - HRB) / 2
     R = (FACE_F + HRB) / 2 + 0.014
     rx = max(HRX + 0.018, R * 0.86)                         # (+3 cm and R * 0.94: a bucket over the head)
     rf = rb = R
-    rings = [ring(z, rx + 0.006 * (1 - (z - z0) / (zt - z0)), rf, rb, 2.3, cy=GCY) for z in np.arange(z0, zt, 0.005)]
-    rings.append(ring(zt, rx - 0.004, rf - 0.004, rb - 0.004, 2.3, cy=GCY))
-    rings.append(ring(zt + 0.008, rx - 0.016, rf - 0.016, rb - 0.016, 2.3, cy=GCY))
+    rings = snug_rings(z0, 0.86, TOP_Z - 0.03)
+    # (Its flat top: closing in a little, wide enough for the crown under its edge.)
+    rings += dome(rings[-1], TOP_Z + 0.012, lambda t: (1 - 0.1 * t ** 2 - 0.12 * max(0.0, t - 0.8) / 0.2, t), 9)
 
     def great_holes(c):
         if not front(c):
@@ -1503,17 +1542,18 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
         if abs(c[2] - EYE_Z - 0.004) < 0.0065 and 0.008 < abs(c[0]) < 0.068:
             return True                                    # the eye slits
         if 0.018 < c[0] < 0.062 and CHIN_Z < c[2] < EYE_Z - 0.035:
-            return ((c[0] - 0.018) % 0.013) < 0.006 and ((c[2] - CHIN_Z) % 0.013) < 0.006   # breathing holes
+            # Breathing holes: counted in whole faces (snug_rings: 128 round, 5 mm high), in even rows.
+            row = int((c[2] - z0) / 0.005)
+            col = int(math.atan2(c[0], GCY - c[1]) / (2 * math.pi / 128))
+            return row % 4 < 2 and col % 3 == 0
         return False
 
     v_, f_ = loft(rings, cap_top=True)
     export_piece(G + "plate_head", mesh_obj(G + "plate_head", v_, f_, helm_uv, great_holes, rigid="Head"))
 
-    # Barbute: the same body, the top rounded over, a T-shaped opening.
-    rings = []
-    for z in np.arange(z0, zt + 0.02, 0.005):
-        k = 1.0 if z < TOP_Z - 0.035 else max(0.05, math.sqrt(max(0.0, 1 - ((z - (TOP_Z - 0.035)) / 0.085) ** 2)))
-        rings.append(ring(z, (rx - 0.006) * k, (rf - 0.004) * k, (rb - 0.004) * k, 2.2, cy=GCY))
+    # Barbute: narrower at the jaw, the top rounded over, a T-shaped opening.
+    rings = snug_rings(z0, 0.8)
+    rings += dome(rings[-1], TOP_Z + SNUG + 0.004)
 
     def barbute_holes(c):
         if not front(c):
@@ -1571,20 +1611,19 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     # Visored helm (after the North warrior's painting): the barbute's round body rising to a
     # low point, a ridge down the middle front and back, one wide eye slit right across and a
     # narrow breathing slit below it (a cross with the ridge above), a little flare at the neck.
+    shape_ = snug_rings(z0 - 0.01, 0.8)
+    for k_, r_ in enumerate(shape_):                          # (the flare at the neck)
+        fl = 1.0 + 0.05 * max(0.0, 1 - k_ / 6)
+        shape_[k_] = [(x * fl, GCY + (y - GCY) * fl, z) for x, y, z in r_]
+    # (rounded, then drawn to a point: an ogive)
+    shape_ += dome(shape_[-1], TOP_Z + 0.075, lambda t: (max(0.02, (1 - t ** 1.7) ** 0.72), t), 30)
     rings = []
-    zp = TOP_Z + 0.095                                      # the point
-    zs0 = TOP_Z - 0.07                                      # where the skull starts to close in
-    for z in np.arange(z0 - 0.01, zp, 0.004):
-        if z < zs0:
-            k = 1.0 + 0.05 * max(0.0, (z0 + 0.02 - z) / 0.03)     # (the flare at the neck)
-        else:
-            t = (z - zs0) / (zp - zs0)
-            k = max(0.02, (1 - t ** 1.25) ** 0.72)          # (rounded, then drawn to a point: an ogive)
-        r_ = ring(z, (rx - 0.004) * k, (rf - 0.002) * k, (rb - 0.004) * k, 2.2, cy=GCY)
+    for r_ in shape_:
+        half = max(abs(p_[0]) for p_ in r_) / HRX
         ridge = []
         for (x, y, zz) in r_:
             w = max(0.0, 1 - abs(x) / 0.014)                # the ridge: the middle pushed out, front and back
-            ridge.append((x, GCY + (y - GCY) * (1 + 0.14 * w * w * k), zz))
+            ridge.append((x, GCY + (y - GCY) * (1 + 0.1 * w * w * min(1.0, half)), zz))
         rings.append(ridge)
 
     def visor_holes(c):
@@ -1658,6 +1697,258 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     v_, f_ = merge(horns)
     export_piece(G + "warlock_horns", mesh_obj(G + "warlock_horns", v_, f_, lambda co: (co.x * 2, co.z * 2), rigid="Head"))
 
+    # Winged helm: a smooth round skull close to the head, almond eye openings, long cheek pieces with
+    # a gap for the mouth, its edge rising to the back; bronze rims and a feathered wing at each
+    # temple (plate_wings: a piece of its own, for its own colour).
+    NW = 256
+    snug_ = np.array(snug_rings(z0 - 0.01, 0.0))
+    SZ = snug_[:, 0, 2]
+    SR = np.hypot(snug_[:, :, 0], snug_[:, :, 1] - GCY)
+
+    def on_helm(a, z, out=0.0):
+        """The point on the winged helm's side at the angle a round the head, the height z."""
+        j = (a / (2 * math.pi) * 128) % 128
+        j0, fj = int(j) % 128, j - int(j)
+        k = min(max((z - SZ[0]) / 0.005, 0.0), len(SZ) - 1.001)
+        k0, fk = int(k), k - int(k)
+        at = lambda kk: SR[kk, j0] * (1 - fj) + SR[kk, (j0 + 1) % 128] * fj
+        r = at(k0) * (1 - fk) + at(k0 + 1) * fk + out
+        return (math.cos(a) * r, GCY + math.sin(a) * r, z)
+
+    def on_front(x, z, out=0.0):
+        lo, hi = math.pi, 2 * math.pi                       # (x grows with the angle on the front half)
+        for _ in range(30):
+            m = (lo + hi) / 2
+            lo, hi = (m, hi) if on_helm(m, z, out)[0] < x else (lo, m)
+        return on_helm(lo, z, out)
+
+    # The lower edge by the angle from the front (degrees): nasal, mouth, cheek point, ear, nape.
+    LOW = [(0, EYE_Z - 0.07), (3, EYE_Z - 0.066), (7, EYE_Z - 0.036), (10, EYE_Z - 0.038), (15, EYE_Z - 0.062), (22, CHIN_Z + 0.002),
+           (27, CHIN_Z - 0.02), (31, CHIN_Z - 0.018), (48, EYE_Z - 0.085), (70, EYE_Z - 0.072), (110, EYE_Z - 0.066), (180, EYE_Z - 0.066)]
+
+    def low_z(a):
+        off_ = abs((math.degrees(a) - 270 + 180) % 360 - 180)
+        return float(np.interp(off_, [l_[0] for l_ in LOW], [l_[1] for l_ in LOW]))
+
+    # The eyes: narrow slits, pointed at both corners, the upper edge flatter than the lower, slanting up
+    # to the outside. (Round almonds first: they stared.)
+    EYES = (0.0345, EYE_Z + 0.0005, 0.0285, 0.0118, 0.3)     # middle, half width and height, tilt (outer corner up)
+
+    def eye_k(u, w):
+        """How far out (u, w) lies: 1 on the slit's edge, less inside."""
+        w = abs(w) / (0.68 if w > 0 else 1.0)
+        lo, hi = 0.0, 60.0
+        for _ in range(34):
+            m = (lo + hi) / 2
+            lo, hi = (lo, m) if m > 1e-9 and (abs(u) / m) ** 1.35 + w / m <= 1 else (m, hi)
+        return hi
+
+    def eye_at(sg, t):
+        ex, ez, ew, eh, tl = EYES
+        k = 1.0 / eye_k(math.cos(t), math.sin(t))
+        u, w = ew * k * math.cos(t), eh * k * math.sin(t)
+        return sg * (ex + u * math.cos(tl) - w * math.sin(tl)), ez + u * math.sin(tl) + w * math.cos(tl)
+
+    def eye_d(x, z):
+        ex, ez, ew, eh, tl = EYES
+        dx, dz = abs(x) - ex, z - ez
+        return (dx * math.cos(tl) + dz * math.sin(tl)) / ew, (dz * math.cos(tl) - dx * math.sin(tl)) / eh
+
+    rings = []
+    for k in range(49):
+        r_ = []
+        for j in range(NW):
+            a = 2 * math.pi * j / NW
+            zl = low_z(a)
+            p_ = on_helm(a, zl + (ZC - zl) * k / 48)
+            if p_[1] < GCY:
+                du, dw = eye_d(p_[0], p_[2])
+                d_ = eye_k(du, dw) if max(abs(du), abs(dw)) < 2 else 9.0
+                if 0.78 < d_ < 1.22:                       # (the eye's border: onto the line itself, no steps)
+                    p_ = on_front(*eye_at(math.copysign(1, p_[0]), math.atan2(dw, du)))
+            r_.append(p_)
+        rings.append(r_)
+    rings += dome(rings[-1], TOP_Z + SNUG + 0.004)
+
+    def off_front(p_):
+        """Degrees round the head from the front."""
+        return abs((math.degrees(math.atan2(p_[1] - GCY, p_[0])) - 270 + 180) % 360 - 180)
+
+    def ease(a, b, x):
+        t = min(max((x - a) / (b - a), 0.0), 1.0)
+        return t * t * (3 - 2 * t)
+
+    def worked(p_):
+        """The skull hammered into shape: fluted from the brow band up to the crown, the edge at the
+        nape flared out."""
+        x, y, z = p_
+        d = np.array((x, y - GCY))
+        r = float(np.linalg.norm(d))
+        if r < 1e-6:
+            return p_
+        a = math.atan2(d[1], d[0])
+        o = 0.0055 * (abs(math.sin(7 * a)) ** 0.7 - 0.6) * ease(EYE_Z + 0.046, EYE_Z + 0.066, z) * ease(0.012, 0.05, r)
+        o += 0.013 * ease(75, 125, off_front(p_)) * (1 - ease(0.0, 0.032, z - low_z(a))) ** 1.5
+        return (x + d[0] / r * o, y + d[1] / r * o, z)
+
+    rings = [[worked(p_) for p_ in r_] for r_ in rings]
+
+    def winged_holes(c):
+        return c[1] < GCY and eye_k(*eye_d(c[0], c[2])) < 0.97
+
+    v_, f_ = loft(rings, cap_top=True)
+    export_piece(G + "plate_head_winged", mesh_obj(G + "plate_head_winged", v_, f_, helm_uv, winged_holes, rigid="Head"), lambda co: True)     # (no worn edges: under the rims)
+
+    def pipe(pts, r, around=8):
+        """A closed ring of wire along pts."""
+        P = [np.array(p_, dtype=float) for p_ in pts]
+        out = []
+        for k in range(len(P) + 1):
+            c = P[k % len(P)]
+            d = P[(k + 1) % len(P)] - P[k - 1 if k < len(P) else len(P) - 1]
+            d /= np.linalg.norm(d)
+            o = c - np.array((0.0, GCY, c[2]))
+            o /= np.linalg.norm(o)
+            o -= d * np.dot(o, d)
+            o /= np.linalg.norm(o)
+            b = np.cross(d, o)
+            out.append([tuple(c + (o * math.cos(2 * math.pi * j / around) + b * math.sin(2 * math.pi * j / around)) * r) for j in range(around)])
+        return loft(out)
+
+    print("WINGED heights", [round(float(q_), 3) for q_ in (CHIN_Z, EYE_Z, ZC, TOP_Z)])
+
+    def feather(o, d, up, nrm, length, width):
+        """A feather of metal from o along d, bent towards `up`, thick along its shaft, its end round."""
+        out, SEG = [], 16
+        for k in range(SEG + 1):
+            t = k / SEG
+            c = o + d * length * t + up * 0.16 * length * t * t
+            dd = d + up * 0.32 * t
+            dd = dd / np.linalg.norm(dd)
+            side = np.cross(nrm, dd)
+            w = width * min(1.0, 0.6 + 1.2 * t) * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.72) / 0.28) ** 2)) + 0.0006
+            th = 0.0055 * (1 - 0.6 * t)
+            out.append([tuple(c + side * w * math.cos(q) + nrm * th * math.copysign(abs(math.sin(q)) ** 1.6, math.sin(q)))
+                        for q in [2 * math.pi * j / 12 for j in range(12)]])
+        return loft(out, cap_top=True, cap_bottom=True)
+
+    parts = [pipe([on_front(*eye_at(sg, 2 * math.pi * (j + 14.5) / 56), out=0.001) for j in range(56)], 0.0018) for sg in (1, -1)]
+    parts.append(pipe([worked(on_helm(2 * math.pi * j / NW, low_z(2 * math.pi * j / NW), 0.0005)) for j in range(NW)], 0.0028))
+
+    # The brow band: low between the eyes, arched over each, level round the head; riveted.
+    BROW = [(0, 0.021), (7, 0.024), (14, 0.031), (22, 0.0355), (34, 0.0345), (50, 0.031), (80, 0.033), (180, 0.033)]
+
+    def brow_z(a):
+        off_ = abs((math.degrees(a) - 270 + 180) % 360 - 180)
+        return EYE_Z + float(np.mean([np.interp(abs(off_ + d_), [b_[0] for b_ in BROW], [b_[1] for b_ in BROW]) for d_ in (-4, -2, 0, 2, 4)]))
+
+    def on_skull(a, z, out=0.0):
+        return on_helm(a, min(z, float(SZ[-1])), out) if z <= SZ[-1] else (lambda q_: (q_[0], q_[1], z))(on_helm(a, float(SZ[-1]), out - 0.25 * (z - float(SZ[-1]))))
+
+    band = []
+    for j in range(NW + 1):
+        a = 2 * math.pi * j / NW
+        z = brow_z(a)
+        band.append([on_skull(a, z + dz, o_) for dz, o_ in ((0.0, -0.002), (0.0, 0.0028), (0.0025, 0.0045), (0.0065, 0.0035), (0.0105, 0.0045), (0.013, 0.0028), (0.013, -0.002))])
+    parts.append(loft(band))
+
+    def rivet(c, r, n_):
+        """A round head at c, facing along n_."""
+        c, n_ = np.array(c), np.array(n_, dtype=float)
+        n_ /= np.linalg.norm(n_)
+        u_ = np.cross(n_, (0.0, 0.0, 1.0))
+        u_ /= np.linalg.norm(u_)
+        w_ = np.cross(n_, u_)
+        return loft([[tuple(c + (u_ * math.cos(q) + w_ * math.sin(q)) * r * math.cos(h) + n_ * r * 0.75 * math.sin(h)) for q in [2 * math.pi * j / 10 for j in range(10)]]
+                     for h in (0.0, 0.5, 1.0, 1.4)], cap_top=True)
+
+    for deg in list(range(12, 66, 13)) + list(range(100, 180, 13)):
+        for sg in (1, -1):
+            a = math.radians(270 + sg * deg)
+            parts.append(rivet(on_skull(a, brow_z(a) + 0.0065, 0.003), 0.0032, (math.cos(a), math.sin(a), 0.0)))
+    # The nose guard: a ridged bar from the band down over the nose, spread at its tip.
+    guard = []
+    for z in np.linspace(EYE_Z + 0.03, EYE_Z - 0.069, 26):
+        t = (EYE_Z + 0.03 - z) / 0.099
+        w = 0.0062 + 0.004 * ease(0.55, 0.9, t) - 0.0085 * ease(0.9, 1.0, t) + 0.004 * (1 - ease(0.0, 0.14, t))
+        guard.append([on_front(x_ * w, z, o_) for x_, o_ in ((-1, -0.002), (-1, 0.0018), (-0.55, 0.003), (0, 0.0072), (0.55, 0.003), (1, 0.0018), (1, -0.002))])
+    parts.append(loft(guard, cap_top=True, cap_bottom=True))
+    # The comb: a low keel over the skull from the band to the nape, with a flat strip to each side.
+    mid = [r_[NW * 3 // 4] for r_ in rings] + [r_[NW // 4] for r_ in reversed(rings)]          # front up, back down
+    mid = [np.array((0.0, p_[1], p_[2])) for p_ in mid if p_[2] > EYE_Z + 0.036]
+    mid = [m_ for k, m_ in enumerate(mid) if k == 0 or np.linalg.norm(m_ - mid[k - 1]) > 0.0008]
+    keel = []
+    for k, m_ in enumerate(mid):
+        d_ = mid[min(k + 1, len(mid) - 1)] - mid[max(k - 1, 0)]
+        n_ = np.array((0.0, -d_[2], d_[1]))
+        n_ /= np.linalg.norm(n_)
+        if np.dot(n_, m_ - np.array((0.0, GCY, EYE_Z))) < 0:
+            n_ = -n_
+        t = k / (len(mid) - 1)
+        tall = 0.006 + 0.012 * math.sin(math.pi * min(1.0, t * 1.15 + 0.02)) ** 0.7 if t * 1.15 + 0.02 < 1 else 0.006
+        keel.append([tuple(m_ + np.array((x_, 0.0, 0.0)) + n_ * h_) for x_, h_ in ((-0.0125, -0.004), (-0.0125, 0.0022), (-0.0085, 0.0036), (-0.0042, 0.0036), (-0.0018, tall),
+                                                                                  (0.0018, tall), (0.0042, 0.0036), (0.0085, 0.0036), (0.0125, 0.0022), (0.0125, -0.004))])
+    parts.append(loft(keel, cap_top=True, cap_bottom=True))
+    # A small boss where band and comb meet (mostly sunk in them).
+    c_ = np.array(on_skull(math.radians(270), EYE_Z + 0.041, 0.004))
+    parts.append(loft([[(c_[0] + 0.0125 * q_ * math.copysign(abs(math.cos(h)) ** 1.5, math.cos(h)), c_[1] - 0.011 * (1 - q_) + 0.004, c_[2] + 0.021 * q_ * math.copysign(abs(math.sin(h)) ** 1.5, math.sin(h)))
+                        for h in [2 * math.pi * j / 24 for j in range(24)]] for q_ in (1.0, 0.93, 0.5, 0.06)], cap_top=True))
+
+    def strand(pts, r):
+        """A line of inlay along pts, thinning out to both ends."""
+        P = [np.array(p_, dtype=float) for p_ in pts]
+        out = []
+        for k, c in enumerate(P):
+            d = P[min(k + 1, len(P) - 1)] - P[max(k - 1, 0)]
+            d /= np.linalg.norm(d)
+            o = np.array((c[0], c[1] - GCY, 0.0))
+            o -= d * np.dot(o, d)
+            o /= np.linalg.norm(o)
+            b = np.cross(d, o)
+            rr = r * (0.15 + 0.85 * math.sin(math.pi * min(0.98, max(0.02, k / (len(P) - 1)))) ** 0.6)
+            out.append([tuple(c + (o * math.cos(2 * math.pi * j / 8) + b * math.sin(2 * math.pi * j / 8)) * rr) for j in range(8)])
+        return loft(out, cap_top=True, cap_bottom=True)
+
+    # The cheeks: three quills sweeping up and back from the point, as the wings do above them.
+    for sg in (1, -1):
+        for (d0, h0), (d1, h1), (d2, h2) in (((29, CHIN_Z + 0.002), (33, EYE_Z - 0.062), (72, EYE_Z - 0.05)),
+                                             ((27, CHIN_Z + 0.014), (31, EYE_Z - 0.045), (68, EYE_Z - 0.03)),
+                                             ((26, CHIN_Z + 0.028), (31, EYE_Z - 0.03), (60, EYE_Z - 0.008))):
+            pts = []
+            for t in np.linspace(0, 1, 22):
+                dg = (1 - t) ** 2 * d0 + 2 * (1 - t) * t * d1 + t * t * d2
+                h_ = (1 - t) ** 2 * h0 + 2 * (1 - t) * t * h1 + t * t * h2
+                pts.append(on_helm(math.radians(270 + sg * dg), h_, 0.0006))
+            parts.append(strand(pts, 0.0026))
+        for dg in (100, 118, 136, 154, 172):
+            a = math.radians(270 + sg * dg)
+            parts.append(rivet(worked(on_helm(a, low_z(a) + 0.011, 0.0)), 0.003, (math.cos(a), math.sin(a), 0.2)))
+    for sg in (1, -1):
+        a0 = math.radians(12) if sg > 0 else math.radians(168)
+        root = np.array(on_helm(a0, EYE_Z + 0.03))
+        out_ = np.array((sg * 1.0, 0.0, 0.0))
+        # The boss the wing grows from.
+        parts.append(loft([[(root[0] + sg * (0.016 * math.sin(q) - 0.004), root[1] + 0.025 * math.cos(q) * math.cos(w_), root[2] + 0.025 * math.cos(q) * math.sin(w_))
+                            for w_ in [2 * math.pi * j / 24 for j in range(24)]] for q in np.linspace(0, math.pi / 2 - 0.05, 8)], cap_top=True))
+        lean = 0.30                                          # the wings open outwards as they rise
+        up_ = np.array((sg * math.sin(lean), 0.0, math.cos(lean)))
+        back = np.array((sg * 0.20, 0.98, 0.0))
+        nrm = np.cross(back, up_)
+        nrm = nrm / np.linalg.norm(nrm) * (1 if np.cross(back, up_)[0] * sg > 0 else -1)
+        base = root + out_ * 0.009
+        for layer, (n_, share, wd) in enumerate(((7, 1.0, 0.0125), (6, 0.5, 0.0115))):
+            for i in range(n_):
+                q = i / (n_ - 1)
+                ang = math.radians(-38 + 112 * q)
+                d_ = back * math.cos(ang) + up_ * math.sin(ang)
+                o_ = base + up_ * (0.075 * q - 0.006) + back * (0.004 - 0.012 * q) + nrm * (0.0055 * layer + 0.0012 * i)
+                parts.append(feather(o_, d_, up_, nrm, share * (0.075 + 0.125 * q ** 1.2), wd))
+        # The wing's front edge, from the boss up into the longest feather.
+        E0 = base - back * 0.006
+        parts.append(tube([E0 - up_ * 0.008, E0 + up_ * 0.035 - back * 0.006, E0 + up_ * 0.075 - back * 0.008, E0 + up_ * 0.12 + back * 0.006], 0.0095, 0.003, segs=16, around=12))
+    v_, f_ = merge(parts)
+    export_piece(G + "plate_wings", mesh_obj(G + "plate_wings", v_, f_, helm_uv, rigid="Head"))
+
     # Rogue: a deep leather hood drawn forward to a point, the face in its shadow (a dark veil
     # from the chin to the brow, a little back from the hood's rim).
     # (Close round the head like the plain hood, a little more peak and rim: with the earlier
@@ -1681,10 +1972,8 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
 
     # Paladin: a round helm with a crest from brow to nape and a T-shaped visor; a white capelet
     # over the shoulders (outside the pauldrons).
-    rings = []
-    for z in np.arange(z0, zt + 0.02, 0.005):
-        k = 1.0 if z < TOP_Z - 0.035 else max(0.05, math.sqrt(max(0.0, 1 - ((z - (TOP_Z - 0.035)) / 0.085) ** 2)))
-        rings.append(ring(z, (rx - 0.004) * k, (rf - 0.002) * k, (rb - 0.004) * k, 2.2, cy=GCY))
+    rings = snug_rings(z0 + 0.008)
+    rings += dome(rings[-1], TOP_Z + SNUG + 0.003)
     v_, f_ = loft(rings, cap_top=True)
     mid = [r_[96] for r_ in rings] + [r_[32] for r_ in reversed(rings)]          # front (3/4 round) up, back (1/4) down
     mid = [np.array(p_) for p_ in mid if p_[2] > EYE_Z + 0.02]

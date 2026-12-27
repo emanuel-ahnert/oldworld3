@@ -14,6 +14,8 @@ extends RefCounted
 ##   raid       raiders fall on a farm as the hero comes by: driven off, the farmer pays (Farm)
 ##   kidnap     raiders took a mother's child to their camp for a ransom: the kidnappers slain,
 ##              the child led home to the town
+##   worm       a wizard in the deserts wants a tooth of the sandworm (Sandworm); its slayer finds
+##              one on it without being asked, too
 ## The world's pieces are placed with the zone (place, from Spawner.generate), the townsfolk's
 ## offers and hand-ins come through Settlement (greet, town_process).
 
@@ -426,6 +428,23 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				var line: String = (IDOL_SAYS if kind == "cursed_idol" else SCARAB_SAYS).pick_random()
 				pay(p, q, z, who, line, "rare" if kind == "cursed_idol" else "", kind)
 				return true
+			# The sandworm's tooth: brought (from any desert), or asked for.
+			for wq in p.quests.active:
+				if String(wq.get("find", "")) == "worm" and int(wq.have) >= int(wq.need):
+					pay(p, wq, z, who, (TOOTH_THANKS as Array).pick_random(), "epic", "worm_tooth")
+					return true
+			var q := p.quests.find_quest("worm", key)
+			if not q.is_empty():
+				p.npc_say(who, "The bones, out in the deep sand: that is where it feeds. When the sand begins to sink, run.")
+				return true
+			var worm: Sandworm = z.spawner.worm if z.spawner else null
+			if worm and p.quests.find_state("worm", key) == "" and not p.stats.in_combat() and offered(z, p.quests, "worm"):
+				q = p.quests.take_find("worm", z, worm.champion, worm.stats.level, {"big": true, "kind": "sandworm",
+					"goal": [worm.ground.x, worm.ground.z], "tag": worm.quest_tag,
+					"hint": "slay the sandworm at its hunting ground", "done_hint": "its tooth to %s the wizard" % who})
+				p.npc_say(who, "You have seen the sand move, out in the dunes? They call it %s. A tooth of it is worth more to me than this whole town. Look for the bones, and keep off the open sand until you are ready." % worm.champion)
+				started(p, q)
+				return true
 		"leatherworker", "tanner":
 			if trade != pelt_buyer(st)[0]:
 				return false
@@ -517,7 +536,8 @@ static func offers(z: Zone, quests: Quests) -> Array:
 	var side: Dictionary = z.spawner.side if z.spawner else {}
 	var there := {"hides": beast_of(z) != "" and String(pelt_buyer(z.settlement)[1]) != "",
 		"ore": side.get("mine") != null and z.settlement.crafters.any(func(c): return c.trade == "blacksmith"),
-		"caravan": side.get("wreck") != null, "kidnap": side.get("kidnap") != null}
+		"caravan": side.get("wreck") != null, "kidnap": side.get("kidnap") != null,
+		"worm": z.spawner != null and z.spawner.worm != null and z.spawner.worm.ground != Vector3.INF and not z.spawner.worm.stats.dead}
 	return Quests.GIVEN.filter(func(t): return there[t] and quests.find_state(t, key) == "" and quests.find_quest(t, key).is_empty())
 
 
@@ -529,7 +549,10 @@ static func mark_of(st: Settlement, p: Player, who: String) -> String:
 	var gives := ""                    # the quest that is theirs to give (Quests.GIVEN)
 	match who:
 		"wizard":
-			return "?" if not p.quests.book_quests().is_empty() or bag_index(p, "cursed_idol") >= 0 or bag_index(p, "scarab_amulet") >= 0 else ""
+			if not p.quests.book_quests().is_empty() or bag_index(p, "cursed_idol") >= 0 or bag_index(p, "scarab_amulet") >= 0 \
+					or p.quests.active.any(func(q): return String(q.get("find", "")) == "worm" and int(q.have) >= int(q.need)):
+				return "?"
+			gives = "worm"
 		"wife":
 			return "?" if not p.quests.find_quest("soldier", key).is_empty() and bag_index(p, "soldier_sword") >= 0 else ""
 		"merchant":
@@ -597,6 +620,32 @@ const IDOL_SAYS := ["Put it down! Slowly... There. Whatever lived in it is gone 
 const SCARAB_SAYS := ["A servant's scarab, from the pyramids! I'll pay well for this, very well.",
 	"Do you know what this is? No? Good. I'll give you a fair price, and ask no questions.",
 	"The old kings' scarab... yes, I'll take it, and gladly. Here."]
+
+
+const TOOTH_THANKS := ["Gods above, look at the size of it. You really did it. Take this: I had it put by for a day like today.",
+	"A tooth, whole, and you with all your limbs. I would not have wagered on either. Here, you've earned it.",
+	"Do you hear that? Nothing. No rumbling in the night. The town owes you, and so do I."]
+
+
+## Zone z's sandworm fell to the hero (Enemy.on_slain): a tooth of it, for a wizard who asked for one, or
+## to be sold to one.
+static func worm_slain(z: Zone) -> void:
+	var p := World.player
+	var key := zone_key(z)
+	var q := p.quests.find_quest("worm", key)
+	if q.is_empty() and p.quests.find_state("worm", key) != "":
+		return
+	var worm := z.spawner.worm
+	var got := give_item(p, item("Sandworm's Tooth", "worm_tooth", worm.stats.level,
+		"As long as a forearm, and still sharp. A wizard of the deserts would give a great deal for it."))
+	if not q.is_empty():
+		q["carry"] = true                # (counted by its tag: on_kill; the tooth goes along anywhere)
+		q.erase("goal")
+	elif got:
+		q = p.quests.take_find("worm", z, worm.champion, worm.stats.level, {"carry": true, "big": true, "have": 1, "kind": "sandworm",
+			"done_hint": "its tooth to a wizard"})
+		p.say("A tooth as long as my arm. A wizard would pay well for this.", 5.0)
+		started(p, q)
 
 
 ## The townsfolk the side quests bring into the town (Settlement, every frame): the soldier's

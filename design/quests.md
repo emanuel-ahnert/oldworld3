@@ -51,6 +51,10 @@
   help." (the farmer), and the quest is handed in right there (within 10 m of the farmer, else on
   coming back to him; never at the inn), rewarded like a hunt. Another of their pigs killed: "Oh
   no, not Hilde! It's Herbert we meant!" (no quest open: "Hey! Those are our pigs!").
+- **The sandworm** (`Sandworm`, find type `worm`, once per desert zone): the wizard of a desert town asks for
+  a tooth of the zone's sandworm (one of the town's own quests, `GIVEN`; about as hard as the zone's
+  champions); the minimap points to its hunting ground. Slain, it leaves its tooth, which goes along to any
+  desert's wizard: big XP, money and an epic item. Slain without being asked, the tooth starts the quest by itself.
 - **A book for the wizard** (`BookShelf`, `Quests.take_book`): now and then a dungeon has a
   little library; its book taken, the quest is on, and any town's wizard takes it in (see
   dungeons.md, 4).

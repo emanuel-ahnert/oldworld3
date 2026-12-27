@@ -1,7 +1,7 @@
 class_name Birds
 extends Node3D
 ## Birds in a land's trees (zone info "birds": how many keep round the hero; "bird_mix": which, MIX
-## otherwise): small birds in the Grassland, ravens in the Unholy lands, vultures in the Undead's. They
+## otherwise): their kinds: Bird.KINDS. They
 ## sit on limbs that bear them (Perches) and look about; now and then one flies over to another tree.
 ## Once in a while, when the hero walks across a bird's way, it changes its mind, comes down low over
 ## him and lets something drop on his head (Player.soil), then flies on to its tree.
@@ -9,21 +9,29 @@ extends Node3D
 ## are there at all: one left far behind takes up a tree ahead of him, out of sight.
 
 const SEEN := 110.0            ## m: drawn up to here
-const NEAR := Vector2(12.0, 85.0)      ## m from the hero: where one takes up a tree
-const LEFT := 105.0            ## m: farther than this, it moves up to the hero
-const HOP := Vector2(12.0, 60.0)       ## m: how far to the next tree
-const REST := Vector2(9.0, 45.0)       ## s on a tree
+const NEAR := Vector2(9.0, 42.0)      ## m from the hero: where one takes up a tree
+const LEFT := 62.0             ## m: farther than this, it moves up to the hero at once (waiting for its rest to
+                               ## be over, all of them stayed behind a hero who kept running)
+const PAST := 24.0             ## m: one he has run past this far, out of his sight, goes ahead of him too
+const UP_FROM := 28.0          ## m: no nearer than this it turns up again
+const HOP := Vector2(12.0, 40.0)       ## m: how far to the next tree
+const REST := Vector2(6.0, 26.0)       ## s on a tree
+const SHY := 15.0              ## m: a hero running up this close makes it fly off
+const IN_AIR := 7              ## but no more than so many at once (a whole wood of them rose before him)
+const OVER := 0.6              ## chance that one near a running hero flies to a tree ahead of him, across his way
+const IN_VIEW := 0.27          ## up per m away: his view ends about there
+const TO_A_TREE := 3           ## no more on one tree
 const SPEED := 8.5             ## m/s
 const CROSS := 7.0             ## m: the hero this close to its way ahead is crossing it
 const CHANCE := 0.25           ## that it then goes for him (once a flight)
 const PAUSE := 240.0           ## s of peace after one did
 const LOW := 1.3               ## m over his head as it passes
 const CELL := 24.0             ## m, the trees' lookup
-const MIX := ["blackbird", "blackbird", "robin", "robin", "tit", "tit", "pigeon", "magpie"]
+const MIX := ["blackbird", "blackbird", "robin", "tit", "pigeon", "pigeon", "pigeon", "magpie", "magpie", "magpie"]
 static var test := false       ## --birds: short rests, and every crossing (or any flight near him) is one
 static var _peace_until := 0.0
 
-var count := 14
+var count := 22
 var mix: Array = MIX
 var trees: Array = []          ## [mesh -> zone transform, perches (Perches.of), root, height, give in the wind, its MultiMeshInstance3D]
 var _cells := {}               ## Vector2i -> [tree index]
@@ -96,24 +104,31 @@ func _tree_seen(i: int, eye: Vector3) -> bool:
 
 
 ## One of a tree's perches for a bird of that set, with no other bird on it or close by (there or coming);
-## -1: all of them are inside a giant mushroom that grew into the tree.
-func _free_perch(tree: int, fits: String) -> int:
+## -1: none (taken, or inside a giant mushroom that grew into the tree). `me`: the bird that asks.
+func _free_perch(tree: int, fits: String, me := {}) -> int:
 	var all: Array = trees[tree][1][fits]
 	var size: float = (trees[tree][0] as Transform3D).basis.get_scale().y
 	var taken := []
 	for b: Dictionary in _birds:
-		if b.tree == tree:
+		if b.tree == tree and not is_same(b, me):
 			taken.append(trees[tree][1][b.fits][b.perch][0])
+	var hero := to_local(World.player.global_position)
+	var high := -1                     # (one above his view)
+	var hidden := -1                   # (one he can't see it on, if there is no other)
 	var i := randi() % all.size()
-	var other := -1
 	for k in all.size():
 		var j := (i + k) % all.size()
 		if _smothered(tree, (trees[tree][0] as Transform3D) * (all[j][0] as Vector3)):
 			continue
 		if not taken.any(func(o): return (o as Vector3).distance_to(all[j][0]) * size < 0.7):
-			return j
-		other = j
-	return other
+			if not Perches.seen_from(trees[tree][0], all[j], hero):
+				hidden = j
+				continue
+			var v := (trees[tree][0] as Transform3D) * (all[j][0] as Vector3)
+			if v.y - hero.y < 2.0 + IN_VIEW * Vector2(v.x - hero.x, v.z - hero.z).length():
+				return j
+			high = j
+	return high if high >= 0 else hidden
 
 
 ## Whether a spot (zone-local) on `tree` is in the cap of another tree, a giant mushroom (they grow through
@@ -138,8 +153,11 @@ func _facing(b: Dictionary) -> float:
 
 
 ## A tree between `lo` and `hi` m from a spot (zone-local) with a perch for a bird of the set `fits`,
-## any; -1: none found.
+## the one of a few that the hero sees best (fewest other trees in between); -1: none found.
 func _tree_near(at: Vector3, lo: float, hi: float, fits: String, not_this := -1) -> int:
+	var best := -1
+	var least := 99
+	var found := 0
 	for _try in 40:
 		var a := randf() * TAU
 		var r := lerpf(lo, hi, sqrt(randf()))
@@ -149,9 +167,33 @@ func _tree_near(at: Vector3, lo: float, hi: float, fits: String, not_this := -1)
 		var i: int = c[randi() % c.size()]
 		var o: Vector3 = trees[i][2]
 		var d := Vector2(o.x - at.x, o.z - at.z).length()
-		if i != not_this and d >= lo and d <= hi and not (trees[i][1].get(fits, []) as Array).is_empty():
-			return i
-	return -1
+		if i != not_this and d >= lo and d <= hi and not (trees[i][1].get(fits, []) as Array).is_empty() \
+				and _birds.reduce(func(sum, b): return sum + int(b.tree == i), 0) < TO_A_TREE:
+			var n := _between(i)
+			if n < least:
+				best = i
+				least = n
+			found += 1
+			if least == 0 or found >= 6:
+				break
+	return best
+
+
+## How many trees stand between the hero and tree `i`.
+func _between(i: int) -> int:
+	var h := to_local(World.player.global_position)
+	var a := Vector2(h.x, h.z)
+	var b := Vector2(trees[i][2].x, trees[i][2].z)
+	var n := 0
+	var lo := Vector2i((a.min(b) / CELL).floor())
+	var hi := Vector2i((a.max(b) / CELL).floor())
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
+			for k: int in _cells.get(Vector2i(x, z), []):
+				var o := Vector2(trees[k][2].x, trees[k][2].z)
+				if k != i and o.distance_to(a) > 5.0 and o.distance_to(Geometry2D.get_closest_point_to_segment(o, a, b)) < 4.0:
+					n += 1
+	return n
 
 
 func _perch(b: Dictionary, tree: int, perch: int) -> void:
@@ -186,28 +228,52 @@ func _sit(b: Dictionary, dt: float, l: Vector3) -> void:
 	n.rotation.y = lerp_angle(n.rotation.y, _facing(b), 1.0 - exp(-7.0 * dt))      # (a last hop round, across the limb)
 	n.idle(dt)
 	b.rest -= dt
-	if b.rest > 0.0:
-		return
-	var far := Vector2(n.position.x - l.x, n.position.z - l.z).length()
-	if far > LEFT:
-		var t := _tree_near(l, minf(60.0, NEAR.y), NEAR.y, b.fits)
+	var run := World.player.get_real_velocity()        # (not against a fence)
+	run.y = 0.0
+	var from := Vector3(n.position.x - l.x, 0, n.position.z - l.z)
+	var off := from.length()
+	if off > LEFT or (off > PAST and run.length() > 2.0 and from.dot(run) < 0.0 and not _in_picture(n)):
+		b.look = float(b.get("look", 0.0)) - dt        # (few trees about: not every frame)
+		if b.look > 0.0:
+			return
+		b.look = 0.4
+		# Ahead of him, the way he runs, if there is a tree.
+		var ahead := l + run.limit_length(1.0) * 24.0
+		var t := _tree_near(ahead, 0.0, 36.0, b.fits)
+		if t < 0 or Vector2(trees[t][2].x - l.x, trees[t][2].z - l.z).length() < UP_FROM:
+			t = _tree_near(l, UP_FROM, NEAR.y, b.fits) if off > LEFT else -1
 		var on := _free_perch(t, b.fits) if t >= 0 else -1
 		if on >= 0:
 			_perch(b, t, on)
 			n.rotation.y = _facing(b)
 		return
-	var to := _tree_near(n.position, HOP.x, HOP.y, b.fits, b.tree)
+	if off < SHY and run.length() > 2.0 and b.rest > 1.5 and _birds.reduce(func(sum, o): return sum + int(o.has("way") or o.rest < 1.5), 0) < IN_AIR:
+		b.rest = minf(b.rest, randf_range(0.0, 1.5))
+	if b.rest > 0.0:
+		return
+	var to := -1
+	if off < 45.0 and run.length() > 2.0 and randf() < OVER:
+		to = _tree_near(l + run.normalized() * 24.0, 0.0, 20.0, b.fits, b.tree)
+	var low := to >= 0
+	if to < 0:
+		to = _tree_near(n.position, HOP.x, HOP.y, b.fits, b.tree)
 	if to < 0:
 		b.rest = 10.0
 		return
-	_take_off(b, to, Vector3.ZERO)
+	_take_off(b, to, Vector3.ZERO, low)
+
+
+func _in_picture(n: Bird) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	return cam != null and cam.is_position_in_frustum(n.global_position)
 
 
 ## Off to tree `to`: a curve from here (going `vel` already, or up off the twig) down onto a perch
-## there, over the ground between.
-func _take_off(b: Dictionary, to: int, vel: Vector3) -> void:
+## there, over the ground between. `low`: swooping down between the trees, where the hero sees it (his view
+## ends not far above the horizon).
+func _take_off(b: Dictionary, to: int, vel: Vector3, low := false) -> void:
 	var n := b.node as Bird
-	var on := _free_perch(to, b.fits)
+	var on := _free_perch(to, b.fits, b)
 	if on < 0:
 		b.rest = 1.0
 		return
@@ -225,6 +291,15 @@ func _take_off(b: Dictionary, to: int, vel: Vector3) -> void:
 	if vel != Vector3.ZERO:
 		p1 = a + vel.normalized() * len * 0.35
 	var p2 := d - flat * len * 0.3 + Vector3.UP * (top - d.y + randf_range(1.0, 3.0))
+	if low:
+		var ground := -INF
+		for i: int in 5:
+			var m := position_of(a.lerp(d, (i + 1) / 6.0))
+			ground = maxf(ground, World.height_at(m.x, m.z) - global_position.y)
+		p1 = a + flat * len * 0.25
+		p2 = d - flat * len * 0.25
+		p1.y = minf(a.y, ground + randf_range(0.8, 2.5))
+		p2.y = minf(d.y, ground + randf_range(0.8, 2.5))
 	b.way = [a, p1, p2, d]
 	b.len = len * 1.1
 	b.u = 0.0

@@ -10,19 +10,32 @@ extends Node3D
 ## a blackbird's). span: its wings' length (1). bill: its beak's length and height (1). soar: it glides
 ## on spread wings between a few slow beats. bald: a vulture (VultureMesh), its
 ## head and neck bare, of this colour. called: in the message (Player.soil).
+## crest: a fan of long feathers on its head, black at the ends (a hoopoe).
 const KINDS := {
-	"blackbird": {"size": 0.38, "beat": 5.5, "bound": false, "tail": 1.0, "back": Color(0.045, 0.043, 0.05), "breast": Color(0.05, 0.047, 0.05),
+	"blackbird": {"size": 0.42, "beat": 5.5, "bound": false, "tail": 1.0, "back": Color(0.045, 0.043, 0.05), "breast": Color(0.05, 0.047, 0.05),
 		"belly": Color(0.06, 0.055, 0.055), "wing": Color(0.04, 0.038, 0.042), "bar": Color(0.055, 0.05, 0.05), "head": Color(0.04, 0.038, 0.045), "beak": Color(0.95, 0.55, 0.08)},
-	"robin": {"size": 0.28, "beat": 7.0, "bound": true, "tail": 0.8, "back": Color(0.33, 0.25, 0.16), "breast": Color(0.86, 0.33, 0.09),
+	"robin": {"size": 0.38, "beat": 7.0, "bound": true, "tail": 0.8, "back": Color(0.33, 0.25, 0.16), "breast": Color(0.86, 0.33, 0.09),
 		"belly": Color(0.85, 0.82, 0.74), "wing": Color(0.28, 0.2, 0.13), "bar": Color(0.4, 0.31, 0.2), "head": Color(0.34, 0.26, 0.17), "beak": Color(0.16, 0.12, 0.1)},
-	"tit": {"size": 0.26, "beat": 7.5, "bound": true, "tail": 0.8, "back": Color(0.38, 0.47, 0.25), "breast": Color(0.93, 0.8, 0.2),
+	"tit": {"size": 0.36, "beat": 7.5, "bound": true, "tail": 0.8, "back": Color(0.38, 0.47, 0.25), "breast": Color(0.93, 0.8, 0.2),
 		"belly": Color(0.92, 0.83, 0.36), "wing": Color(0.2, 0.36, 0.6), "bar": Color(0.88, 0.9, 0.92), "head": Color(0.2, 0.38, 0.66), "beak": Color(0.12, 0.12, 0.14)},
-	"pigeon": {"size": 0.5, "beat": 4.5, "bound": false, "tail": 1.0, "back": Color(0.45, 0.46, 0.49), "breast": Color(0.62, 0.45, 0.47),
+	"pigeon": {"size": 0.62, "beat": 4.5, "bound": false, "tail": 1.0, "back": Color(0.45, 0.46, 0.49), "breast": Color(0.62, 0.45, 0.47),
 		"belly": Color(0.66, 0.66, 0.69), "wing": Color(0.42, 0.43, 0.46), "bar": Color(0.9, 0.91, 0.93), "head": Color(0.4, 0.43, 0.47), "beak": Color(0.85, 0.5, 0.3)},
-	"magpie": {"size": 0.54, "beat": 5.0, "bound": false, "tail": 1.7, "back": Color(0.03, 0.035, 0.05), "breast": Color(0.03, 0.03, 0.04),
+	"magpie": {"size": 0.72, "beat": 5.0, "bound": false, "tail": 1.7, "back": Color(0.03, 0.035, 0.05), "breast": Color(0.03, 0.03, 0.04),
 		"belly": Color(0.92, 0.92, 0.9), "wing": Color(0.04, 0.08, 0.17), "bar": Color(0.92, 0.92, 0.92), "head": Color(0.025, 0.025, 0.035), "beak": Color(0.04, 0.04, 0.05)},
 	"raven": {"size": 0.66, "beat": 3.6, "bound": false, "tail": 1.15, "span": 1.12, "bill": Vector2(1.45, 1.5), "back": Color(0.11, 0.115, 0.16), "breast": Color(0.13, 0.13, 0.165),
 		"belly": Color(0.11, 0.11, 0.14), "wing": Color(0.085, 0.095, 0.15), "bar": Color(0.16, 0.18, 0.27), "head": Color(0.1, 0.1, 0.14), "beak": Color(0.2, 0.2, 0.21)},
+	"hooded crow": {"size": 0.64, "beat": 4.0, "bound": false, "tail": 1.0, "span": 1.08, "bill": Vector2(1.25, 1.3), "back": Color(0.34, 0.34, 0.35), "breast": Color(0.38, 0.38, 0.39),
+		"belly": Color(0.41, 0.41, 0.42), "wing": Color(0.05, 0.05, 0.06), "bar": Color(0.08, 0.08, 0.1), "head": Color(0.035, 0.035, 0.045), "beak": Color(0.05, 0.05, 0.055)},
+	"bullfinch": {"size": 0.4, "beat": 6.5, "bound": true, "tail": 0.8, "bill": Vector2(0.7, 1.3), "back": Color(0.47, 0.5, 0.56), "breast": Color(0.9, 0.26, 0.2),
+		"belly": Color(0.88, 0.4, 0.34), "wing": Color(0.05, 0.05, 0.08), "bar": Color(0.92, 0.93, 0.95), "head": Color(0.03, 0.03, 0.04), "beak": Color(0.05, 0.05, 0.05)},
+	"collared dove": {"size": 0.58, "beat": 4.8, "bound": false, "tail": 1.25, "back": Color(0.52, 0.43, 0.35), "breast": Color(0.64, 0.51, 0.46),
+		"belly": Color(0.66, 0.58, 0.51), "wing": Color(0.46, 0.38, 0.31), "bar": Color(0.6, 0.57, 0.55), "head": Color(0.62, 0.5, 0.45), "beak": Color(0.12, 0.11, 0.11)},
+	"hoopoe": {"size": 0.56, "beat": 3.8, "bound": false, "tail": 1.1, "span": 1.1, "bill": Vector2(2.3, 0.75), "crest": 1.0, "back": Color(0.83, 0.53, 0.33), "breast": Color(0.88, 0.56, 0.35),
+		"belly": Color(0.93, 0.85, 0.77), "wing": Color(0.06, 0.05, 0.05), "bar": Color(0.95, 0.93, 0.88), "head": Color(0.88, 0.55, 0.32), "beak": Color(0.14, 0.12, 0.11)},
+	"golden oriole": {"size": 0.42, "beat": 5.0, "bound": false, "tail": 1.0, "back": Color(0.95, 0.74, 0.06), "breast": Color(0.98, 0.8, 0.08),
+		"belly": Color(0.97, 0.8, 0.14), "wing": Color(0.05, 0.05, 0.05), "bar": Color(0.95, 0.78, 0.15), "head": Color(0.97, 0.78, 0.07), "beak": Color(0.78, 0.28, 0.18)},
+	"bee-eater": {"size": 0.42, "beat": 5.5, "bound": false, "tail": 1.35, "bill": Vector2(1.6, 0.8), "back": Color(0.72, 0.36, 0.12), "breast": Color(0.98, 0.82, 0.16),
+		"belly": Color(0.12, 0.62, 0.7), "wing": Color(0.08, 0.48, 0.55), "bar": Color(0.76, 0.4, 0.14), "head": Color(0.55, 0.24, 0.1), "beak": Color(0.05, 0.05, 0.05)},
 	"vulture": {"size": 1.05, "beat": 1.9, "bound": false, "soar": true, "tail": 0.75, "span": 1.4, "bill": Vector2(1.2, 1.25), "bald": Color(0.74, 0.5, 0.45),
 		"back": Color(0.25, 0.18, 0.12), "breast": Color(0.33, 0.25, 0.17), "belly": Color(0.3, 0.22, 0.15), "wing": Color(0.17, 0.12, 0.085), "bar": Color(0.36, 0.28, 0.19),
 		"head": Color(0.7, 0.46, 0.42), "beak": Color(0.3, 0.27, 0.22)},
@@ -260,6 +273,16 @@ static func _head_mesh(k: Dictionary) -> ArrayMesh:
 	_loft(st, rings, func(z: float, up: float) -> Color:
 		return cheek.lerp(k.head, smoothstep(-0.25, 0.25, up)))
 	_loft(st, [[-0.11, 0.028, 0.026 * bill.y, 0.026 * bill.y], [-0.11 - 0.04 * bill.x, 0.024, 0.016 * bill.y, 0.017 * bill.y], [-0.11 - 0.075 * bill.x, 0.014 - 0.012 * (bill.y - 1.0), 0.008 * bill.y, 0.01 * bill.y], [-0.11 - 0.095 * bill.x, 0.012 - 0.05 * (bill.y - 1.0), 0.002, 0.002]], func(_z: float, _up: float) -> Color: return k.beak, 8)
+	if k.has("crest"):
+		# Feathers in a fan over the crown, from the forehead back; two sheets, a little apart above.
+		for side in [-1.0, 1.0]:
+			for i in 7:
+				var a0 := lerpf(0.35, 2.35, i / 7.0)
+				var a1 := lerpf(0.35, 2.35, (i + 0.86) / 7.0)
+				var at := func(a: float, r: float) -> Vector3: return Vector3(side * (0.004 + maxf(r - 0.07, 0.0) * 0.12), 0.04 + sin(a) * r, -0.03 - cos(a) * r)
+				var far := 0.07 + 0.13 * float(k.crest) * (0.8 + 0.2 * sin(PI * i / 6.0))
+				_quad(st, at.call(a0, 0.06), at.call(a1, 0.06), at.call(a1, far * 0.8), at.call(a0, far * 0.8), k.head)
+				_quad(st, at.call(a0, far * 0.8), at.call(a1, far * 0.8), at.call(lerpf(a0, a1, 0.7), far), at.call(lerpf(a0, a1, 0.3), far), Color(0.05, 0.04, 0.04))
 	for side in [-1.0, 1.0]:
 		var e := []
 		for i in 5:

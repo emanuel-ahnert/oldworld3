@@ -408,6 +408,12 @@ const BEASTS := {
 		"model": "creature:res://assets/creatures/gryphon.glb", "fallback": "res://assets/creatures/bear.glb",
 		"group": Vector2i(1, 1), "abilities": ["beak_strike"],
 	},
+	# (one to a desert zone, a boss with a life of its own: Sandworm)
+	"sandworm": {
+		"name": "Sandworm", "types": ["Physical", "Nature"], "resistance": 14, "tier": "elite", "hp": 290, "attack": 17,
+		"defense": 15, "behavior": "aggressive", "speed": 10.5, "swing": 2.6, "reach": 6.0, "radius": 2.1, "dodge": 0.0,
+		"model": "worm", "group": Vector2i(1, 1), "worm": true, "hits": "bite", "loner": true, "abilities": [], "drop_least": "rare",
+	},
 	"dragon_red": {
 		"name": "Red Dragon", "types": ["Fire", "Physical"], "resistance": 16, "tier": "elite", "hp": 1000, "attack": 24, "magic": 24,
 		"defense": 18, "behavior": "normal", "speed": 7.5, "swing": 3.2, "reach": 5.5, "radius": 3.4, "dodge": 0.0,

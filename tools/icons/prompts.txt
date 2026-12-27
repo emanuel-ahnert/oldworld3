@@ -51,11 +51,23 @@ righteous_strike | a golden war hammer glowing with holy white light, sparks fly
 holy_seal | a glowing golden holy rune seal stamped in light, deep blue background
 judgment_hammer | a giant hammer of golden light falling from the sky, golden orange background
 devotion | a glowing golden aura ring with a blazing sun symbol, royal purple background
-healing_light | a warm beam of golden healing light with sparkles, soft gold background
+holy_light | a warm beam of golden healing light with sparkles, soft gold background
 divine_shield | a glowing golden dome of holy light over the ground, bright yellow background
 seal_of_wisdom | an open ancient spell book with glowing bright blue water-like magic rising from its pages, violet background
-holy_light | a glowing white and gold heart with small feathered wings of light, sky blue background
+flash_of_light | a glowing white and gold heart with small feathered wings of light, sky blue background
+holy_shield | a round steel shield blazing with bright golden holy light, light rays bursting from its centre, dark purple background
+vigor_aura | a glowing golden winged heart radiating rings of warm light, swirling streaks of wind around it, dark teal background
 retribution_aura | a ring of sharp golden light spikes bursting outward around a red-hot glowing sword, dark crimson background
+righteous_crusade | a white shield with a golden cross and a red glowing heart in its middle, golden healing sparks rising around it, warm orange sunrise background
+judgment_of_justice | a golden war hammer standing before balanced golden scales, white lightning of holy light behind it, dark crimson background
+envoy_of_light | a golden lantern blazing with brilliant white holy light, long rays of light streaming out of it, small golden sparks floating around, dark royal blue background
+commanding_presence | a tall golden war banner with a radiant sun on it planted in the ground, golden shockwave rings spreading from its foot, dark blue background
+# (consecration: SEED_SHIFT=7)
+consecration | cracked stone ground glowing from within, golden holy flames and light rays rising out of the cracks in a radiant circle, dark brown background
+absolution | a radiant golden sword of light plunging down and shattering heavy dark iron chains, broken links flying, brilliant golden rays, deep blue background
+# (exorcism: SEED_SHIFT=19 without skulls in ICON_NEG, its painted frame cropped off)
+exorcism | a big pale white bedsheet ghost with round hollow black eyes and a wide wailing mouth, its wispy body engulfed in blazing golden yellow flames of holy light, deep purple background
+pursuit_of_justice | a single silver plated winged boot running, golden feather wings at its heel, streaks of golden light trailing behind it, deep blue background
 holy_strength | a clenched steel gauntlet fist wrapped in white-gold holy flames, deep green background
 # --- Warlock
 hex_bolt | a swirling ball of green and purple shadow magic with a dark skull shape inside, black-purple background

@@ -98,6 +98,8 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 	_place_figure(seed, terrain)
 	if zone.type == "desert":
 		_place_lamp(seed, terrain)
+	if zone.type in ["desert", "ancient"]:
+		_place_worm(seed, terrain)
 	SideQuests.place(self, seed, terrain)
 
 
@@ -643,6 +645,54 @@ func _place_lamp(seed: int, terrain: Terrain) -> void:
 		if OS.get_cmdline_user_args().has("--lamp-log"):
 			print("LAMP %s at %s" % [Quests.key_of(zone.cell), (lamp.position + zone.position).snapped(Vector3.ONE)])      # test
 		return
+
+
+var worm: Sandworm                ## the desert zones' sandworm (null: none)
+const WORM_NAMES := ["Shaigor", "Old Hollowmaw", "Uthrakh", "The Dune-Mother", "Zhurran", "Gorath-Ul", "The Buried King", "Ashkarra",
+	"The Long Hunger", "Mazhrak", "Sandgrinder", "Ouroth"]
+
+
+## The sandworm of a desert zone, and its hunting ground out in the deep sand, marked by old bones
+## (its own draw from the zone's seed).
+func _place_worm(seed: int, terrain: Terrain) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "sandworm"])
+	worm = Sandworm.new()
+	worm.zone = zone
+	var at := Vector3.INF
+	for k in 1500:
+		var x := rng.randf_range(-Terrain.HALF + 90, Terrain.HALF - 90)
+		var z := rng.randf_range(-Terrain.HALF + 90, Terrain.HALF - 90)
+		if Vector2(x, z).length() < 190.0 or _near_dungeon(x, z) or terrain.normal_at(x, z).y < 0.94 \
+				or terrain.road_distance(x, z) < 34.0 or terrain.lake_distance(x, z) < 34.0:
+			continue
+		# (all of it open: the fight wants room)
+		if not terrain.open_ground(x, z, 20.0) or not _walkable_to(terrain, x, z):
+			continue
+		if groups.any(func(g): return Vector2(x - g.pos.x, z - g.pos.z).length() < (30.0 if k < 900 else 18.0)):
+			continue
+		if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 85.0):
+			continue
+		at = Vector3(x, terrain.height_at(x, z), z)
+		break
+	var home := at
+	if at != Vector3.INF:
+		var bones := WormBones.new()
+		bones.position = at
+		bones.rotation.y = rng.randf() * TAU
+		bones.build(terrain, rng)
+		add_child(bones)
+	else:
+		home = Vector3(0, terrain.height_at(0, 0), 0)
+	worm.setup_worm(zone, 5 * zone.difficulty + 2, WORM_NAMES[rng.randi() % WORM_NAMES.size()], home + zone.position)
+	if at == Vector3.INF:
+		worm.ground = Vector3.INF          # (no such place here: it only hunts)
+	worm.on_slain = SideQuests.worm_slain.bind(zone)
+	add_child(worm)
+	worm.position = home - Vector3(0, Sandworm.DEEP, 0)
+	zone.enemies.append(worm)
+	if OS.get_cmdline_user_args().has("--worm-log"):
+		print("WORM %s %s level %d, ground %s" % [Quests.key_of(zone.cell), worm.champion, worm.stats.level, worm.ground.snapped(Vector3.ONE)])     # test
 
 
 ## A small camp: a fire ring, and for bandits a tent and crates.

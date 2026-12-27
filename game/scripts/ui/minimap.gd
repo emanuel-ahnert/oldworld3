@@ -144,6 +144,11 @@ func _draw_map() -> void:
 			if _wanted(e, need):
 				if ew.distance_to(_center) < QUEST_SEEN or e.champion != "":
 					_quest_dot(v, _w(ew), e, need)
+			elif e.data.get("worm", false):
+				# The sandworm, out of the sand: a ring of jaws.
+				v.draw_circle(_w(ew), 7.0, Color(0, 0, 0))
+				v.draw_circle(_w(ew), 5.5, Color(0.85, 0.5, 0.15))
+				v.draw_circle(_w(ew), 2.8, Color(0.15, 0.03, 0.02))
 			elif e.data.get("dragon", false):
 				# A dragon: a big dark-red mark with a black heart, to be gone round.
 				v.draw_circle(_w(ew), 7.0, Color(0, 0, 0))

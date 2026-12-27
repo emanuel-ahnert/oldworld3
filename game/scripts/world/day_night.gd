@@ -274,6 +274,9 @@ func _clouds_process(cam: Camera3D) -> void:
 	if _clouds == null:
 		_cloud_mat = ShaderMaterial.new()
 		_cloud_mat.shader = load("res://shaders/clouds.gdshader")
+		# Before everything else see-through: a tree about to go out of sight fades (it is see-through
+		# then and hides nothing), and the clouds were drawn over it.
+		_cloud_mat.render_priority = -100
 		var nt := NoiseTexture2D.new()
 		nt.width = 512
 		nt.height = 512
@@ -312,6 +315,7 @@ func _moon_process() -> void:
 	if _moon == null:
 		_moon_mat = ShaderMaterial.new()
 		_moon_mat.shader = load("res://shaders/moon.gdshader")
+		_moon_mat.render_priority = -101                  # (behind the clouds)
 		_moon_mat.set_shader_parameter("disc", load("res://assets/sky/moon.png"))
 		_moon_mat.set_shader_parameter("halo_size", MOON_HALO)
 		var q := QuadMesh.new()
