@@ -743,7 +743,7 @@ static func tick(p: Player) -> void:
 	if t < _curse_at:
 		return
 	_curse_at = t + CURSE_EVERY
-	if p.stats.dead or bag_index(p, "cursed_idol") < 0:
+	if p.stats.dead or p.stats.warded() or bag_index(p, "cursed_idol") < 0:
 		return
 	var take := roundi(p.stats.max_hp * CURSE_TAKE)
 	if p.stats.hp - take < p.stats.max_hp * CURSE_FLOOR:

@@ -1501,6 +1501,29 @@ def sfx():
     S["consecration"] = reverb(mix((0, thump(95, 38, 0.5, 0.2) * 0.8), (0.02, voices((50, 57, 62, 69, 74), 1.9, 0.45, 0.9) * 0.7), (0.05, sweep * 0.16),
                                    *[(0.5 + i * 0.09, bell(hz(k), 0.6, 0.2) * 0.13) for i, k in enumerate((86, 93, 90, 98, 95, 102))]), 2.0, 0.4, seed=69)
 
+    # Holy Wrath: a breath drawn in, the wings of light thrown open (a deep blow and a rush of air),
+    # a great chord of voices standing over a low horn, a peal of bells climbing out of it.
+    draw = sweep_filter(noise(0.4, rs), np.linspace(500, 4200, int(0.4 * SR) // 1024 + 1)) * np.linspace(0, 1, int(0.4 * SR)) ** 2.5
+    rush = sweep_filter(noise(0.9, rs), np.linspace(5200, 500, int(0.9 * SR) // 1024 + 1)) * env(int(0.9 * SR), 0.015, 0.35, 0.35, 0.45)
+    horn = fft_filter(sum(osc("saw", hz(k), 1.9) for k in (38, 45, 50)), low=700) * env(int(1.9 * SR), 0.12, 0.4, 0.55, 0.9) / 3
+    S["holy_wrath"] = reverb(mix((0, draw * 0.35), (0.38, thump(120, 40, 0.7, 0.24) * 1.0), (0.38, rush * 0.4), (0.38, horn * 0.5),
+                                 (0.1, voices((50, 57, 62), 2.3, 0.35, 1.0) * 0.6), (0.4, voices((62, 66, 69, 74, 78, 81), 2.2, 0.12, 1.2) * 0.95),
+                                 *[(0.42 + i * 0.085, bell(hz(k), 1.2, 0.4) * 0.2) for i, k in enumerate((74, 78, 81, 86, 90, 93))]), 2.2, 0.4, seed=75)
+
+    # Judgment Hammer. The throw: the hammer of light swung off the arm, two heavy turns through
+    # the air with a rising glow of voices. The blow: a deep strike on the ground of the body, a big
+    # iron bell cracked by it, its low hum left standing (the stun), a few sparks.
+    nt = int(0.55 * SR)
+    turns = np.clip(np.sin(2 * np.pi * 4.2 * t_of(0.55) - 0.5), 0, 1) ** 1.5
+    whirl = sweep_filter(noise(0.55, rs), np.linspace(500, 2400, nt // 1024 + 1)) * turns[:nt] * env(nt, 0.02, 0.1, 1.0, 0.15)
+    S["judgment_throw"] = reverb(mix((0, whirl * 1.1), (0, voices((57, 64, 69), 0.7, 0.18, 0.3) * 0.4), (0.03, bell(hz(81), 0.6, 0.2) * 0.2)), 1.2, 0.26, seed=71)
+    iron = sum(g * osc("sine", 196 * m, 1.9) * decay(int(1.9 * SR), tau)
+               for m, g, tau in ((0.5, 0.7, 0.7), (1, 1.0, 0.6), (1.19, 0.55, 0.45), (1.5, 0.45, 0.35), (2.0, 0.6, 0.4), (2.74, 0.35, 0.2), (4.07, 0.25, 0.1)))
+    iron *= env(len(iron), 0.001, 0.1, 1.0, 0.4)
+    S["judgment_hammer"] = reverb(mix((0, thump(150, 42, 0.5, 0.16) * 1.1), (0, fft_filter(noise(0.12, rs), low=6500, high=500) * decay(int(0.12 * SR), 0.018) * 0.8),
+                                      (0.004, iron * 0.42), (0.03, voices((57, 64, 69, 76), 1.1, 0.06, 0.7) * 0.3),
+                                      *[(0.08 + i * 0.05, bell(hz(k), 0.35, 0.1) * 0.1) for i, k in enumerate((100, 95, 97, 90))]), 1.7, 0.32, seed=73)
+
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]
     pairs += [(k, s) for k in ("bite", "claw") for s in ("flesh", "metal")]

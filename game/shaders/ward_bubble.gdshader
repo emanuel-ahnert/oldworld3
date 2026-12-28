@@ -8,6 +8,7 @@ uniform vec4 tint : source_color = vec4(1.0, 0.82, 0.4, 1.0);
 uniform float strength = 1.0;     // how much shield is left (1 full): a weaker ward glows less
 uniform float flash = 0.0;
 uniform float fade = 1.0;
+uniform float ribs = 0.0;         // Divine Shield: ribs of light from pole to pole, turning
 
 void fragment() {
 	float rim = 1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
@@ -24,5 +25,10 @@ void fragment() {
 	float shimmer = sin(atan(d.z, d.x) * 14.0 + d.y * 6.0 + TIME * 2.3) * 0.5 + 0.5;
 	float a = edge * (0.55 + 0.45 * strength) + bands * 0.25 * (0.5 + shimmer) * mask;
 	a += flash * (0.25 * mask + border * 0.6);
+	if (ribs > 0.0) {
+		float rib = pow(abs(cos(atan(d.z, d.x) * 5.0 + TIME * 0.7)), 40.0) * (1.0 - smoothstep(0.75, 0.98, abs(d.y)));
+		float belt = smoothstep(0.035, 0.0, abs(abs(d.y) - 0.42)) * 0.7;
+		a += ribs * max(rib, belt) * (0.1 + 0.6 * mask) * (0.4 + 0.6 * strength);
+	}
 	ALBEDO = tint.rgb * a * fade * 1.1;
 }

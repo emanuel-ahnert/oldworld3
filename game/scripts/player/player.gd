@@ -89,6 +89,13 @@ const BLOODLUST_SWING := 1.25
 const BLOODLUST_CAST := 1.3
 const BLOODLUST_KILL_CD := 5.0
 const BLOODLUST_KILL_TIME := 5.0
+## Holy Wrath (paladin, level 16): WRATH_DAMAGE times the damage for WRATH_TIME s, and every Righteous
+## Strike that lands (Commanding Presence's free ones too) casts Exorcism, at once and free, at a
+## random enemy within WRATH_REACH of him. Every kill takes WRATH_KILL_CD s off its cooldown.
+const WRATH_TIME := 20.0
+const WRATH_DAMAGE := 1.2
+const WRATH_REACH := 5.0
+const WRATH_KILL_CD := 5.0
 const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill
 const WHIRL_SPIN := 3.4
 
@@ -170,17 +177,18 @@ const ABILITIES_PALADIN := [
 	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 15, "cd": 0.0, "power": 50.0, "element": "Holy"},
 	{"id": "holy_seal", "name": "Holy Seal", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "self": true, "seal": true},
 	{"id": "seal_of_wisdom", "name": "Seal of Wisdom", "key": 7, "level": 2, "mana": 0, "cd": 0.0, "self": true, "seal": true},
-	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 3, "level": 2, "mana": 10, "cd": 25.0, "power": 30.0, "element": "Holy", "range": 10.0},
+	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 5, "level": 2, "mana": 10, "cd": 25.0, "power": 30.0, "element": "Holy", "range": 10.0},
 	{"id": "flash_of_light", "name": "Flash of Light", "key": 8, "level": 3, "mana": 10, "cd": 0.0, "cast": 1.5, "heal": 0.15, "self": true},
-	{"id": "holy_shield", "name": "Holy Shield", "key": 11, "level": 3, "mana": 10, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "shield": true},
-	{"id": "devotion", "name": "Devotion Aura", "key": 4, "level": 4, "mana": 0, "cd": 0.0, "self": true, "aura": true},
-	{"id": "retribution_aura", "name": "Retribution Aura", "key": 9, "level": 5, "mana": 0, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "aura": true},
-	{"id": "vigor_aura", "name": "Vigor Aura", "key": 10, "level": 6, "mana": 0, "cd": 0.0, "self": true, "aura": true},
-	{"id": "holy_light", "name": "Holy Light", "key": 5, "level": 6, "mana": 30, "cd": 0.0, "cast": 2.5, "heal": 0.3, "self": true},
-	{"id": "exorcism", "name": "Exorcism", "key": 12, "level": 7, "mana": 40, "cd": 0.0, "cast": 2.0, "power": 40.0, "element": "Holy", "range": 20.0},
-	{"id": "absolution", "name": "Absolution", "key": 13, "level": 10, "mana": 20, "cd": 15.0, "cast": 0.0, "power": 50.0, "element": "Holy", "range": 10.0},
-	{"id": "consecration", "name": "Consecration", "key": 14, "level": 12, "mana": 50, "cd": 15.0, "cast": 0.0, "power": 10.0, "element": "Holy", "self": true},
-	{"id": "divine_shield", "name": "Divine Shield", "key": 6, "level": 8, "mana": 30, "cd": 120.0, "self": true},
+	{"id": "holy_shield", "name": "Holy Shield", "key": 12, "level": 3, "mana": 10, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "shield": true},
+	{"id": "devotion", "name": "Devotion Aura", "key": 14, "level": 4, "mana": 0, "cd": 0.0, "self": true, "aura": true},
+	{"id": "retribution_aura", "name": "Retribution Aura", "key": 13, "level": 5, "mana": 0, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "aura": true},
+	{"id": "vigor_aura", "name": "Vigor Aura", "key": 15, "level": 6, "mana": 0, "cd": 0.0, "self": true, "aura": true},
+	{"id": "holy_light", "name": "Holy Light", "key": 9, "level": 6, "mana": 30, "cd": 0.0, "cast": 2.5, "heal": 0.3, "self": true},
+	{"id": "exorcism", "name": "Exorcism", "key": 3, "level": 7, "mana": 40, "cd": 0.0, "cast": 2.0, "power": 40.0, "element": "Holy", "range": 20.0},
+	{"id": "absolution", "name": "Absolution", "key": 6, "level": 10, "mana": 20, "cd": 15.0, "cast": 0.0, "power": 50.0, "element": "Holy", "range": 10.0},
+	{"id": "consecration", "name": "Consecration", "key": 4, "level": 12, "mana": 50, "cd": 15.0, "cast": 0.0, "power": 10.0, "element": "Holy", "self": true},
+	{"id": "divine_shield", "name": "Divine Shield", "key": 11, "level": 8, "mana": 0, "cd": 120.0, "self": true},
+	{"id": "holy_wrath", "name": "Holy Wrath", "key": 10, "level": 16, "mana": 0, "cd": 120.0, "self": true},
 ]
 
 ## Warlock: the strongest damage over time and life drain (Oldworld2).
@@ -1433,6 +1441,11 @@ const ABSOLUTION_TIME := 20.0
 const ABSOLUTION_MARK := {"damage": 0.8, "attack_speed": 0.8, "dmg_taken": 1.2}
 
 
+## Usable in a stun: they break out of it.
+const WHILE_STUNNED := ["blink", "vanish", "divine_shield"]
+const DIVINE_SHIELD_TIME := 8.0
+
+
 ## Why an ability can't be used right now ("" = it can).
 func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	if a.is_empty():
@@ -1440,7 +1453,7 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 	var t := Combatant.now()
 	if stats.level < int(a.level):
 		return "Learned at level %d" % a.level
-	if stats.dead or (stats.stunned() and a.id != "blink" and a.id != "vanish"):      # (Blink and Vanish break out of a stun too)
+	if stats.dead or (stats.stunned() and a.id not in WHILE_STUNNED):
 		return "Can't do that now"
 	if (charges_of(a) <= 0 if a.has("charges") else t < float(cooldowns.get(a.id, 0.0))):
 		return "Not ready yet"
@@ -2180,19 +2193,19 @@ func _execute(a: Dictionary) -> void:
 		"righteous_strike":
 			_melee_hit(float(a.power), "strike", 1.0, false, 0.0, "Holy")
 		"judgment_hammer":
-			var stun := _stun.bind(6.0, "Judgment Hammer")
-			if _target_distance() <= _melee_reach(target):
-				_melee_hit(float(a.power), "attack2", 1.0, false, 0.0, "Holy", stun)
-			else:
-				# Out of the mace's reach (up to 10 m): a hammer of light thrown, the same blow where it lands.
-				var foe := target
-				model.anim.play_shot("release")
-				Audio.sfx("magic", -5.0, 0.9)
-				stats.mark_combat()
-				foe.engage()
-				Projectile.hammer(global_position + Vector3(0, 1.5, 0) - global_transform.basis.z * 0.6, foe, func():
-					if not foe.stats.dead and not stats.dead and not _smoke_miss(foe):
-						_melee_land(foe, float(a.power), "attack2", 1.0, false, 0.0, "Holy", stun, 1.0, true))
+			var land := _stun.bind(6.0, "Judgment Hammer")
+			var stun := func(foe_: Enemy):
+				Audio.sfx("judgment_hammer", -1.0)
+				land.call(foe_)
+			# Always a hammer of light thrown, up close too; the blow falls where it lands.
+			var foe := target
+			model.anim.play_shot("release")
+			Audio.sfx("judgment_throw", -4.0)
+			stats.mark_combat()
+			foe.engage()
+			Projectile.hammer(global_position + Vector3(0, 1.5, 0) - global_transform.basis.z * 0.6, foe, func():
+				if not foe.stats.dead and not stats.dead and not _smoke_miss(foe):
+					_melee_land(foe, float(a.power), "attack2", 1.0, true, 0.0, "Holy", stun, 1.0, true))      # (it can't be dodged)
 		"holy_seal":
 			_raise_seal("holy_seal")
 			model.anim.play_shot("vow")
@@ -2218,9 +2231,20 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("release")
 			SpellFx.ShieldGlow.keep(self, stats)
 			Audio.sfx("holy_shield", -4.0)
+		"holy_wrath":
+			stats.add_buff("holy_wrath", WRATH_TIME, {"damage": WRATH_DAMAGE})
+			model.anim.play_shot("release")
+			Audio.sfx("holy_wrath", -1.0)
+			LightWings.start(self)
 		"divine_shield":
-			stats.immune_until = Combatant.now() + 6.0
-			Audio.sfx("heal")
+			# Out of every hold, every debuff gone.
+			stats.clear_debuffs()
+			stats.immune_until = Combatant.now() + DIVINE_SHIELD_TIME
+			stats.warded_until = stats.immune_until
+			model.anim.play_shot("seal")
+			SpellFx.WardBubble.start_divine(self, stats)
+			Audio.sfx("holy_shield", -3.0, 0.8)
+			Audio.sfx("seal_holy", -5.0)
 		"eviscerate":
 			# Eviscerate: power_per_cp for every combo point, all of them spent.
 			var cp := combo
@@ -2434,6 +2458,33 @@ func _blink_to(fwd: Vector3, reach: float) -> Vector3:
 	return best
 
 
+## Exorcism (paladin, level 7): a golden column comes down on the target and bursts out of it.
+func _exorcise(e: Enemy) -> void:
+	var a := ability_by_id("exorcism")
+	SpellFx.beam(e.global_position, "Holy", Color(1.0, 0.8, 0.35))
+	SpellFx.light_rays(e.aim_point(), e.foot_size())
+	Audio.sfx("holy_hit", -4.0)
+	var hp0 := e.stats.hp
+	_spell_hit(e, float(a.power), a.element)
+	_crusade(hp0 - e.stats.hp)
+	e.engage()
+
+
+## Holy Wrath: the Exorcism a Righteous Strike brings, a moment after the blow.
+func _wrath_exorcism() -> void:
+	get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(func():
+		if stats.dead:
+			return
+		var foe := _random_foe(WRATH_REACH)
+		if foe == null:
+			return
+		_cast_enchant(foe)                    # (a spell cast at a target, as the one he casts himself)
+		if not foe.stats.dead:
+			_exorcise(foe)
+		if OS.get_cmdline_user_args().has("--dmg-log"):
+			print("WRATH exorcism at foe %d, %.1f m off" % [World.enemies.find(foe), foe.global_position.distance_to(global_position)]))      # test
+
+
 ## Fire Bolt / Ice Bolt: a projectile; Ice Bolt slows the target by 40% for 6 s.
 func _bolt(a: Dictionary) -> void:
 	var e: Enemy = casting.get("target", target) if not casting.is_empty() else target
@@ -2463,14 +2514,7 @@ func _bolt(a: Dictionary) -> void:
 		e.engage()
 		return
 	if a.id == "exorcism":
-		# Exorcism (paladin, level 7): a golden column comes down on the target and bursts out of it.
-		SpellFx.beam(e.global_position, "Holy", Color(1.0, 0.8, 0.35))
-		SpellFx.light_rays(e.aim_point(), e.foot_size())
-		Audio.sfx("holy_hit", -4.0)
-		var hp0 := e.stats.hp
-		_spell_hit(e, float(a.power), a.element)
-		_crusade(hp0 - e.stats.hp)
-		e.engage()
+		_exorcise(e)
 		return
 	if a.id == "moonbeam":
 		# A column of moonlight comes down on the target.
@@ -3203,6 +3247,8 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		_hammer_ready("swing")
 	if element == "Holy" and anim == "strike" and has_passive("Commanding Presence") and randf() < PRESENCE_CHANCE:
 		_presence_strike(e, EXTRA_DELAY, "hit")            # (only Righteous Strike is a Holy "strike")
+	if element == "Holy" and stats.has_buff("holy_wrath"):
+		_wrath_exorcism()                                  # (the Holy blows: Righteous Strike and Commanding Presence's)
 
 
 ## The shaman's passives on every melee hit that lands. Lord of Thunder (12): THUNDER_ORB makes a
@@ -4133,9 +4179,6 @@ const MASTER_EXTRA := 0.1
 const EXTRA_DELAY := 0.3
 
 
-const STANCE_NEAR := 8.0
-
-
 func _extra_attack() -> void:
 	if stats.dead or target == null or not is_instance_valid(target) or target.stats.dead or stats.stunned() or not casting.is_empty():
 		return
@@ -4752,6 +4795,9 @@ func on_kill(e: Enemy) -> void:
 		cooldowns["bloodlust"] = float(cooldowns["bloodlust"]) - BLOODLUST_KILL_CD
 		if not stats.has_buff("bloodlust"):          # (while it lasts, the time gained is shown instead)
 			World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(BLOODLUST_KILL_CD), Color(1, 0.35, 0.25), 32, self)
+	if float(cooldowns.get("holy_wrath", 0.0)) > Combatant.now():
+		cooldowns["holy_wrath"] = float(cooldowns["holy_wrath"]) - WRATH_KILL_CD
+		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WRATH_KILL_CD), Color(1, 0.85, 0.4), 32, self)
 	if stats.has_buff("bloodlust"):
 		stats.buffs.bloodlust.until = float(stats.buffs.bloodlust.until) + BLOODLUST_KILL_TIME
 		World.float_text(global_position + Vector3(0, 2.6, 0), "+%d s" % int(BLOODLUST_KILL_TIME), Color(1, 0.35, 0.25), 32, self)
@@ -4898,6 +4944,8 @@ func _gain_xp(gained: int) -> void:
 
 
 func knockback(v: Vector3) -> void:
+	if stats.warded():
+		return
 	_knock = v
 
 
@@ -5390,8 +5438,8 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 	if camp:
 		st = "sit"
 		rate = 1.0
-	elif st == "idle" and (auto_attacking or stats.in_combat()) and not stealthed and not flying():
-		st = "ready"            # combat stance: sword up, knees bent (not borne up: levitating, he floats calmly)
+	elif st == "idle" and (auto_attacking and not model.two_handed or stats.in_combat()) and not stealthed and not flying():
+		st = "ready"            # (a two-hander's carrier stands at ease until the fight begins) combat stance: sword up, knees bent (not borne up: levitating, he floats calmly)
 	model.anim.set_move(st, rate)
 	if wolf:
 		_wolf.run(model.rotation.y, speed * local.length(), dt, not is_on_floor() and _air_time > 0.08 and not swimming)
@@ -5495,12 +5543,9 @@ func _process(dt: float) -> void:
 		# The bow turns to its shooting hold in combat (and for any shot), slanted at rest.
 		model.set_bow_aim(auto_attacking or stats.in_combat() or not casting.is_empty(), dt)
 		model.bow_hold(String(casting.get("a", {}).get("id", "")) == "aimed_shot")     # (drawn through the cast)
-	# A two-hander is carried like a one-hander; in combat both hands take it (Humanoid). Auto-
-	# attack counts only with its target near (STANCE_NEAR m): left on at a target that went
-	# home (leashed) or never came, the warrior held it in both hands for good.
-	var swinging := auto_attacking and target != null and is_instance_valid(target) and not target.stats.dead \
-			and global_position.distance_to(target.global_position) < STANCE_NEAR
-	model.set_two_hand_stance(swinging or stats.in_combat(), dt)
+	# A two-hander is carried like a one-hander; in combat and for a swing both hands take it
+	# (Humanoid). Auto-attack merely being on doesn't count: he stood there holding it out in front.
+	model.set_two_hand_stance(stats.in_combat() or model.anim != null and model.anim.swinging(), dt)
 	if _whirl_fx:
 		_whirl_fx.set_on(whirling)
 		model.anim.set_whirl(whirling, dt)
@@ -6485,10 +6530,11 @@ const WEAPON_MODELS := {
 	"sword": "res://assets/characters/warrior/sword.glb", "axe": "res://assets/weapons/axe.glb",
 	"mace": "res://assets/weapons/mace.glb", "dagger": "res://assets/weapons/dagger.glb",
 	"staff": "res://assets/weapons/staff.glb",
-	"greatsword": "res://assets/characters/warrior/sword.glb", "greataxe": "res://assets/weapons/axe.glb",
+	"greatsword": "res://assets/weapons/greatsword.glb", "greataxe": "res://assets/weapons/axe.glb",
 	"maul": "res://assets/weapons/mace.glb",
 }
-## Two-handed weapons are the one-handed models, larger (a 1H sword a bit smaller than the
+## Two-handed weapons are the one-handed models, larger, the sword with a longer grip (tools/pipeline/
+## greatsword.py; a 1H sword a bit smaller than the
 ## warrior's greatsword model).
 ## Models of a class's own in place of these (tools/pipeline/tribal_weapons.py).
 const CLASS_WEAPONS := {"shaman": {

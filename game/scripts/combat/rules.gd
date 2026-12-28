@@ -70,8 +70,8 @@ static func grow(base: float, level: int, is_hp := false) -> float:
 
 
 ## Every XP gain (kills, quests, lairs) is scaled by this: halved in 0.17 (leveling was too fast),
-## another 20% off in 0.63.
-const XP_RATE := 0.4
+## another 20% off in 0.63, another 30% after 0.64 (0.4 before).
+const XP_RATE := 0.28
 ## Past level XP_LATE_LEVEL every gain is cut by another 30% (the later levels took too little).
 const XP_LATE_LEVEL := 8
 const XP_LATE := 0.7

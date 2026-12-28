@@ -64,6 +64,7 @@ envoy_of_light | a golden lantern blazing with brilliant white holy light, long 
 commanding_presence | a tall golden war banner with a radiant sun on it planted in the ground, golden shockwave rings spreading from its foot, dark blue background
 # (consecration: SEED_SHIFT=7)
 consecration | cracked stone ground glowing from within, golden holy flames and light rays rising out of the cracks in a radiant circle, dark brown background
+# (holy_wrath: drawn, not painted: tools/icons/holy_wrath.py; SDXL gave feathers or stars)
 absolution | a radiant golden sword of light plunging down and shattering heavy dark iron chains, broken links flying, brilliant golden rays, deep blue background
 # (exorcism: SEED_SHIFT=19 without skulls in ICON_NEG, its painted frame cropped off)
 exorcism | a big pale white bedsheet ghost with round hollow black eyes and a wide wailing mouth, its wispy body engulfed in blazing golden yellow flames of holy light, deep purple background

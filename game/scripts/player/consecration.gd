@@ -20,7 +20,7 @@ var p: Player
 var power := 10.0
 var _t := 0.0
 var _ticks := 0
-var _since := 9.0
+var _since := 0.0                  ## s since the light last rose (as it is cast, then with every tick)
 var _m := ShaderMaterial.new()
 var _rise: Array[GPUParticles3D] = []
 var _light := OmniLight3D.new()
@@ -82,10 +82,10 @@ func _ready() -> void:
 	add_child(mi)
 	var pts := _points(mi.mesh as ArrayMesh, 512)
 	var tongues := _from_ground(SpellFx.particles(50, 1.1, 0.2, Color(1.0, 0.85, 0.45, 0.5), Color(1.0, 0.6, 0.15), true, 4.0,
-		Vector2(0.5, 1.1), Vector3(0, 0.3, 0)), pts)
+		Vector2(0.9, 1.8), Vector3(0, 0.5, 0)), pts)
 	(tongues.draw_pass_1 as QuadMesh).size = Vector2(0.1, 0.8)
 	var sparks := _from_ground(SpellFx.particles(45, 1.8, 0.07, Color(1.0, 0.96, 0.78, 0.95), GOLD, true, 18.0,
-		Vector2(0.6, 1.5), Vector3(0, 0.2, 0)), pts)
+		Vector2(0.8, 1.9), Vector3(0, 0.3, 0)), pts)
 	_rise = [tongues, sparks]
 	_light.light_color = GOLD
 	_light.omni_range = RADIUS * 1.1
@@ -98,7 +98,7 @@ func _process(dt: float) -> void:
 	_t += dt
 	_since += dt
 	var fade := clampf((TIME + 0.7 - _t) / 0.7, 0.0, 1.0)
-	_m.set_shader_parameter("grow", 1.0 - pow(1.0 - minf(_t / 0.55, 1.0), 2.0))
+	_m.set_shader_parameter("grow", smoothstep(0.0, 0.6, _t))
 	_m.set_shader_parameter("strength", fade * SHOW)
 	_m.set_shader_parameter("since", _since)
 	_light.light_energy = (0.7 + 0.5 * maxf(0.0, 1.0 - _since * 2.0)) * minf(_t * 3.0, 1.0) * fade

@@ -3,8 +3,9 @@ extends Node3D
 ## Birds in a land's trees (zone info "birds": how many keep round the hero; "bird_mix": which, MIX
 ## otherwise): their kinds: Bird.KINDS. They
 ## sit on limbs that bear them (Perches) and look about; now and then one flies over to another tree.
-## Once in a while, when the hero walks across a bird's way, it changes its mind, comes down low over
-## him and lets something drop on his head (Player.soil), then flies on to its tree.
+## Once in a while, when the hero walks across a bird's way, it changes its mind, comes down at him and
+## shoots something at his head (Player.soil), straight, to where he will be if he goes on as he does:
+## standing still he is hit, stopping short or turning off he is missed. Then it flies on to its tree.
 ## Decoration only: no collision, not to be targeted. One per zone (Scatter); only the birds near the hero
 ## are there at all: one left far behind takes up a tree ahead of him, out of sight.
 
@@ -36,7 +37,7 @@ var mix: Array = MIX
 var trees: Array = []          ## [mesh -> zone transform, perches (Perches.of), root, height, give in the wind, its MultiMeshInstance3D]
 var _cells := {}               ## Vector2i -> [tree index]
 var _birds: Array = []         ## Dictionary: node, fits (Perches.set_for), tree, perch, way (flying)
-var _drops: Array = []         ## [node, s falling, from]
+var _drops: Array = []         ## [node, its velocity, the bird's kind, m to go]
 var _check := 0.0
 var _middles := {}             ## a chunk of trees (MultiMeshInstance3D) -> the middle of its bounds (world)
 
@@ -367,7 +368,7 @@ func _clear(n: Bird, p: Player) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
-## Down at him, and over: let go right above his head, then on to its tree.
+## Down at him: from SHOT_FROM m away it shoots, then on to its tree.
 func _dive(b: Dictionary, dt: float, p: Player) -> void:
 	var n := b.node as Bird
 	b.at_him += dt
@@ -383,8 +384,8 @@ func _dive(b: Dictionary, dt: float, p: Player) -> void:
 	if b.look <= 0.0 and flat > 2.0:
 		b.look = 0.3
 		give_up = give_up or not _clear(n, p)
-	if flat < maxf(0.45, b.speed * dt) and n.position.y - head.y < LOW + 1.2:
-		_drop(n)
+	if flat < SHOT_FROM and not give_up and _clear(n, p):
+		_shoot(n, p)
 		give_up = true
 	elif give_up and test:
 		print("BIRD %s gives up after %.1f s, %.1f m off" % [n.kind, b.at_him, flat])
@@ -395,11 +396,26 @@ func _dive(b: Dictionary, dt: float, p: Player) -> void:
 		_take_off(b, b.tree, v)
 
 
-func _drop(n: Bird) -> void:
+const SHOT_FROM := 10.0        ## m (level) from him
+const SHOT_SPEED := 15.0       ## m/s: he has over half a second
+const SHOT_R := 0.38           ## m: this near his middle line, feet to head, it hits
+const SHOT_FAR := 30.0         ## m it flies at most
+const SPLAT_TIME := 25.0       ## s a miss is seen on the ground
+
+func _shoot(n: Bird, p: Player) -> void:
+	# Where his head will be when it gets there, if he keeps going (not where he jumps to).
+	var head := p.head_top() - Vector3(0, 0.12, 0)
+	var go := Vector3(p.velocity.x, 0, p.velocity.z)
+	var at := head
+	if go.length() > 0.4:
+		for _i in 4:
+			at = head + go * (at.distance_to(n.global_position) / SHOT_SPEED)
+		at.y += World.height_at(at.x, at.z) - World.height_at(head.x, head.z)
+	var v := (at - n.global_position).normalized() * SHOT_SPEED
 	var mi := MeshInstance3D.new()
 	var s := SphereMesh.new()
-	s.radius = 0.028
-	s.height = 0.11
+	s.radius = 0.045
+	s.height = 0.2
 	s.radial_segments = 8
 	s.rings = 4
 	var m := StandardMaterial3D.new()
@@ -408,26 +424,54 @@ func _drop(n: Bird) -> void:
 	s.material = m
 	mi.mesh = s
 	add_child(mi)
-	mi.position = n.position
-	_drops.append([mi, 0.0, n.position, n.kind])
+	mi.global_position = n.global_position
+	mi.quaternion = Quaternion(Vector3.UP, v.normalized())       # (drawn out along its way)
+	_drops.append([mi, v, n.kind, SHOT_FAR])
+	if test:
+		print("BIRD %s shoots from %.1f m, he goes %.1f m/s, aimed %.1f m ahead of him" % [n.kind, head.distance_to(n.global_position), go.length(), at.distance_to(head)])
 
 
-## What fell: down onto his head wherever he goes meanwhile (it is a short way).
-const FALL := 0.42             ## s
-
+## What was shot, straight on: on him, or on whatever stands or lies in its way.
 func _fall(dt: float, p: Player) -> void:
 	for i in range(_drops.size() - 1, -1, -1):
 		var d: Array = _drops[i]
-		d[1] += dt
-		var u := clampf(float(d[1]) / FALL, 0.0, 1.0)
-		var head := to_local(p.head_top())
-		var from: Vector3 = d[2]
 		var mi := d[0] as MeshInstance3D
-		mi.position = Vector3(lerpf(from.x, head.x, u), lerpf(from.y, head.y, u * u), lerpf(from.z, head.z, u))
-		if u >= 1.0:
+		var from := mi.global_position
+		var to := from + (d[1] as Vector3) * dt
+		d[3] -= SHOT_SPEED * dt
+		var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+		q.exclude = [p.get_rid()]
+		var wall := get_world_3d().direct_space_state.intersect_ray(q)
+		if not wall.is_empty():
+			to = wall.position
+		var near := Geometry3D.get_closest_points_between_segments(from, to, p.global_position + Vector3(0, 0.2, 0), p.head_top())
+		var hit: bool = near[0].distance_to(near[1]) < SHOT_R and p.can_be_soiled()
+		mi.global_position = to
+		if hit:
+			p.soil(false, String(d[2]))
+		elif not wall.is_empty():
+			_splat(to, wall.normal)
+		if hit or not wall.is_empty() or float(d[3]) <= 0.0:
+			if test:
+				print("BIRD %s, %.1f m from him%s" % ["hit" if hit else "missed", to.distance_to(p.global_position), "" if hit or p.can_be_soiled() else " (he had one on him already)"])
 			mi.queue_free()
 			_drops.remove_at(i)
-			if p.can_be_soiled():
-				p.soil(false, String(d[3]))
-				if test:
-					print("BIRD hit")
+
+
+## A miss, on the ground or a wall, for a while.
+func _splat(at: Vector3, up: Vector3) -> void:
+	var s := Decal.new()
+	s.texture_albedo = load(Player.SPLAT)
+	s.size = Vector3(0.4, 0.4, 0.5)
+	s.normal_fade = 0.2
+	s.distance_fade_enabled = true
+	s.distance_fade_begin = 25.0
+	s.distance_fade_length = 10.0
+	add_child(s)
+	s.global_position = at
+	s.quaternion = Quaternion(Vector3.UP, up) * Quaternion(Vector3.UP, randf() * TAU) if up.y > -0.99 else Quaternion.IDENTITY
+	Audio.sfx("bird_splat", -14.0)
+	var tw := s.create_tween()
+	tw.tween_interval(SPLAT_TIME)
+	tw.tween_property(s, "modulate:a", 0.0, 3.0)
+	tw.tween_callback(s.queue_free)

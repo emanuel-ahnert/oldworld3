@@ -709,6 +709,9 @@ func _camp(center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, tent: 
 		var n: Node3D = load(path).instantiate()
 		add_child(n)
 		var p: Vector3 = center + pr[1]
-		Placement.put_on_ground(n, terrain, p, float(pr[2]), rng.randf() * TAU)
+		var yaw := rng.randf() * TAU
+		if pr[0] == "tent":
+			yaw = atan2(-pr[1].x, -pr[1].z)     # (its opening, the model's +Z, toward the fire)
+		Placement.put_on_ground(n, terrain, p, float(pr[2]), yaw)
 		if pr[0] != "campfire":
 			Placement.add_box_collision(n)

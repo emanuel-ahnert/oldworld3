@@ -40,6 +40,8 @@ var uses_energy := false
 var absorb := 0                       ## damage absorbed before health (Ward of Light)
 var absorb_reflect := 0.0             ## the share of what the ward absorbs dealt back to the attacker (Reflective Shield)
 var immune_until := 0.0               ## takes no damage until then (Divine Shield)
+var warded_until := 0.0               ## nothing harmful takes hold until then: stuns, roots, slows, debuffs (Divine Shield; a warded king is only immune to damage)
+var _immune_said := -100.0
 const CHEAT_DEATH_DODGE := 3.0
 var cheat_death_cd := 0.0             ## > 0: once per this many seconds a lethal hit leaves 10% HP
 var _cheat_ready := 0.0
@@ -190,9 +192,24 @@ func diminish(cat: String, duration: float, name := "") -> float:
 	return dur
 
 
+## Whether nothing harmful can take hold of it now (Divine Shield).
+func warded() -> bool:
+	return now() < warded_until
+
+
+## "Immune" over its head, once for a blow and the stun that comes with it.
+func _say_immune() -> void:
+	if body and now() - _immune_said > 0.3:
+		_immune_said = now()
+		World.float_text(World.text_point(body), "Immune", Color(1, 0.95, 0.6), 36, body)
+
+
 ## Slowed to `factor` of the speed for `duration` s (a later slow replaces it).
 ## Stunned (or rooted) for `duration` s, under that name (the hero's warning, the HUD).
 func stun(duration: float, name := "Stunned") -> void:
+	if warded():
+		_say_immune()
+		return
 	duration = diminish("stun", duration, name)
 	if duration <= 0.0:
 		return
@@ -203,6 +220,9 @@ func stun(duration: float, name := "Stunned") -> void:
 
 ## `cat` "random_root": a root from a proc (Frostbite, Raptor Strike's), its own category.
 func root(duration: float, name := "Rooted", cat := "root") -> void:
+	if warded():
+		_say_immune()
+		return
 	duration = diminish(cat, duration, name)
 	if duration <= 0.0:
 		return
@@ -212,6 +232,8 @@ func root(duration: float, name := "Rooted", cat := "root") -> void:
 
 
 func slow(duration: float, factor: float, name := "Slowed") -> void:
+	if warded():
+		return
 	duration = diminish("snare", duration, name)
 	if duration <= 0.0:
 		return
@@ -228,9 +250,19 @@ func buff_mult(key: String) -> float:
 
 
 func add_buff(name: String, duration: float, data: Dictionary) -> void:
+	if warded() and _harmful(data):
+		return
 	var b := data.duplicate()
 	b["until"] = now() + duration
 	buffs[name] = b
+
+
+## Whether a buff is a debuff: it lowers something, or raises the damage taken.
+static func _harmful(b: Dictionary) -> bool:
+	for key: String in b:
+		if b[key] is float and b[key] < 1.0 and key != "until" and key != "dmg_taken":
+			return true
+	return float(b.get("dmg_taken", 1.0)) > 1.0 or bool(b.get("debuff", false))     # ("debuff": one that changes no number, Dark Command)
 
 
 ## Everything on this unit for the HUD: [{name, left (s, < 0: no timer), debuff}]. Buffs that
@@ -241,14 +273,7 @@ func auras() -> Array:
 	var out: Array = []
 	for k: String in buffs:
 		var b: Dictionary = buffs[k]
-		var debuff := false
-		for key: String in b:
-			if b[key] is float and b[key] < 1.0 and key != "until" and key != "dmg_taken":
-				debuff = true
-		if float(b.get("dmg_taken", 1.0)) > 1.0:
-			debuff = true                   # (more damage taken: a debuff though the number is up)
-		if b.get("debuff", false):
-			debuff = true                   # (one that changes no number: Dark Command)
+		var debuff := _harmful(b)
 		var left := float(b.until) - t
 		var nm := k.capitalize() + (" (%d)" % int(b.charges) if b.has("charges") else "")     # (Inner Fire's charges left)
 		var entry := {"name": nm, "id": k, "left": left if left < 590.0 else -1.0, "debuff": debuff}
@@ -309,12 +334,16 @@ func has_buff(name: String) -> bool:
 ## Damage over time (or heal over time with heal = true): fraction of the target's max HP per tick.
 ## drain: the source heals by the damage dealt (Drain Life).
 func add_dot(name: String, duration: float, fraction: float, source: Combatant, heal := false, drain := false) -> void:
+	if warded() and not heal:
+		return
 	dots[name] = {"until": now() + duration, "next": now() + TICK, "amount": maxi(1, roundi(max_hp * fraction)), "source": source, "heal": heal, "drain": drain}
 
 
 ## A damage over time of a set amount per tick (Rupture: rolled from the rogue's own hit),
 ## `ticks` ticks of TICK s.
 func add_dot_amount(name: String, ticks: int, amount: int, source: Combatant, drain := false, heal := false) -> void:
+	if warded() and not heal:
+		return
 	dots[name] = {"until": now() + ticks * TICK, "next": now() + TICK, "amount": maxi(1, amount), "source": source, "heal": heal, "drain": drain}
 
 
@@ -329,6 +358,8 @@ func scaled(base: float) -> int:
 ## `max_stacks`, `per_stack` damage per tick each) and renews the duration; the ticks keep
 ## their rhythm.
 func add_stack_dot(name: String, duration: float, per_stack: int, source: Combatant, max_stacks: int) -> int:
+	if warded():
+		return 0
 	var old: Dictionary = dots.get(name, {})
 	var stacks := mini(max_stacks, int(old.get("stacks", 0)) + 1)
 	dots[name] = {"until": now() + duration, "next": float(old.get("next", now() + TICK)), "amount": maxi(1, per_stack * stacks),
@@ -345,7 +376,7 @@ const DEEP_TICKS := 3
 ## "holy_fire", 2), `dealt` then the whole amount to burn.
 func add_wound(dealt: int, source: Combatant, name := "deep_wounds", ticks := DEEP_TICKS) -> void:
 	var total := roundi(dealt * DEEP_SHARE) if name == "deep_wounds" else dealt
-	if total <= 0:
+	if total <= 0 or warded():
 		return
 	var t := now()
 	var d: Dictionary = dots.get(name, {})
@@ -480,8 +511,7 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 			World.float_text(World.text_point(body), "Dodge", Color(0.8, 0.8, 0.8), 36, body)
 		return
 	if now() < immune_until:
-		if body:
-			World.float_text(World.text_point(body), "Immune", Color(1, 0.95, 0.6), 36, body)
+		_say_immune()
 		return
 	if absorb > 0:
 		var soaked := mini(absorb, amount)
@@ -533,21 +563,22 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		died.emit(source)
 
 
-## Takes off everything harmful: damage over time, weakening buffs (a value under 1, as
-## auras() tells debuffs), stun, root and slow.
+## Takes off everything harmful: damage over time, weakening buffs (_harmful), stun, root and
+## slow, and what held the feet (SpellFx.bind_feet).
 func clear_debuffs() -> void:
 	for k in dots.keys():
 		if not dots[k].heal:
 			dots.erase(k)
 	for k in buffs.keys():
-		var b: Dictionary = buffs[k]
-		for v in b.values():
-			if v is float and v < 1.0 and v != b.until:
-				buffs.erase(k)
-				break
+		if _harmful(buffs[k]):
+			buffs.erase(k)
 	stun_until = 0.0
 	root_until = 0.0
 	slow_until = 0.0
+	if body and is_instance_valid(body):
+		for c in body.get_children():
+			if c.is_in_group("bound_feet"):
+				c.queue_free()
 
 
 ## Disease (a zombie's Infected Bite): a slow rot over DISEASE_TIME; while it lasts all healing

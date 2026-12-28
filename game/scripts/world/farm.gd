@@ -276,6 +276,7 @@ func _process(_dt: float) -> void:
 	if inside and _in == 0 and Combatant.now() - p.respawned_at > 3.0:
 		p.entered_town.emit(farm_name, "")         # (its name, like a town's)
 	_in = 1 if inside else 0
+	_point_here(p, mid)
 	if _raid(p, inside):
 		return                                     # (raiders on the farm: SideQuests "raid")
 	if _rest:
@@ -311,6 +312,17 @@ func _process(_dt: float) -> void:
 
 
 var _mark_at := 0.0
+
+
+## The farm's quests (its raid, its pig) lead here on the minimap, to the raiders or the pig and
+## back again for the thanks (Quests.has_way).
+func _point_here(p: Player, mid: Vector3) -> void:
+	var rkey := "%s:%d" % [_key(), index]
+	for q in p.quests.active:
+		if not q.has("goal") and ((String(q.get("find", "")) == "raid" and String(q.get("find_key", "")) == rkey)
+				or (q.has("farm") and String(q.zone) == _key() and int(q.farm) == index)):
+			q.goal = [mid.x, mid.z]
+			q.goal_done = true
 
 
 ## The mark over the farmer: "?" the raid or the pig seen to, "!" the pig still to be asked for

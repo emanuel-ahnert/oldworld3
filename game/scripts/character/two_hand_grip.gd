@@ -1,13 +1,16 @@
 class_name TwoHandGrip
 extends SkeletonModifier3D
 ## Two-handed weapons (Humanoid.set_two_handed): after the animation, every frame, the left arm
-## is bent so the left palm holds `grip` (a point on the weapon below the right hand). Two-bone
+## is bent so the left fist holds `grip` (a point on the weapon below the right hand), the hand
+## turned so its fingers close round the haft (aimed with the wrist alone, it missed it). Two-bone
 ## IK by the law of cosines: the elbow in the plane through shoulder, target and a pole low at
 ## the left of the chest (so it points down and out), the upper and lower arm turned onto it.
 
-const PALM := 0.03                 ## m from the wrist (the hand bone's origin) to the palm
+const ROUNDS := 3                  ## arm, then hand, again: each moves the other a little
 
 var grip: Node3D
+var fist := Transform3D()          ## in the left hand bone: where a haft goes through it, Y along the haft to the blade
+var tip := Vector3.UP              ## the blade's way, in the weapon's space
 
 var _upper := -1
 var _lower := -1
@@ -41,16 +44,25 @@ func _process_modification() -> void:
 		return
 	var to_sk := sk.global_transform.affine_inverse()
 	var target := to_sk * grip.global_position
+	var haft := (to_sk.basis * (grip.get_parent() as Node3D).global_basis * tip).normalized()
+	for i in ROUNDS:
+		# The hand as the arm leaves it, turned the shortest way round until its fist lies along the haft.
+		var hand := sk.get_bone_global_pose(_hand)
+		var hb := hand.basis.orthonormalized()
+		hb = Basis(Quaternion((hb * fist.basis.y).normalized(), haft)) * hb
+		_reach(sk, target - hb * (fist.origin * hand.basis.get_scale()))
+		hand = sk.get_bone_global_pose(_hand)
+		sk.set_bone_global_pose(_hand, Transform3D(hb.scaled_local(hand.basis.get_scale()), hand.origin))
+
+
+## The arm bent so that the wrist is at `wt`.
+func _reach(sk: Skeleton3D, wt: Vector3) -> void:
 	var up_pose := sk.get_bone_global_pose(_upper)
 	var lo_pose := sk.get_bone_global_pose(_lower)
-	var hand_pose := sk.get_bone_global_pose(_hand)
 	var s := up_pose.origin
 	var e0 := lo_pose.origin
-	var w0 := hand_pose.origin
 	var a := e0.distance_to(s)
-	var b := w0.distance_to(e0)
-	# The wrist a palm's width short of the grip, along the line from the shoulder.
-	var wt := target - (target - s).normalized() * PALM
+	var b := sk.get_bone_global_pose(_hand).origin.distance_to(e0)
 	var dv := wt - s
 	var d := clampf(dv.length(), 0.05, a + b - 0.001)
 	var x := dv.normalized()
@@ -68,6 +80,6 @@ func _process_modification() -> void:
 	sk.set_bone_global_pose(_upper, Transform3D(Basis(turn_u) * up_pose.basis, s))
 	# Lower arm (moved with the upper one): turned onto the wrist's target.
 	lo_pose = sk.get_bone_global_pose(_lower)
-	hand_pose = sk.get_bone_global_pose(_hand)
+	var hand_pose := sk.get_bone_global_pose(_hand)
 	var turn_l := Quaternion((hand_pose.origin - lo_pose.origin).normalized(), (wt - lo_pose.origin).normalized())
 	sk.set_bone_global_pose(_lower, Transform3D(Basis(turn_l) * lo_pose.basis, lo_pose.origin))

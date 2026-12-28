@@ -2,7 +2,7 @@
 forward direction (Blender -Y = glTF +Z, the game's model front), real length, feet on the
 ground, centered. The game animates it procedurally (bob, lunge, fall).
 
-blender -b --python tools/pipeline/creature.py -- <in.glb> <out.glb> <length_m> [flip] [preview.png] [axis=x|y] [widen=k] [widen_neck=k] [drop=x,y,z] [cut=sx,sy,sz,px,py,pz,nx,ny,nz,zmax] [center=y:x,...] [mirror_mid=y0,y1]
+blender -b --python tools/pipeline/creature.py -- <in.glb> <out.glb> <length_m> [flip] [preview.png] [axis=x|y] [widen=k] [widen_neck=k] [drop=x,y,z] [cut=sx,sy,sz,px,py,pz,nx,ny,nz,zmax] [center=y:x,...] [mirror_mid=y0,y1] [keep=share]
 
 The head end is guessed as the end whose top is higher (heads are carried higher than tails);
 `flip` reverses it. The preview (side view) shows the result for a check.
@@ -13,6 +13,11 @@ legs: within 7% of the length of it) is stretched sideways by k, easing to a pla
 14% (spread wings keep their size and stay on).
 
 Order: drop, cut, center and mirror_mid (their coordinates in the model before widening), then widen.
+
+yaw=deg: turned that much more (the gryphon -43.5: its raised wings threw the axis off, and it stood
+askew on it, its legs bound to the wrong bones; measured as the turn that lays its mirror plane on x = 0).
+keep=share: loose parts smaller than this share of the mesh go (0.02; the gryphon 0.05: a second
+tail its picture showed behind the wing floated over its rump).
 
 drop=x,y,z: a limb too many cut off (generated from a picture with five feet: the dragon): the part
 below height z joined to the foot at (x, y) (metres, the finished model's own frame) removed and
@@ -42,7 +47,7 @@ flip = len(a) > 3 and a[3] == "flip"
 preview = a[4] if len(a) > 4 else (a[3] if len(a) > 3 and a[3] != "flip" else None)
 common.reset()
 obj = common.import_glb(src, "Creature")
-common.largest_part(obj)
+common.largest_part(obj, float(opts.get("keep", 0.02)))
 
 co = np.array([v.co[:] for v in obj.data.vertices])
 xy = co[:, :2] - co[:, :2].mean(axis=0)
@@ -59,7 +64,7 @@ if flip:
     head_is_hi = not head_is_hi
 fwd = axis if head_is_hi else -axis
 # Rotate so the head points to -Y (Blender front, exports as glTF +Z).
-ang = math.atan2(fwd[0], -fwd[1])
+ang = math.atan2(fwd[0], -fwd[1]) + math.radians(float(opts.get("yaw", 0)))
 obj.data.transform(Matrix.Rotation(ang, 4, "Z"))
 lo, hi = common.bounds(obj)
 s = length / (hi.y - lo.y)

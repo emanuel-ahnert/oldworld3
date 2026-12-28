@@ -21,6 +21,7 @@ const ROOTS := ["Hips", "Body", "Root"]
 var player: AnimationPlayer
 var tree: AnimationTree
 var speeds := {"walk": 1.0, "run": 2.0}   ## m/s of each loop at rate 1 (<model>_rig.json)
+var size := 1.0                         ## the model's scale: a bigger one's steps are longer
 var max_rate := 2.6                     ## a loop's fastest playback
 var dead := false
 var _state := "idle"
@@ -214,7 +215,7 @@ func move(speed: float) -> void:
 	var rate := 1.0
 	if speed > 0.1:
 		st = "walk" if speed < 3.0 else "run"
-		rate = clampf(speed / float(speeds[st]), 0.5, max_rate)
+		rate = clampf(speed / (float(speeds[st]) * maxf(size, 0.1)), 0.5, max_rate)
 		if tree.get("parameters/full/active"):
 			tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	_set_state(st)

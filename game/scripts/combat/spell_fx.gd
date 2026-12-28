@@ -1534,7 +1534,10 @@ static func quake(at: Vector3, radius: float, dust := Color(0.62, 0.54, 0.42)) -
 ## kind "ice": a block of ice crystals around the feet; "roots": gnarled roots grow up out of the
 ## ground and coil round the legs, and sink back at the end.
 static func bind_feet(body: Node3D, duration: float, kind: String, size := 1.0) -> void:
+	if body is Player and (body as Player).stats.warded():
+		return                               # (Divine Shield: nothing holds him)
 	var n := Node3D.new()
+	n.add_to_group("bound_feet")          # (gone at once when the hold is broken: Combatant.clear_debuffs)
 	body.add_child(n)
 	n.top_level = false
 	if kind == "ice":
@@ -2124,12 +2127,17 @@ class ShadowForm extends Node3D:
 ## for a moment with every hit it soaks, and bursts in a flash of sparks when it is used up (or
 ## fades when it ends otherwise). It follows `stats.absorb`. Mana Shield (mage) is the same
 ## bubble in blue (start_mana): it holds while the buff does, glows less as the mana runs down,
-## lights up with every hit it soaks and bursts when the mana is gone.
+## lights up with every hit it soaks and bursts when the mana is gone. Divine Shield (paladin,
+## start_divine): a bigger one in white gold with ribs of light turning round it, raised in a burst of
+## light; it lights up with every blow it turns away, flickers in its last second and a half and bursts.
 class WardBubble extends Node3D:
 	const GOLD := Color(1.0, 0.82, 0.4)
 	const BLUE := Color(0.35, 0.6, 1.0)
 	const BLUE_SPARK := Color(0.8, 0.9, 1.0, 1.0)
+	const DIVINE := Color(1.0, 0.88, 0.55)
 	var mana_mode := false
+	var divine := false
+	var shape := SHAPE
 	var tint := GOLD
 	var spark := Color(1.0, 0.95, 0.75, 1.0)
 	const RADIUS := 1.05
@@ -2166,11 +2174,27 @@ class WardBubble extends Node3D:
 		body.add_child(fx)
 		return fx
 
+	static func start_divine(body: Node3D, p_stats: Combatant) -> WardBubble:
+		var old := body.get_node_or_null("DivineShieldFx")
+		if old:
+			old.queue_free()
+		var fx := WardBubble.new()
+		fx.name = "DivineShieldFx"
+		fx.stats = p_stats
+		fx.divine = true
+		fx.shape = SHAPE * 1.12
+		fx.tint = DIVINE
+		body.add_child(fx)
+		return fx
+
 	func _ready() -> void:
 		_full = maxf(1.0, float(stats.absorb))
 		_last = stats.absorb
 		if mana_mode:
 			stats.damaged.connect(_soaked)
+		if divine:
+			stats.attacked.connect(_turned_away)
+			_mat.set_shader_parameter("ribs", 1.0)
 		var sm := SphereMesh.new()
 		sm.radius = RADIUS
 		sm.height = RADIUS * 2.0
@@ -2185,7 +2209,7 @@ class WardBubble extends Node3D:
 		_mesh.scale = Vector3(0.2, 0.2, 0.2)
 		add_child(_mesh)
 		var tw := create_tween()
-		tw.tween_property(_mesh, "scale", SHAPE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_mesh, "scale", shape, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(func(): _grown = true)
 		_flash = 1.0
 		var sp := SpellFx.particles(24, 0.9, 0.06, spark, tint, true, 180.0, Vector2(0.4, 1.2), Vector3.ZERO, RADIUS * 0.9)
@@ -2193,9 +2217,43 @@ class WardBubble extends Node3D:
 		sp.one_shot = true
 		sp.explosiveness = 0.8
 		add_child(sp)
+		if divine:
+			_raise()
+
+	## Divine Shield going up: light bursting from him and rising off the ground, a glow that stays.
+	func _raise() -> void:
+		var up := SpellFx.particles(60, 1.1, 0.07, spark, tint, true, 12.0, Vector2(1.6, 3.4), Vector3.ZERO, 0.9)
+		up.position.y = 0.1
+		up.one_shot = true
+		up.explosiveness = 0.6
+		add_child(up)
+		_light = OmniLight3D.new()
+		_light.light_color = tint
+		_light.omni_range = 5.0
+		_light.light_energy = 5.0
+		_light.position.y = 1.1
+		add_child(_light)
+		create_tween().tween_property(_light, "light_energy", 1.1, 0.7).set_ease(Tween.EASE_OUT)
+
+	var _light: OmniLight3D
+
+	func _turned_away(_source: Combatant) -> void:
+		_flash = 1.0
 
 	func _process(dt: float) -> void:
 		if _ending:
+			return
+		if divine:
+			var left := stats.immune_until - Combatant.now() if stats and not stats.dead else 0.0
+			if left <= 0.0:
+				_end(stats != null and not stats.dead)
+				return
+			_flash = maxf(0.0, _flash - dt * 4.0)
+			var flicker := 0.5 + 0.5 * sin(left * 16.0) if left < 1.5 else 0.0
+			_mat.set_shader_parameter("flash", _flash * 0.8)
+			_mat.set_shader_parameter("strength", 1.0 - 0.9 * flicker)
+			if _grown:
+				_mesh.scale = shape * (1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015)
 			return
 		if mana_mode:
 			if stats == null or stats.dead or not stats.has_buff("mana_shield"):
@@ -2205,7 +2263,7 @@ class WardBubble extends Node3D:
 			_mat.set_shader_parameter("flash", _flash)
 			_mat.set_shader_parameter("strength", clampf(stats.mana / maxf(1.0, stats.max_mana), 0.0, 1.0))
 			if _grown:
-				_mesh.scale = SHAPE * (1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015)
+				_mesh.scale = shape * (1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015)
 			return
 		if stats == null or stats.dead or stats.absorb <= 0:
 			_end(stats != null and not stats.dead and _last > 0 and stats.absorb <= 0)
@@ -2221,7 +2279,7 @@ class WardBubble extends Node3D:
 		# A slow breathing of the bubble.
 		var b := 1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015
 		if _grown:                             # (not while still swelling up)
-			_mesh.scale = SHAPE * b
+			_mesh.scale = shape * b
 
 	func _soaked(_amount: int, _crit: bool, _source: Combatant) -> void:
 		_flash = 1.0                             # (Mana Shield: a hit soaked)
@@ -2229,6 +2287,8 @@ class WardBubble extends Node3D:
 	## Used up: it bursts (swells, flashes, sparks fly off); otherwise it just fades.
 	func _end(burst: bool) -> void:
 		_ending = true
+		if _light:
+			create_tween().tween_property(_light, "light_energy", 0.0, 0.5)
 		var tw := create_tween().set_parallel()
 		if burst:
 			_mat.set_shader_parameter("flash", 1.0)

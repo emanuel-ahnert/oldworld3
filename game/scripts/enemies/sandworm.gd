@@ -479,7 +479,7 @@ func _strike_out(t: float, p: Player) -> void:
 	var hit := away.length() < STRIKE_R
 	if hit:
 		_hit_player(105.0, "Devouring Strike")
-		if not p.stats.dead:
+		if not p.stats.dead and not p.stats.warded():
 			p.knockback((away.normalized() if away.length() > 0.2 else _dir) * 12.0)
 			p.velocity.y = 6.5
 	if log:

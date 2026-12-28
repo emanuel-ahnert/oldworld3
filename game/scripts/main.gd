@@ -120,7 +120,7 @@ extends Node3D
 ##                     60); "BOOKQ" the quests and money after
 ##   --at-lamp         test (--start desert): start 14 m from the zone's golden lamp, facing it
 ##   --at-house X,Z    test: before the start zone's first farmhouse, X,Z in its frame; --house-open: door open
-##   --raid-kill F     test (with --side-test raid): the raiders die at frame F; --raid-pay N: the farmer's pay
+##   --raid-kill F     test (with --side-test raid): the raiders die at frame F; --raid-away: he goes far off at 100; --raid-pay N: the farmer's pay
 ##   --children-log    test: what the town's children do; --children-close: the hero beside them
 ##   --child-lineup    test: the boy and the girl beside a grown-up
 ##   --shrine-front    test (with --at-shrine): before the shrine's front
@@ -139,6 +139,7 @@ extends Node3D
 ##                     or a prop, or out of his sight ("SPOTS")
 ##   --bloodlust-test  test (a shaman, level 16): Bloodlust's speeds, its cooldown after kills, Stormbringer's chain of kills ("LUST")
 ##   --strikes CLIPS   test (with --enemy-lineup, --lineup-dist, --strikes-out DIR): pictures of an enemy's blows
+##   --birds-run still|on|stop   test (with --birds): he stands, runs on, or stops when one shoots ("BIRD hit", "missed")
 ##   --birds-log       test: the birds about, every 60 frames ("BIRDS here")
 ##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
@@ -150,9 +151,10 @@ extends Node3D
 ##   --autorun-test    test: autorun switched on with Shift held, Shift let go, tapped again ("AUTORUN")
 ##   --aura-up M       test (--aura): set M m higher (onto the bridge over him)
 ##   --aura ID         test (a paladin): that aura on, his speed and stamina every 30 frames ("SEAL aura")
-##   --presence-test   test (a paladin): Commanding Presence's extra strikes, Judgment of Justice ("PRESENCE"; with --dmg-log)
+##   --presence-test   test (a paladin): Commanding Presence's extra strikes, Judgment of Justice ("PRESENCE"; with --dmg-log; --wrath: under Holy Wrath, "WRATH")
 ##   --consecration-test [slope]  test (a paladin): Consecration, on a hillside ("CONSECRATION")
-##   --exorcism-test   test (a paladin): Exorcism (or ID absolution, judgment_hammer; --kill: one that kills) at a monster 9 m off ("EXORCISM")
+##   --wrath-look      test (a paladin, level 16): Holy Wrath cast at frame 80, no fight (--wrath-end F: over at frame F)
+##   --exorcism-test   test (a paladin): Exorcism (or ID absolution, judgment_hammer, divine_shield; --foe-at M; --dodger: it dodges all it can; --kill: one that kills) at a monster 9 m off ("EXORCISM")
 ##                     (--envoy: with Envoy of Light; --procs: from frame 90 cast 60 times over, a Storm Orb's enchantment on the weapon;
 ##                     --sealed: 600 blows each with Holy Seal, Seal of Wisdom, none instead;
 ##                     with --dmg-log "PROC storm" each time it goes off)
@@ -293,7 +295,9 @@ func _ready() -> void:
 	if args.has("start"):
 		Game.home = ZoneTypes.nearest(String(args.start), seed)
 	var hm: Array = Game.loaded.get("home", [])
-	if hm.size() == 2:
+	if args.has("start"):
+		pass                               # (test, with --continue: the saved hero in that land instead)
+	elif hm.size() == 2:
 		Game.home = Vector2i(int(hm[0]), int(hm[1]))
 	elif not Game.loaded.is_empty():
 		Game.home = Vector2i.ZERO          # saves from before start zones existed
@@ -307,7 +311,7 @@ func _ready() -> void:
 		var p: PackedStringArray = String(args.pos).split(",")
 		start = Vector3(float(p[0]), 0, float(p[1]))
 	var sp: Array = Game.loaded.get("pos", [])
-	if sp.size() == 3:
+	if sp.size() == 3 and not args.has("start"):
 		start = Vector3(sp[0], 0, sp[2])
 	if args.has("beach"):
 		# Test: the nearest sea zone beside land (its shore runs 60-280 m in from that side).
@@ -2082,6 +2086,15 @@ func _presence_test() -> void:
 		if is_instance_valid(e) and not e.stats.dead:
 			p.set_target(e)
 			break
+	if args.has("wrath") and _frame == 90:
+		var dmg := p.stats.buff_mult("damage")
+		p.loadout[1] = "holy_wrath"
+		var cant := p.ability_problem(p.ability_by_id("holy_wrath"), true)
+		p.use_ability(2)
+		p.gcd_until = 0.0
+		print("WRATH cast ('%s'): damage x%.2f -> x%.2f, %.1f s" % [cant, dmg, p.stats.buff_mult("damage"), float(p.stats.buffs.get("holy_wrath", {}).get("until", 0.0)) - Combatant.now()])
+	if args.has("wrath") and p.cooldowns.has("holy_wrath"):
+		print("WRATH f%d cooldown %.1f s, buff %s" % [_frame, float(p.cooldowns.holy_wrath) - Combatant.now(), p.stats.has_buff("holy_wrath")])
 	p.loadout[0] = "righteous_strike"
 	var why := p.ability_problem(p.ability_by_id("righteous_strike"), true)
 	p.use_ability(1)
@@ -2112,7 +2125,7 @@ var _con_ms := [[], [], []]
 
 func _consecration_test() -> void:
 	var p := player
-	if _frame == 55 and String(args["consecration-test"]) == "slope":
+	if _frame == 55 and str(args["consecration-test"]) == "slope":
 		var best := Vector3.ZERO
 		var steep := 0.0
 		for i in 1500:
@@ -2176,12 +2189,14 @@ func _exorcism_test() -> void:
 			p.passive_loadout.assign(["Envoy of Light", "", ""])
 		return
 	if _frame == 80:
-		_st_foe.global_position = p.global_position - p.global_transform.basis.z * 9.0
+		_st_foe.global_position = p.global_position - p.global_transform.basis.z * float(args.get("foe-at", 9.0))
+		if args.has("dodger"):
+			_st_foe.stats.dodge_chance = 1.0
 		_st_foe.global_position.y = World.height_at(_st_foe.global_position.x, _st_foe.global_position.z)
 		p.set_target(_st_foe)
 		p.gcd_until = 0.0
 		p.stats.hp = 50000
-		var id := String(args["exorcism-test"]) if String(args["exorcism-test"]) in ["absolution", "judgment_hammer"] else "exorcism"
+		var id := String(args["exorcism-test"]) if String(args["exorcism-test"]) in ["absolution", "judgment_hammer", "divine_shield"] else "exorcism"
 		p.loadout[0] = id
 		if id == "absolution":
 			print("EXORCISM at full health: '%s'" % p.ability_problem(p.ability_by_id(id)))
@@ -2191,7 +2206,40 @@ func _exorcism_test() -> void:
 		print("EXORCISM problem '%s', mana %d, slot %d" % [p.ability_problem(p.ability_by_id(id)), p.stats.mana, p.loadout.rfind(id)])
 		_exo_hp = _st_foe.stats.hp
 		_st_foe.stats.stun_until = Combatant.now() + (0.0 if id == "judgment_hammer" else 600.0)
+		if args.has("self-stun"):
+			# Test: held and weakened in every way as he casts it, his own aura on.
+			p.stats.stun(4.0, "Terrified")
+			p.stats.root(6.0, "Webbed")
+			p.stats.slow(6.0, 0.5, "Chilled")
+			SpellFx.bind_feet(p, 6.0, "web")
+			p.stats.add_buff("chill", 20.0, {"speed": 0.5})
+			p.stats.add_dot("disease", 15.0, 0.02, _st_foe.stats)
+			p.stats.add_buff("devotion_aura", 600.0, {"dmg_taken": 0.9})
+			print("EXORCISM before: %s, pace %.2f" % [p.stats.auras().map(func(x): return x.id), p.stats.move_factor()])
 		p.use_ability(1)
+		print("EXORCISM after: %s, pace %.2f, dots %s" % [p.stats.auras().map(func(x): return x.id), p.stats.move_factor(), p.stats.dots.keys()])
+		print("EXORCISM stunned %s, immune for %.1f s" % [p.stats.stunned(), p.stats.immune_until - Combatant.now()])
+	elif String(args["exorcism-test"]) == "divine_shield":
+		if _frame in [130, 150, 270, 340]:
+			var was := p.stats.hp
+			p.stats.take_damage(1000, false, _st_foe.stats)
+			print("EXORCISM a blow %.1f s into Divine Shield took %d; bubble %s" % [Combatant.now() - _exo_t, was - p.stats.hp, p.has_node("DivineShieldFx")])
+			if args.has("self-stun"):
+				# Test: everything harmful tried on him; a helpful buff and a heal over time must take.
+				p.stats.stun(0.5, "Terrified")
+				p.stats.root(0.5, "Webbed")
+				p.stats.slow(0.5, 0.5, "Chilled")
+				p.stats.add_buff("chill", 0.5, {"speed": 0.5})
+				p.stats.add_dot("disease", 3.0, 0.02, _st_foe.stats)
+				p.stats.add_dot_amount("poison", 1, 5, _st_foe.stats)
+				p.stats.add_stack_dot("venom", 3.0, 5, _st_foe.stats, 5)
+				p.stats.add_wound(500, _st_foe.stats)
+				p.stats.add_buff("good", 0.5, {"attack": 1.1})
+				p.stats.add_dot("renew", 3.0, 0.02, p.stats, true)
+				SpellFx.bind_feet(p, 0.5, "web")
+				p.knockback(Vector3(6, 0, 0))
+				print("EXORCISM tried all: %s, stunned %s, pace %.2f, pushed %s, feet bound %s" % [p.stats.auras().map(func(x): return x.id), p.stats.stunned(),
+					p.stats.move_factor(), p._knock != Vector3.ZERO, p.get_children().any(func(c): return c.is_in_group("bound_feet") and not c.is_queued_for_deletion())])
 	elif args.has("procs"):
 		if args.has("sealed"):
 			_seal_procs()
@@ -3142,6 +3190,14 @@ func _process(_dt: float) -> void:
 				"" if b.node.visible else "h", "f" if b.has("way") else "", ("*%d,%d" % [eye.unproject_position(b.node.global_position).x, eye.unproject_position(b.node.global_position).y] if eye.is_position_in_frustum(b.node.global_position) else "") + ("" if b.has("way") or fl._between(b.tree) > 0 or not Perches.seen_from(fl.trees[b.tree][0], fl.trees[b.tree][1][b.fits][b.perch], fl.to_local(player.global_position)) else "o")]))])
 	if args.has("birds-test") and player:
 		_birds_test()
+	if args.has("birds-run") and player and _frame > 60:
+		# Test: he stands (still), runs in wide rings (on), or runs and stops short once one is on its way (stop).
+		var bs := zones.zone_at(player.global_position).scatter.get_node_or_null("Birds") as Birds if zones.zone_at(player.global_position) else null
+		var stop: bool = args["birds-run"] == "still" or (args["birds-run"] == "stop" and bs and not bs._drops.is_empty())
+		player.auto_forward = not stop
+		player.rotation.y += 0.004
+		if player.soiled and _frame % 20 == 0:
+			player.clean_head()
 	if args.has("soiled") and player and _frame == 30:
 		player.soil(true)
 	if args.has("birds-look") and player and _frame >= 45:
@@ -4103,6 +4159,16 @@ func _process(_dt: float) -> void:
 			player.gcd_until = 0.0
 			player.loadout[0] = String(args["weapon-look"]) + "_weapon"
 			player.use_ability(1)
+	if args.has("camp-clear") and player and _frame > 10:
+		player.visible = false                       # test (--at-camp): the camp alone, nobody in the picture
+		for e in World.enemies:
+			e.visible = false
+			e.stats.stun_until = Combatant.now() + 60.0
+	if args.has("stance-test") and player and _frame > 60:
+		# Test (with --weapon greatsword): held in combat ("fight"), else with auto-attack just switched on.
+		if String(args["stance-test"]) == "fight":
+			player.stats.mark_combat()
+		player.auto_attacking = true
 	if args.has("weapon-test") and player and _frame in [60, 90, 200, 230, 360]:
 		_weapon_test()
 	if args.has("cast-test") and player and _frame >= 60:
@@ -4245,6 +4311,11 @@ func _process(_dt: float) -> void:
 	if args.has("aura") and player and _frame % 30 == 0:
 		print("SEAL aura %s: %.1f m/s, sprinting %s, stamina %.3f, on the floor %s, %.2f m over the ground" % [player.stats.buffs.keys(), Vector2(player.velocity.x, player.velocity.z).length(),
 			player.sprinting, player.stamina, player.is_on_floor(), player.global_position.y - World.height_at(player.global_position.x, player.global_position.z)])
+	if args.has("wrath-look") and player and _frame == 80:
+		player.loadout[1] = "holy_wrath"
+		player.use_ability(2)
+	if args.has("wrath-end") and player and _frame == int(args["wrath-end"]):
+		player.stats.buffs.erase("holy_wrath")
 	if args.has("presence-test") and player and _frame in [60, 90, 130, 170, 210, 250, 290, 330, 370]:
 		_presence_test()
 	if args.has("seal-look") and player and _frame in [60, 80, 130, 180, 200, 235, 245]:
@@ -5508,6 +5579,7 @@ func _side_test(t: String) -> void:
 					var rh := n as Farm
 					if rh and rh.index == 0 and rh._zone() == z:
 						print("RAIDDOOR f%d t %.1f door %.1f: %s" % [f, Combatant.now(), rh.house._swing, [rh._man, rh._wife].map(func(v): return "%s%s %.1f m from it, %.2f over the ground" % ["in" if rh.house.indoors(v.position) else "out", "" if v.visible else " hidden", rh.house.door_dist(v.position), v.position.y - z.terrain.height_at(v.position.x, v.position.z)])])
+			if args.has("raid-away") and f == 100: tp.call(player.global_position + Vector3(260, 0, 120))      # (the way back to it on the minimap)
 			if f == int(args.get("raid-kill", 130)): kill.call("raid@%s:0" % key)
 			if f == int(args.get("raid-kill", 130)) + int(args.get("raid-pay", 40)):
 				for n in get_tree().get_nodes_in_group("farms"):

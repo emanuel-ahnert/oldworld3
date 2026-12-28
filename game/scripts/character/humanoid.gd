@@ -979,6 +979,9 @@ func _update_grip() -> void:
 		m.add_child(_grip)
 		_grip.position = dir * GRIP2 / maxf(m.scale.x, 0.001)
 	_ik.grip = _grip
+	# The left fist, as the right one holds it: its place and the haft's line (Y, toward the blade).
+	_ik.fist = _hold_xf(_skel.find_bone("LeftHand"), MH_GRIP * Vector3(-1, 1, 1) if mh != "" else HOLD["offhand"][1], HOLD["offhand"][2], 1.0)
+	_ik.tip = -_grip.position.normalized()
 	var k := _stance * _stance * (3.0 - 2.0 * _stance)
 	_ik.influence = k
 	_ik.active = k > 0.0

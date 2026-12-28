@@ -2510,7 +2510,9 @@ func _deep_chill(t: float) -> void:
 	if p == null or p.stats.dead:
 		return
 	var v := Vector2(p.velocity.x, p.velocity.z).length()
-	if v < 0.8:
+	if p.stats.warded():
+		_chill = 0                         # (Divine Shield: the cold starts over after it)
+	elif v < 0.8:
 		_chill += 1
 	else:
 		_chill = maxi(0, _chill - 2)
@@ -3878,6 +3880,7 @@ func _animate(dt: float, speed: float) -> void:
 		# Rigged creature: its clips. Turning on the spot (facing the hero) walks slowly.
 		var turn := absf(angle_difference(_last_yaw, rotation.y)) / maxf(dt, 0.001)
 		_last_yaw = rotation.y
+		_canim.size = _model.scale.z
 		_canim.move(speed if speed > 0.1 or turn < 0.8 else 0.6)
 		return
 	# Creatures: a trot bob while moving, a lunge forward when biting, a flinch when hit.

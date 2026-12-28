@@ -175,8 +175,9 @@ across the limb, one to a perch, and aren't drawn on a tree too far off to be dr
 The North has ravens, hooded crows and bullfinches (20), the Mediterranean collared doves, magpies, hoopoes,
 golden orioles and bee-eaters (22). The Unholy lands have ravens (14, only in the bare dead trees), the Undead lands vultures (9, gliding on broad wings; `world/vulture_mesh.gd`, feathers by `shaders/plumage`); the
 zone key `bird_mix` says which kinds.
-When the hero crosses a bird's way (7 m), it goes for him a quarter of the time: low over his head,
-and drops something on it; then 4 min of peace. Not while he is dead, stealthed, swimming, flying, shapeshifted,
+When the hero crosses a bird's way (7 m), it goes for him a quarter of the time: down at him,
+and from 10 m off it shoots a dropping at his head, straight and at 15 m/s, aimed at where he will be if he goes on as he
+does. Standing still he is always hit; stopping or turning off he is missed, and it splats on the ground. Then 4 min of peace. Not while he is dead, stealthed, swimming, flying, shapeshifted,
 in a dungeon, or under a roof. The dropping stays on his head (`Player.soil`, a decal over whatever he wears;
 on the paper doll too, and in the save) until he stands in water 1 m deep or swims, or
 changes his headgear (off and on again will do). No effect on play.
@@ -233,7 +234,7 @@ open far from the village and the roads):
 | Beast | Chance per zone | Strength | Attacks and abilities |
 |-------|----------------:|----------|----------------------|
 | Gryphon (Physical, Air; ~4 m long) | 45% | Champion (unnamed), level 5d+1 | Beak thrust (auto-attack, 2.4 s); **Beak Strike**: power 35 and bleeding 15 s, 10 s cooldown |
-| Dragon (~17 m long; red, green, golden, black or blue) | 12% | Boss with a name of its own ("Vyrathax the Crimson"), level 5d+8, twice a boss's health; a dark-red mark on the map | Bite or a foreclaw raked from the outside in (auto-attack, 3.2 s); **Breath** of its element (a cone for 2.4 s at a hero up to 25 m away, standing and aimed at him, down at him at its feet; 15 s cooldown): red fire (burning), green poison, golden light, black shadow (heals it), blue frost (slows) |
+| Dragon (~17 m long; red, green, golden, black or blue) | 12% | Boss with a name of its own ("Vyrathax the Crimson"), level 5d+8, twice a boss's health; a dark-red mark on the map | (Both are animated in `tools/pipeline/winged.py`.) Bite or a foreclaw raked from the outside in (auto-attack, 3.2 s); **Breath** of its element (a cone for 2.4 s at a hero up to 25 m away, standing and aimed at him, down at him at its feet; 15 s cooldown): red fire (burning), green poison, golden light, black shadow (heals it), blue frost (slows) |
 
 Each dragon colour has spells of its own: red **Meteor Rain** (a warning ring, then two waves of
 meteors on the hero's spot, burning), green **Toxic Cloud** (a poison fog 6 m round for 9 s),
@@ -260,7 +261,7 @@ From Oldworld2, scaled to meters:
 
 ## 6. Points of Interest (later)
 
-Bandit camps (tents, fire, crates) are in v1. Later: goblin caves, ruins, towers (hedge wizards),
+Bandit camps (tents opening toward the fire, crates) are in v1. Later: goblin caves, ruins, towers (hedge wizards),
 dungeons, treasure.
 
 ## 7. Implemented (2026-11-13)
