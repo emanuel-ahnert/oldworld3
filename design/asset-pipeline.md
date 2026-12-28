@@ -357,6 +357,15 @@ outside the gen3d container; `/data/audio/DOC.md` there).
   hits by weapon and surface (hit_<weapon>_<surface>1..3: flesh, metal, bone, chitin, spirit).
 - Picking: copy a batch to the laptop, `python3 tools/audio/listen.py <dir>` writes a listening
   page; the user picks takes (Claude can't hear them; it checks length, loudness, clipping).
+- Battle music (2026-12-29): more takes of the prompt behind fight_elite_2 (about 80, also from its
+  score, as a reference and repainted) never matched it; the user calls it a fluke, it stays as it is.
+  What worked: a tune written as notes (tools/audio/tunes/battle_tunes.py) and orchestrated by ACE-Step
+  (orchestrate.py: task cover, strength 0.6). The hunt tune was picked, for the Unholy
+  and Undead lands: fight_unholy (ordinary fights) and fight_elite_unholy (elites and up, mixed with the
+  common fight_elite takes). Each land has its own: fight_<music>,
+  fight_elite_<music>. For the lands the user liked the plain synthesized tunes (battle_tunes.py, no drums)
+  and turned down nearly all their orchestrated versions; flutes in those failed too. So: synthesize, don't
+  orchestrate, unless a tune asks for it.
 - Into the game: trimmed, loudness-normalized, music looped, as the same file names in
   game/assets/audio (so no code changes).
 - Not used: MusicGen, YuE2, MMAudio, Sony Woosh (non-commercial weights).

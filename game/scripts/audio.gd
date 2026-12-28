@@ -101,7 +101,8 @@ func _play_sfx(name: String, volume_db: float, pitch := 1.0) -> void:
 func _play_music(track: String) -> void:
 	if track == _track:
 		return
-	var takes := _takes(track)
+	# A land's ordinary fights open with its own music; big ones with any that fits.
+	var takes := _pool(track) if track.begins_with("fight_elite") else _takes(track)
 	if takes.is_empty():
 		return
 	_track = track
@@ -117,6 +118,15 @@ func _takes(track: String) -> Array[String]:
 		if not ResourceLoader.exists(path):
 			break
 		out.append(path)
+	return out
+
+
+## What may follow in a fight: a land's own combat music and the common one of that kind.
+func _pool(track: String) -> Array[String]:
+	var out := _takes(track)
+	var common := "fight_elite" if track.begins_with("fight_elite") else "fight"
+	if track.begins_with(common + "_"):
+		out.append_array(_takes(common))
 	return out
 
 
@@ -153,7 +163,7 @@ var _fade_tw: Tween
 func _on_take_finished(player: AudioStreamPlayer) -> void:
 	if player != _players[_current] or _track == "" or _track == "sad":
 		return
-	var takes := _takes(_track)
+	var takes := _pool(_track)
 	if takes.size() > 1:
 		takes.erase(_take)
 	if not takes.is_empty():
@@ -176,9 +186,9 @@ func update_music(p: Player) -> void:
 		if e.state == Enemy.State.CHASE and e.controller == null and e.global_position.distance_to(p.global_position) < 40.0:     # (not his beast)
 			fight = "fight_elite" if e.stats.tier in ["elite", "champion", "boss"] else ("fight" if fight == "" else fight)
 	if fight != "":
-		# A land's own combat music when it has one (fight_north), for ordinary fights.
-		if fight == "fight" and not _takes("fight_" + zone_music).is_empty():
-			fight = "fight_" + zone_music
+		# A land's own combat music when it has some (fight_unholy, fight_elite_unholy).
+		if not _takes(fight + "_" + zone_music).is_empty():
+			fight += "_" + zone_music
 		_play_music(fight)
 		_fight_until = Time.get_ticks_msec() / 1000.0 + FIGHT_LINGER
 	else:
