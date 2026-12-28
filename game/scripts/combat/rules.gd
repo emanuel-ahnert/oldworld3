@@ -22,7 +22,7 @@ static func damage(level: int, power: float, atk: float, def: float, affinity: f
 ## How much less a hit does against `def` than against `bare` (the hero without gear), for the
 ## character sheet: from a same-level foe of the reference Attack (or Magic) REF_ATTACK, hitting
 ## with REF_POWER (a 2 s swing). The armour's kind is in its numbers already (Items.ARMOR_STATS:
-## plate brings more Defense, cloth more Resistance), so this is what Defense is worth.
+## plate brings more Defense, all of them the same Resistance), so this is what Defense is worth.
 const REF_ATTACK := 13.0
 const REF_POWER := 24.0
 

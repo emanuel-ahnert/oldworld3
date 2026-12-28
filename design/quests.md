@@ -112,10 +112,10 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
 - **The lost caravan**: the merchant's caravan was waylaid: his wagon slumped on its broken axle on a road (`tools/pipeline/wagon.py`),
   four crates strewn round it, three raiders still there. The crates (walked onto) back to him:
   a rare item.
-- **Defend the farm**: the first time the hero comes onto a farm (no pig quest open), three
+- **Defend the farm**: the first time the hero comes onto a farm (at half of them, taking turns within a zone, the pig quest comes first and the raid on a later visit), three
   raiders come running at it from the far side, following the hero much farther than wild
   enemies before they give up (130 m, and 20 s without a hit); the farmers run into the house and shut
-  the door behind them. The raiders slain, they come out again and the farmer pays (a rare item); the pig quest comes after.
+  the door behind them. The raiders slain, they come out again and the farmer pays (a rare item); the pig quest comes on a later visit.
 - **Ransom for the child**: in a town with a camp of people near, a mother stands on the
   plaza: raiders took her daughter or her son for a ransom. The camp's people slain, the child (by the fire, calling for help) follows the hero home, running to keep up and waiting
   if he goes too far ahead; by her mother it is done: a rare item, a champion's XP.

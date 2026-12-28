@@ -30,8 +30,8 @@ const ODDS := {"trash": [80, 18, 2, 0], "elite": [55, 35, 9, 1], "champion": [0,
 const ARMOR_RANK := {"cloth": 0, "leather": 1, "mail": 2, "plate": 3}
 const CLASS_ARMOR := {"warrior": "plate", "paladin": "plate", "hunter": "mail", "shaman": "leather",
 	"rogue": "leather", "druid": "leather", "mage": "cloth", "warlock": "cloth", "priest": "cloth"}
-## Defense and Resistance per point of budget by armor type (cloth protects against magic).
-const ARMOR_STATS := {"cloth": [0.5, 1.0], "leather": [0.8, 0.6], "mail": [0.95, 0.45], "plate": [1.15, 0.3]}
+## Defense and Resistance per point of budget by armor type (Resistance alike for all since 0.65).
+const ARMOR_STATS := {"cloth": [0.5, 1.0], "leather": [0.8, 1.0], "mail": [0.95, 1.0], "plate": [1.15, 1.0]}
 const ARMOR_NOUNS := {
 	"plate": {"head": "Helm", "chest": "Breastplate", "legs": "Legplates", "hands": "Gauntlets", "feet": "Sabatons"},
 	"mail": {"head": "Coif", "chest": "Hauberk", "legs": "Leggings", "hands": "Gloves", "feet": "Boots"},

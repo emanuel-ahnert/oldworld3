@@ -194,6 +194,23 @@ func _key() -> String:
 	return Quests.key_of(z.cell) if z else ""
 
 
+## Which of its two troubles a farm has first: the pig or the raid, the other one on a later visit.
+## The farms of a zone take turns, which begins is chance. (The raid always came first, so hardly
+## anyone was ever asked about a pig.)
+func _pig_first() -> bool:
+	for a in ["--pig-first", "--raid-first"]:
+		if a in OS.get_cmdline_user_args():
+			return a == "--pig-first"            # test
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([Game.seed, _key(), "farm first"])
+	return (rng.randi_range(0, 1) + index) % 2 == 0
+
+
+## The pig comes before the raid here, and is still to be asked for.
+func _pig_due(p: Player) -> bool:
+	return _pig_first() and not _asked and not p.quests.farm_done(_key(), index) and _pigs().any(func(e): return e.pet_name != "")
+
+
 ## The farm's pigs alive.
 func _pigs() -> Array:
 	var z := _zone()
@@ -281,7 +298,7 @@ func _process(_dt: float) -> void:
 		return                                     # (raiders on the farm: SideQuests "raid")
 	if _rest:
 		_rest = inside
-		return                                     # (thanked for the raid: the pig another time)
+		return                                     # (thanked for the one trouble: the other another time)
 	var key := _key()
 	var q := p.quests.farm_quest(key, index)
 	if not q.is_empty() and not _pig_known:
@@ -307,7 +324,11 @@ func _process(_dt: float) -> void:
 		if not _thanked:
 			_man.say("Thank you for your help.", 4.0)
 			_thanked = true
-		if not p.hand_in_farm(q, _zone()):
+		if p.hand_in_farm(q, _zone()):
+			_rest = true
+			_man.stay = Vector3.INF
+			_wife.stay = Vector3.INF
+		else:
 			_turn_in_at = Combatant.now() + 5.0     # (bags full: asked again in a while)
 
 
@@ -336,13 +357,13 @@ func _mark(p: Player) -> String:
 	var fq := p.quests.farm_quest(key, index)
 	if not fq.is_empty():
 		return "?" if int(fq.have) >= int(fq.need) else ""
-	if _asked or _rest or p.quests.farm_done(key, index) or p.quests.find_state("raid", rkey) != "done":
+	if _asked or _rest or p.quests.farm_done(key, index) or (p.quests.find_state("raid", rkey) != "done" and not _pig_due(p)):
 		return ""
 	return "!" if _pigs().any(func(e): return e.pet_name != "") else ""
 
 
 ## The raid (SideQuests "raid", once per farm): the first time the hero comes onto the farm
-## (no pig quest open), raiders come running at it from the far side; the farmers run for the
+## (_pig_first: only once the pig is seen to and he has been away), raiders come running at it from the far side; the farmers run for the
 ## house, shut the door and stay in until they are slain, then come out and the farmer pays. True while it holds
 ## the farm (no pig quest meanwhile).
 const RAIDERS := 3
@@ -351,7 +372,7 @@ const RAIDERS := 3
 const RAID_LEASH := 130.0
 const RAID_GRACE := 20.0
 var _raided := false             ## the raid begun this visit (its raiders out)
-var _rest := false               ## the raid just paid for: no pig quest until the hero has been away
+var _rest := false               ## the raid or the pig just paid for: the other not until the hero has been away
 
 
 func _raid(p: Player, inside: bool) -> bool:
@@ -371,7 +392,7 @@ func _raid(p: Player, inside: bool) -> bool:
 			_raided = false                        # (dropped, leaving the zone: again next time)
 			_hide(false)
 		if not inside or p.stats.dead or p.stats.in_combat() or Combatant.now() - p.respawned_at < 3.0 \
-				or not p.quests.farm_quest(zkey, index).is_empty():
+				or not p.quests.farm_quest(zkey, index).is_empty() or _rest or _pig_due(p):
 			return false
 		var kind := SideQuests.raider_kind(z)
 		_raiders(p, z, "raid@" + rkey, RAIDERS)

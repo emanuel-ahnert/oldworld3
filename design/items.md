@@ -41,8 +41,8 @@ greens at the hero's level adds about a third to Attack and Defense. Required le
 ItemLevel − 5 (`Items.required_level`), or its enchantment's level − 5 where that is higher; an
 orb is used from its level − 5 on. So a low hero can't be sent overpowered things by mail.
 
-- **Armor** gives Defense and Resistance by type: cloth 0.5/1.0, leather 0.8/0.6,
-  mail 0.95/0.45, plate 1.15/0.3 per budget point. A class wears its own armor type or lighter
+- **Armor** gives Defense and Resistance by type: cloth 0.5/1.0, leather 0.8/1.0,
+  mail 0.95/1.0, plate 1.15/1.0 per budget point. A class wears its own armor type or lighter
   (warrior/paladin plate, hunter mail, rogue/druid/shaman leather, mage/warlock/priest cloth).
 - **Weapons** carry **Damage** (always): 8 × (1 + 0.1 × (item level − 1)) × the rarity's factor,
   two-handed weapons (staffs too) ×1.3. It multiplies the hero's physical hits (mechanics.md, 4): the weapon

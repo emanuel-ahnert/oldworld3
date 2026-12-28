@@ -76,6 +76,8 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 	l.no_depth_test = true
 	l.fixed_size = true                 # the same size near or far (far ranged hits stay readable)
 	l.pixel_size = 0.0012               # (= the old 0.0072 at the default 6 m camera distance)
+	l.render_priority = 3               # (over light lying on the ground: Consecration; under the plates' names)
+	l.outline_render_priority = 2
 	root.add_child(l)
 	var start := pos + Vector3(randf_range(-0.1, 0.1), 0, randf_range(-0.1, 0.1))
 	var hold := 0.7 if sticky else 0.0
@@ -88,7 +90,8 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 	var tw := l.create_tween()
 	tw.set_parallel(true)
 	if sticky:
-		l.render_priority = 1                       # over the other numbers
+		l.render_priority = 6                       # over the other numbers
+		l.outline_render_priority = 5
 		l.scale = Vector3.ONE * 1.9
 		tw.tween_property(l, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	# The unit by a weak reference: a freed one captured as itself made Godot log "Lambda capture
@@ -134,7 +137,8 @@ static func _status_text(pos: Vector3, text: String, color: Color, size: int, fo
 	l.no_depth_test = true
 	l.fixed_size = true
 	l.pixel_size = 0.0012
-	l.render_priority = 1
+	l.render_priority = 6
+	l.outline_render_priority = 5
 	root.add_child(l)
 	var base := pos + Vector3(0, 0.2, 0)
 	var off := base - follow.global_position

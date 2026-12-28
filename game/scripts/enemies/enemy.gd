@@ -240,8 +240,8 @@ func prepare() -> void:
 	_plate_name.outline_size = 7
 	_plate_name.pixel_size = 0.005
 	_plate_name.no_depth_test = true
-	_plate_name.render_priority = 2
-	_plate_name.outline_render_priority = 1
+	_plate_name.render_priority = 5
+	_plate_name.outline_render_priority = 4
 	_plate_name.text = plate_name()
 	if champion != "" or rank != "":
 		var big := 1.45 if rank == "boss" else (1.2 if champion != "" else 1.1)
@@ -259,6 +259,7 @@ func prepare() -> void:
 	if _plate_mat == null:
 		_plate_mat = ShaderMaterial.new()
 		_plate_mat.shader = load("res://shaders/nameplate.gdshader")
+		_plate_mat.render_priority = 2         # (over light lying on the ground: Consecration, AuraRing)
 	_plate_bar = MeshInstance3D.new()
 	# The bar as wide as the name needs (at least PLATE_W m), the name on it.
 	var font: Font = _plate_name.font if _plate_name.font else ThemeDB.fallback_font
@@ -544,7 +545,7 @@ static func _debuff_mat(id: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/aura_clock_3d.gdshader")
 		m.set_shader_parameter("icon", Icons.get_icon(id))
-		m.render_priority = 3
+		m.render_priority = 6
 		_dmats[id] = m
 	return _dmats[id]
 
@@ -2159,8 +2160,8 @@ func callout(text: String, color: Color) -> void:
 	l.no_depth_test = true
 	l.fixed_size = true                 # readable near or far, like the combat text
 	l.pixel_size = 0.0012
-	l.render_priority = 3
-	l.outline_render_priority = 2
+	l.render_priority = 7
+	l.outline_render_priority = 6
 	l.offset = Vector2(0, 46)           # (label px) clear above the name, the bar and the debuff row
 	l.position = nameplate.position + Vector3(0, 0.45, 0)
 	add_child(l)

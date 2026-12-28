@@ -112,6 +112,7 @@ extends Node3D
 ##                     farmers came ("FARM ...": least distance, share under 0.8 m)
 ##   --dr-test         test (with --dungeon): crowd control on the nearest boss and a monster,
 ##                     the times each got ("DR ...": diminishing returns on bosses only)
+##   --pig-first, --raid-first  test: every farm has that trouble first (else they take turns)
 ##   --farm-quest      test (with --at-farm --print-speech): the farmer's quest: the hero by the farmer (frame 100),
 ##                     a wrong pig killed (300), the quest's pig (420); the farmers and the quest printed
 ##   --library-test    test (with --dungeon --library): the hero in front of the library's bookshelf
@@ -2094,7 +2095,7 @@ func _presence_test() -> void:
 		p.gcd_until = 0.0
 		print("WRATH cast ('%s'): damage x%.2f -> x%.2f, %.1f s" % [cant, dmg, p.stats.buff_mult("damage"), float(p.stats.buffs.get("holy_wrath", {}).get("until", 0.0)) - Combatant.now()])
 	if args.has("wrath") and p.cooldowns.has("holy_wrath"):
-		print("WRATH f%d cooldown %.1f s, buff %s" % [_frame, float(p.cooldowns.holy_wrath) - Combatant.now(), p.stats.has_buff("holy_wrath")])
+		print("WRATH f%d cooldown %.1f s, %.1f s left, kills %d" % [_frame, float(p.cooldowns.holy_wrath) - Combatant.now(), float(p.stats.buffs.get("holy_wrath", {}).get("until", 0.0)) - Combatant.now(), p.kills])
 	p.loadout[0] = "righteous_strike"
 	var why := p.ability_problem(p.ability_by_id("righteous_strike"), true)
 	p.use_ability(1)
@@ -2776,6 +2777,12 @@ func _process(_dt: float) -> void:
 						player.global_position = fm._man.global_position + Vector3(2.0, 0.5, 0.0)
 						e.stats.take_damage(e.stats.hp + 10, false, player.stats)
 			if _frame in [560, 700]:
+				if _frame == 560:
+					print("FARMQ still on the farm, raid %s; now off and back" % player.quests.find_state("raid", "%s:%d" % [fm._key(), fm.index]))
+					player.global_position += Vector3(60, 1, 0)
+					get_tree().create_timer(1.0).timeout.connect(func(): player.global_position = fm._man.global_position + Vector3(2.0, 0.5, 0.0))
+				else:
+					print("FARMQ active now: %s" % [player.quests.active.map(func(x): return x.title)])
 				print("FARMQ quest now %s; done %s; pigs chasing %d" % [q.get("title", "none"), player.quests.farm_done(fm._key(), fm.index),
 					pigs.filter(func(e): return e.state == Enemy.State.CHASE).size()])
 	if args.has("library-test") and World.dungeon and World.dungeon.shelf and _frame in [45, 46, 120]:

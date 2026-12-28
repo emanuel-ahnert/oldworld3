@@ -15,7 +15,7 @@ uniform float strength = 1.0;        // 0..1 fade
 uniform float since = 9.0;           // s since the last tick: a sheet of light rises
 uniform float pull = 0.08;
 uniform int layers = 9;              // (fewer on Low quality)
-const float HIGH = 1.0;              // m the light stands over the ground
+const float HIGH = 0.6;              // m the light stands over the ground
 
 varying vec3 at;                     // from the middle, m
 varying vec3 up;
@@ -81,10 +81,10 @@ void fragment() {
 		float sheet = exp(-pow((h - since * 1.5) * 5.0, 2.0)) * smoothstep(0.75, 0.15, since) * 1.5;
 		stand += glow(q, 1.25) * (low + sheet) * smoothstep(0.0, 0.3, grow * 1.3 - h);
 	}
-	v += stand * 1.7 / float(layers);
+	v += stand * 1.0 / float(layers);
 	// The ground between lies in a faint uneven light, stronger at the rim.
 	float haze = texture(smoke, at.xz * 0.09 + vec2(-TIME * 0.03, TIME * 0.02)).r;
 	v += haze * 0.13 * (0.5 + smoothstep(radius * 0.5, radius, r0)) * smoothstep(radius, radius - 0.8, r0) * grow;
-	ALBEDO = mix(tint.rgb, vec3(1.0, 0.93, 0.72), clamp(v - 0.7, 0.0, 0.8)) * 1.25;
+	ALBEDO = mix(tint.rgb, vec3(1.0, 0.9, 0.62), clamp(v - 0.8, 0.0, 0.6)) * 1.1;
 	ALPHA = clamp(v, 0.0, 1.0) * strength;
 }

@@ -91,11 +91,13 @@ const BLOODLUST_KILL_CD := 5.0
 const BLOODLUST_KILL_TIME := 5.0
 ## Holy Wrath (paladin, level 16): WRATH_DAMAGE times the damage for WRATH_TIME s, and every Righteous
 ## Strike that lands (Commanding Presence's free ones too) casts Exorcism, at once and free, at a
-## random enemy within WRATH_REACH of him. Every kill takes WRATH_KILL_CD s off its cooldown.
+## random enemy within WRATH_REACH of him. Every kill takes WRATH_KILL_CD s off its cooldown
+## and, while it lasts, makes it WRATH_KILL_TIME s longer.
 const WRATH_TIME := 20.0
 const WRATH_DAMAGE := 1.2
 const WRATH_REACH := 5.0
 const WRATH_KILL_CD := 5.0
+const WRATH_KILL_TIME := 5.0
 const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill
 const WHIRL_SPIN := 3.4
 
@@ -185,7 +187,7 @@ const ABILITIES_PALADIN := [
 	{"id": "vigor_aura", "name": "Vigor Aura", "key": 15, "level": 6, "mana": 0, "cd": 0.0, "self": true, "aura": true},
 	{"id": "holy_light", "name": "Holy Light", "key": 9, "level": 6, "mana": 30, "cd": 0.0, "cast": 2.5, "heal": 0.3, "self": true},
 	{"id": "exorcism", "name": "Exorcism", "key": 3, "level": 7, "mana": 40, "cd": 0.0, "cast": 2.0, "power": 40.0, "element": "Holy", "range": 20.0},
-	{"id": "absolution", "name": "Absolution", "key": 6, "level": 10, "mana": 20, "cd": 15.0, "cast": 0.0, "power": 50.0, "element": "Holy", "range": 10.0},
+	{"id": "absolution", "name": "Absolution", "key": 6, "level": 10, "mana": 20, "cd": 15.0, "cast": 0.0, "power": 100.0, "element": "Holy", "range": 10.0},
 	{"id": "consecration", "name": "Consecration", "key": 4, "level": 12, "mana": 50, "cd": 15.0, "cast": 0.0, "power": 10.0, "element": "Holy", "self": true},
 	{"id": "divine_shield", "name": "Divine Shield", "key": 11, "level": 8, "mana": 0, "cd": 120.0, "self": true},
 	{"id": "holy_wrath", "name": "Holy Wrath", "key": 10, "level": 16, "mana": 0, "cd": 120.0, "self": true},
@@ -262,7 +264,7 @@ const ABILITIES_DRUID := [
 
 ## Per class: base stats at level 1 (health × 4, design/mechanics.md), look and weapon.
 const CLASSES := {
-	"warrior": {"name": "Warrior", "desc": "Tough melee fighter with high mobility.", "base": {"hp": 480.0, "attack": 14.0, "defense": 13.0, "magic": 4.0, "resistance": 8.0},
+	"warrior": {"name": "Warrior", "desc": "Tough melee fighter with high mobility.", "base": {"hp": 480.0, "attack": 14.0, "defense": 12.0, "magic": 4.0, "resistance": 8.0},
 		"outfit": "res://assets/characters/warrior/plate", "pick": [0, 1, 1, 1, 1], "helmet": true,
 		"weapon": "res://assets/characters/warrior/sword.glb", "swing": 2.6, "affinities": ["Physical"]},
 	"mage": {"name": "Mage", "desc": "Master of frost, fire and the arcane.", "base": {"hp": 340.0, "attack": 4.0, "defense": 7.0, "magic": 16.0, "resistance": 12.0, "mana": 300.0},
@@ -276,7 +278,7 @@ const CLASSES := {
 	"priest": {"name": "Priest", "desc": "Spiritual leader of the people, uses methods of darkness and light to achieve his goals.", "base": {"hp": 380.0, "attack": 4.0, "defense": 8.0, "magic": 13.0, "resistance": 13.0, "mana": 300.0},
 		"outfit": "res://assets/characters/priest/priest", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/mace.glb", "swing": 2.4, "affinities": ["Holy"]},
-	"paladin": {"name": "Paladin", "desc": "Holy knight in heavy armour who strikes with the power of the Light, heals his wounds and protects himself with seals and auras.", "base": {"hp": 460.0, "attack": 11.0, "defense": 15.0, "magic": 8.0, "resistance": 11.0, "mana": 300.0},
+	"paladin": {"name": "Paladin", "desc": "Holy knight in heavy armour who strikes with the power of the Light, heals his wounds and protects himself with seals and auras.", "base": {"hp": 460.0, "attack": 11.0, "defense": 12.0, "magic": 8.0, "resistance": 9.0, "mana": 300.0},
 		"outfit": "res://assets/characters/paladin/paladin", "pick": [1, 1, 1, 1, 1], "helmet": false,
 		"weapon": "res://assets/weapons/mace.glb", "shield": "res://assets/weapons/shield.glb", "swing": 2.4,
 		"affinities": ["Physical", "Holy"]},
@@ -4797,7 +4799,11 @@ func on_kill(e: Enemy) -> void:
 			World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(BLOODLUST_KILL_CD), Color(1, 0.35, 0.25), 32, self)
 	if float(cooldowns.get("holy_wrath", 0.0)) > Combatant.now():
 		cooldowns["holy_wrath"] = float(cooldowns["holy_wrath"]) - WRATH_KILL_CD
-		World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WRATH_KILL_CD), Color(1, 0.85, 0.4), 32, self)
+		if not stats.has_buff("holy_wrath"):         # (while it lasts, the time gained is shown instead)
+			World.float_text(global_position + Vector3(0, 2.6, 0), "-%d s" % int(WRATH_KILL_CD), Color(1, 0.85, 0.4), 32, self)
+	if stats.has_buff("holy_wrath"):
+		stats.buffs.holy_wrath.until = float(stats.buffs.holy_wrath.until) + WRATH_KILL_TIME
+		World.float_text(global_position + Vector3(0, 2.6, 0), "+%d s" % int(WRATH_KILL_TIME), Color(1, 0.85, 0.4), 32, self)
 	if stats.has_buff("bloodlust"):
 		stats.buffs.bloodlust.until = float(stats.buffs.bloodlust.until) + BLOODLUST_KILL_TIME
 		World.float_text(global_position + Vector3(0, 2.6, 0), "+%d s" % int(BLOODLUST_KILL_TIME), Color(1, 0.35, 0.25), 32, self)
@@ -5491,7 +5497,7 @@ func _cc_process() -> void:
 		_cc_icon.fixed_size = true
 		_cc_icon.pixel_size = 0.00056
 		_cc_icon.no_depth_test = true
-		_cc_icon.render_priority = 3
+		_cc_icon.render_priority = 7
 		_cc_icon.offset = Vector2(0, 150)          # (texture px) above the name (the same gap at its smaller size)
 		_cc_node.add_child(_cc_icon)
 		_cc_text = Label3D.new()
@@ -5503,8 +5509,8 @@ func _cc_process() -> void:
 		_cc_text.outline_modulate = Color(0, 0, 0, 0.85)
 		_cc_text.modulate = Color(1.0, 0.55, 0.35)
 		_cc_text.no_depth_test = true
-		_cc_text.render_priority = 3
-		_cc_text.outline_render_priority = 2
+		_cc_text.render_priority = 7
+		_cc_text.outline_render_priority = 6
 		_cc_node.add_child(_cc_text)
 	_cc_node.visible = true
 	if what != _cc_shown:

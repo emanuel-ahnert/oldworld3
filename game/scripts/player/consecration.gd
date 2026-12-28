@@ -11,7 +11,7 @@ const RADIUS := 7.0
 const TIME := 10.0
 const MARGIN := 1.2                ## m the mesh goes on past the rim (the light standing up there needs it)
 const LIFT := 0.03
-const SHOW := 0.85                 ## its strength
+const SHOW := 0.5                 ## its strength
 const GOLD := Color(1.0, 0.76, 0.32)
 static var _cracks: NoiseTexture2D
 static var _smoke: NoiseTexture2D
@@ -81,10 +81,10 @@ func _ready() -> void:
 	mi.material_override = _m
 	add_child(mi)
 	var pts := _points(mi.mesh as ArrayMesh, 512)
-	var tongues := _from_ground(SpellFx.particles(50, 1.1, 0.2, Color(1.0, 0.85, 0.45, 0.5), Color(1.0, 0.6, 0.15), true, 4.0,
+	var tongues := _from_ground(SpellFx.particles(28, 1.1, 0.2, Color(1.0, 0.85, 0.45, 0.28), Color(1.0, 0.6, 0.15), true, 4.0,
 		Vector2(0.9, 1.8), Vector3(0, 0.5, 0)), pts)
-	(tongues.draw_pass_1 as QuadMesh).size = Vector2(0.1, 0.8)
-	var sparks := _from_ground(SpellFx.particles(45, 1.8, 0.07, Color(1.0, 0.96, 0.78, 0.95), GOLD, true, 18.0,
+	(tongues.draw_pass_1 as QuadMesh).size = Vector2(0.08, 0.6)
+	var sparks := _from_ground(SpellFx.particles(26, 1.8, 0.06, Color(1.0, 0.96, 0.78, 0.7), GOLD, true, 18.0,
 		Vector2(0.8, 1.9), Vector3(0, 0.3, 0)), pts)
 	_rise = [tongues, sparks]
 	_light.light_color = GOLD
@@ -101,7 +101,7 @@ func _process(dt: float) -> void:
 	_m.set_shader_parameter("grow", smoothstep(0.0, 0.6, _t))
 	_m.set_shader_parameter("strength", fade * SHOW)
 	_m.set_shader_parameter("since", _since)
-	_light.light_energy = (0.7 + 0.5 * maxf(0.0, 1.0 - _since * 2.0)) * minf(_t * 3.0, 1.0) * fade
+	_light.light_energy = (0.4 + 0.25 * maxf(0.0, 1.0 - _since * 2.0)) * minf(_t * 3.0, 1.0) * fade
 	if _t > TIME - 0.6:
 		for r in _rise:
 			r.emitting = false
