@@ -869,7 +869,7 @@ const CLASS_HEAD_LOOKS := {
 	"mage": {"gear/mage_head": null},
 	"priest": {"gear/priest_head": Color(0.86, 0.84, 0.78), "gear/priest_trim": Color(0.72, 0.56, 0.22)},
 	"warlock": {"gear/cloth_head": null, "gear/warlock_horns": Color(0.2, 0.17, 0.15)},     # (the plain hood: its own one stood out too wide)
-	"rogue": {"gear/rogue_head": Color(0.1, 0.1, 0.1), "gear/rogue_veil": Color(0.015, 0.015, 0.018)},
+	"rogue": {"gear/rogue_head": Color(0.1, 0.1, 0.1), "gear/rogue_veil": Color(0.045, 0.043, 0.045)},
 	"hunter": {"gear/cloth_head": Color(0.18, 0.3, 0.14)},     # (the plain hood: its own one ballooned round the head)
 	"shaman": {"gear/shaman_band": Color(0.55, 0.16, 0.1)},
 	"shaman_headdress": {"gear/shaman_brow": [Color(0.5, 0.045, 0.035), 0, Color(0.03, 0.16, 0.42)],
@@ -5548,7 +5548,7 @@ func _cc_process() -> void:
 	if _cc_node == null:
 		_cc_node = Node3D.new()
 		add_child(_cc_node)
-		_cc_node.position = Vector3(0, 3.05, 0)          # (raised from 2.75: it sat on the hero's head)
+		_cc_node.position = Vector3(0, 3.45, 0)          # (raised from 2.75 and 3.05: too close to the hero's head)
 		_cc_icon = Sprite3D.new()
 		_cc_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_cc_icon.fixed_size = true

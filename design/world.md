@@ -423,4 +423,9 @@ dungeons, treasure.
   (`Wind.lean`, not indoors); a strong wind is heard (`sounds/wind`, giving way to a storm's own
   sound). `wind_shift` (how far the air has moved) wraps at 1000 m, and every pattern that moves
   with it repeats within that, so the wrap never shows.
+- **Clouds** (`shaders/clouds.gdshader`, `DayNight._clouds_process`): a slab of air with
+  thickness, bent like the earth so it sinks toward the horizon. Each view ray is marched through
+  it (12 steps, 9 on Low); a flat noise places the big masses, round 3D noise makes their lumps,
+  and the side toward the sun or moon is lit, the bellies dark. Thin streaks far above. Cover and
+  tint per zone type (`clouds`, `cloud_tint`); rain closes them.
 - Tests: `--wind S` (m/s, held), `--wind-dir DEG`, `--storm [L]`, `--no-storm`, `--weather-demo`.

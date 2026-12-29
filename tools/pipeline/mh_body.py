@@ -1949,16 +1949,7 @@ if SEX == "male" or GEAR_ONLY:            # armour for the male heroes only (no 
     v_, f_ = merge(parts)
     export_piece(G + "plate_wings", mesh_obj(G + "plate_wings", v_, f_, helm_uv, rigid="Head"))
 
-    # Rogue: a deep leather hood drawn forward to a point, the face in its shadow (a dark veil
-    # from the chin to the brow, a little back from the hood's rim).
-    # (Close round the head like the plain hood, a little more peak and rim: with the earlier
-    # room it stood far out round the head, much too big.)
-    hood("rogue_head", 0.12, ("face", EYE_Y + 0.035, EYE_Z + 0.03, CHIN_Z - 0.03, 0.06), 0.02,
-         plus(volume(0.026, 0.022), brim(0.026), peak(0.032)))
-    def veil():
-        return hull_obj("veil", [(lambda i: DOM[i] == "Head" and V[i][1] < EYE_Y + 0.05 and abs(V[i][0]) < 0.075,
-                                  EYE_Z + 0.03, CHIN_Z - 0.03, False)], 0.02)
-    export_piece(G + "rogue_veil", veil())
+    # (Rogue: the Shadow Cowl and its veil, tools/pipeline/mh_cowl.py.)
 
     # Priest: a white cowl with a long mantle over the shoulders, a gold band along its hem.
     hood("priest_head", 0.17, WIDE_FACE, 0.022, plus(volume(0.036, 0.035), brim(0.024)))

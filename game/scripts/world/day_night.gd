@@ -296,6 +296,20 @@ func _clouds_process(cam: Camera3D) -> void:
 		fn.fractal_octaves = 4
 		nt.noise = fn
 		_cloud_mat.set_shader_parameter("noise_tex", nt)
+		# Round lumps in three directions (made on another thread, as the one above).
+		var bt := NoiseTexture3D.new()
+		bt.width = 64
+		bt.height = 64
+		bt.depth = 64
+		bt.seamless = true
+		bt.invert = true
+		var bn := FastNoiseLite.new()
+		bn.noise_type = FastNoiseLite.TYPE_CELLULAR
+		bn.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+		bn.frequency = 0.06
+		bn.fractal_octaves = 3
+		bt.noise = bn
+		_cloud_mat.set_shader_parameter("billow_tex", bt)
 		var sm := SphereMesh.new()
 		sm.radius = 1.0
 		sm.height = 1.0                 # a flattened dome is enough (only the upper half shows)
@@ -312,6 +326,9 @@ func _clouds_process(cam: Camera3D) -> void:
 	if _clouds.visible:
 		var r := cam.far * 0.78
 		_clouds.global_transform = Transform3D(Basis().scaled(Vector3(r, r * 2.0, r)), cam.global_position)
+		_cloud_mat.set_shader_parameter("steps", 9 if World.fog_end > 0.0 else 12)       # (Low quality)
+		if sun:
+			_cloud_mat.set_shader_parameter("sun_dir", sun.global_basis.z)
 
 
 ## The moon in the sky at night, where its light comes from: a quad far out (inside the camera's
@@ -355,7 +372,7 @@ func _cloud_colors(day: float, dusk: float) -> void:
 		return
 	var tint: Color = _day.get("cloud_tint", Color(1, 1, 1))
 	var lit := Color(0.16, 0.19, 0.27).lerp(Color(1.0, 0.98, 0.95) * tint, day).lerp(Color(1.0, 0.72, 0.5), dusk * 0.6)
-	var dark := Color(0.08, 0.1, 0.15).lerp(Color(0.6, 0.64, 0.72) * tint, day).lerp(Color(0.55, 0.42, 0.45), dusk * 0.5)
+	var dark := Color(0.08, 0.1, 0.15).lerp(Color(0.5, 0.525, 0.57) * tint, day).lerp(Color(0.55, 0.42, 0.45), dusk * 0.5)
 	_cloud_mat.set_shader_parameter("light", lit)
 	_cloud_mat.set_shader_parameter("shade", dark)
 	_cloud_mat.set_shader_parameter("horizon", sky.sky_horizon_color)
