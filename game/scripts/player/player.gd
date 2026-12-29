@@ -179,7 +179,7 @@ const ABILITIES_PALADIN := [
 	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 15, "cd": 0.0, "power": 50.0, "element": "Holy"},
 	{"id": "holy_seal", "name": "Holy Seal", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "self": true, "seal": true},
 	{"id": "seal_of_wisdom", "name": "Seal of Wisdom", "key": 7, "level": 2, "mana": 0, "cd": 0.0, "self": true, "seal": true},
-	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 5, "level": 2, "mana": 10, "cd": 25.0, "power": 30.0, "element": "Holy", "range": 10.0},
+	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 5, "level": 2, "mana": 10, "cd": 25.0, "power": 30.0, "element": "Holy", "range": 15.0},
 	{"id": "flash_of_light", "name": "Flash of Light", "key": 8, "level": 3, "mana": 10, "cd": 0.0, "cast": 1.5, "heal": 0.15, "self": true},
 	{"id": "holy_shield", "name": "Holy Shield", "key": 12, "level": 3, "mana": 10, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "shield": true},
 	{"id": "devotion", "name": "Devotion Aura", "key": 14, "level": 4, "mana": 0, "cd": 0.0, "self": true, "aura": true},
@@ -5254,8 +5254,8 @@ func _physics_process(dt: float) -> void:
 			drain *= VIGOR_STAMINA      # paladin (level 6): 70% less
 		if stats.has_buff("aspect_cheetah"):
 			drain *= CHEETAH_STAMINA    # Aspect of the Cheetah: a tenth
-		if levitate():
-			drain = 0.0                 # priest perk (level 4): levitating costs no stamina
+		if levitate() or stats.has_buff("holy_wrath"):
+			drain = 0.0                 # priest perk (level 4), Holy Wrath's wings: no stamina
 		if _wolf_allowed():
 			speed *= WOLF_SPEED         # shaman perk (level 4): as a wolf, faster still
 			drain *= WOLF_STAMINA
@@ -7114,7 +7114,7 @@ func _land(speed: float) -> void:
 	# (Slow Fall, rogue, level 6: three times as far unhurt, and half the damage beyond.)
 	var light := has_passive("Slow Fall")
 	var safe := FALL_SAFE * (3.0 if light else 1.0)
-	if height <= safe or stats.dead:
+	if height <= safe or stats.dead or stats.has_buff("holy_wrath"):       # (his wings of light catch him)
 		return
 	var dmg := maxi(1, ceili(stats.max_hp * FALL_HURT * (0.5 if light else 1.0) * (height - safe)))
 	_fell_at = Combatant.now()

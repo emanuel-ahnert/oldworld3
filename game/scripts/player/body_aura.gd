@@ -9,10 +9,10 @@ extends MeshInstance3D
 const LOOK := {
 	# Retribution: a wobbling ghostly fire, yellow at him and orange at its tongues.
 	"retribution_aura": {"inner": Color(1.0, 0.78, 0.25), "outer": Color(1.0, 0.36, 0.05), "width": 0.27, "fire": 1.0,
-		"speed": 1.0, "wobble": 0.045, "body": 0.35, "feet": 0.0, "show": 0.6},
+		"speed": 1.0, "wobble": 0.045, "body": 0.35, "feet": 0.0, "show": 0.46},
 	# Devotion: calm silver light, hardly torn.
 	"devotion": {"inner": Color(0.96, 0.98, 1.0), "outer": Color(0.62, 0.72, 0.9), "width": 0.27, "fire": 0.3,
-		"speed": 0.45, "wobble": 0.025, "body": 0.45, "feet": 0.0, "show": 0.36},
+		"speed": 0.45, "wobble": 0.025, "body": 0.45, "feet": 0.0, "show": 0.24},
 	# Vigor: blue-green, gathered round his feet, streaming.
 	"vigor_aura": {"inner": Color(0.45, 1.0, 0.85), "outer": Color(0.05, 0.6, 0.75), "width": 0.32, "fire": 0.7,
 		"speed": 0.9, "wobble": 0.05, "body": 0.35, "feet": 1.0, "show": 0.65}}
@@ -22,6 +22,7 @@ const LIMBS := [["Head", "Neck", 0.15], ["UpperChest", "Hips", 0.2], ["LeftUpper
 	["RightLowerArm", "RightHand", 0.085], ["LeftUpperLeg", "LeftLowerLeg", 0.12], ["LeftLowerLeg", "LeftFoot", 0.1],
 	["RightUpperLeg", "RightLowerLeg", 0.12], ["RightLowerLeg", "RightFoot", 0.1], ["LeftFoot", "LeftToes", 0.075],
 	["RightFoot", "RightToes", 0.075]]
+const FOLLOW := 14.0               ## how fast the light follows his limbs, per s (at once, it jerked with every step)
 const STREAM := 0.035              ## m it streams back for every m/s he runs
 
 var _m := ShaderMaterial.new()
@@ -29,6 +30,8 @@ var _id := ""                      ## the aura shown
 var _on := 0.0
 var _lean := Vector3.ZERO
 var _skel: Skeleton3D
+var _limb: Array[Vector3] = []     ## the lines' ends from his hips, following the bones a little late
+var _dt := 0.0                     ## since they last followed
 
 
 static func keep(p: Player) -> void:
@@ -69,7 +72,9 @@ func _process(dt: float) -> void:
 		if _skel:
 			_skel.skeleton_updated.connect(_place)
 	if not visible:
+		_limb.clear()
 		return
+	_dt += dt
 	_lean = _lean.lerp(-p.velocity * STREAM, 1.0 - exp(-6.0 * dt))
 	_m.set_shader_parameter("strength", float(LOOK[_id].show) * _on)
 	if _skel == null:
@@ -96,15 +101,23 @@ func _place() -> void:
 		return Vector2(hit.dot(turn.x), hit.dot(turn.y))
 	var seg := PackedVector4Array()
 	var thick := PackedFloat32Array()
-	for l: Array in LIMBS:
+	var fresh := _limb.size() != LIMBS.size() * 2
+	if fresh:
+		_limb.resize(LIMBS.size() * 2)
+	var near := 1.0 if fresh else 1.0 - exp(-FOLLOW * _dt)
+	_dt = 0.0
+	for i in LIMBS.size():
+		var l: Array = LIMBS[i]
 		var a := p.model.bone_global(l[0])
 		var b := p.model.bone_global(l[1])
 		if a == Vector3.INF:
 			a = hips
 		if b == Vector3.INF:
 			b = a
-		var qa: Vector2 = on_quad.call(a)
-		var qb: Vector2 = on_quad.call(b)
+		_limb[i * 2] = _limb[i * 2].lerp(a - hips, near)
+		_limb[i * 2 + 1] = _limb[i * 2 + 1].lerp(b - hips, near)
+		var qa: Vector2 = on_quad.call(hips + _limb[i * 2])
+		var qb: Vector2 = on_quad.call(hips + _limb[i * 2 + 1])
 		seg.append(Vector4(qa.x, qa.y, qb.x, qb.y))
 		thick.append(float(l[2]))
 	_m.set_shader_parameter("seg", seg)
