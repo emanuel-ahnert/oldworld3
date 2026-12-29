@@ -14,6 +14,8 @@ extends RefCounted
 ##   raid       raiders fall on a farm as the hero comes by: driven off, the farmer pays (Farm)
 ##   kidnap     raiders took a mother's child to their camp for a ransom: the kidnappers slain,
 ##              the child led home to the town
+##   pirates    a ship run aground on a sea beach, its crew falling upon the town's people: the
+##              fisherman wants them dead (PirateShip; not in the Unholy and Undead lands)
 ##   worm       a wizard in the deserts wants a tooth of the sandworm (Sandworm); its slayer finds
 ##              one on it without being asked, too
 ## The world's pieces are placed with the zone (place, from Spawner.generate), the townsfolk's
@@ -368,6 +370,21 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 		kc.position = g.pos
 		sp.add_child(kc)
 		sp.side["kidnap"] = kc
+	# The pirates' ship, on a beach of the sea.
+	if z.settlement:
+		var taken: Array = [z.landmarks, z.farms.map(func(f): return f.pos), z.ruins.map(func(r): return r.pos), sp.groups.map(func(g): return g.pos),
+			sp.side.values().map(func(n): return (n as Node3D).position)].reduce(func(a, b): return Array(a) + Array(b), [])
+		var ps := PirateShip.spot(terrain, z.type, seed, taken)
+		if not ps.is_empty():
+			var ship := PirateShip.new()
+			ship.zone = z
+			ship.position = ps.pos
+			ship.rotation.y = float(ps.yaw)
+			if sp._walkable_to(terrain, ship.to_local2(Vector2(1, 14)).x, ship.to_local2(Vector2(1, 14)).z):
+				sp.add_child(ship)
+				sp.side["pirates"] = ship
+			else:
+				ship.free()
 	if OS.get_cmdline_user_args().has("--side-log"):
 		for k in sp.side:
 			print("SIDE %s %s at %s" % [key, k, ((sp.side[k] as Node3D).position + z.position).snapped(Vector3.ONE)])     # test
@@ -536,7 +553,7 @@ static func offers(z: Zone, quests: Quests) -> Array:
 	var side: Dictionary = z.spawner.side if z.spawner else {}
 	var there := {"hides": beast_of(z) != "" and String(pelt_buyer(z.settlement)[1]) != "",
 		"ore": side.get("mine") != null and z.settlement.crafters.any(func(c): return c.trade == "blacksmith"),
-		"caravan": side.get("wreck") != null, "kidnap": side.get("kidnap") != null,
+		"caravan": side.get("wreck") != null, "kidnap": side.get("kidnap") != null, "pirates": side.get("pirates") != null,
 		"worm": z.spawner != null and z.spawner.worm != null and z.spawner.worm.ground != Vector3.INF and not z.spawner.worm.stats.dead}
 	return Quests.GIVEN.filter(func(t): return there[t] and quests.find_state(t, key) == "" and quests.find_quest(t, key).is_empty())
 
@@ -569,6 +586,8 @@ static func mark_of(st: Settlement, p: Player, who: String) -> String:
 			gives = "hides"
 		"mother":
 			gives = "kidnap"
+		"fisherman":
+			gives = "pirates"
 	if gives == "":
 		return ""
 	var q := p.quests.find_quest(gives, key)
@@ -585,8 +604,8 @@ static func town_marks(st: Settlement, p: Player) -> void:
 		var v := n as Villager
 		if v == null:
 			continue
-		var who := {"Mother": "mother", "SoldiersWife": "wife"}.get(String(v.name), v.outfit) as String
-		if who in ["merchant", "wizard", "tanner", "leatherworker", "blacksmith", "mother", "wife"]:
+		var who := {"Mother": "mother", "SoldiersWife": "wife", "Fisherman": "fisherman"}.get(String(v.name), v.outfit) as String
+		if who in ["merchant", "wizard", "tanner", "leatherworker", "blacksmith", "mother", "wife", "fisherman"]:
 			v.mark(mark_of(st, p, who))
 	if st.board_name:
 		QuestMark.put(st.board_name, p.quests.board_mark(st.get_parent() as Zone), 0.0, st.board_name_h)
@@ -669,6 +688,10 @@ static func town_process(st: Settlement, p: Player) -> void:
 			hq.done_hint = hint
 			hq.title = "%s for %s" % [hq.pelts, buyer[1]]
 			p.quests_changed.emit()
+	# The fisherman: there until the pirates are dealt with.
+	var ship: PirateShip = z.spawner.side.get("pirates") if z.spawner else null
+	if ship:
+		ship.town_process(st, p)
 	# The mother: there until her child is home.
 	var kc: KidnapCamp = z.spawner.side.get("kidnap") if z.spawner else null
 	if kc == null:
@@ -689,7 +712,7 @@ static func town_process(st: Settlement, p: Player) -> void:
 
 
 ## A townsperson for a side quest, standing at `at` (zone-local) on the plaza.
-static func town_npc(st: Settlement, id: String, title: String, role: String, at: Vector3, body: String, seed: int) -> Villager:
+static func town_npc(st: Settlement, id: String, title: String, role: String, at: Vector3, body: String, seed: int, dressed := {}) -> Villager:
 	var z := st.get_parent() as Zone
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -699,7 +722,7 @@ static func town_npc(st: Settlement, id: String, title: String, role: String, at
 	v.role = role
 	var look := Villager.townsfolk_look(rng)
 	look.mh = body
-	v.look = look
+	v.look = look if dressed.is_empty() else dressed
 	v.setup("villager", at, z.terrain, false, seed)
 	v.robed = z.type in Villager.ROBED_LANDS
 	st.add_child(v)

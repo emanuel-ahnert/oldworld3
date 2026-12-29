@@ -60,9 +60,9 @@ const MERCHANT_LOOK := {"mh": "male", "dress": {"gear/cloth_robe": Color(0.36, 0
 	"beard_full": Color(0.32, 0.2, 0.1)}}
 
 
-## The town's wizard (Settlement): a deep blue robe with gold, the mage's hat, a long grey beard.
+## The town's wizard (Settlement): a deep blue Embroidered Robe with gold thread, the mage's hat, a long grey beard.
 const WIZARD_LOOK := {"mh": "male", "dress": {
-	"gear/cloth_robe": Color(0.1, 0.13, 0.36), "trousers": Color(0.08, 0.1, 0.26), "gear/belt": Color(0.7, 0.55, 0.2),
+	"gear/ornate_robe": [Color(0.1, 0.13, 0.36), 0, Color(0.78, 0.58, 0.24)], "trousers": Color(0.08, 0.1, 0.26), "gear/belt": Color(0.7, 0.55, 0.2),
 	"shoes": Color(0.12, 0.09, 0.07), "gear/mage_head": Color(0.1, 0.13, 0.36), "beard_full": Color(0.7, 0.7, 0.72)}}
 const WIZARD_NAMES := ["Aldous", "Merrin", "Thalben", "Ozric", "Belamir", "Fennick", "Quillon", "Erasmus", "Tobias",
 	"Alaric", "Cornelius", "Ignatius", "Barnaby", "Lucan", "Mordecai", "Percival", "Septimus", "Wendel"]
@@ -130,6 +130,9 @@ static func desert_dress(look: Dictionary, rng: RandomNumberGenerator) -> Dictio
 			dress[part] = look.dress[part]
 	if String(look.get("mh", "")) in ["boy", "girl"]:
 		dress.erase("gear/belt")            # (it stood out of a small robe at the sides)
+	if look.get("dress", {}).has("gear/ornate_robe"):
+		dress.erase("gear/cloth_robe")      # (the wizard: his Embroidered Robe, in white and gold)
+		dress["gear/ornate_robe"] = [white, 0, Color(0.74, 0.55, 0.2)]
 	var out := look.duplicate()
 	out.dress = dress
 	return out

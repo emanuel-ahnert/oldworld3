@@ -40,7 +40,7 @@ func _draw() -> void:
 	if World.dungeon:
 		draw_string(get_theme_default_font(), Vector2(4, SIZE_PX + 19), Dungeon.title(World.dungeon.kind), HORIZONTAL_ALIGNMENT_LEFT, SIZE_PX, 16, Color(1, 0.75, 0.45))
 		return
-	var z := World.zones.zone_at(player.global_position)
+	var z := World.zones.zone_at(World.view_pos())
 	if z == null:
 		return
 	draw_string(get_theme_default_font(), Vector2(4, SIZE_PX + 19), z.zone_name, HORIZONTAL_ALIGNMENT_LEFT, SIZE_PX, 16, Color(1, 0.9, 0.6))
@@ -49,7 +49,9 @@ func _draw() -> void:
 func _draw_map() -> void:
 	if player == null or World.zones == null:
 		return
-	_center = Vector2(player.global_position.x, player.global_position.z)
+	# Round the hero, or his Eye of Kilrog while he looks through it.
+	var at := World.view_pos()
+	_center = Vector2(at.x, at.z)
 	var v := _view
 	var k := SIZE_PX / SPAN
 	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.1, 0.1, 0.1, 0.8))
@@ -178,7 +180,7 @@ func _draw_map() -> void:
 				_cave_mark(v, _w(dw), lairs.get(dw))
 	_rim_taken.clear()
 	# The way to this zone's town (its plaza), in the inn's colour, under the quests' arrows.
-	var here := World.zones.zone_at(player.global_position)
+	var here := World.zones.zone_at(World.view_pos())
 	if here and not here.terrain.ocean:
 		_rim_arrow(v, Vector2(here.position.x, here.position.z), Color(0.95, 0.85, 0.6))
 	# The quests' arrows, each in its quest's own colour (Quests.color_of), as its name in the
@@ -204,7 +206,8 @@ func _draw_map() -> void:
 			_rim_arrow(v, gw, qc)
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
-	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
+	var yaw := player._steered().rotation.y
+	var f := Vector2(-sin(yaw), -cos(yaw))
 	var r := Vector2(-f.y, f.x)
 	v.draw_colored_polygon(PackedVector2Array([p + f * 8.0, p - f * 5.0 + r * 5.0, p - f * 5.0 - r * 5.0]), Color(1, 1, 1))
 	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.55, 0.45, 0.3), false, 2.0)
@@ -332,7 +335,8 @@ func _draw_dungeon(v: Control) -> void:
 		else:
 			_mob_dot(v, em, e)
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
-	var f := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
+	var yaw := player._steered().rotation.y
+	var f := Vector2(-sin(yaw), -cos(yaw))
 	var r := Vector2(-f.y, f.x)
 	v.draw_colored_polygon(PackedVector2Array([p + f * 8.0, p - f * 5.0 + r * 5.0, p - f * 5.0 - r * 5.0]), Color(1, 1, 1))
 	v.draw_rect(Rect2(Vector2.ZERO, Vector2(SIZE_PX, SIZE_PX)), Color(0.55, 0.45, 0.3), false, 2.0)

@@ -4,7 +4,7 @@ extends CharacterBody3D
 ## It is always stealthed (half seen, shimmering; no Combatant: nothing can target or attack it),
 ## floats HOVER m over the ground or the water (up over what it runs into) and goes SPEED_FACTOR times his run speed. While it
 ## is out the movement keys and the mouse drive it, the camera follows it and the warlock stands
-## where he cast it (Player.eye); Esc (main), his death or LIFE s end it, the view back on him.
+## where he cast it (Player.eye); Esc (main), his death, LIFE s or the zone's border (strayed) end it, the view back on him.
 
 const LIFE := 300.0
 const SPEED_FACTOR := 5.0          ## 400% faster than his run
@@ -13,8 +13,11 @@ const RADIUS := 0.22
 
 var owner_player: Player
 var born := 0.0
+var _cell := Vector2i.ZERO          ## the zone it was summoned in
 var _bob := 0.0
 var _climb := 0.0                  ## s it still rises (it ran into a wall: up over it)
+var _leaping := false              ## in a jump...
+var _leap_v := 0.0                 ## ...and how fast up or down
 var _model: MeshInstance3D
 
 
@@ -26,6 +29,8 @@ static func summon(p: Player) -> KilrogEye:
 	var at := p.global_position + fwd * 1.2
 	eye.global_position = Vector3(at.x, World.height_at(at.x, at.z) + HOVER, at.z)
 	eye.rotation.y = p.rotation.y
+	if World.zones:
+		eye._cell = World.zones.cell_of(eye.global_position)
 	return eye
 
 
@@ -60,13 +65,10 @@ func _ready() -> void:
 	Audio.sfx("dark", -8.0)
 
 
-## Each physics frame from Player._physics_process: fwd, side (-1..1) and turn (keys) move it.
-func drive(fwd: float, side: float, turn: float, dt: float) -> void:
+## Each physics frame from Player._physics_process: fwd, side (-1..1) and turn (keys) move it;
+## `jump` makes it leap as high as he does.
+func drive(fwd: float, side: float, turn: float, jump: bool, dt: float) -> void:
 	rotation.y += turn * Player.TURN_SPEED * dt
-	if World.zones and not World.dungeon and not World.zones.zones.has(World.zones.cell_of(global_position)):
-		World.zones.ensure_here(global_position)
-		velocity = Vector3.ZERO                      # (a zone still building: it waits at its edge)
-		return
 	var local := Vector3(side, 0, -fwd)
 	if local.length() > 1.0:
 		local = local.normalized()
@@ -86,6 +88,13 @@ func drive(fwd: float, side: float, turn: float, dt: float) -> void:
 		if not is_nan(wl):
 			want = maxf(want, wl + HOVER * 0.6)
 	var vy := clampf((want - global_position.y) * 8.0, -speed, speed)
+	if jump and not _leaping:
+		_leaping = true
+		_leap_v = Player.JUMP_VELOCITY
+	if _leaping:
+		vy = _leap_v
+		_leap_v -= Player.GRAVITY * dt
+		_leaping = _leap_v > 0.0 or global_position.y > want      # (down again at the height it floats at)
 	if _climb > 0.0:
 		_climb -= dt
 		vy = speed * 0.6                             # up over a palisade, a house, a tree
@@ -96,6 +105,11 @@ func drive(fwd: float, side: float, turn: float, dt: float) -> void:
 	_bob += dt
 	_model.position.y = sin(_bob * 2.2) * 0.06
 	_model.rotation.z = sin(_bob * 1.3) * 0.12
+
+
+## Over the border of the zone it was summoned in: the warlock's hold on it ends there.
+func strayed() -> bool:
+	return World.zones != null and World.dungeon == null and World.zones.cell_of(global_position) != _cell
 
 
 func expired() -> bool:

@@ -93,6 +93,7 @@ interrupts them. Magic damage uses Magic vs. Resistance and the element chart.
 | 12 | Blastwave | Instant, all enemies within 7 m (in sight): power 63 Fire, and a 70% slow for 3 s | 35 | 12 s |
 | 4 | Arcane Missiles | Channelled 5 s, 30 m: 5 Arcane missiles, one a second, power 45 each; costs 40% of the max mana; moving, a stun or losing the target breaks it. Not on the bar by default | 40% | GCD |
 | 14 | Arcane Power | Instant, self: all damage dealt +30% for 20 s, with lightning crackling round the mage (`SpellFx.ArcanePower`) | 0 | 60 s |
+| 18 | Counterspell | Instant, off the global cooldown, 30 m: breaks off the spell the target is casting and locks its school for 8 s (`Enemy.interrupt`); refused (nothing spent) on a target that isn't casting; ends the mage's own cast; a blue circle closing on the target and bursting like glass (`SpellFx.Counterspell`) | 15 | 15 s |
 | 7 | Town Teleport (0.59) | Cast 10 s, self, only out of combat (being attacked breaks the cast): a column of arcane light, and the mage comes out of another at his checkpoint (the inn of the last town he came into), out of a dungeon too | 0 | — |
 | 10 | Fireball (new) | Cast 2.0 s, power 60, a big Fire projectile; ignites the target (Ignite's burn, 24 s). Not on the bar by default (abilities menu, N) | 25 | GCD |
 
@@ -110,7 +111,7 @@ resets Blink's cooldown. **Clearcasting** (4): any spell has a 10% chance to mak
 free (a 15 s buff); rolled when a spell is paid for, so a channel (Blizzard, Arcane Missiles)
 rolls as it begins and never on its ticks. **Improved Blink** (8; a level 10 passive until 0.59): a hit taken has a 20%
 chance to make Blink ready again; out of combat Blink has no cooldown (only the global one), and
-the global cooldown after Blink is 1 s instead of 1.5 s.
+the global cooldown after Blink is 0.5 s instead of 1.5 s.
 Arcane is one of the mage's affinities (×1.5), and neutral on the element chart.
 
 Later (Oldworld2's pool): Arcane Explosion, Frostfire Bolt, Ice Block, Time Warp, Meteor.

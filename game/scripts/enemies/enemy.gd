@@ -53,6 +53,7 @@ var _sleep := 0
 var _locked := {}            ## school (element) -> until when it can't cast it (interrupt)
 var champion := ""           ## the name of a champion, "" for ordinary enemies
 var rank := ""               ## dungeons (design/dungeons.md): "champion" (unnamed, champion strength) or "boss"
+var look_n := 0              ## which of its kind's looks (EnemyData "mh_look", a list: the pirates)
 var no_respawn := false      ## dungeon monsters stay dead (the dungeon is built anew on the next visit)
 var modifier := ""           ## champions: Burning, Swift, Shielded, Thorned or Winged
 var champion_slot := -1      ## a zone's champion: its place among them (Spawner.CHAMPIONS; Quests.champion_gen)
@@ -777,7 +778,7 @@ func _shield_path() -> String:
 func _humanoid_cfg(outfit: String) -> Dictionary:
 	if data.has("mh_look"):
 		# Dressed on the MakeHuman body like the heroes (the baked outfit's head came out smeared).
-		var ml: Dictionary = (data.mh_look as Dictionary).duplicate()
+		var ml: Dictionary = ((data.mh_look[look_n % (data.mh_look as Array).size()] if data.mh_look is Array else data.mh_look) as Dictionary).duplicate()
 		var wp := _weapon_path(String(data.get("weapon", "")))
 		if data.has("weapon") and ResourceLoader.exists(wp):
 			ml["weapon"] = wp

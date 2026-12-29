@@ -8,7 +8,7 @@
   there are no dialogs; the tracker under the minimap shows them.
 - **At most five quests from the town at once** (`Quests.TOWN_LOG`), so a player can keep them in mind: the
   board's and the townsfolk's together, at most two of them the townsfolk's (`GIVEN_LOG`: the pelts, the old
-  mine, the lost caravan, the kidnapped child). The town settles beforehand which ones it offers
+  mine, the lost caravan, the kidnapped child, the pirates). The town settles beforehand which ones it offers
   (`Quests.town_plan`): the easiest first, by about the level they need (`_ease`: common hunts and the pelts, then the
   caravan, the child, the mine and the elites' hunts, then the champion's bounty, last the dungeon quest), and
   only as many as the hero may have with those he has. So everything marked can be taken, and taking
@@ -119,6 +119,11 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
 - **Ransom for the child**: in a town with a camp of people near, a mother stands on the
   plaza: raiders took her daughter or her son for a ransom. The camp's people slain, the child (by the fire, calling for help) follows the hero home, running to keep up and waiting
   if he goes too far ahead; by her mother it is done: a rare item, a champion's XP.
+- **Pirates on the beach** (`PirateShip`, `tools/pipeline/pirate_ship.py`): in a zone with a beach at the sea a
+  pirate ship lies aground, heeled over, with a camp beside it: a captain with a name (a champion with
+  a pistol) and five pirates. Not in the Unholy and Undead lands (`BLEAK`). A fisherman on the plaza asks for the
+  whole crew's death, because they fall upon the villagers; then back to him: a rare item. The crew doesn't come
+  back by itself; it is made up to full strength when the quest is taken.
 
 Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
 quest markers on the minimap.

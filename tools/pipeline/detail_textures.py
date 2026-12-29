@@ -15,6 +15,9 @@ plastic from a couple of metres): written as 8-bit grey PNGs through ImageMagick
 - hair_layers.png: the hairs of hair and beards (mh_hair.py's layers), 48 mm a side, lying along y: R how
   far out each reaches (evenly spread 0..1: the shader keeps what is above the layer's height),
   G each hair's own shade, B tufts. Periodic both ways.
+- embroidery.png: the Embroidered Robe's gold thread (mh_robe.py), 1 = thread: R a border, scrolling vine
+  between two cords (x along it, y across), G the panels' medallions (the same way round), B the
+  single stitches' shade.
 """
 import pathlib
 import subprocess
@@ -185,7 +188,72 @@ def hair_layers(size=512, hairs=5200):
     return np.stack([ranked(high * 0.72 + ranked(tuft) * 0.28), shade, ranked(tuft)], axis=-1)
 
 
+def embroidery(size=512):
+    """x along the band (periodic), y across it."""
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
+
+    def lines(pts, r, asp):
+        """Coverage of round-ended strokes through pts [(along, across)...], `asp` across-widths to
+        the repeat; r their half width (one, or one per point), in widths of the band."""
+        pts = np.asarray(pts, float)
+        r = np.broadcast_to(np.asarray(r, float), (len(pts),))
+        d = np.full((size, size), 9.0)
+        for (px, py), pr in zip(pts, r):
+            dx = ((x - px + 0.5) % 1.0 - 0.5) * asp
+            d = np.minimum(d, np.hypot(dx, y - py) - pr)
+        return np.clip(0.5 - d * size / 3.0, 0, 1)
+
+    def leaf(cx, cy, ang, ln, asp, wide=0.32):
+        t = np.linspace(0, 1, 26)
+        return lines(np.stack([cx + np.cos(ang) * t * ln / asp, cy + np.sin(ang) * t * ln], 1), ln * wide * np.sin(np.pi * t) ** 0.8 * (1 - 0.45 * t), asp)
+
+    # The border: a waving stem, a curl with a berry in each of its bows, leaves along it.
+    A = 3.0
+    t = np.linspace(0, 1, 260)
+    vine = lines(np.stack([t, 0.5 + 0.17 * np.sin(2 * np.pi * t)], 1), 0.026, A)
+    for k, sg in ((0.25, 1), (0.75, -1)):
+        a = np.linspace(0, 1, 120)
+        rad = 0.205 * (1 - 0.72 * a)
+        th = np.pi / 2 * sg + sg * a * 3.4 * np.pi
+        cy = 0.5 - sg * 0.055
+        vine = np.maximum(vine, lines(np.stack([k + rad * np.cos(th) / A, cy + rad * np.sin(th)], 1), 0.024 * (1 - 0.3 * a), A))
+        vine = np.maximum(vine, lines([(k, cy)], 0.05, A))
+        for dx, an in ((-0.17, 0.75), (0.17, np.pi - 0.75)):
+            vine = np.maximum(vine, leaf(k + dx, 0.5 + sg * 0.02, -sg * an, 0.24, A))
+    cords = np.maximum((np.abs(y - 0.075) < 0.036), (np.abs(y - 0.925) < 0.036)).astype(float)
+    border = np.maximum(vine * (np.abs(y - 0.5) < 0.37), cords)
+
+    # The panels: a medallion (a diamond round an eight-pointed star), sprays of leaves between.
+    A = 1.7
+    dx, dy = ((x + 0.5) % 1.0 - 0.5) * A, y - 0.5              # (medallion at x 0)
+    ex = (x - 0.5) * A                                          # (sprays at x 0.5)
+    dia = np.abs(dx) / 0.52 + np.abs(dy) / 0.36
+    panel = ((np.abs(dia - 1.0) < 0.055) | (np.abs(dia - 0.82) < 0.022)).astype(float)
+    r, th = np.hypot(dx, dy), np.arctan2(dy, dx)
+    star = 0.075 + 0.105 * np.abs(np.cos(2 * th)) ** 3 + 0.05 * np.abs(np.sin(2 * th)) ** 5
+    panel = np.maximum(panel, ((r < star) & (r > 0.05)).astype(float))
+    panel = np.maximum(panel, (r < 0.03).astype(float))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for an, ln in ((0.55, 0.30), (1.15, 0.25)):
+                ang = np.arctan2(sy * np.sin(an), sx * np.cos(an))
+                panel = np.maximum(panel, leaf(0.5 + sx * 0.03 / A, 0.5 + sy * 0.03, ang, ln, A, 0.2))
+        panel = np.maximum(panel, leaf(0.5, 0.5, 0.0 if sx > 0 else np.pi, 0.30, A, 0.16))
+    panel = np.maximum(panel, (np.hypot(ex, dy) < 0.045).astype(float))
+    panel = np.maximum(panel, (np.abs(np.abs(dy) - 0.45) < 0.024).astype(float))
+    # Satin stitch: fine threads side by side, slanting.
+    st = 0.5 + 0.5 * np.sin(2 * np.pi * (x * 64 + y * 40))
+    st = 0.75 * st + 0.25 * periodic_noise(size, size, 40, 40, np.random.default_rng(5))
+    out = np.stack([border, panel, st], -1)
+    soft = out.copy()                                           # (its steps eased)
+    for ax in (0, 1):
+        soft = (np.roll(soft, 1, ax) + 2 * soft + np.roll(soft, -1, ax)) / 4
+    soft[..., 2] = out[..., 2]
+    return soft
+
+
 if __name__ == "__main__":
+    save_rgb("embroidery.png", embroidery())
     save_rgb("metal_grit.png", grit())
     save("mail_rings.png", mail())
     save_rgba("beadwork.png", beadwork())

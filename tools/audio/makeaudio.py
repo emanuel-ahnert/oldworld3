@@ -1524,6 +1524,24 @@ def sfx():
                                       (0.004, iron * 0.42), (0.03, voices((57, 64, 69, 76), 1.1, 0.06, 0.7) * 0.3),
                                       *[(0.08 + i * 0.05, bell(hz(k), 0.35, 0.1) * 0.1) for i, k in enumerate((100, 95, 97, 90))]), 1.7, 0.32, seed=73)
 
+    # Counterspell: a spell's rising hum sucked in and cut off dead; it breaks like thin glass, the
+    # splinters tinkling downward, and its voice drops away, wobbling, into a muffled hush.
+    r = np.random.default_rng(1818)
+    n = int(0.2 * SR)
+    hum = np.sin(2 * np.pi * np.cumsum(np.geomspace(260, 1250, n)) / SR) + 0.5 * np.sin(2 * np.pi * np.cumsum(np.geomspace(392, 1880, n)) / SR)
+    hum *= np.linspace(0, 1, n) ** 1.6
+    hum[-90:] *= np.linspace(1, 0, 90)
+    suck = sweep_filter(noise(0.2, r), np.linspace(600, 5200, n // 1024 + 1)) * np.linspace(0, 1, n) ** 2.5
+    n = int(0.75 * SR)
+    drop = np.geomspace(980, 95, n) * (1 + 0.05 * np.sin(2 * np.pi * 17 * t_of(0.75)[:n]))
+    fall = np.sin(2 * np.pi * np.cumsum(drop) / SR + 1.6 * np.sin(2 * np.pi * np.cumsum(drop * 1.5) / SR) * np.linspace(1, 0, n)) * decay(n, 0.2)
+    hush = sweep_filter(noise(0.8, r), np.linspace(3000, 180, int(0.8 * SR) // 1024 + 1)) * decay(int(0.8 * SR), 0.22)
+    snap = fft_filter(noise(0.09, r), low=11000, high=1800) * decay(int(0.09 * SR), 0.012)
+    glass = [(0.2 + 0.012 * i + 0.028 * i * r.random(), bell(float(f), 0.35, 0.05 + 0.05 * r.random()) * (0.3 - 0.014 * i))
+             for i, f in enumerate(np.geomspace(6200, 1900, 15) * r.uniform(0.93, 1.07, 15))]
+    S["counterspell"] = reverb(mix((0, hum * 0.3), (0, suck * 0.4), (0.2, snap * 0.9), (0.2, thump(210, 60, 0.3, 0.07) * 0.8),
+                                   (0.205, fall * 0.42), (0.21, hush * 0.3), *glass), 1.1, 0.24, seed=81)
+
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]
     pairs += [(k, s) for k in ("bite", "claw") for s in ("flesh", "metal")]

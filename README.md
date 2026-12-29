@@ -2,7 +2,7 @@
 
 A vibecoded third-person fantasy RPG with real-time, WoW-Classic-style combat in an endless, procedurally generated world.
 
-Author: Emanuel Ahnert and Claude Opus 5.5
+Author: Emanuel Ahnert and Claude
 
 ## Current State
 It is still in early development, with all the balance issues and missing features that come with that.

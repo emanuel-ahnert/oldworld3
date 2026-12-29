@@ -413,7 +413,8 @@ static func leather_color(item: Dictionary, cls: String) -> Color:
 ## Without a style, a dye or a pattern (older items) a piece looks as it always did.
 ## [style, noun]: the first is the plain cut (ARMOR_NOUNS' noun).
 const CHEST_STYLES := {
-	"cloth": [["robe", "Robe"], ["mantled", "Mantled Robe"], ["sashed", "Sashed Robe"], ["tunic", "Tunic"]],
+	"cloth": [["robe", "Robe"], ["mantled", "Mantled Robe"], ["sashed", "Sashed Robe"], ["embroidered", "Embroidered Robe"],
+		["tunic", "Tunic"]],
 	"leather": [["jerkin", "Jerkin"], ["brigandine", "Brigandine"], ["mantled", "Mantled Jerkin"]],
 	"mail": [["scale", "Hauberk"], ["hauberk", "Hauberk"]],
 	"plate": [["full", "Breastplate"], ["half", "Half-Plate"]],
@@ -577,8 +578,12 @@ static func second_part(item: Dictionary) -> String:
 					return "Mantle"
 				"sashed":
 					return "Sash"
+				"embroidered":
+					return "Embroidery"
 		"hands":
 			return "Trim"
+		"feet":
+			return ""                  # (shoes show no pattern)
 	return "Pattern" if String(item.get("pattern", "")) != "" else ""
 
 

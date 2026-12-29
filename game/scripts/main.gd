@@ -30,6 +30,7 @@ extends Node3D
 ##   --nohelp          the HUD without the controls list (screenshots)
 ##   --slot6 ID        test: put ability ID on key 6 (with --press 6)
 ##   --walk-at F       test: walk forward from frame F on (after a cast)
+##   --eye-go          test: the Eye of Kilrog driven forward till it is gone ("EYEGO"; --eye-jump: it jumps on the spot instead)
 ##   --eye-log         test: the Eye of Kilrog's, the hero's and the camera's positions each second
 ##   --casts ID@F,...  test: use ability ID (on key 1) at frame F, for each in turn (screenshots)
 ##   --nobot           test (--fight): target the group but don't fight (use --press)
@@ -304,6 +305,9 @@ func _ready() -> void:
 		Game.home = Vector2i(int(hm[0]), int(hm[1]))
 	elif not Game.loaded.is_empty():
 		Game.home = Vector2i.ZERO          # saves from before start zones existed
+	if args.has("home"):                   # (test: the start zone's cell, X,Z)
+		var hc: PackedStringArray = String(args.home).split(",")
+		Game.home = Vector2i(int(hc[0]), int(hc[1]))
 	ZoneTypes.home = Game.home
 	# Where the hero starts: in front of the start zone's inn, a saved position, or a test spot.
 	var start := Vector3(Game.home.x * Terrain.SIZE, 0, Game.home.y * Terrain.SIZE - 16)
@@ -542,7 +546,9 @@ func _ready() -> void:
 			var it := Items.make(sk[0], player.stats.level, "common", player.cls, wr, true)
 			it.kind = sk[1]
 			it.erase("class")
-			if sk.size() > 2:
+			if sk.size() > 3:
+				it["dye"] = sk[3]         # (its dye, e.g. feet:cloth::crimson)
+			if sk.size() > 2 and sk[2] != "":
 				it["style"] = sk[2]       # (a cut of it, e.g. head:plate:barbute)
 				if sk[0] == "head" and sk[1] == "plate":
 					Items.name_plate_helm(it)
@@ -2899,6 +2905,9 @@ func _process(_dt: float) -> void:
 		print("LAMPQ %d: lamp %s; djinn %s; quests %s; bag %s; money %d" % [_frame, "there" if lp else "gone",
 			("hp %d" % lp.djinn.stats.hp) if lp and lp.djinn else "none", player.quests.active.filter(func(q): return q.has("lamp")).map(func(q): return q.title),
 			player.bag.map(func(it): return it.name), player.money])
+	if args.has("nbias-steps") and _frame >= 100:      # (test: the sun's normal bias, another every 20 frames)
+		var nb: PackedStringArray = String(args["nbias-steps"]).split(",")
+		_sun.shadow_normal_bias = float(nb[clampi((_frame - 100) / 20, 0, nb.size() - 1)])
 	if args.has("side-test") and player:
 		_side_test(String(args["side-test"]))
 	if args.has("stance-test") and player and _frame in [60, 200]:
@@ -3102,7 +3111,7 @@ func _process(_dt: float) -> void:
 				player.global_position = Vector3(float(ep[0]), float(ep[1]), float(ep[2]))
 				player.velocity = Vector3.ZERO
 			set_meta("keys_from", player.global_position)
-		elif _frame >= 60 and (_frame - 60) % 40 == 0:
+		elif _frame >= 60 and _frame <= 260 and (_frame - 60) % 40 == 0:
 			if k > 0:
 				Input.action_release(acts[k - 1])
 				var was: Vector3 = get_meta("keys_from")
@@ -3112,6 +3121,8 @@ func _process(_dt: float) -> void:
 				player.velocity = Vector3.ZERO
 			if k < acts.size():
 				Input.action_press(acts[k])
+		elif _frame == 232:
+			print("KEYS 12 frames into the jump: %.2f m up" % (player.global_position.y - (get_meta("keys_from") as Vector3).y))
 	if args.has("stuck-test") and _frame == 60:
 		# Test: the hero put 0.3 m into the ground, walking: the watchdog has to free him.
 		var g := World.height_at(player.global_position.x, player.global_position.z)
@@ -4190,6 +4201,22 @@ func _process(_dt: float) -> void:
 		print("STOPPED f%d y %.2f flying %s swimming %s" % [_frame, player.global_position.y, player.flying(), player.swimming])     # test
 	if args.has("walk-at") and player and _frame == int(args["walk-at"]):
 		player.auto_forward = true                   # test: walk on from frame F (after a cast)
+	if args.has("eye-go") and player and _frame % 10 == 0:
+		# Test (--eye-go): the Eye, once out, driven forward; "EYEGO" till it is gone.
+		if player.eye:
+			Input.action_press("move_forward")
+			if args.has("eye-jump"):
+				Input.action_release("move_forward")
+				if _frame % 60 == 0:
+					Input.action_press("jump")
+				else:
+					Input.action_release("jump")
+			print("EYEGO f%d at %.0f %.0f, %.2f m up, zone %s; he %.2f m up; the map round %s" % [_frame, player.eye.global_position.x, player.eye.global_position.z,
+				player.eye.global_position.y - World.height_at(player.eye.global_position.x, player.eye.global_position.z), zones.cell_of(player.eye.global_position),
+				player.global_position.y - World.height_at(player.global_position.x, player.global_position.z), hud.find_children("*", "Minimap", true, false).map(func(m): return m._center.round())])
+		elif Input.is_action_pressed("move_forward"):
+			Input.action_release("move_forward")
+			print("EYEGO f%d gone; on the screen \"%s\"; the camera %.1f m from him at %.0f %.0f" % [_frame, hud._msg.text, player.camera.global_position.distance_to(player.global_position), player.global_position.x, player.global_position.z])
 	if args.has("eye-log") and player and player.eye and _frame % 60 == 0:
 		print("EYE f%d at %s, hero at %s, cam %s" % [_frame, player.eye.global_position.snapped(Vector3.ONE * 0.1), player.global_position.snapped(Vector3.ONE * 0.1), player.camera.global_position.snapped(Vector3.ONE * 0.1)])     # test
 	if args.has("recall-test") and player and _frame >= 60:
@@ -4489,7 +4516,8 @@ func _process(_dt: float) -> void:
 			player.set_target(_lineup_e[0])              # test: the line-up's first as the target
 		player.loadout[0] = String(args["press-id"])     # test: this ability on key 1, pressed (until it goes)
 		player.use_ability(1)
-		print("PRESS-ID problem: '%s', target %s" % [player.ability_problem(player.ability_by_id(String(args["press-id"]))), player.target])      # test
+		print("PRESS-ID problem: '%s', target %s, f%d, global cooldown %.2f of %.2f s" % [player.ability_problem(player.ability_by_id(String(args["press-id"]))), player.target,
+			_frame, maxf(0.0, player.gcd_until - Combatant.now()), player.gcd_len])      # test
 		print("PRESS-ID %s -> stealthed %s, in combat %s, chasing %d, auras %s" % [args["press-id"], player.stealthed, player.stats.in_combat(),
 			World.enemies.filter(func(e): return e.state == Enemy.State.CHASE and not e.stats.dead).size(), player.stats.auras().map(func(x): return x.id)])     # test
 	if args.has("breath-at") and player and _frame == int(args["breath-at"]):
@@ -5618,6 +5646,39 @@ func _side_test(t: String) -> void:
 				print("MINE at %s yaw %.2f, %d m from the town" % [mr.global_position.snapped(Vector3.ONE * 0.1), mr.rotation.y, Vector2(mr.position.x, mr.position.z).length()])
 			elif f == 40:
 				print("MINE none in this zone; planned %s" % [z.mine])
+		"pirates-look":
+			# The pirates' ship, the hero --side-at X,Z beside it (x along it to its bow, z out from its torn side), facing it.
+			if f == 40:
+				var ps := node.call("pirates") as PirateShip
+				if ps == null:
+					print("PIRATES none in zone %s (%s)" % [key, z.type])
+					return
+				var pa: PackedStringArray = String(args.get("side-at", "4,24")).split(",")
+				tp.call(ps.zone.position + ps.to_local2(Vector2(float(pa[0]), float(pa[1]))))
+				var pd := ps.goal() - player.global_position if not args.has("side-yaw") else Vector3(0, 0, 0)
+				player.rotation.y = atan2(-pd.x, -pd.z) if not args.has("side-yaw") else deg_to_rad(float(args["side-yaw"]))
+				print("PIRATES %s (%s) ship at %s yaw %.2f, %d m from the town, sea %.1f m, crew %d" % [key, z.type, ps.global_position.snapped(Vector3.ONE * 0.1), ps.rotation.y, Vector2(ps.position.x, ps.position.z).length(), z.terrain.sea_distance(ps.position.x, ps.position.z), ps.crew.size()])
+		"pirates":
+			var ps := node.call("pirates") as PirateShip
+			if ps == null:
+				return
+			if f == 1 or f == 30:
+				player.quests.active.clear()
+				for k: String in Quests.GIVEN:
+					if k != "pirates":
+						player.quests.set_find(k, key, "done")
+			if f == 40: tp.call(st.to_global(PirateShip.FISHER_AT + Vector3(1.5, 0, 1.0)))
+			if f == 60: print("PIRATES mark '%s', asked: %s" % [SideQuests.mark_of(st, player, "fisherman"), player.quests.find_quest("pirates", key)])
+			if f == 90: tp.call(ps.goal() + Vector3(0, 0, 0))
+			if f == 130:
+				print("PIRATES crew: %s" % [ps.crew.map(func(e): return "%s %d hp %d %.1f m party %d" % [e.stats.display_name, e.stats.level, e.stats.max_hp, e.global_position.distance_to(player.global_position), e.group.size()])])
+				for e: Enemy in ps.crew.slice(0, 3): e.stats.take_damage(10000000, false, player.stats)
+			if f == 145: print("PIRATES three down: %s" % [player.quests.find_quest("pirates", key)])
+			if f == 150: kill.call("pirates@" + key)
+			if f == 160: tp.call(st.to_global(PirateShip.FISHER_AT + Vector3(14, 0, 0)))
+			if f == 185: print("PIRATES mark '%s'" % SideQuests.mark_of(st, player, "fisherman"))
+			if f == 190: tp.call(st.to_global(PirateShip.FISHER_AT + Vector3(1.5, 0, 1.0)))
+			if f == 220: print("PIRATES state '%s', mark '%s'" % [player.quests.find_state("pirates", key), SideQuests.mark_of(st, player, "fisherman")])
 		"wreck-look":
 			# The wreck by day, the hero a few metres off it, facing it (--side-from DEG: from where).
 			if f == 40:
@@ -5644,13 +5705,33 @@ func _side_test(t: String) -> void:
 		"silence":
 			# A Goblin Hexer 11 m off, Stone Shock on it (with --casts stone_shock@F --dmg-log): no bolts for 4 s if it was casting.
 			if f == 40:
-				var hx := SideQuests.spawn(z, "goblin_hexer", player.stats.level, player.global_position - player.global_basis.z * 11.0, "")
+				var hx := SideQuests.spawn(z, "goblin_hexer", player.stats.level, player.global_position - player.global_basis.z * (5.0 if args.has("counter") else 11.0), "")
 				hx.stats.max_hp = 100000
 				hx.stats.hp = 100000
 				hx.engage(false)
 				player.set_target(hx)
 				for k in int(args.get("side-more", 0)):          # (--side-more N: others beside it)
 					SideQuests.spawn(z, "goblin_hexer", player.stats.level, hx.global_position + player.global_basis.x * (2.5 * (k + 1)), "")
+			if args.has("counter") and f > 40 and player.target and not player.has_meta("countered"):
+				# (--counter, a mage: Fire Bolt begun, then Counterspell as soon as the hexer is half through a spell; pressed again with it idle)
+				var hc: Dictionary = player.target._cast
+				var spell := player.ability_by_id("counterspell")
+				if not hc.is_empty() and Combatant.now() - float(hc.start) > 0.4:
+					player.set_meta("countered", true)
+					player.loadout[0] = "fire_bolt"
+					player.loadout[1] = "counterspell"
+					player.use_ability(1)
+					var own := String(player.casting.get("a", {}).get("id", "-"))
+					var mana := player.stats.mana
+					player.use_ability(2)
+					print("COUNTER f%d own cast %s -> %s, its spell %s -> '%s', mana -%d, cooldown %.1f, locked %s" % [f, own, player.casting.get("a", {}).get("id", "-"), hc.get("name"), player.target._cast.get("name", "-"),
+						mana - player.stats.mana, float(player.cooldowns.get("counterspell", 0.0)) - Combatant.now(), player.target._locked.keys()])
+			if player.has_meta("countered") and player.cooldowns.has("counterspell") and player.target and player.target._cast.is_empty():
+				var left := player.stats.mana
+				player.cooldowns.erase("counterspell")
+				player.gcd_until = 0.0
+				player.use_ability(2)
+				print("COUNTER on one casting nothing: '%s', mana -%d, on cooldown %s" % [player.ability_problem(player.ability_by_id("counterspell")), left - player.stats.mana, player.cooldowns.has("counterspell")])
 			if f % 10 == 0 and player.target:
 				print("SILENCE f%d t=%.2f casts %s locked %s dist %.1f %s" % [f, Combatant.now(), player.target._cast.get("name", "-"), player.target._locked, player.target.global_position.distance_to(player.global_position), player.target.stats.buffs.keys()])
 		"raid-run":

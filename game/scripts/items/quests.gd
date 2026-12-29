@@ -12,7 +12,7 @@ const PER_ZONE := 3
 ## soldier, a bottle, a figure...) doesn't count.
 const TOWN_LOG := 5
 const GIVEN_LOG := 2
-const GIVEN := ["hides", "ore", "caravan", "kidnap", "worm"]
+const GIVEN := ["hides", "ore", "caravan", "kidnap", "pirates", "worm"]
 const CHAMPION_TITLES := ["Bounty: %s", "Slay %s", "Wanted: %s", "The end of %s"]
 const TITLES := [
 	"Thin out the %s", "Bounty: %s", "Clear out the %s", "Trouble with %s", "Hunt the %s",
@@ -57,7 +57,7 @@ var lamps := {}
 ## the world place the minimap points to, "tag": the enemies they count (Enemy.quest_tag).
 var finds := {}
 const FIND_MONEY := {"bottle": 30, "soldier": 40, "idol": 90, "wrappings": 120, "hides": 45, "ore": 70,
-	"caravan": 80, "raid": 70, "kidnap": 110, "worm": 140}
+	"caravan": 80, "raid": 70, "kidnap": 110, "pirates": 110, "worm": 140}
 const LAMP_PRICE := 300          ## bronze per quest level the merchant pays for the lamp
 
 
@@ -220,7 +220,7 @@ func town_plan(z: Zone) -> Dictionary:
 
 
 ## How hard a town's quest is, about in levels: a hunt by its kind (_hardness), the pelts a little over
-## their beast's hunt, then the caravan, the child and the mine with their raiders, the champion, the
+## their beast's hunt, then the caravan, the pirates, the child and the mine with their raiders, the champion, the
 ## lair. Kept once known: the order must not change while its marks are up.
 var _eases := {}
 
@@ -233,6 +233,7 @@ func _ease(z: Zone, what: String) -> float:
 	match what:
 		"hides": return _ease(z, SideQuests.beast_of(z)) + 0.5
 		"caravan": e = top + 1.0
+		"pirates": e = top + 1.5
 		"kidnap": e = top + 2.0
 		"ore": e = top + 3.0
 		"worm": e = top + 7.0

@@ -174,6 +174,7 @@ func _matte_bone(n: Node) -> void:
 const MH := "res://assets/characters/mh/%s/"
 ## The cloth shader's detail textures (tools/pipeline/detail_textures.py).
 const BEAD_TEX := preload("res://assets/characters/mh/beadwork.png")
+const THREAD_TEX := preload("res://assets/characters/mh/embroidery.png")
 const MAIL_TEX := preload("res://assets/characters/mh/mail_rings.png")
 const HAIR_TEX := preload("res://assets/characters/mh/hair_layers.png")
 const GRIT_TEX := preload("res://assets/characters/mh/metal_grit.png")
@@ -186,7 +187,7 @@ const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
 	# The shaman's own gear (tools/pipeline/mh_tribal.py): buckskin, beadwork, bone, a cloth.
 	"gear/shaman_shirt": 8, "gear/shaman_leggings": 8, "gear/shaman_leg_fringe": 8, "gear/shaman_gauntlets": 8, "gear/shaman_moccasins": 8,
 	"gear/shaman_shirt_beads": 7, "gear/shaman_belt": 7, "gear/shaman_leg_beads": 7, "gear/shaman_cuffs": 7, "gear/shaman_moccasin_beads": 7,
-	"gear/shaman_breastplate": 9}
+	"gear/shaman_breastplate": 9, "gear/ornate_robe": 10}
 
 
 ## The cloth shader's look for a part (its file name: "gear/plate_chest", "shirt").
@@ -292,7 +293,7 @@ func _arm_clear() -> ArmClear:
 	return ac
 
 
-const TOPS := ["shirt", "gear/cloth_chest", "gear/cloth_robe", "gear/leather_chest", "gear/leather_coat", "gear/mail_chest",
+const TOPS := ["shirt", "gear/cloth_chest", "gear/cloth_robe", "gear/ornate_robe", "gear/leather_chest", "gear/leather_coat", "gear/mail_chest",
 	"gear/plate_chest", "gear/scale_chest", "gear/shaman_shirt"]
 
 
@@ -334,6 +335,7 @@ func set_dress(dress: Dictionary) -> void:
 			m.shader = preload("res://shaders/cloth.gdshader")
 			m.set_shader_parameter("mail_tex", MAIL_TEX)
 			m.set_shader_parameter("bead_tex", BEAD_TEX)
+			m.set_shader_parameter("thread_tex", THREAD_TEX)
 			m.set_shader_parameter("strand_tex", HAIR_TEX)
 			m.set_shader_parameter("grit_tex", GRIT_TEX)
 			mi.material_override = m
@@ -344,9 +346,9 @@ func set_dress(dress: Dictionary) -> void:
 		if look is Array:
 			m.set_shader_parameter("tint2", look[2])
 		m.set_shader_parameter("kind", mh_kind(part))
-		m.set_shader_parameter("front_seam", "robe" in part)
+		m.set_shader_parameter("front_seam", "cloth_robe" in part)
 	# A long robe: the knees bend less (RobeLegs), the legs inside the skirt.
-	var robed := dress.has("gear/cloth_robe")
+	var robed := dress.has("gear/cloth_robe") or dress.has("gear/ornate_robe")
 	var rl := _skel.get_node_or_null("RobeLegs")
 	if robed and rl == null:
 		rl = RobeLegs.new()
@@ -798,7 +800,7 @@ func _attach(bone: String, path: String, offset: Vector3, rot_deg: Vector3, scal
 	_skel.add_child(att)
 	var m: Node3D = load(path).instantiate()
 	m.transform = _hold_xf(idx, offset, rot_deg, scale_f)
-	if "sword" in path or "dagger" in path:
+	if "sword" in path or "dagger" in path or "cutlass" in path:
 		_worn_steel(m)
 	att.add_child(m)
 	return att
@@ -940,14 +942,16 @@ func set_two_hand_stance(fighting: bool, dt: float) -> void:
 		return
 	fighting = fighting and not slung("weapon") and not bool(_hidden.get("weapon", false))
 	var want := 1.0 if fighting else 0.0
-	if is_equal_approx(_stance, want):
+	# Exactly: "about equal" left a remainder of 0.000005 now and then, the grip still on for it, and
+	# after the fight the left arm reached for the haft behind his back until the next one.
+	if _stance == want:
 		return
 	_stance = move_toward(_stance, want, dt / STANCE_TIME)
 	var k := _stance * _stance * (3.0 - 2.0 * _stance)
 	if anim:
 		anim.set_two_handed(k)
 	if _ik:
-		_ik.influence = k
+		_ik.amount = k
 		_ik.active = k > 0.0
 
 
@@ -983,7 +987,7 @@ func _update_grip() -> void:
 	_ik.fist = _hold_xf(_skel.find_bone("LeftHand"), MH_GRIP * Vector3(-1, 1, 1) if mh != "" else HOLD["offhand"][1], HOLD["offhand"][2], 1.0)
 	_ik.tip = -_grip.position.normalized()
 	var k := _stance * _stance * (3.0 - 2.0 * _stance)
-	_ik.influence = k
+	_ik.amount = k
 	_ik.active = k > 0.0
 	if anim:
 		anim.set_two_handed(k)

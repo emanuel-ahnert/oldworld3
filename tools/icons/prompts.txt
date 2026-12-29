@@ -32,6 +32,7 @@ improved_blink | a glowing violet arcane rune with two afterimages flickering ac
 firestarter | a single bright spark igniting a burst of flames on dry kindling, dark orange background
 vampiric_touch | a shadowy violet hand draining a red stream of life energy, dark purple background
 polymorph | a fluffy white sheep surrounded by a swirl of pink arcane magic sparkles, violet background
+counterspell | a jagged bolt of bright blue energy smashing a violet fireball of magic apart, blue glass shards flying outward, dark navy blue background filling the whole image
 # --- Rogue
 quick_stab | a curved dagger stabbing fast with a bright glint, dark green background
 stealth | a dark hooded cloak fading into shadow smoke, deep purple-black background

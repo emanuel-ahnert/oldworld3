@@ -17,13 +17,17 @@ shader_type spatial;
 // (no sun shadows on it: the sea bed a few cm under the surface shadowed it in the coarser
 // cascade, and its foam in the shallows went dark beyond a straight line through the hero;
 // what lies under it, the scene it shows through, keeps its own)
-render_mode cull_disabled, depth_draw_always, specular_schlick_ggx, fog_disabled, shadows_disabled;
+render_mode cull_disabled, depth_draw_always, specular_schlick_ggx, shadows_disabled;
 
 #include "res://shaders/waves.gdshaderinc"
 
 uniform sampler2D wave_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D fleck_tex : filter_linear_mipmap, repeat_enable;   // rivers: patches of foam drifting (plain noise)
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+// The distance fog as it is now (DayNight._fog_globals): begin, end, curve, its strength at the end
+// (end 0: exponential, w its density), and its colour (linear).
+global uniform vec4 fog_now;
+global uniform vec3 fog_tint;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform vec4 shallow : source_color = vec4(0.16, 0.42, 0.4, 1.0);   // the water's colour in a few metres
 uniform vec4 deep : source_color = vec4(0.03, 0.14, 0.22, 1.0);     // far down
@@ -143,6 +147,14 @@ float scene_depth(vec2 suv, mat4 inv_proj) {
 	return -v.z / v.w;
 }
 
+// The fog's share at `d` m (as the engine works it out).
+float fog_at(float d) {
+	if (fog_now.y <= 0.0) {
+		return 1.0 - exp(-d * fog_now.w);
+	}
+	return pow(smoothstep(fog_now.x, fog_now.y, d), fog_now.z) * fog_now.w;
+}
+
 vec3 waves(vec2 uv, vec2 flow) {
 	if (dot(flow, flow) < 0.0001) {
 		vec3 n1 = texture(wave_normal, uv + TIME * vec2(0.012, 0.007)).rgb;
@@ -257,6 +269,13 @@ void fragment() {
 	}
 	float thick = max(behind_r - surf, 0.0);
 	vec3 under = textureLod(screen_tex, ruv, 0.0).rgb;
+	// What lies under it is fogged already, and the water is fogged as a whole after this: its own
+	// fog taken off it here, or the shallows far away went paler than the land beside them. (Not
+	// off the sky, seen from under the water: that has none.)
+	if (!lapping && texture(depth_tex, ruv).r > 0.0) {
+		float fu = min(fog_at(behind_r * length(VERTEX) / surf), 0.9);
+		under = max(under - fog_tint * fu, vec3(0.0)) / (1.0 - fu);
+	}
 	// The water's real depth here (straight down to the ground seen through it): towards the
 	// shore everything fades in with it, not at the waterline at once (there the ground's 2 m
 	// triangles showed as a hard, straight-edged line).
@@ -336,6 +355,8 @@ void fragment() {
 	EMISSION = mix(through, vec3(lum * mix(1.15, 0.55, murk)), foam);
 	ROUGHNESS = mix(mix(0.5, 0.04, shore), 0.6, foam);
 	METALLIC = 0.0;
+	// Lakes and rivers fade into the distance like the land; the sea stays blue to the horizon.
+	FOG = lapping ? vec4(0.0) : vec4(fog_tint, clamp(fog_at(length(VERTEX)), 0.0, 1.0));
 	// (on lakes and rivers a third: the sun's glint was a bright patch that went along the water
 	// with the camera as the hero walked; broader, rougher, only made it bigger)
 	SPECULAR = mix(0.25 * shore * (lapping ? 1.0 : 0.3) * mix(1.0, 0.3, murk), 0.1, foam);       // (murky water: the sky's sheen paled it)         // (water reflects 2% straight down: 0.25; at a slant more, fresnel)

@@ -104,8 +104,15 @@ wearer's class dye.
 bags, dyed (cloth and leather) or given a finish (mail and plate) for `Items.dye_cost`. A cloth
 piece of several colours is dyed one part at a time (`Items.dye_parts`, the part being dyed
 framed in gold): a robe or tunic, then its belt on its own (`dye3`); a mantled or sashed robe's
-mantle or sash, handwraps' trim, a pattern's second colour (`dye2`). A part not dyed on its own
+mantle or sash, an Embroidered Robe's thread, handwraps' trim, a pattern's second colour (`dye2`). A part not dyed on its own
 keeps what the main dye gives it (its second colour; the belt that, darker).
+
+**The Embroidered Robe** (cloth chest cut `embroidered`, `tools/pipeline/mh_robe.py`, kind 10 in
+`shaders/cloth.gdshaderinc`): an overskirt open in front over a dark skirt with a panel of
+medallions, bell sleeves, a cape pointed at the chest, shoulders and back with a brooch, vine borders
+in gold thread (`embroidery.png`). Found and sold like the other cuts, or made by the tailor from any
+cloth chest piece. Undyed, the thread is the class's (`Player.ROBE_THREAD`); dyed, the dye's second
+colour, old gold where that is too dark to show. A pattern shows on the cloth between the borders.
 
 **The crafters** (`Player.reforge_item`, the bags' crafter panel; design/world.md 7): the
 blacksmith (mail, plate), the leatherworker (leather) and the tailor (cloth) make a piece over
@@ -198,8 +205,8 @@ merchant (right-click in the bags).
 The townsfolk the hero deals with have a second line under their name: <Merchant>, <Wizard>,
 <Gambler>.
 
-**The town's wizard** (`Villager.WIZARD_LOOK`, a blue robe and the mage's hat, his name over
-his head, drawn per town from `Villager.WIZARD_NAMES`) stands on the plaza by the notice
+**The town's wizard** (`Villager.WIZARD_LOOK`, a blue Embroidered Robe and the mage's hat; in the
+desert lands the robe in white and gold and a head cloth; his name over his head, drawn per town from `Villager.WIZARD_NAMES`) stands on the plaza by the notice
 board. Within 5 m the bags window shows his column: every enchanted weapon (worn or in the
 bags) and the price to draw its enchantment back out into its orb (`Player.extract_enchant`).
 The weapon stays, unenchanted; the orb has the weapon's item level.

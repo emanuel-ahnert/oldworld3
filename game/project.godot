@@ -30,6 +30,14 @@ settings/gdscript/always_track_call_stacks=true
 
 [shader_globals]
 
+fog_now={
+"type": "vec4",
+"value": Vector4(1000, 2000, 1, 0)
+}
+fog_tint={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 rain_wet={
 "type": "float",
 "value": 0.0

@@ -41,9 +41,9 @@ const ZOOM_MIN := 2.0
 const ZOOM_MAX := 15.0
 const MELEE_RANGE := 2.6            ## plus the target's radius
 const GCD := 1.5
-const BLINK_GCD := 1.0              ## the global cooldown after Blink with Improved Blink
+const BLINK_GCD := 0.5              ## the global cooldown after Blink with Improved Blink
 const RANGED_MIN := 5.0              ## m: the bow shots need at least this much room
-const OFF_GCD := ["battle_horn", "pet_attack"]      ## abilities outside the global cooldown: they neither wait for it nor start it
+const OFF_GCD := ["battle_horn", "pet_attack", "counterspell"]      ## abilities outside the global cooldown: they neither wait for it nor start it
 ## Hunter passives (level 10). Master Marksman: the bow shots reach MARKSMAN_RANGE m further,
 ## start a MARKSMAN_GCD s global cooldown, and their arrows crit MARKSMAN_CRIT more often, for
 ## MARKSMAN_CRIT_DMG times as much.
@@ -118,6 +118,7 @@ const ABILITIES_MAGE := [
 	{"id": "blastwave", "name": "Blastwave", "key": 4, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
 	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 2, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 45.0, "element": "Arcane", "range": 30.0},
 	{"id": "arcane_power", "name": "Arcane Power", "key": 11, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
+	{"id": "counterspell", "name": "Counterspell", "key": 14, "level": 18, "mana": 15, "cd": 15.0, "cast": 0.0, "range": 30.0},
 	{"id": "town_teleport", "name": "Town Teleport", "key": 18, "level": 7, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Arcane"},
 ]
 ## Arcane Missiles: a channel of 5 missiles, one a second; mana_pct: its cost, a share of the max
@@ -136,6 +137,8 @@ const BLASTWAVE_RADIUS := 7.0
 const POLYMORPH_TIME := 50.0
 const FEAR_TIME := 8.0
 const GOUGE_TIME := 6.0
+## Counterspell: breaks off the target's spell and locks its school for COUNTER_TIME s (Enemy.interrupt).
+const COUNTER_TIME := 8.0
 const SAP_TIME := 25.0
 var _sheeped: Enemy                 ## the enemy this hero's Polymorph holds (one at a time)
 ## Blizzard: channelled over a circle of BLIZZARD_RADIUS m at the target (fixed when it starts).
@@ -542,10 +545,13 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			_own_gear(d, chest, buck.call("chest"))
 		"cloth":
 			var st := Items.chest_style(chest)
-			d["gear/cloth_chest" if st == "tunic" else "gear/cloth_robe"] = _patterned(chest, cc[0], cc[1])
+			d[{"tunic": "gear/cloth_chest", "embroidered": "gear/ornate_robe"}.get(st, "gear/cloth_robe")] = _patterned(chest, cc[0], cc[1])
 			d["gear/sash" if st == "sashed" else "gear/belt"] = cc[1] if st == "sashed" else cc[2]
 			if st == "mantled":
 				d["gear/cloth_mantle"] = cc[1]
+			elif st == "embroidered":
+				# (tools/pipeline/mh_robe.py: its thread in the second colour, patterned or not.)
+				d["gear/ornate_robe"] = [cc[0], Items.pattern_index(chest), _thread_of(chest, cc[1], class_id)]
 		"leather":
 			var lc := Items.leather_color(chest, class_id)
 			var st := Items.chest_style(chest)
@@ -624,6 +630,9 @@ static func mh_dress(class_id: String, equipped: Dictionary) -> Dictionary:
 			d["gear/mail_feet"] = Items.dye_color("mail", fd) if Items.MAIL_FINISHES.has(fd) else MH_LEATHER.darkened(0.35)
 		"plate":
 			d["gear/plate_feet"] = _plate_of(feet)
+		"cloth":
+			# Plain leather-brown shoes until dyed (they stayed so whatever the Tanner did).
+			d["shoes"] = (Items.dye_color("cloth", String(feet.dye)) as Color).darkened(0.1) if Items.CLOTH_DYES.has(String(feet.get("dye", ""))) else plain[2]
 		_:
 			d["shoes"] = plain[2]
 	var head: Dictionary = equipped.get("head", {})
@@ -734,6 +743,16 @@ static func _cloth_of(item: Dictionary, robe: Array) -> Array:
 	if c3 != null:
 		out[2] = c3                    # (and its belt)
 	return out
+
+
+## The Embroidered Robe's thread: its own dye; else the robe dye's second colour where that is
+## light enough to show on the dark borders, old gold where not; undyed, the class's (ROBE_THREAD).
+static func _thread_of(item: Dictionary, second: Color, class_id: String) -> Color:
+	if Items.part_color(item, "dye2") != null:
+		return second
+	if not Items.CLOTH_DYES.has(String(item.get("dye", ""))):
+		return ROBE_THREAD.get(class_id, ROBE_THREAD.mage)
+	return second if second.get_luminance() > 0.4 else Color(0.7, 0.55, 0.28)
 
 
 ## A mail piece's [rings, scales] (its finish).
@@ -867,6 +886,9 @@ const ROBES := {
 	"warlock": [Color(0.28, 0.035, 0.03), Color(0.36, 0.05, 0.04), Color(0.03, 0.025, 0.025)],
 	"druid": [Color(0.22, 0.27, 0.16), Color(0.5, 0.4, 0.24), Color(0.12, 0.14, 0.08)],
 }
+## The thread of an undyed Embroidered Robe: brighter than the robes' own trims (they were lost on it).
+const ROBE_THREAD := {"mage": Color(0.78, 0.58, 0.24), "priest": Color(0.74, 0.55, 0.2), "warlock": Color(0.72, 0.36, 0.1),
+	"druid": Color(0.66, 0.54, 0.26)}
 
 
 func set_level(level: int) -> void:
@@ -1525,6 +1547,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "No target"
 	if a.id == "absolution" and target.stats.hp >= target.stats.max_hp * ABSOLUTION_BELOW:
 		return "Only below %d%% health" % roundi(ABSOLUTION_BELOW * 100.0)
+	if a.id == "counterspell" and target._cast.is_empty():
+		return "It isn't casting a spell"            # (nothing spent on a target that casts nothing)
 	if a.id == "mind_control" and not target.can_mind_control():
 		return "Already yours" if target.controller == self else "Too strong to control"     # (champions and bosses)
 	if a.id == "dark_command":
@@ -1638,7 +1662,7 @@ func _queue_process() -> void:
 ## Abilities without the "self" flag that are no attack (they don't start auto-attack).
 const NOT_ATTACKS := ["battle_horn", "mana_shield", "blink", "stealth", "mind_control", "dark_command"]
 ## Attacks that don't start (and Gouge stops) the auto-attack: they take the target out.
-const NO_AUTO := ["gouge", "sap", "tame_beast", "pet_attack"]
+const NO_AUTO := ["gouge", "sap", "tame_beast", "pet_attack", "counterspell"]
 
 
 func use_ability(key: int) -> void:
@@ -1684,7 +1708,9 @@ func use_ability(key: int) -> void:
 	# During a channel (Drain Life, Mind Flay, Blizzard...) any other ability ends it and goes
 	# off (or starts its cast) at once: Mind Blast cuts Mind Flay short, Shadow Bolt Drain Life.
 	# Only when the new one can be used, so a press that fails (mana, range) keeps the channel.
-	if casting.get("channel", false) and a.id != String(casting.a.id) and Combatant.now() >= gcd_until:
+	# Counterspell ends his own cast too, or it would always come too late.
+	if a.id == "counterspell" and not casting.is_empty() or \
+			casting.get("channel", false) and a.id != String(casting.a.id) and Combatant.now() >= gcd_until:
 		var running := casting
 		casting = {}
 		var usable := ability_problem(a) == ""
@@ -2370,6 +2396,14 @@ func _execute(a: Dictionary) -> void:
 			stats.mark_combat()
 			Audio.sfx("magic")
 			target.dark_command(self, target.command_foe())
+		"counterspell":
+			# Counterspell (mage, level 18): the spell it is casting broken off, its school locked.
+			model.anim.play_shot("release")
+			stats.mark_combat()
+			Audio.sfx("counterspell", -2.0)
+			SpellFx.Counterspell.on(target)
+			target.interrupt(COUNTER_TIME, "Counterspell")
+			target.engage()
 		"polymorph":
 			model.anim.play_shot("release")
 			# One sheep at a time: a new Polymorph turns the last one back.
@@ -5221,15 +5255,20 @@ func _physics_process(dt: float) -> void:
 		fwd = 0.0
 		side = 0.0
 		turn = 0.0
+	var jump := Input.is_action_just_pressed("jump") and not stats.stunned()
 	if eye:
 		# The Eye of Kilrog out: the keys drive it, he stands where he cast it.
 		if not is_instance_valid(eye) or eye.expired():
 			end_eye()
 		else:
-			eye.drive(fwd, side, turn, dt)
+			eye.drive(fwd, side, turn, jump, dt)
+			if eye.strayed():
+				end_eye()
+				message.emit("The Eye of Kilrog fades at the border of the zone.")
 		fwd = 0.0
 		side = 0.0
 		turn = 0.0
+		jump = false
 	rotation.y += turn * TURN_SPEED * dt
 
 	var local := Vector3(side, 0, -fwd)
@@ -5288,9 +5327,9 @@ func _physics_process(dt: float) -> void:
 		speed *= SWIM_FACTOR
 		sprinting = false
 	_set_wolf(sprinting and _wolf_allowed())
-	_cast_process(t, local.length() > 0.01 or not is_on_floor() or Input.is_action_just_pressed("jump"))
+	_cast_process(t, local.length() > 0.01 or not is_on_floor() or jump)
 	_queue_process()
-	if camp and (local.length() > 0.01 or Input.is_action_just_pressed("jump") or turn != 0.0):
+	if camp and (local.length() > 0.01 or jump or turn != 0.0):
 		break_camp()
 	var wish := global_transform.basis * local * speed + _knock
 	# The water's drag: a river carries him along, the sea pulls him back out past the beach;
@@ -5310,7 +5349,7 @@ func _physics_process(dt: float) -> void:
 		velocity.z = wish.z
 	var in_air := not is_on_floor() and not swimming
 	_keys_move = local.length() > 0.01 or turn != 0.0
-	if Input.is_action_just_pressed("jump") and not stats.stunned():
+	if jump:
 		_jump_key_at = t
 	if not in_air:
 		_jumped = false

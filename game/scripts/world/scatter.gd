@@ -36,6 +36,13 @@ const KINDS := {
 	"pine2": {"path": "res://assets/nature/snowpine.glb", "h": Vector2(8.0, 12.0), "sink": 0.2, "trunk": 0.3, "snow": 0.85},
 	"bush": {"path": "res://assets/nature/bush.glb", "h": Vector2(1.0, 1.8), "sink": 0.3, "trunk": 0.0},
 	"deadbush": {"path": "res://assets/nature/thicket.glb", "h": Vector2(1.0, 1.7), "sink": 0.08, "trunk": 0.0},
+	# What else grows among the Unholy lands' thickets (MIX), and gone brown in the Undead ones: tall
+	# ragged shrubs, leafless thorns, low wine-dark bushes (tools/pipeline/tree.py).
+	"gloomshrub": {"path": "res://assets/nature/gloomshrub.glb", "h": Vector2(2.0, 3.6), "sink": 0.1, "trunk": 0.0},
+	"thornbush": {"path": "res://assets/nature/thornbush.glb", "h": Vector2(1.1, 2.4), "sink": 0.08, "trunk": 0.0},
+	"bloodbush": {"path": "res://assets/nature/bloodbush.glb", "h": Vector2(0.6, 1.3), "sink": 0.06, "trunk": 0.0},
+	"bigthicket": {"path": "res://assets/nature/thicket.glb", "h": Vector2(1.7, 2.5), "sink": 0.12, "trunk": 0.0, "tint": Color(0.82, 0.86, 0.95)},
+	"sickshrub": {"path": "res://assets/nature/gloomshrub.glb", "h": Vector2(1.8, 3.2), "sink": 0.1, "trunk": 0.0, "tint": Color(1.25, 0.85, 0.5)},
 	"boulder": {"path": "res://assets/nature/boulder.glb", "h": Vector2(0.8, 2.6), "sink": 0.25, "trunk": 0.0},
 	# The Undead lands: rotting trees (generated), the thickets gone brown, fungus and bone piles
 	# for bushes.
@@ -53,6 +60,14 @@ const KINDS := {
 	"cadaver": {"path": "res://assets/nature/cadaver.glb", "h": Vector2(0.4, 0.5), "sink": 0.06, "trunk": 0.0, "tint": Color(0.78, 0.72, 0.62)},
 }
 
+## A land's bush is one of several kinds (kind -> shares, adding up to 1), by the spot it grows on (no
+## draw of its own: everything else stays where it was), WIDE times as wide as its height asks.
+const MIX := {
+	"deadbush": {"deadbush": 0.38, "gloomshrub": 0.2, "thornbush": 0.17, "bloodbush": 0.15, "bigthicket": 0.1},
+	"sickbush": {"sickbush": 0.45, "sickshrub": 0.25, "thornbush": 0.3},
+}
+const WIDE := Vector2(0.78, 1.3)
+
 ## How wide each model is at the ground (roots, low branches), as a fraction of its height
 ## (measured from the meshes). On a slope a wide base would hang in the air on the downhill side:
 ## the tree is sunk to the lowest point under it, or, when that is more than MAX_DROP m, a
@@ -66,14 +81,14 @@ const MAX_DROP := 0.45
 const NEAR_FADE := Vector2(2.0, 5.5)
 ## The procedural trees (tools/pipeline/tree.py): their leaves get shaders/leaf, their bark
 ## shaders/bark (both bend in the wind: shaders/wind).
-const CARD_TREES := ["beech", "linden", "birch", "oak", "olive", "cypress", "bush", "pine", "snowpine", "darkpine", "deadtree", "thicket", "lavender", "palm", "broadpalm"]
+const CARD_TREES := ["beech", "linden", "birch", "oak", "olive", "cypress", "bush", "pine", "snowpine", "darkpine", "deadtree", "thicket", "gloomshrub", "thornbush", "bloodbush", "lavender", "palm", "broadpalm"]
 ## How much each gives in the wind (1: a beech; the bend grows with the tree's height, so small
 ## plants more to sway at all).
 ## Generated (not procedural) plants that sway too (shaders/sway): how much they give, how much
 ## their tops flutter (the dry bush; the palm was one, now procedural).
 const SWAY := {"drybush": [2.5, 0.6]}
 const WIND := {"birch": 1.25, "oak": 0.7, "olive": 0.8, "cypress": 0.55, "pine": 0.7, "snowpine": 0.7,
-	"darkpine": 0.7, "deadtree": 0.45, "bush": 2.5, "thicket": 2.0, "lavender": 3.0, "palm": 0.85, "broadpalm": 0.8}
+	"darkpine": 0.7, "deadtree": 0.45, "bush": 2.5, "thicket": 2.0, "gloomshrub": 1.6, "thornbush": 0.7, "bloodbush": 2.4, "lavender": 3.0, "palm": 0.85, "broadpalm": 0.8}
 
 ## Forest trees and how often each species is picked; the gnarled oak is the rare one.
 const TREES := {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1}
@@ -178,6 +193,11 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 				kind = "boulder"
 			if kind == "":
 				continue
+			var wide := 1.0
+			if MIX.has(kind):
+				var at := absi(hash([roundi(px * 10.0), roundi(pz * 10.0), "bush"]))
+				kind = _pick(MIX[kind], (at % 1000) / 1000.0)
+				wide = lerpf(WIDE.x, WIDE.y, ((at / 1000) % 1000) / 1000.0)
 			var key := Vector2i(floori(px / CHUNK), floori(pz / CHUNK))
 			if not placed[kind].has(key):
 				placed[kind][key] = []
@@ -199,7 +219,7 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 				key = Vector2i(floori(px / CHUNK), floori(pz / CHUNK))
 				if not placed[kind].has(key):
 					placed[kind][key] = []
-			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(px, ground - spec.sink - drop, pz))
+			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(wide, 1.0, wide)), Vector3(px, ground - spec.sink - drop, pz))
 			placed[kind][key].append([t, hgt])
 			if spec.trunk > 0.0:
 				_trunks.append([t.origin, hgt, float(spec.trunk)])
@@ -329,12 +349,13 @@ func build() -> void:
 			counts["crow"] += crows[key].size()
 	if birds:
 		add_child(birds)
-	if _eyes and placed.has("deadbush"):
+	if _eyes:
 		var eyes := BushEyes.new()
 		eyes.name = "BushEyes"
-		for key in placed["deadbush"]:
-			for it: Array in placed["deadbush"][key]:
-				eyes.spots.append([(it[0] as Transform3D).origin, it[1]])
+		for kind: String in ["deadbush", "bigthicket", "gloomshrub", "bloodbush"]:      # (not in the bare thorns)
+			for key in placed[kind]:
+				for it: Array in placed[kind][key]:
+					eyes.spots.append([(it[0] as Transform3D).origin, it[1]])
 		add_child(eyes)
 
 

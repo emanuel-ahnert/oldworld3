@@ -313,9 +313,13 @@ dungeons, treasure.
   10 s), Tomb Guardian (elite, 32–55 m from a pyramid; Sun Strike: Holy blow; Sacred Ward).
 - **Sky** colors are part of the zone type (murky grey-green in the Unholy lands, pale gold over
   the deserts); so is the fog density (`fog_density`, default 0.002).
+- **Lakes and rivers fade like the land:** they take the same distance fog. What shows through the water is fogged
+  already, so the shader takes that off first (`DayNight._fog_globals`, `fog_at` in `shaders/water`). The sea takes
+  none: it stays blue to the horizon.
 - **Unholy lands as a haunted forest:** dark pines and dead trees grow denser and over more of
   the zone (`tree_density` 1.5, `forest_min` 0.52, the forest-noise threshold), dark bushes
-  (`deadbush`, the bush model tinted) mix with gravestones, the grass is pulled toward a dull
+  (`deadbush`, the bush model tinted; `Scatter.MIX` puts tall gloomshrubs, bare thornbushes, low red-leaved
+  bloodbushes and big thickets in many of their places, each with its own width) mix with gravestones, the grass is pulled toward a dull
   olive (`grass_tint`, alpha = amount, in the terrain shader), the light is pale green
   and a thick green mist (0.016; at night a dark green one, `night_fog`, `night_sky`) hides everything past ~100 m (vegetation is culled at 105 m,
   `view_range`, which keeps the frame rate near the other zones'). **Eyes in the bushes**
@@ -337,7 +341,7 @@ dungeons, treasure.
   (`shroomtree`, `shroomtall`, matte; the tall one recoloured from a red toadstool by
   `tools/pipeline/recolor.py`). Crows sit in 15% of the trees, one to three on the
   birds' perches (`Perches`; zone key `crows`, decoration only, no collision,
-  drawn within 60 m). Among the bushes: pale fungus, bone piles, brown thickets and
+  drawn within 60 m). Among the bushes: pale fungus, bone piles, brown thickets, tall brown shrubs (`sickshrub`) and
   half-eaten bodies (`cadaver`). A pale yellow-green haze. Six graveyards, the
   Mausoleum, one farm (rotten pumpkins). Plague houses, a rotten chapel, a plague doctor's
   house, a gothic house, an apothecary, a thatched cottage and a grey-green timbered house

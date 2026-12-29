@@ -121,7 +121,7 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
 | Slow | Movement −50% (new in real time, e.g. Hamstring, Frost) |
 | Root | Can't move, can act (new) |
 | Dazed | The hero hit from behind by an enemy (direct hits): 30% chance of half speed for 4 s; 10% less of that chance for each level the enemy is below the hero (none 10 levels below) |
-| Interrupt | Stone Shock: breaks off the spell being cast and locks its school (element) for 4 s, no effect on one not casting; other schools go on (`Enemy.interrupt`). There is no full silence |
+| Interrupt | Stone Shock (4 s) and Counterspell (8 s): break off the spell being cast and lock its school (element) for that long, no effect on one not casting; other schools go on (`Enemy.interrupt`). There is no full silence |
 | Smoke | Bandit Smoke Screen: a cloud on the ground; attacks from inside it miss 50%. Step out of it |
 | Shield | Absorbs damage up to a value, then breaks |
 

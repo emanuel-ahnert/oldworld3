@@ -5,6 +5,7 @@ extends RefCounted
 ## speed: m/s while chasing. model: "creature:<glb>" (uses <name>_rig.glb with its clips when built, else the static mesh moved procedurally) or
 ## "humanoid:<outfit>" (base body with a baked outfit and the shared animations).
 
+const PIRATE_HATS := "res://assets/characters/pirate/"
 const KINDS := {
 	"wolf": {
 		"name": "Wolf", "types": ["Physical"], "resistance": 8, "tier": "trash", "hp": 200, "attack": 8, "defense": 10,
@@ -191,6 +192,42 @@ const WEST_EAST := {
 		"behavior": "normal", "speed": 6.5, "swing": 1.9, "reach": 1.3, "radius": 0.4,
 		"model": "humanoid:corsair", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["pistol_shot"],
 		"weapon": "club", "crit": 0.1,
+	},
+	# The crew of a ship run aground on a beach (PirateShip): sashes, cocked hats and cutlasses, no two
+	# dressed alike; their captain in a long coat and a three-cornered hat, a pistol in his belt.
+	"pirate": {
+		"name": "Pirate", "types": ["Physical", "Water"], "resistance": 7, "tier": "trash", "hp": 230, "attack": 10, "defense": 9,
+		"behavior": "aggressive", "speed": 6.5, "swing": 1.9, "reach": 1.4, "radius": 0.4,
+		"model": "humanoid:pirate", "scale": 1.0, "group": Vector2i(2, 3), "abilities": [], "weapon": "cutlass", "crit": 0.1,
+		"mh_look": [
+			{"mh": "male", "head_model": [PIRATE_HATS + "bicorne_black.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+				"dress": {"shirt": Color(0.72, 0.66, 0.55), "trousers": Color(0.2, 0.17, 0.14), "gear/sash": Color(0.5, 0.06, 0.05),
+				"shoes": Color(0.1, 0.07, 0.05), "hair_long": Color(0.1, 0.07, 0.05), "beard_full": Color(0.1, 0.07, 0.05)}},
+			{"mh": "male", "head_model": [PIRATE_HATS + "tricorne_brown.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+				"dress": {"shirt": Color(0.72, 0.66, 0.55), "gear/leather_chest": Color(0.2, 0.12, 0.07), "trousers": Color(0.36, 0.1, 0.08),
+				"gear/sash": Color(0.12, 0.11, 0.11), "gear/leather_feet": Color(0.13, 0.09, 0.06), "hair_long": Color(0.12, 0.08, 0.05), "beard_short": Color(0.12, 0.08, 0.05)}},
+			{"mh": "male", "head_model": [PIRATE_HATS + "tricorne_black.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+				"dress": {"shirt": Color(0.36, 0.07, 0.06), "trousers": Color(0.4, 0.35, 0.27), "gear/sash": Color(0.62, 0.48, 0.18),
+				"shoes": Color(0.1, 0.07, 0.05), "hair_neat": Color(0.42, 0.2, 0.08), "beard_chin": Color(0.42, 0.2, 0.08)}},
+			{"mh": "male", "head_model": [PIRATE_HATS + "tricorne_brown.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+				"dress": {"shirt": Color(0.14, 0.2, 0.3), "trousers": Color(0.26, 0.22, 0.17), "gear/sash": Color(0.55, 0.5, 0.42),
+				"gear/leather_feet": Color(0.11, 0.08, 0.06), "hair_long": Color(0.3, 0.17, 0.07), "beard_full": Color(0.3, 0.17, 0.07)}},
+			{"mh": "male", "head_model": [PIRATE_HATS + "bicorne_red.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+				"dress": {"shirt": Color(0.6, 0.56, 0.48), "gear/leather_chest": Color(0.1, 0.075, 0.06), "trousers": Color(0.13, 0.15, 0.2),
+				"gear/sash": Color(0.45, 0.07, 0.06), "shoes": Color(0.1, 0.07, 0.05), "hair_long": Color(0.2, 0.18, 0.16), "beard_short": Color(0.2, 0.18, 0.16)}},
+			{"mh": "male", "head_model": [PIRATE_HATS + "bicorne_black.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+				"dress": {"shirt": Color(0.1, 0.09, 0.09), "trousers": Color(0.44, 0.38, 0.3), "gear/sash": Color(0.5, 0.06, 0.05),
+				"gear/leather_feet": Color(0.12, 0.08, 0.05), "gear/leather_hands": Color(0.12, 0.08, 0.05), "hair_neat": Color(0.08, 0.06, 0.05), "beard_chin": Color(0.08, 0.06, 0.05)}},
+		],
+	},
+	"pirate_captain": {
+		"name": "Pirate Captain", "types": ["Physical", "Water"], "resistance": 9, "tier": "elite", "hp": 340, "attack": 14, "defense": 10,
+		"behavior": "aggressive", "speed": 6.5, "swing": 1.9, "reach": 1.4, "radius": 0.4,
+		"model": "humanoid:pirate", "scale": 1.04, "group": Vector2i(1, 1), "abilities": ["pistol_shot", "cleave"], "weapon": "cutlass", "crit": 0.15,
+		"head_model": ["res://assets/characters/pirate/tricorne.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+		"mh_look": {"mh": "male", "dress": {"gear/leather_coat": [Color(0.3, 0.035, 0.04), 2, Color(0.62, 0.45, 0.16)], "gear/sash": Color(0.1, 0.09, 0.09),
+			"trousers": Color(0.09, 0.08, 0.08), "gear/leather_feet": Color(0.08, 0.06, 0.05), "gear/leather_hands": Color(0.08, 0.06, 0.05),
+			"beard_full": Color(0.045, 0.035, 0.03), "hair_long": Color(0.045, 0.035, 0.03)}},
 	},
 	"hoplite": {
 		"name": "Hoplite", "types": ["Physical", "Holy"], "resistance": 9, "tier": "elite", "hp": 380, "attack": 13, "defense": 15,

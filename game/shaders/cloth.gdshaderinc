@@ -4,7 +4,7 @@
 // how open the spot is (ambient occlusion against the body), COLOR.a = the
 // angle round the torso (0.5 the front middle). Hair brings its own (kind 2 below).
 // kind 0 cloth, 1 leather, 2 hair, 3 mail, 4 plate, 5 scale, 6 feathers, 7 beadwork, 8 buckskin
-// (and its fringe), 9 a breastplate of bone pipes.
+// (and its fringe), 9 a breastplate of bone pipes, 10 the Embroidered Robe (tools/pipeline/mh_robe.py).
 // (Hull pieces, boots, gauntlets and plate, have no UVs: their pattern stays plain.)
 // Bumps without tangents (some shells have none): the normal is tilted by the height's screen
 // derivatives (Mikkelsen's bump mapping).
@@ -27,6 +27,7 @@ uniform vec4 tint2 : source_color = vec4(0.7, 0.55, 0.25, 1.0);
 uniform sampler2D mail_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D bead_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grit_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D thread_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D strand_tex : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 
 float hash(vec2 p) {
@@ -367,7 +368,14 @@ void fragment() {
 		float w0 = (COLOR.a - 0.5) * 0.95;          // m round the torso from the front middle
 		float h0 = COLOR.b * 2.0;                    // m up
 		vec3 c2 = tint2.rgb * (c / max(tint.rgb, vec3(0.02)));
-		if (pattern == 1) {
+		// (The Embroidered Robe: which of its parts, and the place across it.)
+		float across = 1.0 - UV.y;
+		int zone = kind == 10 ? int(floor(across / 2.0)) : 0;
+		across -= 2.0 * float(zone);
+		if (zone > 0) {
+			// Its dark cloth, borders and panels (no pattern on them), the gold thread on these.
+			c *= 0.30;
+		} else if (pattern == 1) {
 			// Stripes 1.5 cm wide every 4.5 cm, up and down.
 			vec2 st = vec2(w0 / 0.045, h0);
 			float s = smoothstep(0.31, 0.34, abs(fract(st.x) - 0.5));
@@ -410,9 +418,22 @@ void fragment() {
 			float trim = smoothstep(0.02, 0.05, edge) * (1.0 - smoothstep(0.17, 0.21, edge));
 			c = mix(c, c * 1.45 + vec3(0.05, 0.04, 0.0), trim * 0.85);
 		}
-		ROUGHNESS = 0.95;
-		SPECULAR = 0.2;
-		NORMAL = bump(n, VERTEX, wrinkle, 0.06);
+		float thread = 0.0;
+		float gem = 0.0;
+		if (zone == 2 || zone == 3) {
+			vec3 e = texture(thread_tex, vec2(UV.x, across)).rgb;
+			thread = zone == 2 ? e.r : e.g;
+			c = mix(c, tint2.rgb * (0.80 + 0.45 * e.b), thread);
+		} else if (zone == 4) {
+			// The brooch: a stone in the cloth's colour, set in the thread's.
+			gem = 1.0 - smoothstep(0.52, 0.58, across);
+			thread = 1.0 - gem;
+			c = mix(tint2.rgb, tint.rgb * 1.5 + vec3(0.03), gem);
+		}
+		ROUGHNESS = mix(mix(0.95, 0.5, thread), 0.12, gem);
+		SPECULAR = mix(0.2, 0.5, max(thread, gem));
+		METALLIC = 0.25 * thread;
+		NORMAL = bump(n, VERTEX, wrinkle * float(zone < 4) + thread * 0.35, 0.06);
 	}
 	c *= mix(0.55, 1.0, open);             // shut-in spots (armpits, inner arms) darker
 	if (!FRONT_FACING) {

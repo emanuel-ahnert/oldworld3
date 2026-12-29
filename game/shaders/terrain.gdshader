@@ -79,6 +79,12 @@ varying vec4 large;
 varying vec2 wet_at;
 
 void vertex() {
+	if (IN_SHADOW_PASS) {
+		// Its shadow cast from a little deeper down: on slopes the sun only grazes, the shadow map's
+		// texels shaded the ground itself in rows of dashes. (A normal bias on the sun cures it too,
+		// but pushes everyone's shadow off their feet.)
+		VERTEX -= NORMAL * 0.15;
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	dirt_w = COLOR.r;

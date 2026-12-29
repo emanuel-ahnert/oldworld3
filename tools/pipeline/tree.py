@@ -3,8 +3,8 @@ branches, bark and leaf textures drawn here. Replaces generated tree models whos
 in the air (a generated tree is a cloud of leaf flakes without the twigs holding them).
 
 blender -b --python tools/pipeline/tree.py -- <species> <out.glb> [seed]
-species: beech, linden, birch, oak, olive, lavender, cypress, bush, pine, snowpine, darkpine, deadtree, thicket, palm,
-broadpalm
+species: beech, linden, birch, oak, olive, lavender, cypress, bush, pine, snowpine, darkpine, deadtree, thicket,
+gloomshrub, thornbush, bloodbush, palm, broadpalm
 (SPECIES below)
 
 - The skeleton: the trunk grows up (a leader into the crown for most species), limbs leave it
@@ -159,6 +159,31 @@ SPECIES = {
                     card=0.45, cards=16, limb_cards=12, limb_t0=0.05, leader_cards=10,
                     leaf="heart", leaf_rgb=(0.19, 0.27, 0.12), leaf_var=0.16,
                     bark="smooth", bark_rgb=(0.22, 0.2, 0.18)),
+    # Others among the thickets (scatter.gd MIX): a tall shrub of many bare-footed stems, its dull
+    # leaves in patches.
+    "gloomshrub": dict(height=3.0, bare=0.06, leader=0.0, trunk_r=0.06, flare=1.3, wiggle=0.2,
+                       leaders=8, leader_angle=(12, 38), leader_len=(0.6, 0.85), limb_from=0.3, limbs=22, limb_angle=42,
+                       limb_spread=16, crown_r=1.45, profile=(0.55, 0.6),
+                       up=0.08, droop=0.06, branches=5, branch_angle=48, branch_len=0.55,
+                       card=0.55, cards=8, limb_cards=5, leafy=0.72,
+                       leaf="oval", leaf_rgb=(0.15, 0.2, 0.11), leaf_var=0.18,
+                       bark="gnarled", bark_rgb=(0.2, 0.17, 0.15)),
+    # A tangle of thorny, all but leafless canes, arching over to the ground.
+    "thornbush": dict(height=1.9, bare=0.03, leader=0.0, trunk_r=0.05, flare=1.2, wiggle=0.34,
+                      leaders=10, leader_angle=(18, 66), leader_len=(0.55, 0.85), limbs=20, limb_angle=52,
+                      limb_spread=22, crown_r=1.6, profile=(0.35, 0.5),
+                      up=0.0, droop=0.16, branches=5, branch_angle=55, branch_len=0.55, twiglets=3,
+                      card=0.17, cards=1, limb_cards=0, leafy=0.3,
+                      leaf="lance", leaf_rgb=(0.2, 0.1, 0.07), leaf_var=0.2,
+                      bark="gnarled", bark_rgb=(0.19, 0.15, 0.14)),
+    # A low, spreading bush with leaves the colour of old wine.
+    "bloodbush": dict(height=1.1, bare=0.02, leader=0.0, trunk_r=0.04, flare=1.2, wiggle=0.24,
+                      leaders=10, leader_angle=(40, 74), leader_len=(0.5, 0.75), limbs=18, limb_angle=58,
+                      limb_spread=18, crown_r=1.2, profile=(0.3, 0.45),
+                      up=0.06, droop=0.06, branches=5, branch_angle=50, branch_len=0.6,
+                      card=0.38, cards=10, limb_cards=8, limb_t0=0.1, leader_cards=8, leafy=0.9,
+                      leaf="birch", leaf_rgb=(0.23, 0.085, 0.095), leaf_var=0.2, leaf_under=(0.2, 0.16, 0.11),
+                      bark="smooth", bark_rgb=(0.2, 0.15, 0.14)),
 }
 S = SPECIES[SPECIES_NAME]
 rng = random.Random(SEED)

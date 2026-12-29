@@ -264,8 +264,17 @@ func _weather_apply() -> void:
 		env.fog_depth_end = float(_base.end) * (1.0 - 0.45 * rain)
 	env.fog_light_color = (_base.fog_color as Color).lerp(STORM_FOG * lerpf(0.35, 1.0, clampf(float(_base.sun) / 1.5, 0.0, 1.0)), st * 0.9)
 	env.fog_light_color = env.fog_light_color.lerp(Color(0.85, 0.88, 1.0), flash * 0.5)
+	_fog_globals()
 	sun.light_energy = float(_base.sun) * (1.0 - 0.6 * st) * (1.0 - 0.85 * rain)
 	env.ambient_light_energy = float(_base.ambient) * (1.0 + 0.25 * st) * (1.0 - 0.1 * rain) * (1.0 + 3.0 * flash)
+
+
+## The fog as it is now, for shaders/water (what shows through the water is fogged already).
+func _fog_globals() -> void:
+	var c := env.fog_light_color.srgb_to_linear() * env.fog_light_energy
+	RenderingServer.global_shader_parameter_set("fog_tint", Vector3(c.r, c.g, c.b))
+	RenderingServer.global_shader_parameter_set("fog_now", Vector4(0, 0, 0, env.fog_density) if env.fog_mode == Environment.FOG_MODE_EXPONENTIAL
+		else Vector4(env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, env.fog_density))
 
 
 ## The cloud dome round the camera (shaders/clouds), a little inside the moon's distance so

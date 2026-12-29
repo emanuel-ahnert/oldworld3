@@ -777,6 +777,106 @@ class Engulf extends Node3D:
 				g.material_overlay = null
 
 
+## Counterspell: a blue magic circle closes on the target's chest, facing the camera, and bursts like
+## glass with the spell in it (shaders/counterspell.gdshader): splinters, sparks, a flash.
+class Counterspell extends Node3D:
+	const BLUE := Color(0.08, 0.36, 1.0)
+	const CLOSE := 0.13            ## s until the circle has closed
+	const BURST := 0.2             ## when it breaks
+	const TIME := 0.95
+	var target: Enemy
+	var _circle := MeshInstance3D.new()
+	var _mat := ShaderMaterial.new()
+	var _light := OmniLight3D.new()
+	var _flash: MeshInstance3D
+	var _sparks: GPUParticles3D
+	var _size := 1.0
+	var _t := 0.0
+
+	static func on(e: Enemy) -> void:
+		var fx := Counterspell.new()
+		fx.target = e
+		World.root.add_child(fx)
+		fx.global_position = e.aim_point()
+
+	func _ready() -> void:
+		_size = 1.05 * clampf((target.aim_point().y - target.global_position.y) / 1.3, 0.7, 2.6)
+		_mat.shader = load("res://shaders/counterspell.gdshader")
+		_mat.set_shader_parameter("tint", BLUE)
+		_mat.set_shader_parameter("strength", 0.0)
+		_circle.mesh = _splinters()
+		_circle.material_override = _mat
+		_circle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_circle.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
+		add_child(_circle)
+		_flash = SpellFx.orb(Color(0.1, 0.4, 1.0), 1.5 * _size, 1.0)
+		_flash.hide()
+		add_child(_flash)
+		_sparks = SpellFx.particles(34, 0.7, 0.09, Color(0.35, 0.7, 1.0, 1.0), BLUE, false, 180.0, Vector2(1.5, 4.0) * _size, Vector3(0, -4.0, 0), 0.25 * _size)
+		_sparks.one_shot = true
+		_sparks.explosiveness = 0.95
+		_sparks.emitting = false
+		add_child(_sparks)
+		_light.light_color = BLUE
+		_light.omni_range = 4.0 * _size
+		_light.light_energy = 0.0
+		add_child(_light)
+		_process(0.0)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		if is_instance_valid(target) and target.is_inside_tree():
+			global_position = target.aim_point()
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			# Before the body, not in it; turned to the camera.
+			var to := cam.global_position - global_position
+			if to.length() > 1.0:
+				_circle.global_position = global_position + to.normalized() * minf(0.55 * _size, to.length() * 0.4)
+				_circle.global_basis = cam.global_basis
+		var shut := clampf(_t / CLOSE, 0.0, 1.0)
+		var b := clampf((_t - BURST) / (TIME - BURST), 0.0, 1.0)
+		_circle.scale = Vector3.ONE * _size * lerpf(1.9, 1.0, 1.0 - pow(1.0 - shut, 2.0))
+		_circle.rotate_object_local(Vector3.BACK, (1.0 - shut) * 1.6)
+		_mat.set_shader_parameter("strength", shut * pow(1.0 - b, 1.3))
+		_mat.set_shader_parameter("burst", 1.0 - pow(1.0 - b, 2.2))
+		if _t >= BURST and not _flash.visible:
+			_flash.show()
+			_sparks.emitting = true
+		if _flash.visible:
+			_flash.scale = Vector3.ONE * maxf(0.01, 1.0 - b * 3.5)
+		_light.light_energy = shut * 1.2 if _t < BURST else 4.0 * pow(1.0 - b, 3.0)
+		if _t > TIME + 0.2:
+			queue_free()
+
+	## The circle (radius 1) cut into splinters: 13 slices, each in two or three pieces.
+	static func _splinters() -> ArrayMesh:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 13
+		var cuts: Array[float] = []
+		for i in n:
+			cuts.append((i + randf_range(-0.3, 0.3)) * TAU / n)
+		for i in n:
+			var a0 := cuts[i]
+			var a1 := cuts[(i + 1) % n] + (TAU if i == n - 1 else 0.0)
+			var rings: Array = [0.0, randf_range(0.35, 0.6), 1.02] if i % 2 == 0 else [0.0, randf_range(0.25, 0.4), randf_range(0.6, 0.75), 1.02]
+			for k in rings.size() - 1:
+				var mid: Vector2 = Vector2.from_angle((a0 + a1) * 0.5) * (rings[k] + rings[k + 1]) * 0.5
+				var c := Color(randf(), randf(), randf())
+				var steps := 3
+				for s in steps:
+					var b0 := lerpf(a0, a1, float(s) / steps)
+					var b1 := lerpf(a0, a1, float(s + 1) / steps)
+					var q := [Vector2.from_angle(b0) * rings[k], Vector2.from_angle(b0) * rings[k + 1], Vector2.from_angle(b1) * rings[k + 1], Vector2.from_angle(b1) * rings[k]]
+					for v: Vector2 in [q[0], q[1], q[2], q[0], q[2], q[3]]:
+						st.set_color(c)
+						st.set_uv(v)
+						st.set_uv2(mid)
+						st.add_vertex(Vector3(v.x, v.y, 0))
+		return st.commit()
+
+
 ## Moonbeam: a column of pale light falling onto `pos`, a flash where it lands.
 static func beam(pos: Vector3, element := "Holy", tint := Color(0.75, 0.85, 1.0)) -> void:
 	var c := tint if element == "Holy" else color(element)

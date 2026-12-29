@@ -6,6 +6,10 @@ extends SkeletonModifier3D
 ## IK by the law of cosines: the elbow in the plane through shoulder, target and a pole low at
 ## the left of the chest (so it points down and out), the upper and lower arm turned onto it.
 
+## How far the arm goes there, 0..1 (its own: with the modifier's `influence` it went all the way
+## at any value over 0).
+var amount := 1.0
+
 const ROUNDS := 3                  ## arm, then hand, again: each moves the other a little
 
 var grip: Node3D
@@ -45,6 +49,8 @@ func _process_modification() -> void:
 	var to_sk := sk.global_transform.affine_inverse()
 	var target := to_sk * grip.global_position
 	var haft := (to_sk.basis * (grip.get_parent() as Node3D).global_basis * tip).normalized()
+	var bones := [_upper, _lower, _hand]
+	var before := bones.map(func(b: int) -> Quaternion: return sk.get_bone_pose_rotation(b))
 	for i in ROUNDS:
 		# The hand as the arm leaves it, turned the shortest way round until its fist lies along the haft.
 		var hand := sk.get_bone_global_pose(_hand)
@@ -53,6 +59,9 @@ func _process_modification() -> void:
 		_reach(sk, target - hb * (fist.origin * hand.basis.get_scale()))
 		hand = sk.get_bone_global_pose(_hand)
 		sk.set_bone_global_pose(_hand, Transform3D(hb.scaled_local(hand.basis.get_scale()), hand.origin))
+	if amount < 1.0:
+		for i in 3:
+			sk.set_bone_pose_rotation(bones[i], (before[i] as Quaternion).slerp(sk.get_bone_pose_rotation(bones[i]), amount))
 
 
 ## The arm bent so that the wrist is at `wt`.
