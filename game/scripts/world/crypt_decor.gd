@@ -335,6 +335,26 @@ func _collide_box(at: Vector2, yaw: float, size: Vector3) -> void:
 	_body.add_child(cs)
 
 
+## Low steps on every side of a dais as one slope through the middle of their treads, walked up
+## and down smoothly by the hero and the monsters (a box stopped both, however low the steps):
+## `foot` and `top` are its edges (x from, x to, z from, z to) at the floor and `h` m up. No
+## obstacle to the monsters' ways (Dungeon._nav_build).
+func _collide_steps(xf: Transform3D, foot: Vector4, top: Vector4, h: float) -> void:
+	var pts := PackedVector3Array()
+	for e: Array in [[foot, 0.0], [top, h]]:
+		var r: Vector4 = e[0]
+		for x: float in [r.x, r.y]:
+			for z: float in [r.z, r.w]:
+				pts.append(Vector3(x, e[1], z))
+	var sh := ConvexPolygonShape3D.new()
+	sh.points = pts
+	var cs := CollisionShape3D.new()
+	cs.shape = sh
+	cs.transform = xf
+	cs.set_meta("walked_on", true)
+	_body.add_child(cs)
+
+
 func _skull_at(xf: Transform3D, p: Vector3, s: float) -> void:
 	var b := Basis(Vector3.UP, _rng.randf_range(-0.35, 0.35)).scaled(Vector3.ONE * s)
 	_skulls.append(xf * Transform3D(b, p))

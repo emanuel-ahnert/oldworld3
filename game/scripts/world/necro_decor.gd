@@ -469,7 +469,8 @@ func _dais_and_throne(c: Vector2, face: Vector2) -> void:
 		var s: Array = steps[i]
 		box(_stone, xf, Vector3(0, 0.07 + 0.14 * i, -0.3 * i), Vector3(s[0], 0.14, s[1]))
 		box(_props, xf, Vector3(0, 0.14 * (i + 1) + 0.002, -0.3 * i + float(s[1]) * 0.5 - 0.05), Vector3(float(s[0]) - 0.02, 0.006, 0.08), GOLD)
-	_collide_box(c, _yaw(face), Vector3(7.4, 0.42, 5.2))
+	_collide_steps(xf, Vector4(-4.1, 4.1, -2.7, 3.0), Vector4(-1.7, 1.7, -2.1, 0.6), 0.42)
+	_collide_box(c - face * 1.05, _yaw(face), Vector3(3.1, 6.5, 2.3))       # (the throne on it)
 	var t := xf * Transform3D(Basis(), Vector3(0, 0.42, -0.9))
 	var k := 1.45                                      # (sized for a giant: Enemy scale 1.35)
 	box(_stone, t, Vector3(0, 0.5 * k, 0.1), Vector3(1.7, 1.0, 1.4) * k)                  # the seat

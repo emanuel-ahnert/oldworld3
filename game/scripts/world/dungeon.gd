@@ -1279,7 +1279,7 @@ func _nav_build() -> void:
 	var props := 0
 	for cs: CollisionShape3D in find_children("*", "CollisionShape3D", true, false):
 		var body := cs.get_parent() as CollisionObject3D
-		if body == null or not (body.collision_layer & 1) or cs.shape == null or cs.shape is ConcavePolygonShape3D:
+		if body == null or not (body.collision_layer & 1) or cs.shape == null or cs.shape is ConcavePolygonShape3D or cs.has_meta("walked_on"):
 			continue
 		var box := _shape_box(cs.shape)
 		if box.size == Vector3.ZERO:

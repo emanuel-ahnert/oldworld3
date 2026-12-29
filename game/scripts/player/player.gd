@@ -5323,6 +5323,8 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity.y -= GRAVITY * dt * (0.5 if slow_falling() else 1.0)
 	var fall_speed := -velocity.y
+	if is_on_floor() and velocity.y <= 0.0 and not swimming:
+		_step_up(dt)
 	var before := global_position
 	move_and_slide()
 	if World.dungeon:
@@ -5577,7 +5579,7 @@ func _process(dt: float) -> void:
 		# Looked round with the left button: moving on, the camera swings back behind him (WoW's).
 		if cam_follow and _keys_move and not _lmb and not _rmb:
 			cam_yaw = lerp_angle(wrapf(cam_yaw, -PI, PI), 0.0, 1.0 - exp(-CAM_FOLLOW * dt))
-		_pivot.global_position = global_position + Vector3(0, 1.6, 0)
+		_pivot.global_position = global_position + Vector3(0, 1.6 - _step_ease, 0)
 		_pivot.rotation.y = rotation.y + cam_yaw
 	_pitch.rotation.x = cam_pitch
 	_arm.spring_length = lerpf(_arm.spring_length, zoom, 0.25)
@@ -6737,6 +6739,42 @@ func levitate() -> bool:
 	return has_passive("Levitate") and not stats.in_combat()
 
 
+## Low things (a step, a kerb, a flat stone), up to STEP_UP m high, he walks onto without a jump:
+## something in his way with a flat top that low, and room for him on it, he is set on its edge
+## (far enough on it that the edge bears him: his body is round below). His model and the camera
+## follow in a moment (_step_ease) instead of jerking up. A steep slope is no step: what lies
+## behind its face isn't flat, or higher.
+const STEP_UP := 0.3
+var _step_ease := 0.0                ## m the picture of him still is below where he stands
+
+
+func _step_up(dt: float) -> void:
+	var way := Vector3(velocity.x, 0.0, velocity.z)
+	if way.length() < 0.5:
+		return
+	var dir := way.normalized()
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform, way * dt + dir * 0.02, hit) or hit.get_normal().angle_to(Vector3.UP) <= floor_max_angle:
+		return
+	var feet := global_position.y
+	var edge := hit.get_position()
+	if edge.y - feet > STEP_UP + 0.02:
+		return
+	# The top just behind the edge.
+	var over := Vector3(edge.x, feet + STEP_UP + 0.05, edge.z) + dir * 0.08
+	var q := PhysicsRayQueryParameters3D.create(over, Vector3(over.x, feet + 0.02, over.z), collision_mask, [get_rid()])
+	var top := get_world_3d().direct_space_state.intersect_ray(q)
+	if top.is_empty() or (top.normal as Vector3).y < 0.9:
+		return
+	var rise: float = (top.position as Vector3).y - feet + 0.02
+	var off := Vector2(edge.x - global_position.x, edge.z - global_position.z).length()
+	var on := dir * maxf(off - 0.18, 0.04)
+	if test_move(global_transform, Vector3(0, rise, 0)) or test_move(global_transform.translated(Vector3(0, rise, 0)), on):
+		return
+	global_position += Vector3(0, rise, 0) + on
+	_step_ease = minf(_step_ease + rise, STEP_UP * 1.5)
+
+
 ## Wedged in: in a crease where a steep slope meets another surface (the foot of a
 ## mountain against a boulder or a second slope, a dungeon's corner where the floor curves up
 ## into the wall) the capsule could sink into the collision, the feet under the ground, and
@@ -7012,7 +7050,7 @@ func _fly_process(dt: float) -> void:
 	# On his wings he climbs steeper slopes (FLY_SLOPE degrees, on foot FLOOR_SLOPE).
 	floor_max_angle = deg_to_rad(FLY_SLOPE if _fly_want else FLOOR_SLOPE)
 	if model:
-		model.set_fly(_fly_want, has_passive("Levitate"))     # the flying pose (levitating: upright, calm)
+		model.set_fly(_fly_want, has_passive("Levitate"), cls == "paladin")     # the flying pose (levitating: upright, calm)
 	# A spring, a little under-damped (lift-off overshoots a bit, landing bumps once), stepped in
 	# small fixed slices: in one step per frame, a slow frame swung it ever wider (he leapt up and
 	# down and went on doing so).
@@ -7039,7 +7077,8 @@ func _ground_tilt(dt: float) -> void:
 	model.rotation.x = lerpf(model.rotation.x, want.x, k) + sway.x
 	model.rotation.z = lerpf(model.rotation.z, want.y, k) + sway.y
 	_drop = lerpf(_drop, drop, k)                     # (sitting down, lying dead: eased)
-	model.position.y = _drop + _fly_h + _fly_bob()    # (the lift-off and the landing as they are, on top)
+	_step_ease *= exp(-14.0 * dt)
+	model.position.y = _drop + _fly_h + _fly_bob() - _step_ease    # (the lift-off and the landing as they are, on top)
 
 
 ## Whirlwind: the spinning body sways left and right (and a little to and fro, a figure of

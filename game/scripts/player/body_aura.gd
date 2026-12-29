@@ -9,10 +9,10 @@ extends MeshInstance3D
 const LOOK := {
 	# Retribution: a wobbling ghostly fire, yellow at him and orange at its tongues.
 	"retribution_aura": {"inner": Color(1.0, 0.78, 0.25), "outer": Color(1.0, 0.36, 0.05), "width": 0.27, "fire": 1.0,
-		"speed": 1.0, "wobble": 0.045, "body": 0.35, "feet": 0.0, "show": 0.46},
+		"speed": 1.0, "wobble": 0.045, "body": 0.35, "feet": 0.0, "show": 0.15},
 	# Devotion: calm silver light, hardly torn.
 	"devotion": {"inner": Color(0.96, 0.98, 1.0), "outer": Color(0.62, 0.72, 0.9), "width": 0.27, "fire": 0.3,
-		"speed": 0.45, "wobble": 0.025, "body": 0.45, "feet": 0.0, "show": 0.24},
+		"speed": 0.45, "wobble": 0.025, "body": 0.45, "feet": 0.0, "show": 0.09},
 	# Vigor: blue-green, gathered round his feet, streaming.
 	"vigor_aura": {"inner": Color(0.45, 1.0, 0.85), "outer": Color(0.05, 0.6, 0.75), "width": 0.32, "fire": 0.7,
 		"speed": 0.9, "wobble": 0.05, "body": 0.35, "feet": 1.0, "show": 0.65}}

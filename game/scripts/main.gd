@@ -101,6 +101,7 @@ extends Node3D
 ##   --weather-demo    test: the zone's weather round quickly, over and over (calm 25 s, rising
 ##                     8 s, 25 s at its height, clearing 8 s; soaking 12 s, drying 20 s)
 ##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
+##   --step-test CM,.. test (with --autowalk): low boxes that high in his way, 5 m apart, and how high he gets ("STEP")
 ##   --nav-png PATH    test (with --dungeon): the monsters' route grid as a picture (white open, grey
 ##                     rock clear of a body's width but a prop in the way, black rock; red the
 ##                     --nav-mark X,Z spot, local), 4 px a cell
@@ -4341,6 +4342,33 @@ func _process(_dt: float) -> void:
 	if args.has("wrath-look") and player and _frame == 80:
 		player.loadout[1] = "holy_wrath"
 		player.use_ability(2)
+	if args.has("step-test") and player:
+		# Test: low boxes in his way (with --autowalk, he walks +z), each on the ground, its top CM over
+		# it; and how high he got ("STEP").
+		if _frame == 40:
+			var k := 0
+			for cm in String(args["step-test"]).split(","):
+				k += 1
+				var at := player.global_position - player.global_basis.z * 5.0 * k
+				var h := float(cm) / 100.0
+				var sb := StaticBody3D.new()
+				var cs := CollisionShape3D.new()
+				var bx := BoxShape3D.new()
+				bx.size = Vector3(8.0, 0.6, 2.0)
+				cs.shape = bx
+				sb.add_child(cs)
+				var mi := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = bx.size
+				mi.mesh = bm
+				sb.add_child(mi)
+				add_child(sb)
+				sb.global_position = Vector3(at.x, World.height_at(at.x, at.z) + h - 0.3, at.z)
+				sb.global_rotation.y = player.global_rotation.y
+				print("STEP box %s cm at %.1f %.1f" % [cm, at.x, at.z])
+		if _frame > 40 and _frame % 4 == 0:
+			print("STEP f%d at %.1f %.1f, %.2f m over the ground, floor %s, picture %.2f lower" % [_frame, player.global_position.x, player.global_position.z,
+				player.global_position.y - World.height_at(player.global_position.x, player.global_position.z), player.is_on_floor(), player._step_ease])
 	if args.has("wrath-end") and player and _frame == int(args["wrath-end"]):
 		player.stats.buffs.erase("holy_wrath")
 	if args.has("presence-test") and player and _frame in [60, 90, 130, 170, 210, 250, 290, 330, 370]:

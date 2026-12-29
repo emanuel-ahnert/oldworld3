@@ -82,6 +82,8 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 - Running speed 7 m/s, backward 4.5 m/s, turning 180°/s with the keys.
 - Jump: about 1.5 m high, 0.8 s in the air; the way and speed of the take-off are kept in the air
   (he can turn, and from standing drift 2.5 m/s). A jump pressed up to 0.12 s before landing counts.
+- Low things (steps, kerbs, flat stones up to 30 cm: `Player.STEP_UP`) he walks onto without a jump. Broad steps like
+  the Necropolis throne's are one slope to walk on, for monsters too (`CryptDecor._collide_steps`).
 - After looking round with the left button the camera swings back behind the hero once he moves.
 - Blows land 0.33–0.36 s after the key (`CharAnimator.SHOT_RATE`).
 

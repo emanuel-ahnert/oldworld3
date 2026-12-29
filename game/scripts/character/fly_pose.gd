@@ -3,12 +3,13 @@ extends SkeletonModifier3D
 ## Flying (the warlock's Demonic Mastery, sprinting; Humanoid.set_fly): after the animation the
 ## whole body tips forward at the hips, the legs trailing back behind it, and the upper body
 ## leans forward over spine and chest on top (the head back up to look ahead); the legs hang
-## loosely, splayed a little to the sides, the knees well bent so the shins angle back; the
+## loosely (`apart`: side by side), the knees well bent so the shins angle back; the
 ## forearms bent a little forward. Eased with `influence`.
 
 const TILT := 16.0                  ## degrees the whole body tips forward at the hips (the legs back)
 const LEAN := 22.0                  ## degrees the back leans forward on top, over spine and chest
-const SPLAY := 13.0                 ## degrees each thigh out to its side
+const SPLAY := 13.0                 ## degrees each thigh turns in, under a robe
+const APART := 0.0                  ## ... without a robe (`apart`): side by side (more: wider open)
 const THIGH := 4.0                  ## degrees the thighs trail back further
 const KNEE := 42.0                  ## degrees the knees bend (the shins angled back)
 const ELBOW := 32.0                 ## degrees the forearms come forward
@@ -16,6 +17,10 @@ const ELBOW := 32.0                 ## degrees the forearms come forward
 ## Levitating (the priest's Levitate): upright and calm, the legs hanging nearly straight, toes
 ## down, the arms hanging at his sides (neutral: not bent forward, the weapon not held up).
 var calm := false
+
+## Without a robe over them (the paladin under Holy Wrath): the legs side by side. In the robed
+## pose SPLAY turns the thighs inward, so that they cross; the warlock's robe hides it.
+var apart := false
 
 var _b := {}
 var _left := Vector3.RIGHT          ## body directions in skeleton space (rest pose)
@@ -67,9 +72,9 @@ func _process_modification() -> void:
 	_turn(sk, "Chest", _left, LEAN * 0.5)
 	_turn(sk, "Neck", _left, -(TILT + LEAN) * 0.4)
 	_turn(sk, "Head", _left, -(TILT + LEAN) * 0.3)
-	# The legs: out to the sides a little, the thighs trailing back, the shins angled back.
+	# The legs: crossed under a robe or side by side, the thighs trailing back, the shins angled back.
 	for side in [["Left", 1.0], ["Right", -1.0]]:
-		_turn(sk, side[0] + "UpperLeg", _fwd, -SPLAY * float(side[1]))
+		_turn(sk, side[0] + "UpperLeg", _fwd, (APART if apart else -SPLAY) * float(side[1]))
 		_turn(sk, side[0] + "UpperLeg", _left, THIGH)
 		_turn(sk, side[0] + "LowerLeg", _left, KNEE)
 	# The forearms a little forward (bent at the elbows).
