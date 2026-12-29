@@ -187,7 +187,7 @@ const ABILITIES_PALADIN := [
 	{"id": "vigor_aura", "name": "Vigor Aura", "key": 15, "level": 6, "mana": 0, "cd": 0.0, "self": true, "aura": true},
 	{"id": "holy_light", "name": "Holy Light", "key": 9, "level": 6, "mana": 30, "cd": 0.0, "cast": 2.5, "heal": 0.3, "self": true},
 	{"id": "exorcism", "name": "Exorcism", "key": 3, "level": 7, "mana": 40, "cd": 0.0, "cast": 2.0, "power": 40.0, "element": "Holy", "range": 20.0},
-	{"id": "absolution", "name": "Absolution", "key": 6, "level": 10, "mana": 20, "cd": 15.0, "cast": 0.0, "power": 100.0, "element": "Holy", "range": 10.0},
+	{"id": "absolution", "name": "Absolution", "key": 6, "level": 10, "mana": 20, "cd": 15.0, "cast": 0.0, "power": 200.0, "element": "Holy", "range": 10.0},
 	{"id": "consecration", "name": "Consecration", "key": 4, "level": 12, "mana": 50, "cd": 15.0, "cast": 0.0, "power": 10.0, "element": "Holy", "self": true},
 	{"id": "divine_shield", "name": "Divine Shield", "key": 11, "level": 8, "mana": 0, "cd": 120.0, "self": true},
 	{"id": "holy_wrath", "name": "Holy Wrath", "key": 10, "level": 16, "mana": 0, "cd": 120.0, "self": true},
@@ -880,6 +880,8 @@ func set_level(level: int) -> void:
 
 
 func _level_passives() -> void:
+	if cls == "paladin":
+		RisingSoul.warm()                 # (while the world loads: ready for his first Absolution)
 	stats.cheat_death_cd = 120.0 if has_passive("Cheat Death") else 0.0
 	stats.prey_on_weak = has_passive("Prey on the Weak")
 	stats.poison_resist = has_passive("Poison Resistance")
@@ -913,6 +915,15 @@ func _steered() -> Node3D:
 	return eye if eye else self
 
 
+## Right button held: he (or the Eye) faces where the camera looks. Not while stunned, frozen or
+## terrified: then the drag only looks round, and he turns that way once he is himself again.
+func _turn_to_view() -> void:
+	if stats.stunned():
+		return
+	_steered().rotation.y += cam_yaw
+	cam_yaw = 0.0
+
+
 func _input(event: InputEvent) -> void:
 	_autorun_input(event)            # every key, also those the HUD or a menu takes
 
@@ -940,8 +951,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_press_t = Time.get_ticks_msec()
 					_chord = _lmb
 					# Right drag steers the hero (or his Eye of Kilrog): face where the camera looks.
-					_steered().rotation.y += cam_yaw
-					cam_yaw = 0.0
+					_turn_to_view()
 				elif _is_click():
 					_click_target(mb.position, true)
 			MOUSE_BUTTON_MIDDLE:
@@ -965,7 +975,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_drag += mm.relative.length()
 		if _drag > 3.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # (only a drag hides the cursor; a click leaves it be)
-		if _rmb:
+		if _rmb and not stats.stunned():
+			_turn_to_view()
 			_steered().rotation.y -= mm.relative.x * MOUSE_SENS
 		else:
 			cam_yaw -= mm.relative.x * MOUSE_SENS
@@ -2513,6 +2524,8 @@ func _bolt(a: Dictionary) -> void:
 		_crusade(abs_hp - e.stats.hp)
 		if not e.stats.dead:
 			e.stats.add_buff("absolution", ABSOLUTION_TIME, ABSOLUTION_MARK)
+		else:
+			RisingSoul.of(e)                  # (killed: its soul rises from the body)
 		e.engage()
 		return
 	if a.id == "exorcism":
@@ -4999,7 +5012,7 @@ var _crackle_at := 0.0
 func toggle_camp() -> void:
 	if camp:
 		return                     # (C again doesn't put the fire out: moving, an ability or a hit end the rest)
-	if stats.dead or bear or not is_on_floor() or Vector2(velocity.x, velocity.z).length() > 0.1 or not casting.is_empty():
+	if stats.dead or stats.stunned() or bear or not is_on_floor() or Vector2(velocity.x, velocity.z).length() > 0.1 or not casting.is_empty():
 		return
 	if Combatant.now() < camp_ready_at:
 		message.emit("You can't light another fire yet (%d s)." % ceili(camp_ready_at - Combatant.now()))
@@ -5202,16 +5215,17 @@ func _physics_process(dt: float) -> void:
 	if _rmb:
 		side = clampf(side - turn, -1.0, 1.0)
 		turn = 0.0
+		_turn_to_view()
+	if stats.stunned():
+		fwd = 0.0
+		side = 0.0
+		turn = 0.0
 	if eye:
 		# The Eye of Kilrog out: the keys drive it, he stands where he cast it.
 		if not is_instance_valid(eye) or eye.expired():
 			end_eye()
 		else:
 			eye.drive(fwd, side, turn, dt)
-		fwd = 0.0
-		side = 0.0
-		turn = 0.0
-	if stats.stunned():
 		fwd = 0.0
 		side = 0.0
 		turn = 0.0
@@ -5636,7 +5650,7 @@ func potion_count() -> int:
 
 func use_potion() -> void:
 	var t := Combatant.now()
-	if stats.dead:
+	if stats.dead or stats.stunned():
 		return
 	if t < potion_ready:
 		message.emit("Potion not ready (%d s)" % ceili(potion_ready - t))

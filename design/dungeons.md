@@ -353,9 +353,10 @@
   - **necromancers**, each standing in a **ritual circle** glowing green on the floor (a ring
     and a five-pointed star, a skull at each point); they drain life and raise skeletons round
     the hero (their spells hit with their rank's weight and a quarter more, mana for 30 of them:
-    at level 22 about 92 damage a second with the skeletons, a death knight 131; `--cast-sum`);
+    at level 22 about 92 damage a second with the skeletons, a death knight 131; `--cast-sum`; since then **twice the damage** and twice
+    the skeletons, four at a time and twelve in all: "boss_damage", "boss_raise", bosses only);
   - **death knights** (their own titles: "the Oathbroken", "Blackshield"...), each before his
-    **open tomb** on a low plinth (where he rose from), his companions' sarcophagi along the
+    **open tomb** on a low plinth (walked over, `CryptDecor._collide_steps`) (where he rose from), his companions' sarcophagi along the
     walls; a sword and a **black kite shield with a bone-pale skull** (`weapons/
     kite_shield_skull.glb`, game_src/batch27.sh, image 2711; blackened, the skull made pale by
     tools/pipeline/relief_tint.py; every death knight carries it). As bosses they cast **Death

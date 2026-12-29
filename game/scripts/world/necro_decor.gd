@@ -143,7 +143,7 @@ func _knight_hall(c: Dictionary) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, _yaw(-d)), _v3(back))
 	box(_stone, xf, Vector3(0, 0.15, 0), Vector3(4.0, 0.3, 2.2))
 	box(_stone, xf, Vector3(0, 0.36, 0), Vector3(3.5, 0.14, 1.7))
-	_collide_box(back, _yaw(-d), Vector3(4.0, 0.6, 2.2))
+	_collide_steps(xf, Vector4(-2.3, 2.3, -1.4, 1.4), Vector4(-1.65, 1.65, -0.75, 0.75), 0.43)      # (his way to the chest)
 	var tomb := _model(SARCOPHAGUS_BONES, back, 2.6, -d, false, 0.43)       # (across the hall)
 	if tomb:
 		Placement.add_box_collision(tomb, 0.8)

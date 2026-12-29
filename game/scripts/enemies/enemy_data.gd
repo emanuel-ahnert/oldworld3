@@ -279,6 +279,7 @@ const UNDEAD := {
 		"model": "humanoid:necromancer", "scale": 1.0, "group": Vector2i(1, 2), "abilities": ["raise_dead", "life_drain"],
 		"ranged": 15.0, "element": "Dark", "weapon": "dagger",
 		"spell_k": 1.25, "boss_mana": 2.0,       # (his spells hit with his rank's weight and a quarter more; a boss has 30)
+		"boss_damage": 2.0, "boss_raise": 2,     # (as a dungeon boss: twice the damage, four skeletons at a time, twelve in all)
 		"mh_look": {"mh": "male", "mh_skin": Color(0.66, 0.68, 0.6), "mh_eyes": Color(0.55, 1.0, 0.4), "dress": {
 			"gear/cloth_robe": [Color(0.05, 0.05, 0.045), 1, Color(0.25, 0.36, 0.1)], "gear/cloth_mantle": Color(0.12, 0.16, 0.06),
 			"gear/cloth_head": Color(0.05, 0.05, 0.045), "gear/sash": Color(0.3, 0.4, 0.12), "trousers": Color(0.05, 0.05, 0.05),

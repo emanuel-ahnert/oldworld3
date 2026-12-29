@@ -91,6 +91,8 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	if data.has("spell_k"):
 		# Spells know no rank by themselves (blows do: roll_damage); a kind that lives by them gets it here.
 		stats.spell_mult = float(data.spell_k) * float(Rules.TIER_DAMAGE.get(stats.tier, 1.0))
+	if rank == "boss":
+		stats.damage_bonus = float(data.get("boss_damage", 1.0))      # (all he deals: the necromancer bosses')
 	stats.base_crit = data.get("crit", 0.05)
 	stats.crit_chance = stats.base_crit
 	stats.dodge_chance = data.get("dodge", 0.05)    # slow or bodiless kinds: 0 (enemy_data)
@@ -1683,7 +1685,7 @@ func _spell_wanted(a: String, t: float, dist: float) -> bool:
 				return false
 			return dist < 16.0
 		"raise_dead", "summon":
-			return dist < 24.0 and _raised < RAISE_MAX and _minions.filter(func(m): return is_instance_valid(m) and not m.stats.dead).is_empty()
+			return dist < 24.0 and _raised < RAISE_MAX * _raise_k() and _minions.filter(func(m): return is_instance_valid(m) and not m.stats.dead).is_empty()
 	return false
 
 
@@ -2052,9 +2054,10 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 						humanoid.anim.play_shot("cast")
 			"raise_dead", "summon":
 				# Necromancer: skeletons claw their way out of the ground between him and the
-				# hero, two at a time while the last two stand (RAISE_MAX in a life). The kings
+				# hero, two at a time, again once those are down (RAISE_MAX in a life; a boss
+				# with "boss_raise" that many times as many). The kings
 				# call their own (data "summon": kind, name, colour, whether they rise).
-				if dist < 24.0 and _raised < RAISE_MAX and _minions.filter(func(m): return is_instance_valid(m) and not m.stats.dead).is_empty():
+				if dist < 24.0 and _raised < RAISE_MAX * _raise_k() and _minions.filter(func(m): return is_instance_valid(m) and not m.stats.dead).is_empty():
 					var sd: Dictionary = data.get("summon", {})
 					_cooldowns[a] = t + float(sd.get("every", 18.0))
 					_raise_dead(sd)
@@ -2069,6 +2072,13 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 
 const RAISE_MAX := 6
 const RAISE_KIND := "skeleton"
+
+
+## How many times the usual number it raises, at a time and in all (data "boss_raise", bosses only).
+func _raise_k() -> int:
+	return int(data.get("boss_raise", 1)) if rank == "boss" else 1
+
+
 var _raised := 0                   ## skeletons this necromancer raised (since it last rose)
 var _minions: Array = []
 var lamp: Node                     ## the djinn's lamp (GoldenLamp): told when he falls to the hero
@@ -2094,8 +2104,10 @@ func _raise_dead(sd: Dictionary = {}) -> void:
 	var side := fwd.cross(Vector3.UP)
 	var reach := clampf(to.length() * 0.5, 2.5, 6.0)
 	var made: Array[Enemy] = []
-	for k in 2:
-		var p := global_position + fwd * reach + side * (2.0 if k == 0 else -2.0)
+	for k in 2 * _raise_k():
+		# In pairs, each further pair nearer to him and closer together.
+		var row := k / 2
+		var p := global_position + fwd * reach * (1.0 - 0.45 * row) + side * (2.0 - 0.7 * row) * (1.0 if k % 2 == 0 else -1.0)
 		p.y = global_position.y if World.dungeon else World.height_at(p.x, p.z)
 		var e := Enemy.new()
 		e.setup(String(sd.get("kind", RAISE_KIND)), maxi(1, stats.level - 1), p)

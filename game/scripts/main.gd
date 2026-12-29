@@ -157,7 +157,7 @@ extends Node3D
 ##   --presence-test   test (a paladin): Commanding Presence's extra strikes, Judgment of Justice ("PRESENCE"; with --dmg-log; --wrath: under Holy Wrath, "WRATH")
 ##   --consecration-test [slope]  test (a paladin): Consecration, on a hillside ("CONSECRATION")
 ##   --wrath-look      test (a paladin, level 16): Holy Wrath cast at frame 80, no fight (--wrath-end F: over at frame F)
-##   --exorcism-test   test (a paladin): Exorcism (or ID absolution, judgment_hammer, divine_shield; --foe-at M; --dodger: it dodges all it can; --kill: one that kills) at a monster 9 m off ("EXORCISM")
+##   --exorcism-test   test (a paladin): Exorcism (or ID absolution, judgment_hammer, divine_shield; --foe-at M; --dodger: it dodges all it can; --kill: one that kills; --foe-kind KIND: the nearest of that kind) at a monster 9 m off ("EXORCISM")
 ##                     (--envoy: with Envoy of Light; --procs: from frame 90 cast 60 times over, a Storm Orb's enchantment on the weapon;
 ##                     --sealed: 600 blows each with Holy Seal, Seal of Wisdom, none instead;
 ##                     with --dmg-log "PROC storm" each time it goes off)
@@ -1366,6 +1366,7 @@ func _apply_save(d: Dictionary) -> void:
 
 
 func _exit_tree() -> void:
+	RisingSoul.cool()
 	Game.use_cursor(false)              # (its texture freed before the engine shuts down)
 
 
@@ -1572,7 +1573,7 @@ func _recall_test() -> void:
 func _shield_test() -> void:
 	var p := player
 	if _frame == 60:
-		_st_foe = World.enemies.filter(func(e): return not e.stats.dead and not e.data.has("ranged")).reduce(
+		_st_foe = World.enemies.filter(func(e): return not e.stats.dead and (e.kind == args["foe-kind"] if args.has("foe-kind") else not e.data.has("ranged"))).reduce(
 			func(a, b): return a if a.global_position.distance_to(p.global_position) < b.global_position.distance_to(p.global_position) else b)
 		_st_foe.modifier = "Thorned"
 		_st_foe.stats.max_hp = 100000
@@ -1694,7 +1695,8 @@ func _cast_test(kinds: String) -> void:
 			print("CAST sum %3.0f s: %s: %d in %d, about %d each" % [Combatant.now() - _ct_start, k, n, _ct_sum[k].size(), n / _ct_sum[k].size()])
 		print("CAST sum %3.0f s: all %d, %.0f a second, his health %d" % [Combatant.now() - _ct_start, all, all / maxf(1.0, Combatant.now() - _ct_start), Rules.grow(float(p.stats.base.hp), p.stats.level, true)])
 	if _frame % 300 == 0:
-		print("CAST now: %s" % [_ct_foes.map(func(e): return "%s %d m, mana %d, shoots %s" % [e.stats.tier, e.global_position.distance_to(p.global_position), e.stats.mana, e.shoots()])])
+		print("CAST now: %s" % [_ct_foes.map(func(e): return "%s %d m, mana %d, shoots %s, raised %d, standing %d" % [e.stats.tier, e.global_position.distance_to(p.global_position), e.stats.mana, e.shoots(),
+			e._raised, e._minions.filter(func(m): return is_instance_valid(m) and not m.stats.dead).size()])])
 
 
 ## Test (--storm-test): see the switch above.
@@ -3767,6 +3769,24 @@ func _process(_dt: float) -> void:
 			_flip_chest._show()
 	if args.has("cc-test") and player and _frame == int(args.get("cc-at", 60)) + 20:
 		print("CC after %s: stunned %s" % [args.get("press-id", "nothing"), player.stats.stunned()])
+	if args.has("cc-drag") and player and _frame - int(args.get("cc-at", 60)) in [-20, -10, 20, 30, 40, 150, 160]:
+		# Test (--cc-test NAME --cc-drag): the right button pressed 20 frames before the stun and held,
+		# dragged before, twice during and once after it; the potion key and camp during it ("CCDRAG").
+		var step := _frame - int(args.get("cc-at", 60))
+		if step == -20:
+			var mb := InputEventMouseButton.new()
+			mb.button_index = MOUSE_BUTTON_RIGHT
+			mb.pressed = true
+			player._unhandled_input(mb)
+		elif step == 40:
+			player.use_potion()
+			player.toggle_camp()
+		elif step != 150:
+			var mm := InputEventMouseMotion.new()
+			mm.relative = Vector2(100, 0)
+			player._unhandled_input(mm)
+		print("CCDRAG f%+d stunned %s: he faces %.1f, the camera %.1f; potion ready %s, camp %s" % [step, player.stats.stunned(), rad_to_deg(player.rotation.y),
+			rad_to_deg(player.rotation.y + player.cam_yaw), player.potion_ready <= Combatant.now(), player.camp != null])
 	if args.has("cc-test") and player and _frame == int(args.get("cc-at", 60)):
 		player.stats.stun(4.0, String(args["cc-test"]))      # test: the warning over the hero's head
 	if args.has("lineup-kill") and _frame == int(args["lineup-kill"]):
