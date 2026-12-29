@@ -620,6 +620,7 @@ func _ready() -> void:
 	if args.has("class-heads"):
 		_class_heads()
 	player.message.connect(hud.show_message)
+	player.refused.connect(hud.show_refusal)
 	player.looted.connect(hud.show_loot)
 	player.heard.connect(func(who: String, t: String): hud.message_log.add("%s: \"%s\"" % [who, t], MessageLog.SPEECH))
 	player.speech.connect(func(t: String): hud.show_message(t, 2.5 + 2.0, MessageLog.SPEECH))     # NPCs' words stay 2 s longer
@@ -1917,6 +1918,7 @@ func _command_test() -> void:
 		return e
 	var told := [""]
 	p.message.connect(func(m: String) -> void: told[0] = m)
+	p.refused.connect(func(m: String) -> void: told[0] = m)
 	var press := func() -> String:
 		told[0] = ""
 		p.stats.mana = p.stats.max_mana
@@ -2225,6 +2227,12 @@ func _exorcism_test() -> void:
 		if id == "absolution":
 			print("EXORCISM at full health: '%s'" % p.ability_problem(p.ability_by_id(id)))
 			_st_foe.stats.hp = 19000 if not args.has("kill") else 30
+		if _st_foe._visual is BatSwarm:
+			# Test: aimed at with 0..5 of its bats fallen (measured anew each time): m over the ground.
+			for n in [6, 5, 3, 1]:
+				(_st_foe._visual as BatSwarm).set_alive(n)
+				_st_foe._aim_h = -1.0
+				print("EXORCISM %d bats flying: aimed at %.2f m over the ground, which is at %.1f m" % [n, _st_foe.aim_point().y - _st_foe.global_position.y, _st_foe.global_position.y])
 		_exo_hp = _st_foe.stats.hp
 		_exo_t = Combatant.now()
 		print("EXORCISM problem '%s', mana %d, slot %d" % [p.ability_problem(p.ability_by_id(id)), p.stats.mana, p.loadout.rfind(id)])
@@ -2434,6 +2442,16 @@ func _log_test() -> void:
 		hud.show_loot("", Color.WHITE, 123)
 		player.npc_say("nobody here", "Good day to you.")
 		player.say("Here it is!")
+		# Keys that can't do anything: told on the screen, nothing new in the log.
+		var lines := ml._text.get_parsed_text()
+		player.stats.mana = 0.0
+		for i in 15:
+			player.gcd_until = 0.0
+			player.use_ability(i + 1)
+			print("LOG key %d: on the screen \"%s\"" % [i + 1, hud._msg.text])
+		player.bag.clear()
+		player.use_potion()
+		print("LOG potion key: on the screen \"%s\"; new in the log: \"%s\"" % [hud._msg.text, ml._text.get_parsed_text().trim_prefix(lines)])
 	else:
 		print("LOG f%d rect %s camp %s frame %s scroll %.0f of %.0f end %s newer %s zoom %.2f" % [_frame, ml.get_global_rect(), hud._camp.get_global_rect(),
 			(hud._hero.root as Control).get_global_rect(), bar.value, bar.max_value - bar.page, ml.at_end(), ml._newer.visible, player.zoom])
@@ -4142,6 +4160,7 @@ func _process(_dt: float) -> void:
 				player.rotation.y = atan2(fr[0].x, fr[0].z)
 			player.global_position = Vector3(sg.x, World.height_at(sg.x, sg.z) + 0.3, sg.z)
 			player.message.connect(func(m: String): print("MSG f%d: %s" % [_frame, m]))
+			player.refused.connect(func(m: String): print("MSG f%d: %s" % [_frame, m]))
 		else:
 			print("AT-SHRINE: no shrine here")
 	if args.has("back-turned") and player and _frame == int(args["back-turned"]):

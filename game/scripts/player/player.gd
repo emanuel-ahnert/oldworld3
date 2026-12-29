@@ -11,6 +11,7 @@ signal entered_town(town: String, zone: String)    ## walked in through the pali
 signal leveled_up(level: int)
 signal level_banner(level: int, learned: Array)   ## new abilities and passives as text lines
 signal message(text: String)
+signal refused(text: String)          ## why a key pressed did nothing: only on the screen, not in the message log
 ## Loot picked up (the HUD's LootLog): an item's name and colour, or money (bronze, no text).
 signal looted(text: String, color: Color, money: int)
 signal speech(text: String)          ## an NPC speaking to him who isn't about (on screen 2 s longer than a message)
@@ -1645,7 +1646,7 @@ func use_ability(key: int) -> void:
 	if a.is_empty():
 		return
 	if wolf:
-		message.emit(WOLF_NO_SPELLS)     # (before anything of it happens: no target taken, no auto-attack)
+		refused.emit(WOLF_NO_SPELLS)     # (before anything of it happens: no target taken, no auto-attack)
 		return
 	if a.id == "mind_control" and has_passive("Mass Psychosis"):
 		a = a.duplicate()
@@ -1698,10 +1699,10 @@ func use_ability(key: int) -> void:
 			_queued_key = key
 			_queued_until = Combatant.now() + QUEUE_WINDOW + 0.1
 			return
-		message.emit(why)
+		refused.emit(why)
 		return
 	if a.id == "dark_command" and target.command_foe() == null:
-		message.emit("No one near it to attack")      # (looked for on the press only: a search through all enemies)
+		refused.emit("No one near it to attack")      # (looked for on the press only: a search through all enemies)
 		return
 	_queued_key = 0
 	if stats.has_buff("shadowform") and a.id != "shadowform" and a.get("element", "") != "Dark":
@@ -5015,7 +5016,7 @@ func toggle_camp() -> void:
 	if stats.dead or stats.stunned() or bear or not is_on_floor() or Vector2(velocity.x, velocity.z).length() > 0.1 or not casting.is_empty():
 		return
 	if Combatant.now() < camp_ready_at:
-		message.emit("You can't light another fire yet (%d s)." % ceili(camp_ready_at - Combatant.now()))
+		refused.emit("You can't light another fire yet (%d s)." % ceili(camp_ready_at - Combatant.now()))
 		return
 	camp_ready_at = Combatant.now() + CAMP_COOLDOWN
 	auto_attacking = false
@@ -5653,7 +5654,7 @@ func use_potion() -> void:
 	if stats.dead or stats.stunned():
 		return
 	if t < potion_ready:
-		message.emit("Potion not ready (%d s)" % ceili(potion_ready - t))
+		refused.emit("Potion not ready (%d s)" % ceili(potion_ready - t))
 		return
 	for i in bag.size():
 		var it: Dictionary = bag[i]
@@ -5668,7 +5669,7 @@ func use_potion() -> void:
 			Audio.sfx("heal")
 			inventory_changed.emit()
 			return
-	message.emit("No potions")
+	refused.emit("No potions")
 
 
 ## Equips bag item i (the old item goes back to the bag); potions are drunk.

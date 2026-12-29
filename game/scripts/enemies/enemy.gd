@@ -359,9 +359,13 @@ func _visual_bounds() -> AABB:
 			continue
 		var xf := mi.transform
 		var n := mi.get_parent()
+		var loose := mi.top_level              # (a swarm's fallen bat: its place is the world's, not the swarm's)
 		while n != _visual and n is Node3D:
+			loose = loose or (n as Node3D).top_level
 			xf = (n as Node3D).transform * xf
 			n = n.get_parent()
+		if loose:
+			continue
 		var b := _visual.transform * xf * mi.mesh.get_aabb()
 		out = b if first else out.merge(b)
 		first = false
@@ -411,9 +415,13 @@ func _visual_top() -> float:
 			continue
 		var xf := mi.transform
 		var n := mi.get_parent()
+		var loose := mi.top_level              # (a swarm's fallen bat: its place is the world's, not the swarm's)
 		while n != _visual and n is Node3D:
+			loose = loose or (n as Node3D).top_level
 			xf = (n as Node3D).transform * xf
 			n = n.get_parent()
+		if loose:
+			continue
 		var b := Transform3D(_visual.transform.basis, Vector3.ZERO) * xf * mi.mesh.get_aabb()
 		top = b.end.y if first else maxf(top, b.end.y)
 		first = false

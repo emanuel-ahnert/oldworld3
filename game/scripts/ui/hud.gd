@@ -778,15 +778,23 @@ func show_loot(text: String, color: Color, money: int) -> void:
 	_loot_log.add(text, color, money)
 
 
-const LOOT_X := 110.0           ## px left of the screen's middle: its right edge, clear of the hero
+const LOOT_X := 190.0           ## px left of the screen's middle: its right edge, clear of the hero
 const LOOT_Y := 20.0            ## px under the screen's middle: its top, about the hero's waist
 const LOOT_GAP := 46.0          ## px kept free over the action bars (the stamina and cast bars)
 
 
 func show_message(text: String, seconds := 2.5, color := MessageLog.TOLD) -> void:
-	# (A key pressed too early is only told on the screen: in the log it buried everything else.)
-	if not (text in ["Can't do that now", "Not ready yet"] or text.begins_with("Potion not ready")):
-		message_log.add(text, color)
+	message_log.add(text, color)
+	_show(text, seconds)
+
+
+## Why a key pressed did nothing (Player.refused: out of range, not ready, only below 20% health...):
+## only on the screen. In the log, hammering the keys buried everything else.
+func show_refusal(text: String) -> void:
+	_show(text, 2.5)
+
+
+func _show(text: String, seconds: float) -> void:
 	_msg.text = text
 	_msg_until = Combatant.now() + seconds
 

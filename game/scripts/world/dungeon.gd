@@ -542,7 +542,79 @@ static func _try_plan(rng: RandomNumberGenerator, n: int, force := false, straig
 						dense.append(bmine)
 						branches.append({"pts": bw.pts, "r": bw.r})
 						sides.append({"c": bend, "r": gr, "side": true, "grotto": true, "dir": _dir(bw.hd)})
+	_part_sides(tunnels, branches, bosses, sides)
 	return {"tunnels": tunnels + branches, "caves": caves + bosses + sides, "bosses": bosses, "sides": sides}
+
+
+## A later way or its boss chamber was only kept clear of the ways before it, not of their side
+## chambers: now and then (1-2% of the bigger lairs) it brushed one, no rock was left between them
+## and the wall had a hole one could see but not walk through. So, with everything laid out: a
+## grotto too near something draws back along its own branch until SIDE_ROCK m of rock are left (or
+## goes, branch and all, where that never comes); a chamber on a way gets smaller. Only what is in
+## conflict changes: every other lair stays as it was.
+const SIDE_ROCK := 2.5
+
+static func _part_sides(tunnels: Array, branches: Array, bosses: Array, sides: Array) -> void:
+	for s: Dictionary in sides.duplicate():
+		var own: Dictionary = {}               # its branch (a grotto's), or the way running through it
+		var least := INF
+		for t: Dictionary in (branches if s.has("grotto") else tunnels):
+			var d := INF
+			for q: Vector2 in ([t.pts.back()] if s.has("grotto") else t.pts):
+				d = minf(d, q.distance_to(s.c))
+			if d < least:
+				least = d
+				own = t
+		var others: Array = []                 # [points 1 m apart, their radius]
+		for t: Dictionary in tunnels + branches:
+			if is_same(t, own) or (not s.has("grotto") and (t.pts[0] as Vector2).distance_to(s.c) < float(s.r) + 0.5):
+				continue                       # (a chamber: its own branch leaves from it)
+			others.append([_densify(t.pts), TUNNEL_R])
+		for b: Dictionary in bosses:
+			others.append([[b.c], float(b.r)])
+		var room := func(c: Vector2) -> float:
+			var m := INF
+			for o: Array in others:
+				for q: Vector2 in o[0]:
+					m = minf(m, c.distance_to(q) - float(o[1]))
+			return m
+		if room.call(s.c) >= float(s.r) + SIDE_ROCK - 0.1:
+			continue
+		if not s.has("grotto"):
+			s.r = clampf(room.call(s.c) - SIDE_ROCK, TUNNEL_R + 0.6, float(s.r))
+			continue
+		var way: Array = _densify(own.pts)
+		var ahead: Vector2 = s.c - (own.pts as Array).back()
+		var found := false
+		while way.size() > 4 and not found:
+			way.pop_back()
+			found = room.call((way.back() as Vector2) + ahead) >= float(s.r) + SIDE_ROCK
+		if not found:
+			sides.erase(s)
+			for k in branches.size():
+				if is_same(branches[k], own):
+					branches.remove_at(k)
+					break
+			continue
+		# The branch cut off there: its bends before that point, then the point itself.
+		var end: Vector2 = way.back()
+		var pts: Array[Vector2] = [own.pts[0]]
+		var rads: Array = [own.r[0]]
+		var walked := 0.0
+		var full := 0.0
+		for k in range(1, way.size()):
+			full += (way[k] as Vector2).distance_to(way[k - 1])
+		for k in range(1, own.pts.size()):
+			walked += (own.pts[k] as Vector2).distance_to(own.pts[k - 1])
+			if walked > full - 1.0:
+				break
+			pts.append(own.pts[k])
+			rads.append(own.r[k])
+		pts.append(end)
+		rads.append(own.r[mini(pts.size() - 1, own.r.size() - 1)])
+		own.pts = pts
+		own.r = rads
+		s.c = end + ahead
 
 
 ## The Labyrinth: a straight entry down to the entrance court (the hub), from it into a maze of
