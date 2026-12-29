@@ -172,10 +172,10 @@ const MATERIALS := {
 ## Off-hand kinds: shield (Defense), orb (Magic), the off-hand weapons (Attack).
 const WEAPONS := {
 	"greatsword": {"classes": ["warrior", "paladin", "hunter"], "stat": "attack", "noun": "Greatsword", "mat": "weapon", "hands": 2},
-	"greataxe": {"classes": ["warrior", "paladin"], "stat": "attack", "noun": "Greataxe", "mat": "weapon", "hands": 2},
+	"greataxe": {"classes": ["warrior"], "stat": "attack", "noun": "Greataxe", "mat": "weapon", "hands": 2},
 	"maul": {"classes": ["warrior", "paladin"], "stat": "attack", "noun": "Maul", "mat": "weapon", "hands": 2},
 	"sword": {"classes": ["warrior", "paladin", "rogue", "hunter"], "stat": "attack", "noun": "Sword", "mat": "weapon"},
-	"axe": {"classes": ["warrior", "paladin", "hunter", "shaman"], "stat": "attack", "noun": "Axe", "mat": "weapon"},
+	"axe": {"classes": ["warrior", "hunter", "shaman"], "stat": "attack", "noun": "Axe", "mat": "weapon"},
 	"mace": {"classes": ["warrior", "paladin", "priest", "shaman", "druid"], "stat": "attack", "noun": "Mace", "mat": "weapon"},
 	"dagger": {"classes": ["rogue", "warrior", "hunter", "mage", "warlock", "priest", "druid"], "stat": "attack", "noun": "Dagger", "mat": "weapon"},
 	"staff": {"classes": ["mage", "warlock", "priest"], "stat": "magic", "noun": "Staff", "mat": "wood", "hands": 2},

@@ -146,7 +146,8 @@ extends Node3D
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
 ##   --storm-test      test (a shaman, level 16): Lord of Thunder and Stormbringer over 500 blows, the shields ("STORM")
 ##   --cast-test KINDS test: foes "kind[:champion|:boss],..." before a hero who doesn't die; with --cast-log their
-##                     spells and mana ("CAST"); --cast-break: the last one's casts broken off three ways
+##                     spells and mana ("CAST"); --cast-break: the last one's casts broken off three ways; --cast-sum DEF,RES:
+##                     the foes at the hero's level against that much Defense and Resistance, what each did to him so far
 ##   --weapon-test     test (a shaman, level 16): Windfury and Flametongue Weapon, one at a time, their procs over many
 ##                     blows and spells ("WEAPON"; --weapon-look windfury|flametongue|proc: only the look, from frame 90)
 ##   --autorun-test    test: autorun switched on with Shift held, Shift let go, tapped again ("AUTORUN")
@@ -1638,6 +1639,8 @@ func _weapon_test() -> void:
 ## Test (--cast-test KINDS): see the switch above.
 var _ct_foes: Array = []
 var _ct_step := 0
+var _ct_sum := {}
+var _ct_start := 0.0
 
 
 func _cast_test(kinds: String) -> void:
@@ -1654,13 +1657,21 @@ func _cast_test(kinds: String) -> void:
 			var at := p.global_position - p.global_basis.z * 8.0 + p.global_basis.x * (i - (list.size() - 1) * 0.5) * 3.6
 			at.y = World.height_at(at.x, at.z)
 			var e := Enemy.new()
-			e.setup(spec[0], 12, at, "Test Champion" if r == "champion" else "", "", "boss" if r == "boss" else "")
+			e.setup(spec[0], p.stats.level if args.has("cast-sum") else 12, at, "Test Champion" if r == "champion" else "", "", "boss" if r == "boss" else "")
 			e.no_respawn = true
 			e.prepare()
 			p.get_parent().add_child(e)
 			e.global_position = at
 			e.engage()
 			_ct_foes.append(e)
+		if args.has("cast-sum"):
+			var armour := String(args["cast-sum"]).split(",")
+			p.stats.defense = float(armour[0])
+			p.stats.resistance = float(armour[1])
+			_ct_start = Combatant.now()
+			p.stats.damaged.connect(func(amount: int, _crit: bool, source: Combatant):
+				var what: String = "%s %s" % [source.display_name if source else "?", "over time" if p.stats.ticking else ("white" if source and source.auto_hit else "hit")]
+				_ct_sum[what] = _ct_sum.get(what, []) + [amount])
 		print("CAST foes: %s" % [_ct_foes.map(func(e): return "%s %s mana %d" % [e.kind, e.stats.tier, e.stats.max_mana])])
 	var last: Enemy = _ct_foes.back()
 	if args.has("cast-break") and not last._cast.is_empty() and Combatant.now() - float(last._cast.start) > 0.5 and _ct_step < 3:
@@ -1672,6 +1683,15 @@ func _cast_test(kinds: String) -> void:
 				last.interrupt(4.0, "Stone Shock")
 				last.stats.hp = int(last.stats.max_hp * 0.4)      # (hurt: a warden's Sacred Ward, of another school, may still come)
 			3: last.stats.add_buff("fear", 1.0, {})
+	if args.has("cast-sum") and _frame % 300 == 0:
+		var all := 0
+		for k: String in _ct_sum:
+			var n := 0
+			for a: int in _ct_sum[k]:
+				n += a
+			all += n
+			print("CAST sum %3.0f s: %s: %d in %d, about %d each" % [Combatant.now() - _ct_start, k, n, _ct_sum[k].size(), n / _ct_sum[k].size()])
+		print("CAST sum %3.0f s: all %d, %.0f a second, his health %d" % [Combatant.now() - _ct_start, all, all / maxf(1.0, Combatant.now() - _ct_start), Rules.grow(float(p.stats.base.hp), p.stats.level, true)])
 	if _frame % 300 == 0:
 		print("CAST now: %s" % [_ct_foes.map(func(e): return "%s %d m, mana %d, shoots %s" % [e.stats.tier, e.global_position.distance_to(p.global_position), e.stats.mana, e.shoots()])])
 

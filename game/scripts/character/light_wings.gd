@@ -110,6 +110,11 @@ func _place() -> void:
 	global_position = at + turn * (frame * Vector3(0, 0.12, 0.17))
 
 
+## Where in its beat the wing is (Player._fly_bob: he rides up and down with it).
+func beat_phase() -> float:
+	return _phase
+
+
 func _process(dt: float) -> void:
 	var sk: Skeleton3D = hero.model._skel if hero.model else null
 	if sk != _skel:
@@ -123,7 +128,9 @@ func _process(dt: float) -> void:
 	var v := Vector2(hero.velocity.x, hero.velocity.z).length()
 	var want := [0.35, 0.05, 0.35]            # sweep, beat, beats a second: standing
 	if v > 0.5:
-		want = [0.85, 0.2, 1.5] if hero.sprinting else [0.65, 0.14, 1.0]
+		want = [0.65, 0.14, 1.0]
+		if hero.sprinting:
+			want = [0.55, 0.34, 1.5]          # flying (Player._hovers): open wider, beating strongly
 	var k := 1.0 - exp(-4.0 * dt)
 	_sweep = lerpf(_sweep, want[0], k)
 	_amp = lerpf(_amp, want[1], k)

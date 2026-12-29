@@ -7,6 +7,8 @@ extends Node3D
 ## triangles, so no slope cuts into it; in a dungeon and on built floors a fine net laid on what is
 ## there), tongues of light and sparks rising from points on that same mesh, a light over it.
 
+const BUILT := 0.25                ## m its spot is over the ground to count as something built
+const CAVE_CELL := 0.7             ## m, the squares on a dungeon's bumpy floor
 const RADIUS := 7.0
 const TIME := 10.0
 const MARGIN := 1.2                ## m the mesh goes on past the rim (the light standing up there needs it)
@@ -150,8 +152,8 @@ func _tick() -> void:
 ## The ground under it as a mesh round its own middle.
 func _ground() -> ArrayMesh:
 	var at := global_position
-	var built := World.dungeon == null and at.y - World.height_at(at.x, at.z) > AuraRing.BUILT
-	var cell := AuraRing.CAVE_CELL if World.dungeon else (0.5 if built else Terrain.STEP)
+	var built := World.dungeon == null and at.y - World.height_at(at.x, at.z) > BUILT
+	var cell := CAVE_CELL if World.dungeon else (0.5 if built else Terrain.STEP)
 	var reach := RADIUS + MARGIN
 	var i0 := floori((at.x - reach) / cell)
 	var j0 := floori((at.z - reach) / cell)

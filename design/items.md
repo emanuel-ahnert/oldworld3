@@ -49,8 +49,8 @@ orb is used from its level − 5 on. So a low hero can't be sent overpowered thi
   is the biggest damage piece. Physical weapons carry no Attack any more (suffixes still add
   stats); casters' staves, maces and daggers also put 2.2× their budget into Magic plus some
   Mana. Kinds per class as in Oldworld2 (sword, axe, mace, dagger, staff, bow) and the
-  two-handed **greatsword** (warrior, paladin, hunter), **greataxe** and **maul**
-  (warrior, paladin): 30% more damage, no off hand. The **staff** (mage, warlock, priest only) is
+  two-handed **greatsword** (warrior, paladin, hunter), **greataxe**
+  (warrior) and **maul** (warrior, paladin; paladins use swords and maces, no axes): 30% more damage, no off hand. The **staff** (mage, warlock, priest only) is
   two-handed as well: on top of its own stats it has those of an orb of its level and rarity,
   suffix included, so it is worth a dagger or mace and an orb together (`Items.grow_staff` brings
   staffs from older saves up). Equipping a two-handed weapon puts the off-hand

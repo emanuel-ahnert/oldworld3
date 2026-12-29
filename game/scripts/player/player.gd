@@ -3605,7 +3605,7 @@ func _keep_aura() -> void:
 	for id: String in AURAS:
 		stats.buffs.erase(id)
 	stats.add_buff(aura, AURA_TIME, AURAS[aura])
-	AuraRing.keep(self)
+	BodyAura.keep(self)
 
 
 func _retribution_hit(e: Enemy, dealt: int) -> void:
@@ -4789,6 +4789,7 @@ func on_kill(e: Enemy) -> void:
 		cooldowns.erase("mind_control")              # Mass Psychosis: a kill makes Mind Control ready again
 	if has_passive("Dark Domain"):
 		cooldowns.erase("mind_blast")                # Dark Domain: a kill makes Mind Blast ready again
+	cooldowns.erase("absolution")                    # paladin: a kill makes Absolution ready again
 	if float(cooldowns.get("whirlwind", 0.0)) > Combatant.now():
 		# Every kill takes WHIRL_KILL_CD s off Whirlwind's cooldown.
 		cooldowns["whirlwind"] = float(cooldowns["whirlwind"]) - WHIRL_KILL_CD
@@ -6723,10 +6724,11 @@ func flying() -> bool:
 	return _fly_h > 0.12
 
 
-## Borne up while sprinting: the warlock's wings (Demonic Mastery) or the priest's Levitate
+## Borne up while sprinting: the warlock's wings (Demonic Mastery), the paladin's wings of
+## light while Holy Wrath lasts (LightWings; flying as the warlock does), or the priest's Levitate
 ## (perk, level 4: the same hover, no wings, upright).
 func _hovers() -> bool:
-	return has_passive("Demonic Mastery") or levitate()
+	return has_passive("Demonic Mastery") or levitate() or stats.has_buff("holy_wrath")
 
 
 ## Levitate (priest perk, level 4) works only out of combat: a hit (anything that puts him in
@@ -7087,6 +7089,9 @@ func _fly_bob() -> float:
 	var up := clampf(_fly_h / _hover(), 0.0, 1.0)
 	if up <= 0.0:
 		return 0.0
+	var light := get_node_or_null("LightWingsFx") as LightWings
+	if light:
+		return -sin(light.beat_phase() - 0.5) * FLY_BOB * up
 	if _wings == null:
 		return sin(Time.get_ticks_msec() / 1000.0 * 0.7 * TAU) * FLY_BOB * 0.5 * up     # levitating: a slow float
 	var ph := _wings.beat_phase()

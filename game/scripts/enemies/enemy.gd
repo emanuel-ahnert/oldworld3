@@ -88,6 +88,9 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	stats.tier = rank if rank != "" else (data.tier if champion == "" else "champion")
 	stats.diminishing = rank == "boss"           # (dungeon bosses and kings: diminishing returns on crowd control)
 	stats.swing_time = data.swing
+	if data.has("spell_k"):
+		# Spells know no rank by themselves (blows do: roll_damage); a kind that lives by them gets it here.
+		stats.spell_mult = float(data.spell_k) * float(Rules.TIER_DAMAGE.get(stats.tier, 1.0))
 	stats.base_crit = data.get("crit", 0.05)
 	stats.crit_chance = stats.base_crit
 	stats.dodge_chance = data.get("dodge", 0.05)    # slow or bodiless kinds: 0 (enemy_data)
@@ -259,7 +262,7 @@ func prepare() -> void:
 	if _plate_mat == null:
 		_plate_mat = ShaderMaterial.new()
 		_plate_mat.shader = load("res://shaders/nameplate.gdshader")
-		_plate_mat.render_priority = 2         # (over light lying on the ground: Consecration, AuraRing)
+		_plate_mat.render_priority = 2         # (over light lying on the ground: Consecration, BodyAura)
 	_plate_bar = MeshInstance3D.new()
 	# The bar as wide as the name needs (at least PLATE_W m), the name on it.
 	var font: Font = _plate_name.font if _plate_name.font else ThemeDB.fallback_font
@@ -1646,7 +1649,7 @@ func _abilities() -> Array:
 func _mana_pool() -> float:
 	if not _casts_bolts() and not _abilities().any(func(a): return SPELLS.has(a)):
 		return 0.0
-	return SPELL_COST * int(SPELL_COUNT.get(stats.tier, 5))
+	return SPELL_COST * int(SPELL_COUNT.get(stats.tier, 5)) * (float(data.get("boss_mana", 1.0)) if stats.tier == "boss" else 1.0)
 
 
 ## Whether it would cast this spell now (the same conditions as in _use_abilities).

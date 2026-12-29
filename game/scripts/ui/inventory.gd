@@ -873,7 +873,8 @@ func _rebuild() -> void:
 		c.queue_free()
 	for base in _gamble:
 		var price := Items.gamble_price(base)
-		var b := _item_button(base, 260, "%s%s — %s" % [base.name, "  (two-handed)" if Items.slot_name(base) == "Two-handed" else "", Items.money_text(price)])
+		var hand := "  (%s)" % Items.slot_name(base).to_lower() if base.slot in ["main", "off"] else ""     # (main hand, off hand, two-handed)
+		var b := _item_button(base, 260, "%s%s — %s" % [base.name, hand, Items.money_text(price)])
 		b.custom_minimum_size.y = 34
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if player.money < price:

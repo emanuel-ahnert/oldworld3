@@ -76,7 +76,8 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
   Nature against Air stays ×0). Random 0.85–1.0. Other: buffs, debuffs, Enrage, gear.
 - **Enemy rank** (Rules.TIER_DAMAGE, in Other): trash ×0.8, elite ×1.4, champion ×1.54,
   dungeon boss ×1.68 (elites, champions and bosses each +40% since 0.50). Health: elites ×1.4,
-  champions ×3.5, dungeon bosses ×6.5 the kind's own.
+  champions ×3.5, dungeon bosses ×6.5 the kind's own. Spells know no rank (`roll_spell`), except the
+  necromancers' (enemy_data "spell_k" 1.25, times the rank's factor).
 - **No random misses**, as in Oldworld2: hits always land unless a visible mechanic says
   otherwise (Flying dodges 50% of melee; Smoke; evade abilities).
 - **Glancing and crushing blows** (classic WoW, 5 weapon skill a level; `Combatant`), so

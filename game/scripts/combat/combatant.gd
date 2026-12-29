@@ -64,6 +64,7 @@ var weapon_damage := -1.0              ## the hero's weapon damage (0: fists); -
 ## The hero's physical hits grow with the weapon instead of the level (Rules.weapon_mult).
 var weapon_mult := 1.0                 ## physical hits multiplied by this (Rules.weapon_mult)
 var swing_time := 2.0
+var spell_mult := 1.0                  ## its spells' damage (the necromancer's: Enemy, data "spell_k")
 var affinity := 1.5                   ## Physical attacks by Physical-typed units
 var rage := 0.0                       ## warrior resource, 0..100
 var uses_rage := false
@@ -454,7 +455,7 @@ func roll_spell(target: Combatant, power: float, element: String, mult := 1.0, m
 	var em := Rules.element_mult(element, target.types)
 	if element == "Dark" and has_buff("shadowform"):
 		em = maxf(em, 1.0)           # Shadow Form: no resisting its shadow (undead, demons...)
-	var other: float = buff_mult("damage") * buff_mult("spell") * em * (buff_mult("dark") if element == "Dark" else 1.0) * mult
+	var other: float = buff_mult("damage") * buff_mult("spell") * em * (buff_mult("dark") if element == "Dark" else 1.0) * mult * spell_mult
 	var amount := Rules.damage(level, power, magic * buff_mult("magic"), target.resistance, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit, "mult": em}
 
