@@ -97,6 +97,9 @@ extends Node3D
 ##                     bystander, once, after about 7 s; --pet-switch: the hero targets the enemy in the
 ##                     fight farthest from the beast (moved 25 m off it), once the beast fights (the beast stays on its foe)
 ##   --no-quests       test: drop every quest after 3 s (the minimap's dots in their own colours)
+##   --town-tour       test: a camera going round the zone's town houses, a new one every 12 frames,
+##                     no HUD (with --frame 46+12N --burst N --burst-step 12: a picture each);
+##                     --tour-from I, --tour-yaw DEG, --tour-dist F
 ##   --house-view FILE test: a camera on a plank panel of the first house of that model in the
 ##                     zone (Placement.add_planks); --panel N which one, --house-dist M how far
 ##   --weather-demo    test: the zone's weather round quickly, over and over (calm 25 s, rising
@@ -3970,6 +3973,30 @@ func _process(_dt: float) -> void:
 			hcam.current = true
 			print("HOUSE-VIEW %s planks %s at %s, the hero at %s, out %s" % [h.scene_file_path.get_file(), pl != null, at, player.global_position, out])
 			break
+	if args.has("town-tour") and player and _frame >= 40 and (_frame - 40) % 12 == 0:
+		# Test: a camera going round the zone's town houses (the inn first), a new one every 12
+		# frames (with --frame 50 --burst N --burst-step 12: one picture each).
+		var tz: Zone = zones.zone_at(player.global_position)
+		var hs := tz.find_children("*", "Node3D", true, false).filter(func(h): return TownHouse.is_one(h.scene_file_path))
+		var i := (_frame - 40) / 12 + int(args.get("tour-from", 0))
+		if i < hs.size():
+			var h: Node3D = hs[i]
+			var key := TownHouse.key_of(h.scene_file_path)
+			var cam := get_node_or_null("TourCam") as Camera3D
+			if cam == null:
+				cam = Camera3D.new()
+				cam.name = "TourCam"
+				cam.fov = 60.0
+				add_child(cam)
+				for cl in get_tree().root.find_children("*", "CanvasLayer", true, false):
+					cl.visible = false
+			var d := float(args.get("tour-dist", 1.0)) * (6.0 + TownHouse.size_of(h.scene_file_path) * 1.05)
+			var a := deg_to_rad(float(args.get("tour-yaw", 28.0)) * (1 if i % 2 == 0 else -1))
+			cam.global_position = h.global_transform * Vector3(sin(a) * d, 3.2, cos(a) * d)
+			cam.global_position.y = maxf(cam.global_position.y, World.height_at(cam.global_position.x, cam.global_position.z) + 1.7)
+			cam.look_at(h.global_position + Vector3(0, 3.4, 0))
+			cam.current = true
+			print("TOUR %d %s at %s" % [i, key, h.global_position.snapped(Vector3.ONE * 0.1)])
 	if args.has("town-aerial") and player and _frame == 20:
 		# Test: straight down on the start zone's town (the plaza, the roads, the houses).
 		var tz: Zone = zones.zone_at(player.global_position)

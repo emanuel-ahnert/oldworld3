@@ -22,7 +22,7 @@ uniform float opacity = 0.95;
 uniform float thickness = 0.6;        // of the slab (1 = its height over the ground)
 uniform int steps = 10;               // through the slab (Low quality: fewer)
 
-const float EARTH = 45.0;             // its radius (in the slab's heights: smaller bends more)
+const float EARTH = 16.0;             // its radius (in the slab's heights: smaller bends more)
 
 varying vec3 dir;
 
@@ -62,16 +62,19 @@ void fragment() {
 	float edge = (1.0 - coverage) * 0.82 + 0.13;
 	float s0 = reach(d.y, 1.0);
 	float s1 = reach(d.y, 1.0 + thickness);
-	float ds = (s1 - s0) / float(steps);
+	// Low over the horizon the ray stays longer in the slab: more steps there, or every step shows
+	// as a line across the clouds.
+	int count = int(float(steps) * clamp((s1 - s0) / thickness * 0.8, 1.0, 2.6));
+	float ds = (s1 - s0) / float(count);
 	float lod = log2(max(s0 * 1.2 / max(d.y, 0.15), 1.0));
-	float fine = 1.0 - smoothstep(3.0, 9.0, s0);
+	float fine = 1.0 - smoothstep(0.06, 0.17, ds);     // (no lumps smaller than a step)
 	// (each pixel starts a bit further in: no visible steps)
 	float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	vec2 toward = sun_dir.xz / max(length(sun_dir), 0.001) * 0.22 * scale;
 	float through = 1.0;                // what still shines through
 	vec3 sum = vec3(0.0);
-	for (int i = 0; i < steps; i++) {
-		float h = (float(i) + 0.35 + jitter * 0.3) / float(steps);       // 0 the slab's bottom .. 1 its top
+	for (int i = 0; i < count; i++) {
+		float h = (float(i) + 0.25 + jitter * 0.5) / float(count);       // 0 the slab's bottom .. 1 its top
 		vec2 p = d.xz * (s0 + (s1 - s0) * h) * scale + eye;
 		float m = masses(p, t, lod);
 		float n = m * 0.62 + lumps(vec3(p.x, h * thickness * scale, p.y), t, fine) * 0.38;
@@ -79,7 +82,7 @@ void fragment() {
 		float narrow = h < 0.35 ? (0.35 - h) * 0.55 : (h - 0.35) * 0.42;
 		float dens = n - edge - narrow;
 		if (dens > 0.0) {
-			float a = 1.0 - exp(-smoothstep(0.0, 0.2, dens) * ds * 9.0);
+			float a = 1.0 - exp(-smoothstep(0.0, 0.2, dens) * ds * 7.0);
 			// How much cloud lies between here and the light.
 			float before = masses(p + toward, t, lod) * 0.62 + (n - m * 0.62);
 			float lit = clamp(0.62 + (n - before) * 4.0 + (h - 0.35) * 1.3 - dens * 1.8, 0.0, 1.0);

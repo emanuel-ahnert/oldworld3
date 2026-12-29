@@ -12,18 +12,13 @@ extends RefCounted
 ## temple's columns) keep their size.
 const DOOR_HEIGHT := 2.3
 const DOOR_FIT := Vector2(0.65, 1.6)
-const DOOR := {
-	"adobe": 0.25, "apothecary": 0.5, "darkhouse": 0.18, "gableshouse": 0.24, "plaguecottage": 0.27, "plaguetimber": 0.2, "awninghouse": 0.19, "bonehouse": 0.25, "chapel": 0.42, "cottage": 0.3, "crooked": 0.22,
-	"crypt": 0.52, "domehouse": 0.33, "egypthouse": 0.47, "egyptstone": 0.5, "farmtower": 0.19, "gothichouse": 0.19,
-	"granary": 0.21, "house1": 0.23, "house2": 0.24, "inn": 0.18, "logcabin": 0.22, "longhouse": 0.24, "manor": 0.22,
-	"mudhouse": 0.46, "necrotower": 0.42, "plaguechapel": 0.28, "plaguehouse": 0.26, "reedhut": 0.24, "roundhut": 0.36,
-	"ruinhouse": 0.27, "sandhouse": 0.3, "sandinn": 0.21, "smithy": 0.15, "stonefarm": 0.17, "stonehut": 0.24,
-	"towerhouse": 0.27, "townhouse": 0.16, "vikinghouse": 0.22, "villa": 0.22, "whitehouse": 0.28,
-}
+const DOOR := {"crypt": 0.52}     # (the towns' houses are built in real size: TownHouse)
 
 
 ## The size (footprint, m) to give house `path` meant to be about `size`: its door a person's.
 static func door_fit(path: String, size: float) -> float:
+	if TownHouse.is_one(path):
+		return TownHouse.size_of(path)               # (built in real size)
 	var f := float(DOOR.get(path.get_file().get_basename(), 0.0))
 	if f <= 0.0:
 		return size

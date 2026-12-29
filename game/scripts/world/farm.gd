@@ -2,7 +2,7 @@ class_name Farm
 extends Node3D
 ## A farm out in the country (design/world.md): a farmhouse (Farmhouse) and a
 ## barn, a pig pen with pigs rooting about (monsters, like boars: Spawner), fields with their crop (not in the North: wheat in
-## the grasslands, lavender by the sea, pumpkins in the Unholy lands) and farmers working them,
+## the grasslands and by the sea, pumpkins in the Unholy lands) and farmers working them,
 ## friendly to the hero. No monsters camp near it (Spawner), no trees grow on it (Scatter).
 ## Built by the settlement (Settlement.build); positions zone-local.
 ## A family's farm ("Applegate's Farm", its name shown on walking in): the farmer and his wife
@@ -13,7 +13,7 @@ extends Node3D
 
 const BARN := "res://assets/buildings/barn.glb"
 const CLEAR := 42.0              ## m round the middle kept free of monsters
-const CROPS := {"grassland": "wheat", "mediterranean": "lavender", "unholy": "pumpkin", "undead": "pumpkin"}
+const CROPS := {"grassland": "wheat", "mediterranean": "wheat", "unholy": "pumpkin", "undead": "pumpkin"}
 ## The layout, farm-local (+Z toward the town): [x, z] of the buildings, the pen, the fields.
 ## The fields in the middle; the farmhouse at their head and the barn on their right, both
 ## with their doors toward them; the pig pen on their left by the house.
@@ -660,7 +660,7 @@ func _field(r: Rect2, rng: RandomNumberGenerator) -> void:
 	var mesh: Mesh = _crop_mesh()
 	if mesh == null:
 		return
-	var step: Vector2 = {"wheat": Vector2(0.32, 0.6), "lavender": Vector2(0.9, 1.2), "pumpkin": Vector2(1.3, 1.2)}[crop]
+	var step: Vector2 = {"wheat": Vector2(0.32, 0.6), "pumpkin": Vector2(1.3, 1.2)}[crop]
 	var xs: Array = []
 	var x := 0.3
 	while x < r.size.x - 0.2:
@@ -677,7 +677,7 @@ func _field(r: Rect2, rng: RandomNumberGenerator) -> void:
 	for k in xs.size():
 		var q: Vector2 = r.position + xs[k]
 		var w := _at(q) + Vector3(0, 0.05, 0)
-		var s: float = {"wheat": rng.randf_range(0.85, 1.15), "lavender": rng.randf_range(0.8, 1.1), "pumpkin": rng.randf_range(0.7, 1.3)}[crop]
+		var s: float = {"wheat": rng.randf_range(0.85, 1.15), "pumpkin": rng.randf_range(0.7, 1.3)}[crop]
 		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), w))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
@@ -698,8 +698,6 @@ func _crop_mesh() -> Mesh:
 			m = _wheat_mesh()
 		"pumpkin":
 			m = _pumpkin_mesh()
-		"lavender":
-			m = _glb_mesh("res://assets/nature/lavender.glb", 0.75)
 	_meshes[crop] = m
 	return m
 
@@ -774,39 +772,3 @@ static func _pumpkin_mesh() -> Mesh:
 	mat.roughness = 0.6
 	mesh.surface_set_material(0, mat)
 	return mesh
-
-
-## A glTF model's first mesh, scaled to `height` m with its bottom at 0 (lavender).
-static func _glb_mesh(path: String, height: float) -> Mesh:
-	if not ResourceLoader.exists(path):
-		return null
-	var scene: Node3D = load(path).instantiate()
-	var mis := scene.find_children("*", "MeshInstance3D", true, false)
-	if mis.is_empty():
-		scene.free()
-		return null
-	var src: Mesh = (mis[0] as MeshInstance3D).mesh
-	var aabb := src.get_aabb()
-	var s := height / maxf(aabb.size.y, 0.001)
-	var st := SurfaceTool.new()
-	var out := ArrayMesh.new()
-	for si in src.get_surface_count():
-		st.clear()
-		st.create_from(src, si)
-		var arrays := st.commit_to_arrays()
-		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for k in v.size():
-			v[k] = Vector3((v[k].x - aabb.get_center().x) * s, (v[k].y - aabb.position.y) * s, (v[k].z - aabb.get_center().z) * s)
-		arrays[Mesh.ARRAY_VERTEX] = v
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var m := src.surface_get_material(si)
-		if path.get_file().get_basename() in Scatter.CARD_TREES and m is BaseMaterial3D:
-			# A procedural plant (the lavender): its leaf cards and stems as the wild ones, in
-			# the wind.
-			var box := Vector4(0.0, 0.0, 0.0, height)
-			var give := float(Scatter.WIND.get(path.get_file().get_basename(), 1.0))
-			m = Scatter.leaf_material(m, Color.WHITE, 0.0, box, give) if (m as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED \
-				else Scatter.bark_material(m, Color.WHITE, box, give)
-		out.surface_set_material(si, m)
-	scene.free()
-	return out

@@ -15,7 +15,7 @@ const TYPES := {
 		"farms": 2, "enemies": {"wolf": 12, "boar": 10, "spider": 6, "bear": 5, "goblin": 6, "bandit": 6},
 		"dungeons": ["goblin_lair"],     # design/dungeons.md
 		"rare": {"gryphon": 0.45, "dragon": 0.12},     # Spawner._spawn_rare: the chance of one per zone
-		"inn": "res://assets/buildings/inn.glb", "houses": ["res://assets/buildings/house1.glb", "res://assets/buildings/house2.glb", "res://assets/buildings/townhouse.glb", "res://assets/buildings/cottage.glb", "res://assets/buildings/stonefarm.glb", "res://assets/buildings/smithy.glb"],
+		"inn": "res://assets/buildings/grass/tavern.glb", "houses": ["res://assets/buildings/grass/cottage.glb", "res://assets/buildings/grass/fieldhouse.glb", "res://assets/buildings/grass/townhouse.glb", "res://assets/buildings/grass/stonefarm.glb"], "town_houses": 6,     # (real size: TownHouse; the smithy takes the place of one)
 		"music": "grassland", "village_music": "village", "names": "grassland",
 		"fog": Color(0.66, 0.77, 0.9), "sun": Color(1.0, 0.95, 0.85), "frozen_lakes": false,
 		"rock_tint": Color(1.06, 0.94, 0.8), "rock_moss": Color(0.3, 0.42, 0.15, 0.6),
@@ -34,7 +34,7 @@ const TYPES := {
 		"bushes": false,
 		"farms": 1, "enemies": {"snow_wolf": 14, "frost_wisp": 8, "ice_troll": 6, "berserker": 6},
 		"dungeons": ["frozen_halls"],   # design/dungeons.md
-		"inn": "res://assets/buildings/longhouse.glb", "houses": ["res://assets/buildings/longhouse.glb", "res://assets/buildings/logcabin.glb", "res://assets/buildings/vikinghouse.glb", "res://assets/buildings/stonehut.glb", "res://assets/buildings/roundhut.glb"],
+		"inn": "res://assets/buildings/north/meadhall.glb", "houses": ["res://assets/buildings/north/logcabin.glb", "res://assets/buildings/north/loft.glb", "res://assets/buildings/north/stonehut.glb", "res://assets/buildings/north/roundhut.glb", "res://assets/buildings/north/vikinghouse.glb"], "town_houses": 6,
 		"music": "north", "village_music": "hall", "names": "north",
 		"fog": Color(0.76, 0.84, 0.95), "sun": Color(0.94, 0.96, 1.0), "frozen_lakes": true,
 		"rock_tint": Color(0.86, 0.93, 1.08),
@@ -52,7 +52,7 @@ const TYPES := {
 		"bushes": false,
 		"enemies": {"sand_snake": 12, "scorpion": 12, "ember_spirit": 8, "nomad": 6},
 		"dungeons": ["sunken_palace"],  # design/dungeons.md
-		"inn": "res://assets/buildings/sandinn.glb", "houses": ["res://assets/buildings/domehouse.glb", "res://assets/buildings/sandhouse.glb", "res://assets/buildings/awninghouse.glb", "res://assets/buildings/towerhouse.glb"],
+		"inn": "res://assets/buildings/desert/caravanserai.glb", "houses": ["res://assets/buildings/desert/domehouse.glb", "res://assets/buildings/desert/bazaar.glb", "res://assets/buildings/desert/towerhouse.glb", "res://assets/buildings/desert/windhouse.glb", "res://assets/buildings/desert/rooftop.glb"], "town_houses": 6,
 		"music": "desert", "village_music": "oasis", "names": "desert",
 		"fog": Color(0.92, 0.84, 0.7), "distance_fog": false, "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
 		"heat": 1.0, "weather": "sand",    # world/day_night.gd: the burning sun; world/weather.gd: sandstorms
@@ -68,7 +68,7 @@ const TYPES := {
 		"oasis": true, "palm": "broadpalm", "trees": {"broadpalm": 0.7, "drybush": 0.3},
 		"bushes": false,
 		"enemies": {"scarab": 10, "cobra": 10, "mummy": 10, "tomb_guardian": 5},
-		"inn": "res://assets/buildings/temple.glb", "houses": ["res://assets/buildings/mudhouse.glb", "res://assets/buildings/egypthouse.glb", "res://assets/buildings/egyptstone.glb", "res://assets/buildings/reedhut.glb", "res://assets/buildings/granary.glb"],
+		"inn": "res://assets/buildings/ancient/pylon.glb", "houses": ["res://assets/buildings/ancient/mudhouse.glb", "res://assets/buildings/ancient/villa.glb", "res://assets/buildings/ancient/stonehouse.glb", "res://assets/buildings/ancient/granaries.glb", "res://assets/buildings/ancient/reedhut.glb"], "town_houses": 6,
 		"landmarks": true,
 		"dungeons": ["pyramid"],        # design/dungeons.md: inside the great pyramid of the first group
 		"music": "ancient", "village_music": "oasis", "names": "ancient",
@@ -88,8 +88,10 @@ const TYPES := {
 		"farms": 2, "enemies": {"crab": 10, "wind_spirit": 8, "corsair": 6, "hoplite": 6},
 		"champions": ["cyclops", "minotaur", "corsair", "hoplite"],     # (Spawner.champion_kind: the zone's three each of another kind; without: the land's first elite)
 		"dungeons": ["labyrinth"],      # design/dungeons.md: under a ruined palace
-		"inn": "res://assets/buildings/villa.glb", "houses": ["res://assets/buildings/whitehouse.glb", "res://assets/buildings/villa.glb", "res://assets/buildings/farmtower.glb"],
-		"grime": 1.0,         # the whitewashed houses came out spotless: weathered hard (Placement.weather)
+		"inn": "res://assets/buildings/med/taverna.glb",
+		"houses": ["res://assets/buildings/med/cyclades.glb", "res://assets/buildings/med/townhouse.glb", "res://assets/buildings/med/stonehouse.glb", "res://assets/buildings/med/chapel.glb", "res://assets/buildings/med/towerhouse.glb"],     # (real size: TownHouse)
+		"town_houses": 6,     # (the smithy takes the place of one)
+		"grime": 0.4,         # (their stone and plaster have their own wear: a little dirt over it)
 		"distance_fog": false,  # clear Mediterranean air, like the deserts
 		"music": "mediterranean", "village_music": "harbor", "names": "mediterranean",
 		"fog": Color(0.72, 0.82, 0.94), "sun": Color(1.0, 0.95, 0.84), "frozen_lakes": false,
@@ -122,8 +124,7 @@ const TYPES := {
 		"graveyards": 5,      # fenced graveyards with a crypt (Graveyard), not stones in the woods
 		"farms": 1, "enemies": {"vampire": 10, "dire_wolf": 14, "bat_swarm": 10, "cultist": 3, "cultist_zealot": 2},     # (vampires first: placed before the wolves take the ground)
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
-		"inn": "res://assets/buildings/gothichouse.glb", "houses": ["res://assets/buildings/gothichouse.glb", "res://assets/buildings/crooked.glb", "res://assets/buildings/chapel.glb", "res://assets/buildings/manor.glb",
-			"res://assets/buildings/darkhouse.glb", "res://assets/buildings/gableshouse.glb"],
+		"inn": "res://assets/buildings/unholy/gothicinn.glb", "houses": ["res://assets/buildings/unholy/crooked.glb", "res://assets/buildings/unholy/chapel.glb", "res://assets/buildings/unholy/manor.glb", "res://assets/buildings/unholy/darkhouse.glb", "res://assets/buildings/unholy/gables.glb"], "town_houses": 6,
 		# The crypt is a tomb, not a home: out in the wild (Ruins).
 		"ruins": ["res://assets/buildings/crypt.glb"], "ruin_count": 3,
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
@@ -151,12 +152,9 @@ const TYPES := {
 		"graveyards": 6,
 		"farms": 1, "enemies": {"necromancer": 8, "zombie": 12, "ghoul": 10, "skeleton": 12, "death_knight": 4, "abomination": 3},
 		"dungeons": ["necropolis"],     # design/dungeons.md: the vampires' Mausoleum is the Unholy lands' alone
-		"inn": "res://assets/buildings/necrotower.glb", "inn_size": 11.0,     # (a tower: narrow and tall)
-		"houses": ["res://assets/buildings/plaguehouse.glb", "res://assets/buildings/plaguechapel.glb", "res://assets/buildings/bonehouse.glb",
-			"res://assets/buildings/gothichouse.glb", "res://assets/buildings/apothecary.glb", "res://assets/buildings/plaguecottage.glb",
-			"res://assets/buildings/plaguetimber.glb"],
+		"inn": "res://assets/buildings/undead/necrotower.glb", "houses": ["res://assets/buildings/undead/plaguehouse.glb", "res://assets/buildings/undead/apothecary.glb", "res://assets/buildings/undead/plaguechapel.glb", "res://assets/buildings/undead/homestead.glb", "res://assets/buildings/undead/rothouse.glb"], "town_houses": 6,
 		# The bone hut and the ruined cottage looked deserted in a town: out in the wild (Ruins).
-		"ruins": ["res://assets/buildings/ruinhouse.glb", "res://assets/buildings/bonehut.glb"], "ruin_count": 5,
+		"ruins": ["res://assets/buildings/undead/ruinhouse.glb", "res://assets/buildings/undead/bonehut.glb"], "ruin_count": 5,
 		"music": "unholy", "village_music": "chapel", "names": "unholy", "grime": 0.9,
 		"fog": Color(0.42, 0.44, 0.32), "fog_density": 0.012, "fog_end": 160.0, "sun": Color(0.86, 0.9, 0.6), "sun_energy": 0.62, "frozen_lakes": false,
 		"sky": [Color(0.22, 0.24, 0.16), Color(0.46, 0.48, 0.32)],

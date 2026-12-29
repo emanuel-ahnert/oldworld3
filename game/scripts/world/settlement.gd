@@ -237,7 +237,7 @@ func build(zone: Zone, seed: int) -> void:
 	var cursor := 0
 	for ring in [[31.0, 12, 0.2], [37.0, 16, 0.0]]:
 		for i in int(ring[1]):
-			if placed >= 5:
+			if placed >= int(zone.info.get("town_houses", 5)):
 				break
 			var a := TAU * i / float(ring[1]) + float(ring[2])
 			var p := Vector3(sin(a) * float(ring[0]), 0, -cos(a) * float(ring[0]))
@@ -247,8 +247,9 @@ func build(zone: Zone, seed: int) -> void:
 			var size := 0.0
 			for k in houses.size():
 				var h: String = houses[(cursor + k) % houses.size()]
-				# (the North's longhouses long and low: bigger; its cabins and huts as any house)
-				var sz := Placement.door_fit(h, rng.randf_range(8.5, 10.0) * (1.4 if h.get_file() == "longhouse.glb" else 1.0))
+				if TownHouse.is_chapel(h) and spots.any(func(sp): return String(sp[4]) == h):
+					continue                           # (one to a town)
+				var sz := Placement.door_fit(h, rng.randf_range(8.5, 10.0))
 				if terrain.road_distance(p.x, p.z) < sz * 0.71 + Terrain.ROAD_WIDTH + 1.5 or p.distance_to(inn_pos) < 15.0 + sz * 0.5:
 					continue
 				if float(ring[0]) + sz * 0.71 > Palisade.RADIUS - 1.5:
@@ -415,16 +416,14 @@ func build(zone: Zone, seed: int) -> void:
 
 
 func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> void:
-	var free: Array = spots.filter(func(sp): return sp[2] != null)
+	# (nobody sets up shop before a chapel)
+	var free: Array = spots.filter(func(sp): return sp[2] != null and not TownHouse.is_chapel(String(sp[4])))
 	for trade: String in ["blacksmith", "leatherworker", "tailor"]:
 		Zone.breathe()
 		var at := Vector3.INF
 		var yaw := 0.0
 		var pick := -1
-		for i in free.size():
-			if trade == "blacksmith" and String(free[i][4]).get_file() == "smithy.glb":
-				pick = i
-		if pick < 0 and not free.is_empty():
+		if not free.is_empty():
 			pick = 0
 		var center := Vector3.INF
 		if pick >= 0:
@@ -435,6 +434,8 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 			var hn := sp[2] as Node3D
 			var box := Placement._aabb(hn)
 			var front := (box.end.z - box.get_center().z) * hn.scale.z + 0.3
+			if TownHouse.is_one(String(sp[4])):
+				front = TownHouse.front_of(String(sp[4]))
 			at = Vector3(sp[0]) + Basis(Vector3.UP, yaw) * Vector3(0, 0, front)
 			if trade == "blacksmith":
 				# His own open smithy in the house's place (Workshop.build_smithy).
@@ -480,6 +481,8 @@ func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: floa
 	Zone.breathe()
 	if not ResourceLoader.exists(path):
 		return null
+	if TownHouse.is_one(path):
+		return TownHouse.place(self, terrain, path, pos, yaw, _grime)
 	var n: Node3D = load(path).instantiate()
 	add_child(n)
 	Placement.put_on_ground(n, terrain, pos, size, yaw, by_height, 0.15)

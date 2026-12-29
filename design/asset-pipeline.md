@@ -291,6 +291,16 @@ and re-bakes all of them.
 - **Farmhouses (2026-12-22):** built from shapes (`tools/pipeline/farmhouse.py`, all five with
   `tools/build_farmhouses.sh`), because the farmers must fit through the door: a generated house has
   no doorway, only a painted one. Generated are just its textures.
+- **The towns' houses (2026-12-29):** the generated ones had melted fronts, torn windows and painted
+  doors, so every town's inn and houses are modelled from shapes in real size: one script per land
+  (`tools/pipeline/<land>_houses.py`: med, grass, north, desert, ancient, unholy, undead) on a shared kit
+  (`housekit.py`: walls with true openings, roofs of single tiles, slates, shingles, thatch, turf or snow,
+  timber frames, logs, domes, parapets, vaults ...), textures from noise (`house_textures.py`), all with
+  `tools/build_houses.sh LAND [house ...]` (`all`, `textures`). Vertex colours carry each tile's shade and
+  a baked ambient shadow (depth on Low too); their collision is in the models (`solid*-convcolonly`).
+  `house_preview.py` renders them in Blender in the game's colours (it reads `TownHouse`'s tables);
+  `--town-tour` shows them in the game. No TRELLIS model is left among the towns' houses; still
+  generated: the barn, the shrines, and the graveyards' crypts, mausoleum and necropolis.
 - **Children (2026-12-22):** MakeHuman bodies like the townsfolk's (`mh_body.py <out> boy|girl`), with
   clothes and hair of their own; `tools/build_children.sh`.
 - **The druid's antlered wreath (2026-12-22):** `tools/pipeline/mh_antlers.py`, laid round the outline of

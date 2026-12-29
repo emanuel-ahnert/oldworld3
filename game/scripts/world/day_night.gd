@@ -307,7 +307,7 @@ func _clouds_process(cam: Camera3D) -> void:
 		bn.noise_type = FastNoiseLite.TYPE_CELLULAR
 		bn.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
 		bn.frequency = 0.06
-		bn.fractal_octaves = 3
+		bn.fractal_octaves = 2
 		bt.noise = bn
 		_cloud_mat.set_shader_parameter("billow_tex", bt)
 		var sm := SphereMesh.new()

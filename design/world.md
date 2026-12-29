@@ -280,8 +280,8 @@ dungeons, treasure.
 - **Lakes:** 2–3 per zone, irregular shores, shallow (wade through); frozen and walkable in the
   North. Goblin camps sit by the water.
 - **Settlement:** inn (checkpoint) north of the plaza, houses around it, a well; shrines halfway
-  along long roads. The North uses longhouses. Each land has several house models (0.38: four
-  to six); a town draws them in a shuffled order of its own, so no model stands twice in a town
+  along long roads. Each land has five house models of its own beside the inn (the grassland four; `TownHouse`,
+  next bullet); a town draws them in a shuffled order of its own, so no model stands twice in a town
   before all have stood. **Foundations** (`Placement.add_footing`): a generated house whose walls
   stop short of its lowest point (a step, a sloping base: it was set on the ground by that
   point and the walls floated above it, the grassland's red-roofed houses most of all) gets a
@@ -294,6 +294,24 @@ dungeons, treasure.
 - **Zone names** from Oldworld2's lists (English for Grassland, Norse for the North).
 - **Desert, Mediterranean, Unholy lands:** their own ground, trees, houses, music, light and
   enemies (`zone_types.gd`, `EnemyData.DESERT`, `WEST_EAST`).
+- **Towns' buildings** (`TownHouse`, `tools/build_houses.sh`): modelled from shapes in real size, plaster and
+  paint in two to four colourings per land. Up to six houses round the plaza, the open smithy in one's place,
+  at most one chapel. Outside stairs and terraces can be walked on.
+  - *Grassland:* a half-timbered tavern (inn); a thatched cottage, a fieldstone house, a jettied townhouse, a stone farm.
+  - *North:* a mead hall with dragon heads (inn); a turf-roofed log cabin, a loft on a log store, a stone hut, a
+    round hut, a steep Viking house. Snow lies on the roofs, icicles hang from some.
+  - *Desert:* a caravanserai with a tiled gate and a turquoise dome (inn); a domed house, a bazaar with awnings,
+    a tower house, a house with a wind tower, one with a roof terrace.
+  - *Ancient Desert:* a pylon temple with flags (inn); a mud house with stairs to its roof, a villa with lotus
+    columns, a stone house with painted eyes, granaries, a reed hut.
+  - *Mediterranean:* a taverna with an arcade, a terrace over it and a tower (inn); a whitewashed Cycladic house
+    with stairs onto its roof, a townhouse with a balcony, a stone house with a vine pergola, a tower house, a
+    chapel with a blue dome.
+  - *Unholy lands:* a gabled gothic inn with an oriel; a crooked house, a chapel, a manor, a dark boarded house,
+    a gabled row. Their windows glow orange by day too.
+  - *Undead lands:* a necromancer's tower with flying buttresses (inn); a plague house, an apothecary, a rotten
+    chapel, a fieldstone homestead with a wood shed, a rotting thatched house. Candlelight in the windows: people live here. In the wild:
+    roofless ruins and bone huts.
 - **Champions:** every zone has three named champions ("Vessa Two-Scars") of its elite kind (or, in a land with a pool of champion kinds, each of another kind: the Mediterranean's are drawn from cyclopes, minotaurs, corsairs and hoplites. Cyclopes are one-eyed giants about 6 m tall, with names and titles of their own: "Brontes the Shepherd"; they bring a big club down or sweep it low at the hero, and stamp the ground in a Thunder Clap that hurts and slows the hero within 8 m), far
   from the settlement and at least 160 m from each other: level 5d + 1, 2.5× health, +15% stats, 1.2× size, an orange nameplate
   and an orange dot on the minimap. Always drops gear (uncommon or better), 40 × level bronze,
@@ -304,7 +322,7 @@ dungeons, treasure.
   sand as the desert, fewer trees; two pyramid groups per zone 70–180 m from the settlement
   (`Settlement.landmark_spots`, computed before vegetation: trees keep 45 m away, other enemies
   30 m): a big pyramid facing the settlement, two small ones beside it, a sphinx or a pharaoh
-  statue in front. Obelisks before the temple (inn), mud-brick houses. Enemies
+  statue in front. Obelisks before the temple (inn). Enemies
   (`EnemyData.ANCIENT`): Scarab (swarms of 2–3, aggressive, Hard Shell), Cobra (spits venom
   from 12 m, Venom Bite; built in code, `enemies/serpent.gd`: reared up with its hood spread
   when still, slithering stretched out when it moves; scaled skin, `shaders/serpent`; a modelled
@@ -327,10 +345,8 @@ dungeons, treasure.
   bush 15–55 m ahead of the camera, stare for under a second (sometimes blinking) and close;
   at most two at a time; never in a bush within 13 m of the hero, and open ones close at once
   when the hero comes that close. `--eyes` shows many, often (screenshots).
-- **Unholy towns:** a gothic house, a crooked house, a chapel, a manor, a half-timbered dark
-  house and an oxblood gables house round the plaza (game_src/batch29.sh). The crypt, a tomb and
-  no home, stands in the wild instead, three to a zone (`world/ruins.gd`, as the Undead lands'
-  wrecks).
+- **The crypt** is no home: it stands in the wild instead, three to a zone (`world/ruins.gd`, as the Undead
+  lands' wrecks).
 - **Undead lands (0.38):** the other face of the east: an eastern zone is the Unholy lands or
   the Undead lands, half and half, by smooth noise over the grid like the two deserts
   (`ZoneTypes.land_type_at`), so neighbours mostly share it. The necromancers' country, a plague
@@ -343,10 +359,8 @@ dungeons, treasure.
   birds' perches (`Perches`; zone key `crows`, decoration only, no collision,
   drawn within 60 m). Among the bushes: pale fungus, bone piles, brown thickets, tall brown shrubs (`sickshrub`) and
   half-eaten bodies (`cadaver`). A pale yellow-green haze. Six graveyards, the
-  Mausoleum, one farm (rotten pumpkins). Plague houses, a rotten chapel, a plague doctor's
-  house, a gothic house, an apothecary, a thatched cottage and a grey-green timbered house
-  (recoloured from yellow, tools/pipeline/recolor.py) round the plaza; the inn is a
-  necromancer's black tower. The ruined cottage and the bone hut looked deserted in a town:
+  Mausoleum, one farm (rotten pumpkins). Its town: see Towns' buildings.
+  The ruined cottage and the bone hut looked deserted in a town:
   they stand in the wild instead (`world/ruins.gd`, info `ruins`, `ruin_count` 5), by a road
   but away from it, the town, the graveyards, farms and dungeons, in a small clearing.
   The watch wear plague doctors' leather. Enemies (`EnemyData.UNDEAD`, with the Mausoleum's
@@ -369,7 +383,7 @@ dungeons, treasure.
   toward the fields; on their left a fenced pig pen with 3-5 pigs. The pigs are monsters like
   wild boars (`pig`: defensive, one group per pen, keeping to it), each with its own name
   (Herbert, Hilde, Truffles: `Farm.PIGS`, on its nameplate); strike one and only that one fights
-  back (`loner`: no social aggro, the pen roots on). The fields carry their crop in rows: wheat in the grasslands, lavender by the sea,
+  back (`loner`: no social aggro, the pen roots on). The fields carry their crop in rows: wheat in the grasslands and by the sea,
   pumpkins in the Unholy lands (the wheat and the pumpkins built in code); the North has no
   fields. Two farmers (friendly townsfolk, a man and a woman) walk between the fields, the pen and the yard. No
   other monsters stand within 42 m and no camps (bandits, goblins, cultists...) within 110 m
@@ -386,8 +400,8 @@ dungeons, treasure.
   enchantments out into orbs, design/items.md 5) and two villagers walking over the plaza
   (`world/villager.gd`); they turn to face the hero.
 - **Crafters** (`Settlement._build_crafters`, `world/workshop.gd`): a blacksmith, a
-  leatherworker and a tailor, each at the door of one of the town's houses (the land's own; the
-  blacksmith takes the smithy where one stands), the house's front found from its bounds. The
+  leatherworker and a tailor, each at the door of one of the town's houses (never the chapel; the
+  blacksmith's open smithy stands in the house's place). The
   trade's things stand beside the door, built in code: a stone forge with glowing coals under a
   hood, bellows, an anvil on a stump, a quench barrel; a drying rack of hides, a workbench with a
   rolled hide and straps, folded hides on a crate; a table of cloth bolts, a dress form, a line of
@@ -425,7 +439,7 @@ dungeons, treasure.
   with it repeats within that, so the wrap never shows.
 - **Clouds** (`shaders/clouds.gdshader`, `DayNight._clouds_process`): a slab of air with
   thickness, bent like the earth so it sinks toward the horizon. Each view ray is marched through
-  it (12 steps, 9 on Low); a flat noise places the big masses, round 3D noise makes their lumps,
+  it (12 steps, 9 on Low; up to 2.6 times as many low over the horizon, where long steps showed as lines); a flat noise places the big masses, round 3D noise makes their lumps,
   and the side toward the sun or moon is lit, the bellies dark. Thin streaks far above. Cover and
   tint per zone type (`clouds`, `cloud_tint`); rain closes them.
 - Tests: `--wind S` (m/s, held), `--wind-dir DEG`, `--storm [L]`, `--no-storm`, `--weather-demo`.
