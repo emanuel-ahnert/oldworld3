@@ -11,7 +11,9 @@ const NIGHT_FOG := Color(0.12, 0.15, 0.24)
 const DUSK := Color(1.0, 0.55, 0.3)
 const NIGHT_AMBIENT := Color(0.3, 0.38, 0.58)
 const DAY_AMBIENT := Color(0.86, 0.92, 1.0)
-const DIST_FOG_END := 210.0       ## m: distance fog (all zone types but the deserts) full here
+const DIST_FOG_BEGIN := 85.0      ## m: distance fog (all zone types with it) begins here: the land round the hero clear
+const DIST_FOG_END := 230.0       ## m: and is full here
+const MIST_BEGIN := 0.18          ## a misty land (its own "fog_end"): begins at this share of its end, near the hero
 const DIST_FOG_MAX := 0.97        ## its opacity at the end: the rim mountains only a faint shape
 const MOON_SIZE := 4.2            ## degrees across (the real moon: 0.5; a game sky wants it bigger)
 const MOON_HALO := 2.6           ## the moon quad in moon diameters (its halo; moon.gdshader halo_size)
@@ -65,7 +67,7 @@ func set_zone(info: Dictionary) -> void:
 		"sun": info.sun, "energy": 1.45 * float(info.get("sun_energy", 1.0)),
 		"sky": info.get("sky", [Color(0.32, 0.5, 0.78), Color(0.7, 0.78, 0.86)]), "fog": info.fog,
 		"fog_density": float(info.get("fog_density", 0.002)),
-		"distance_fog": bool(info.get("distance_fog", true)), "fog_end": float(info.get("fog_end", DIST_FOG_END)),
+		"distance_fog": bool(info.get("distance_fog", true)), "fog_end": float(info.get("fog_end", DIST_FOG_END)), "misty": info.has("fog_end"),
 		"night_fog": info.get("night_fog", NIGHT_FOG), "night_sky": info.get("night_sky", NIGHT_SKY),
 		"clouds": float(info.get("clouds", 0.0)), "cloud_tint": info.get("cloud_tint", Color(1, 1, 1)),
 	}
@@ -196,7 +198,10 @@ func apply() -> void:
 		if low:
 			end = minf(end, World.fog_end)
 		env.fog_mode = Environment.FOG_MODE_DEPTH
-		env.fog_depth_begin = end * (0.25 if low else 0.18)
+		if low:
+			env.fog_depth_begin = end * 0.25
+		else:
+			env.fog_depth_begin = end * MIST_BEGIN if bool(_day.get("misty", false)) else DIST_FOG_BEGIN
 		env.fog_depth_end = end
 		env.fog_depth_curve = 1.0 if low else 1.4
 		env.fog_density = 1.0 if low else DIST_FOG_MAX
