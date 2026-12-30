@@ -158,6 +158,8 @@ extends Node3D
 ##   --autorun-test    test: autorun switched on with Shift held, Shift let go, tapped again ("AUTORUN")
 ##   --aura-up M       test (--aura): set M m higher (onto the bridge over him)
 ##   --aura ID         test (a paladin): that aura on, his speed and stamina every 30 frames ("SEAL aura")
+##   --on-road         test: the hero on the straightest stretch of road near, looking along it ("ROAD")
+##   --far M           test: how far the world is drawn, instead of the quality setting's
 ##   --slope-look      test: a dying soldier, a chest, a crate and a targeted bandit on the steepest hillside near
 ##   --text-test       test: bursts of combat text over three spots before the hero and over him; how much of it
 ##                     lies on other text ("TEXT", every 60 frames)
@@ -590,7 +592,7 @@ func _ready() -> void:
 	if args.has("cam-pitch"):
 		player.cam_pitch = deg_to_rad(float(args["cam-pitch"]))     # test: positive looks up
 	player.camera.current = true
-	World.set_view(World.view_range, float(vq.far))
+	World.set_view(World.view_range, float(args.get("far", vq.far)))      # (--far M: test)
 	_daynight.apply()
 
 	hud = Hud.new()
@@ -2094,6 +2096,61 @@ func _weapon_looks() -> Array:
 	return ["weapon", "offhand"].map(func(k):
 		var fx = player.model._held[k].get_node_or_null("Enchant") if player.model._held.has(k) else null
 		return "%s %s" % [k, fx.kind if fx else "-"])
+
+
+## Test (--on-road): the middle of the straightest 50 m of road within 450 m, the camera along it.
+func _on_road() -> void:
+	var z := World.zones.zone_at(player.global_position)
+	var best := INF
+	var at := Vector3.ZERO
+	var way := Vector2.RIGHT
+	for i in 6000:
+		var q := z.to_local(player.global_position) + Vector3(sin(i * 12.9898), 0, cos(i * 78.233)) * (60.0 + i * 0.065)
+		if absf(q.x) > 640.0 or absf(q.z) > 640.0 or z.terrain.road_distance(q.x, q.z) > 0.5:
+			continue
+		for k in 24:
+			var d := Vector2.from_angle(k * PI / 24.0)
+			var off := 0.0
+			for m: float in [-25.0, -16.0, -8.0, 8.0, 16.0, 25.0]:
+				off += z.terrain.road_distance(q.x + d.x * m, q.z + d.y * m) + absf(z.terrain.height_at(q.x + d.x * m, q.z + d.y * m) - z.terrain.height_at(q.x, q.z)) * 0.2
+			if off < best:
+				best = off
+				at = z.to_global(q)
+				way = d
+	print("ROAD at %s, along %s, off the line %.1f m" % [at.snapped(Vector3.ONE), way, best])
+	player.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.1, at.z)
+	player.cam_follow = false
+	player.cam_yaw = atan2(-way.x, -way.y)
+
+
+## Test (--tree-look): the nearest beech, linden, birch and oak, seen from the sunny side.
+var _tree_at := {}
+var _tree_cam: Camera3D
+
+func _tree_look(v: int) -> void:
+	if _tree_cam == null:
+		_tree_cam = Camera3D.new()
+		_tree_cam.far = 1400.0
+		add_child(_tree_cam)
+		for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+			var mmi := n as MultiMeshInstance3D
+			var m := mmi.multimesh.mesh.surface_get_material(0) as ShaderMaterial if mmi.multimesh and mmi.multimesh.mesh else null
+			var tex := m.get_shader_parameter("albedo_tex") as Texture2D if m else null
+			for kind: String in ["beech", "linden", "birch", "oak"]:
+				if tex and tex.resource_path.get_file().begins_with(kind + "_"):
+					for i in mmi.multimesh.instance_count:
+						var x := mmi.global_transform * mmi.multimesh.get_instance_transform(i)
+						var h := mmi.multimesh.mesh.get_aabb().size.y * x.basis.get_scale().y
+						if not _tree_at.has(kind) or x.origin.distance_to(player.global_position) < _tree_at[kind][0].distance_to(player.global_position):
+							_tree_at[kind] = [x.origin, h]
+		print("TREES ", _tree_at)
+	_tree_cam.current = true
+	var t: Array = _tree_at.get(["beech", "linden", "birch", "oak"][v % 4], [player.global_position, 12.0])
+	var sun: Node3D = get_tree().root.find_children("*", "DirectionalLight3D", true, false)[0]
+	var side := Vector3(sun.global_basis.z.x, 0, sun.global_basis.z.z).normalized().rotated(Vector3.UP, 0.5)
+	var from: Vector3 = t[0] + side * (float(t[1]) * 1.05 if v < 4 else 4.6)
+	from.y = World.height_at(from.x, from.z) + 1.9
+	_tree_cam.look_at_from_position(from, t[0] + Vector3(0, float(t[1]) * 0.5 if v < 4 else 2.4, 0))
 
 
 ## Test (--slope-look): what lies on the ground, on a hillside of about 25 to 30 degrees within 250 m.
@@ -4687,6 +4744,11 @@ func _process(_dt: float) -> void:
 		_slope_cam.look_at_from_position(l + _slope_side * 3.2 + Vector3(0, 1.1, 0), l + Vector3(0, 0.3, 0))
 		if _frame == int(args.get("frame", 120)) - 1:
 			_slope_report()
+	if args.has("tree-look") and player and _frame >= 60:
+		# (one view per --burst picture: the four kinds whole, then their trunks close by)
+		_tree_look(clampi((_frame - int(args.get("frame", 120)) + int(args.get("burst", 0)) * int(args.get("burst-step", 3)) + 4) / int(args.get("burst-step", 3)), 0, 7))
+	if args.has("on-road") and player and _frame == 12:
+		_on_road()
 	if args.has("text-test") and player and _frame >= 60:
 		_text_test()
 	if args.has("presence-test") and player and _frame in [60, 90, 130, 170, 210, 250, 290, 330, 370]:

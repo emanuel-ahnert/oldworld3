@@ -459,6 +459,11 @@ func _make_mesh(path: String, tint: Color, snow: float, bare := false, matte := 
 	return {"mesh": mesh, "aabb": aabb}
 
 
+## One of the plants with the finer textures (tree.py "fine").
+static func _is_fine(m: BaseMaterial3D) -> bool:
+	return m.albedo_texture != null and m.albedo_texture.resource_path.get_file().get_slice("_", 0) in ["beech", "linden", "birch", "oak", "bush"]
+
+
 ## The leaves of a procedural tree (its glTF material: texture, color, roughness) as
 ## shaders/leaf; box: the model's foot (x, y, z) and height, for the wind (w 0: none).
 static func leaf_material(m: BaseMaterial3D, tint := Color.WHITE, snow := 0.0, box := Vector4.ZERO, give := 1.0) -> ShaderMaterial:
@@ -471,6 +476,9 @@ static func leaf_material(m: BaseMaterial3D, tint := Color.WHITE, snow := 0.0, b
 	lm.set_shader_parameter("snow", snow)          # the North's pines: snow on what faces up
 	lm.set_shader_parameter("wind_box", box)
 	lm.set_shader_parameter("wind_amount", give)
+	if _is_fine(m):
+		lm.set_shader_parameter("glow", 0.55)
+		lm.set_shader_parameter("fine", 1.0)
 	return lm
 
 
@@ -484,6 +492,8 @@ static func bark_material(m: BaseMaterial3D, tint := Color.WHITE, box := Vector4
 	bm.set_shader_parameter("near_fade", NEAR_FADE)
 	bm.set_shader_parameter("wind_box", box)
 	bm.set_shader_parameter("wind_amount", give)
+	if _is_fine(m):
+		bm.set_shader_parameter("relief", 0.006 if "beech" in m.albedo_texture.resource_path or "birch" in m.albedo_texture.resource_path else 0.03)
 	return bm
 
 

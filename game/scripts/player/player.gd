@@ -486,7 +486,7 @@ func _ready() -> void:
 	_pitch.add_child(_arm)
 	camera = Camera3D.new()
 	camera.fov = 65.0
-	camera.far = 600.0
+	camera.far = 1400.0
 	_arm.add_child(camera)
 	camera.add_child(Underwater.new())   # (the view through the water when the camera dips under it)
 

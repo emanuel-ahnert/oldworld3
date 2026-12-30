@@ -7,7 +7,7 @@ const TYPES := {
 	"grassland": {
 		"clouds": 0.5,
 		"name": "Grassland",
-		"ground": {"grass": "res://assets/terrain/grass.png", "dirt": "res://assets/terrain/dirt.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png"},
+		"ground": {"grass": "res://assets/terrain/grass.png", "dirt": "res://assets/terrain/road_dirt.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png"},
 		"ground_tint": Color(1, 1, 1), "snow": 0.0, "snow_line": 82.0,
 		"trees": {"beech": 0.35, "linden": 0.3, "birch": 0.25, "oak": 0.1},
 		"birds": 22,           # in the trees round the hero (world/birds.gd)
@@ -25,7 +25,7 @@ const TYPES := {
 		"wind": 1.35,      # (how windy: world/wind.gd)
 		"clouds": 0.55,
 		"name": "North",
-		"ground": {"grass": "res://assets/terrain/snow.png", "dirt": "res://assets/terrain/dirt.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png",
+		"ground": {"grass": "res://assets/terrain/snow.png", "dirt": "res://assets/terrain/road_dirt.png", "rock": "res://assets/terrain/cliff.png", "rock_top": "res://assets/terrain/cliff_top.png",
 			"shore_tint": Color(0.38, 0.34, 0.28), "shore_base": 0.45, "shore_detail": 0.5},     # darker grey-brown sand (the snow light paled it)
 		"ground_tint": Color(1, 1, 1), "snow": 1.0, "snow_line": 40.0,
 		"cold_sea": 1.0,         # its sea dark grey-green, no turquoise (Terrain._build_sea)

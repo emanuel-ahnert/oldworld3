@@ -148,6 +148,9 @@
   the zone border where there is no cliff.
 - **Roads:** about 4 m wide, from each crossing to the settlement, winding (midpoint-displaced
   curves), flattened into the terrain and painted with the dirt material.
+  The grassland's and the North's earth is generated (`tools/textures/road_dirt.py`: colour, with the
+  height in alpha, which the shader turns into relief). Its edge follows the true distance to the road's line
+  (`Terrain.road_in`, in the mesh's UV.x), moved by noise worked out in the shader, so nothing repeats along it.
   A road that would wind into the sea or along its very edge is bent inland there (`_off_the_sea`).
 - **Loading:** sent to a zone that isn't loaded (the wizard's teleport, Town Teleport, Ancestral
   Recall, waking after a death), the hero sees that land's loading picture until it is built (`LoadingScreen`).
@@ -327,7 +330,11 @@ old mines, pirate ships and dungeons; each in its place below, in quests.md or i
   the deserts); so is the fog density (`fog_density`, default `DayNight.CLEAR_AIR`).
 - **Fog** comes with the weather. Every land has clear air, except the misty Unholy and Undead lands
   (`fog_end`: m where it is full). Low quality ends the world in thick fog instead.
+  Medium and High draw it to 1400 m, past the mountains on a zone's far side (`GameMenu.QUALITY` far).
 - **Houses fade like the land:** the dirt laid over them (`shaders/grime`) takes the fog too.
+- **The grassland's trees and bush** (`tools/pipeline/tree.py`, species with `fine`): leaf cards are sprays of some
+  80–130 leaves at about their real size, bark has its height in alpha. High adds relief and moss at the foot of the
+  trunks and sun through the leaves (`tree_detail`, `GameMenu.QUALITY` trees).
 - **Trees go one by one:** each tree with our own shaders fades by its own distance over the last 12 m of the view
   range, as a fine dither (`shaders/far_fade`). Godot's own fade took a 64 m patch at once and drew it without depth.
 - **Lakes and rivers fade like the land:** they take the same distance fog. What shows through the water is fogged

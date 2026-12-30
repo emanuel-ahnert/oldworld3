@@ -10,6 +10,9 @@ render_mode cull_disabled;
 #include "res://shaders/wind.gdshaderinc"
 #include "res://shaders/far_fade.gdshaderinc"
 
+global uniform float tree_detail;            // 1 on High (GameMenu.apply_quality)
+uniform float glow = 0.0;                    // how much sun comes through the leaves (High)
+uniform float fine = 0.0;                    // 1: small leaves (tree.py "fine"): sprays seen edge-on go, crowns stay ragged far off
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float roughness = 0.85;
@@ -36,8 +39,13 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 c = texture(albedo_tex, UV);
+	vec4 c = texture(albedo_tex, UV, -0.5 * fine);
 	float fade = min(smoothstep(near_fade.x, near_fade.y, -VERTEX.z), far);
+	if (fine > 0.0) {
+		// A card seen from its edge smears its leaves into one long spike: gone before that.
+		vec3 flat_n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		fade = min(fade, smoothstep(0.10, 0.30, abs(dot(flat_n, VIEW))));
+	}
 	// Ordered dither (4x4 Bayer) by screen pixel, as the standard material's pixel dither.
 	ivec2 q = ivec2(FRAGCOORD.xy) % 4;
 	int i = q.x + q.y * 4;
@@ -59,8 +67,9 @@ void fragment() {
 	// thinned out to nothing far off; the alpha raised by the mip level the texture is read at)
 	vec2 tx = UV * vec2(textureSize(albedo_tex, 0));
 	float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx)))));
-	ALPHA = c.a * (1.0 + lod * 0.3);
+	ALPHA = c.a * (1.0 + lod * mix(0.3, 0.13, fine));
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = roughness;
 	SPECULAR = 0.3;
+	BACKLIGHT = c.rgb * vec3(1.15, 1.25, 0.55) * glow * tree_detail;      // (the sun behind a leaf: brighter, yellower)
 }

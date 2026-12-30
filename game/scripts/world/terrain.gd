@@ -16,6 +16,12 @@ const LAKE_WATER := 1.45          ## a lake's water: a disc of this times its ra
 
 var heights := PackedFloat32Array()
 var dirt := PackedFloat32Array()     ## 0..1 per sample: roads and plaza
+## m per sample inside (+) or outside (-) the line where `dirt` is a half, for the shader: it works the
+## fade out per pixel. (`dirt` itself fades within 1.5 m, the samples lie 2 m apart: drawn from them, the
+## edges of a slanting road were a row of teeth, each like the last.)
+var road_in := PackedFloat32Array()
+const ROAD_IN_MAX := 6.0
+const ROAD_IN_BASE := 10.0           ## (added in the mesh's UV.x: under 1 there means a mesh without it)
 var roads: Array[PackedVector2Array] = []
 var shore := PackedFloat32Array()    ## 0..1 per sample: sand at lake shores
 var lakes: Array[Dictionary] = []    ## {center: Vector2, radius, level}
@@ -110,6 +116,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 		print("FEATURES %s ridges %d rivers %d volcano %s" % [cell, ridges.size(), rivers.size(), volcano])
 	heights.resize(N * N)
 	dirt.resize(N * N)
+	road_in.resize(N * N)
 	_mtn.resize(N * N)
 	_mtn.fill(0.0)
 	var center_h := hills.get_noise_2d(origin.x, origin.y) * 8.0
@@ -155,6 +162,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 				h = lerpf(h, CROSS_H, w)
 			heights[j * N + i] = h
 			dirt[j * N + i] = maxf(road, 1.0 - smoothstep(10.0, 15.0, d))
+			road_in[j * N + i] = clampf(maxf(ROAD_WIDTH * 0.5 + 0.75 - rd, 12.5 - d), -ROAD_IN_MAX, ROAD_IN_MAX)
 	shore.resize(N * N)
 	shore.fill(0.0)
 	_apply_coast(origin)
@@ -887,6 +895,9 @@ func _build_material() -> void:
 		var rt: Color = zone.info.road_tint          # rgb: tint, a: saturation kept
 		material.set_shader_parameter("road_tint", Vector3(rt.r, rt.g, rt.b))
 		material.set_shader_parameter("road_sat", rt.a)
+	if String(g.dirt).ends_with("road_dirt.png"):
+		material.set_shader_parameter("dirt_tile", 2.6)            # (tools/textures/road_dirt.py: METRES, its height in the alpha)
+		material.set_shader_parameter("road_relief", 0.028)
 	if zone and zone.info.get("road_stones", false):
 		material.set_shader_parameter("road_stones", Vector2(1.0, 0.4))     # (shaders/terrain: paving)
 	material.set_shader_parameter("rock_moss", zone.info.get("rock_moss", Color(0, 0, 0, 0)) if zone else Color(0, 0, 0, 0))
@@ -955,6 +966,7 @@ func _build_meshes() -> void:
 					var x := -SIZE / 2 + i * STEP
 					var z := -SIZE / 2 + j * STEP
 					st.set_color(Color(dirt[j * N + i], shore[j * N + i], _ash(x, z), _lush(i, j)))
+					st.set_uv(Vector2(road_in[j * N + i] + ROAD_IN_BASE, 0.0))
 					st.set_uv2(Vector2(_coast[j * N + i] if has_coast else 1e4, inland[j * N + i]))
 					st.set_normal(normal_at(x, z))
 					st.add_vertex(Vector3(x, heights[j * N + i], z))
@@ -2206,6 +2218,8 @@ func _compute_ocean(origin: Vector2) -> void:
 	heights.resize(N * N)
 	dirt.resize(N * N)
 	dirt.fill(0.0)
+	road_in.resize(N * N)
+	road_in.fill(-ROAD_IN_MAX)
 	shore.resize(N * N)
 	shore.fill(1.0)
 	_mtn.resize(N * N)
@@ -2263,6 +2277,7 @@ func _apply_coast(origin: Vector2) -> void:
 				shore[k] = 1.0
 				_beach[k] = 1.0
 				dirt[k] = 0.0
+				road_in[k] = -ROAD_IN_MAX
 	# The settlement flat again: the coast lifts the land within 340 m of the shore toward its
 	# cliff tops, and a town near the sea had a ridge through its plaza, roads and houses. Its
 	# ground goes back to one height, the coast's at its middle, fading out as before.

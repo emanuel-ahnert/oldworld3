@@ -12,6 +12,7 @@ uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D rock_top_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // rock seen from above
 uniform float grass_tile = 2.2;   // meters per texture repeat (the grass textures hold 2x2 copies: small blades)
 uniform float dirt_tile = 1.6;
+uniform float road_relief = 0.0;   // m from alpha 0 to 1 where dirt_tex holds its height there (road_dirt.png); 0: it doesn't
 uniform float rock_tile = 12.0;
 uniform vec3 road_tint = vec3(0.66, 0.56, 0.44);           // per zone: roads and plaza (North: grey)
 uniform float road_sat = 0.5;                              // how much of the dirt texture's color stays
@@ -66,7 +67,8 @@ uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, rep
 
 varying vec3 wpos;
 varying vec3 wnorm;
-varying float dirt_w;
+varying float road_in;      // m inside (+) or outside (-) the road's edge (Terrain.road_in), +10; under 1: only COLOR.r
+varying float dirt_v;
 varying float shore_w;
 varying float lush_w;       // hollows and ridges (Terrain.lush_at: COLOR.a): the meadow greener or drier
 varying float ash_w;        // a volcano's slopes (Terrain: COLOR.b): dark ash and rock, no snow
@@ -87,7 +89,8 @@ void vertex() {
 	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	dirt_w = COLOR.r;
+	dirt_v = COLOR.r;
+	road_in = UV.x;
 	shore_w = COLOR.g;
 	ash_w = COLOR.b;
 	lush_w = COLOR.a;
@@ -147,7 +150,7 @@ vec2 hex_hash(vec2 p) {
 	return fract((q.xx + q.yz) * q.zy);
 }
 
-vec3 hex_sample(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
+vec4 hex_sample4(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
 	vec2 st = uv / HEX_CELL * 3.4641;
 	vec2 skew = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
 	vec2 base = floor(skew);
@@ -160,21 +163,25 @@ vec3 hex_sample(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
 	} else {
 		w = vec3(-f.z, 1.0 - f.y, 1.0 - f.x); v1 = base + vec2(1.0); v2 = base + vec2(1.0, 0.0); v3 = base + vec2(0.0, 1.0);
 	}
-	vec3 c = vec3(0.0);
-	vec3 wsum = vec3(0.0);
+	vec4 c = vec4(0.0);
+	float wsum = 0.0;
 	vec2 vs[3] = vec2[3](v1, v2, v3);
 	for (int i = 0; i < 3; i++) {
 		vec2 h = hex_hash(vs[i]);
 		float a = h.x * 6.2832;
 		mat2 rot = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 		vec2 ouv = rot * uv + h * 17.0;
-		vec3 s = textureGrad(tex, ouv, rot * dx, rot * dy).rgb;
+		vec4 s = textureGrad(tex, ouv, rot * dx, rot * dy);
 		// Sharper blending than linear keeps the texture's contrast where cells meet.
 		float k = pow(w[i], 5.0);
 		c += s * k;
-		wsum += vec3(k);
+		wsum += k;
 	}
-	return c / max(wsum.x, 1e-5);
+	return c / max(wsum, 1e-5);
+}
+
+vec3 hex_sample(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
+	return hex_sample4(tex, uv, dx, dy).rgb;
 }
 
 // A cliff face (uv in tiles) without a grid of repeats: hex cells about 0.85 of a tile across,
@@ -285,11 +292,24 @@ void fragment() {
 		d = mix(d, d * grass_tint.rgb * 2.0, grass_tint.a) * (grass_tint.a > 0.0 ? 0.65 : 1.0);
 		col = mix(col, d, grit * grassy * (1.0 - patch));
 	}
-	if (dirt_w > 0.01) {
-		// Ragged road edges and grass patches growing into the road: compare the dirt weight
-		// with a noise pattern (the grass texture's brightness at a mid scale).
-		float n = n_mid * 0.6 + 0.2;
-		float dw = smoothstep(0.35, 0.65, dirt_w * 1.15 - (n - 0.45) * 0.9);
+	// m inside the road's line (between vertices 2 m apart a fade of 1.5 m made teeth along slanting roads).
+	float inside = road_in > 1.0 ? road_in - 10.0 : (dirt_v - 0.5) * 4.6;
+	float road_h = 0.0;         // the road's height here (m), and how much of it shows
+	float road_k = 0.0;
+	if (inside > -2.2) {
+		// Ragged road edges and grass growing into the road: the way to its line moved by noise worked
+		// out here, not read from a picture (at 5.3 m a repeat, a straight road had the same bites
+		// out of its edge over and over), and the grass's own blades and gaps in the last of it.
+		float dw = 1.0;
+		if (inside < 2.3) {
+			float e = inside
+				+ (wv_noise(uv / 7.9 + 31.7) - 0.5) * 1.3
+				+ (wv_noise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv / 2.3) - 0.5) * 1.5
+				+ (wv_noise(mat2(vec2(0.28, 0.96), vec2(-0.96, 0.28)) * uv / 0.83) - 0.5) * 1.1
+				+ (wv_noise(uv / 0.29) - 0.5) * 0.5
+				- clamp(g_rel - 1.0, -0.8, 0.8) * mix(0.35, 0.1, snow);
+			dw = smoothstep(-0.2, 0.2, e);
+		}
 		vec3 d;
 		if (road_stones.x > 0.5) {
 			// Stones set in the sand: rounded, each its own shade, sand in the joints (the
@@ -318,7 +338,10 @@ void fragment() {
 			vec3 far = g * mix(0.62, 0.85, 0.8) * road_stone_color;
 			d = mix(far, d, relief);
 		} else {
-			d = hex_sample(dirt_tex, uv / dirt_tile, dpx.xz / dirt_tile, dpy.xz / dirt_tile);
+			vec4 dh = hex_sample4(dirt_tex, uv / dirt_tile, dpx.xz / dirt_tile, dpy.xz / dirt_tile);
+			d = dh.rgb;
+			road_h = dh.a * road_relief;
+			road_k = dw * step(1e-5, road_relief);
 			// Pull the generated soil toward a muted earth brown, with large-scale variation.
 			d = mix(vec3(dot(d, vec3(0.33))), d, road_sat) * road_tint;
 		}
@@ -326,6 +349,15 @@ void fragment() {
 		stone_n *= dw;
 		col = mix(col, d, dw);
 		soil_w = max(soil_w, dw);
+	}
+	// The road's grit and stones lit by the sun: the slope of its height, from the neighbouring
+	// pixels (outside the branches: they must all have it); gone where a pixel spans a stone.
+	vec2 dh2 = vec2(dFdx(road_h), dFdy(road_h));
+	if (road_k > 0.01) {
+		float det = dpx.x * dpy.z - dpx.z * dpy.x;
+		vec2 slope2 = vec2(dh2.x * dpy.z - dh2.y * dpx.z, dh2.y * dpx.x - dh2.x * dpy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
+		float near = 1.0 - smoothstep(0.006, 0.03, sqrt(length(dpx.xz) * length(dpy.xz)));
+		stone_n = -slope2 / (1.0 + 0.6 * length(slope2)) * road_k * near;
 	}
 	if (shore_w > 0.01) {
 		// Lake shores and beds: pale sand (or mud, the shore_ uniforms).

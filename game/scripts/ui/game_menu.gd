@@ -10,15 +10,16 @@ const SETTINGS := "user://settings.cfg"
 const QUALITY := {
 	"Low": {"scale": 0.6, "shadow": 30.0, "clutter": [14.0, 0.35], "shadows": false,   # blob shadows instead
 		"view": 100.0, "far": 180.0, "aniso": 0},
-	"Medium": {"scale": 0.75, "shadow": 45.0, "clutter": [20.0, 0.55], "view": 160.0, "far": 600.0, "aniso": 1,
+	"Medium": {"scale": 0.75, "shadow": 45.0, "clutter": [20.0, 0.55], "view": 160.0, "far": 1400.0, "aniso": 1,
 		"ssao": true, "grass": 18.0},
-	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 600.0, "aniso": 2,
-		"ssao": true, "grass": 26.0},
+	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 1400.0, "aniso": 2,
+		"ssao": true, "grass": 26.0, "trees": 1.0},
 }
 ## aniso: anisotropic texture filtering (Viewport.anisotropic_filtering_level: 0 off, 1 2x, 2 4x),
 ## sharp ground at shallow angles; on an integrated GPU it cost a quarter of the frame.
 ## clutter: radius m, density. view: m to the last trees, rocks and bushes; far: m to the end of
-## the world drawn (Low: thick fog hides where it ends, World.set_view). ssao: contact shade.
+## the world drawn: past the mountains on the far side of a zone (at 600 m they were cut off; Low: thick fog hides where it ends, World.set_view). ssao: contact shade.
+## trees: relief on the bark and sun through the leaves (shaders/bark, shaders/leaf).
 ## grass: m of dense short grass round the hero (Clutter: blades; none on Low).
 
 const GILT := Color(0.95, 0.8, 0.45)
@@ -131,6 +132,7 @@ static func apply_quality(name: String, viewport: Viewport, p_sun: DirectionalLi
 		env = (we as WorldEnvironment).environment
 	if env:
 		env.ssao_enabled = bool(q.get("ssao", false))
+	RenderingServer.global_shader_parameter_set("tree_detail", float(q.get("trees", 0.0)))
 	World.set_view(float(q.view), float(q.far))
 
 

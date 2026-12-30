@@ -40,24 +40,28 @@ SEED = int(a[2]) if len(a) > 2 else 1
 # limbs: count, angle from vertical (deg), spread of it, crown radius (m), outline profile;
 # branches per limb, their angle, length share; card size m, cards per branch;
 # leaf: shape, colors; bark: kind, color.
+# fine: the finer textures (fine_atlas, fine_bark): leaves of `leaf_m` m, bark with its height in alpha.
 SPECIES = {
     "beech": dict(height=14.0, bare=0.3, leader=0.82, trunk_r=0.32, flare=1.5, wiggle=0.12,
                   limbs=16, limb_angle=55, limb_spread=14, crown_r=5.6, profile=(0.7, 0.8),
                   up=0.10, droop=0.02, branches=10, branch_angle=48, branch_len=0.42,
                   card=1.3, cards=10, limb_cards=6,
                   leaf="oval", leaf_rgb=(0.25, 0.43, 0.12), leaf_var=0.12,
+                  fine=True, leaf_m=0.15,
                   bark="smooth", bark_rgb=(0.50, 0.49, 0.45)),
     "linden": dict(height=12.0, bare=0.25, leader=0.7, trunk_r=0.36, flare=1.6, wiggle=0.14,
                    limbs=14, limb_angle=58, limb_spread=14, crown_r=5.6, profile=(0.6, 0.95),
                    up=0.08, droop=0.03, branches=9, branch_angle=50, branch_len=0.45,
                    card=1.35, cards=9, limb_cards=6,
                    leaf="heart", leaf_rgb=(0.29, 0.46, 0.13), leaf_var=0.12,
-                   bark="furrowed", bark_rgb=(0.33, 0.29, 0.25)),
+                   fine=True, leaf_m=0.155, plates=(4, 15),
+                  bark="furrowed", bark_rgb=(0.33, 0.29, 0.25)),
     "birch": dict(height=13.0, bare=0.22, leader=0.97, trunk_r=0.18, flare=1.3, wiggle=0.08,
                   limbs=20, limb_angle=42, limb_spread=10, crown_r=2.9, profile=(0.45, 0.7),
                   up=0.12, droop=0.14, branches=7, branch_angle=40, branch_len=0.5,
                   card=1.0, cards=8, limb_cards=5,
                   leaf="birch", leaf_rgb=(0.33, 0.49, 0.16), leaf_var=0.14,
+                  fine=True, leaf_m=0.115,
                   bark="birch", bark_rgb=(0.86, 0.85, 0.80)),
     "olive": dict(height=6.0, bare=0.3, leader=0.0, trunk_r=0.36, flare=1.7, wiggle=0.22,
                   leaders=3, limbs=13, limb_angle=62, limb_spread=14, crown_r=3.6, profile=(0.5, 0.7),
@@ -71,7 +75,8 @@ SPECIES = {
                  up=0.08, droop=0.05, branches=5, branch_angle=50, branch_len=0.6,
                  card=0.55, cards=8, limb_cards=6,
                  leaf="oval", leaf_rgb=(0.22, 0.40, 0.12), leaf_var=0.14,
-                 bark="smooth", bark_rgb=(0.32, 0.27, 0.22)),
+                 fine=True, leaf_m=0.085, side_twigs=7,
+                  bark="smooth", bark_rgb=(0.32, 0.27, 0.22)),
     "cypress": dict(height=13.0, bare=0.04, leader=1.0, trunk_r=0.22, flare=1.25, wiggle=0.03,
                     limbs=60, limb_angle=24, limb_spread=6, crown_r=1.05, profile=(1.0, 0.35),
                     up=0.25, droop=0.0, branches=4, branch_angle=30, branch_len=0.55,
@@ -120,7 +125,8 @@ SPECIES = {
                 up=0.09, droop=0.02, branches=10, branch_angle=50, branch_len=0.45,
                 card=1.35, cards=11, limb_cards=7,
                 leaf="oak", leaf_rgb=(0.22, 0.37, 0.11), leaf_var=0.12,
-                bark="furrowed", bark_rgb=(0.35, 0.32, 0.28), gnarl=0.14),
+                fine=True, leaf_m=0.17, plates=(5, 11),
+                  bark="furrowed", bark_rgb=(0.35, 0.32, 0.28), gnarl=0.14),
     # Lavender (the Mediterranean's bushes and fields; replaced a generated model, a few solid
     # purple slabs): a low, round tuft of thin stems rising from the ground, each card a few
     # stems ending in spikes of purple florets (`card_up`: the cards stand up, not out).
@@ -343,7 +349,7 @@ for tw in list(twigs) if S.get("twiglets") else []:
 
 # --- tubes --------------------------------------------------------------------------------------
 V, N, UV, F, MAT = [], [], [], [], []      # positions, normals, uvs, faces (vertex index lists), material
-SIDES = {0: 9, 1: 5, 2: 3, 3: 3}
+SIDES = {0: 14, 1: 7, 2: 3, 3: 3} if S.get("fine") else {0: 9, 1: 5, 2: 3, 3: 3}
 ## Every how many points of a branch's path its tube takes a ring: twigs (inside the crown,
 ## hardly seen) every other one. The path itself stays (the leaves sit on it): the same tree,
 ## a third of its branch triangles (they were half of the model's).
@@ -734,6 +740,215 @@ def leaf_atlas():
     return np.clip(rgb, 0, 1), alpha
 
 
+# --- the finer textures (the grassland's trees: "fine" in SPECIES) ------------------------------
+def rock_noise(n, fy, fx, power, seed):
+    """Tileable noise n x n of features about 1/fy, 1/fx of the picture in size (y, x)."""
+    g = np.random.default_rng(seed)
+    k = np.sqrt((np.fft.fftfreq(n)[:, None] * n / fy) ** 2 + (np.fft.fftfreq(n)[None, :] * n / fx) ** 2)
+    spec = np.fft.fft2(g.normal(size=(n, n))) / (1 + k ** 2) ** (power / 2)
+    spec[0, 0] = 0
+    r = np.real(np.fft.ifft2(spec))
+    return r / (r.std() + 1e-9)
+
+
+def plates(n, ny, nx, warp_y, warp_x, seed):
+    """Bark plates: tileable cells, ny x nx of them; returns the way to the nearest crack
+    (0 in it, ~1 in a plate's middle) and a random value per plate."""
+    g = np.random.default_rng(seed)
+    jy, jx, val = g.uniform(0.1, 0.9, (ny, nx)), g.uniform(0.15, 0.85, (ny, nx)), g.uniform(0, 1, (ny, nx))
+    y = np.arange(n)[:, None] / n * ny + warp_y
+    x = np.arange(n)[None, :] / n * nx + warp_x
+    iy, ix = np.floor(y).astype(int), np.floor(x).astype(int)
+    d1 = np.full((n, n), 9.0)
+    d2 = np.full((n, n), 9.0)
+    who = np.zeros((n, n))
+    for oy in (-1, 0, 1):
+        for ox in (-1, 0, 1):
+            cy, cx = (iy + oy) % ny, (ix + ox) % nx
+            # (rows shifted by half a plate, so cracks don't line up all the way)
+            d = np.hypot(iy + oy + jy[cy, cx] - y, ix + ox + jx[cy, cx] - x)
+            near = d < d1
+            d2 = np.where(near, d1, np.minimum(d2, d))
+            who = np.where(near, val[cy, cx], who)
+            d1 = np.where(near, d, d1)
+    return np.clip((d2 - d1) * 1.6, 0, 1), who
+
+
+def fine_bark():
+    """1024 x 1024 bark: rgb its colour, alpha its height (shaders/bark makes the relief of it)."""
+    n = 1024
+    c = np.array(S["bark_rgb"])
+    grain = rock_noise(n, 160, 160, 2.0, 11)
+    soft = rock_noise(n, 5, 5, 3.0, 12)
+    if S["bark"] == "smooth":          # beech: grey skin, faint wrinkles round it, lichen
+        wrinkle = rock_noise(n, 70, 14, 2.6, 13)
+        height = 0.6 + 0.07 * wrinkle + 0.03 * grain + 0.05 * soft
+        shade = 1 + 0.07 * soft + 0.035 * wrinkle + 0.05 * grain
+        img = c * shade[..., None]
+        blot = rock_noise(n, 9, 9, 2.6, 14) + 0.5 * rock_noise(n, 60, 60, 2.0, 15)
+        pale = np.clip((blot - 1.0) * 2.5, 0, 1)[..., None]
+        img = img * (1 - 0.45 * pale) + np.array([0.66, 0.68, 0.6]) * 0.45 * pale
+        moss = np.clip((-blot - 1.5) * 0.9, 0, 1)[..., None]
+        img = img * (1 - 0.4 * moss) + np.array([0.33, 0.37, 0.24]) * 0.4 * moss
+    elif S["bark"] == "birch":         # white paper, dark dashes across it, rough black scars
+        band = rock_noise(n, 40, 2.5, 2.4, 13)
+        img = c * (1 + 0.035 * band + 0.03 * soft + 0.02 * grain)[..., None]
+        blush = np.clip(rock_noise(n, 14, 4, 2.6, 16) - 0.6, 0, 1)[..., None]
+        img = img * (1 - 0.35 * blush) + np.array([0.80, 0.68, 0.55]) * 0.35 * blush
+        dark = np.zeros((n, n))
+        g = np.random.default_rng(17)
+        yy, xx = np.mgrid[0:n, 0:n] / n
+        for i in range(150):           # lenticels: thin, up to a fifth of the way round
+            cy, cx, w, h = g.uniform(0, 1), g.uniform(0, 1), g.uniform(0.012, 0.075) * g.uniform(0.6, 1), g.uniform(0.0013, 0.0034)
+            dy = (yy - cy + 0.5) % 1 - 0.5
+            dx = (xx - cx + 0.5) % 1 - 0.5
+            dark = np.maximum(dark, np.clip(1.6 - 1.6 * ((dx / w) ** 2 + (dy / h) ** 2), 0, 0.85))
+        rough = rock_noise(n, 45, 45, 2.0, 18)
+        for i in range(7):             # scars where boughs were: lens shapes, cracked
+            cy, cx, w, h = (i + g.uniform(0.2, 0.8)) / 7, g.uniform(0, 1), g.uniform(0.05, 0.11), g.uniform(0.018, 0.045)
+            dy = (yy - cy + 0.5) % 1 - 0.5
+            dx = (xx - cx + 0.5) % 1 - 0.5
+            dark = np.maximum(dark, np.clip((1 - np.abs(dx / w) - (dy / h) ** 2 + 0.28 * rough) * 3, 0, 1))
+        img = img * (1 - dark[..., None]) + np.array([0.10, 0.09, 0.085]) * (1 + 0.25 * rough[..., None]) * dark[..., None]
+        height = 0.7 + 0.03 * band - 0.35 * dark + 0.08 * dark * rough + 0.015 * grain
+    else:                              # linden, oak: ridges with deep cracks between them
+        ny, nx = S.get("plates", (5, 13))
+        wy, wx = rock_noise(n, 6, 6, 3.0, 13), rock_noise(n, 9, 5, 3.0, 14)
+        fine = rock_noise(n, 60, 60, 2.2, 16)
+        d, who = plates(n, ny, nx, 0.10 * wy, 0.20 * wx + 0.035 * fine, 15)
+        d2, _ = plates(n, ny * 5, nx * 2, 0.12 * wy, 0.40 * wx + 0.09 * fine, 19)    # (each ridge split again, shallower)
+        ridge = np.clip(d * 2.0, 0, 1) ** 0.7
+        split = np.clip(d2 * 3.0, 0, 1) ** 0.7
+        streak = rock_noise(n, 12, 130, 2.0, 17)
+        height = np.clip(0.12 + 0.62 * ridge * (0.72 + 0.28 * split) + 0.12 * who * ridge + 0.035 * streak + 0.03 * fine, 0, 1)
+        shade = (0.42 + 0.66 * ridge) * (0.84 + 0.16 * split) * (0.9 + 0.2 * who) * (1 + 0.05 * streak + 0.05 * grain + 0.04 * soft)
+        img = c * 1.12 * shade[..., None]
+        grey = np.clip(rock_noise(n, 8, 8, 2.8, 18) * 0.5, 0, 0.6)[..., None] * ridge[..., None]
+        img = img * (1 - 0.5 * grey) + np.array([0.46, 0.47, 0.42]) * 0.5 * grey
+        moss = np.clip(rock_noise(n, 5, 6, 2.8, 21) - 1.0, 0, 0.8)[..., None]
+        img = img * (1 - 0.25 * moss) + np.array([0.22, 0.29, 0.11]) * (0.6 + 0.5 * ridge[..., None]) * 0.25 * moss
+    return np.clip(img, 0, 1), np.clip(height, 0.02, 1)
+
+
+def fine_leaf(u, w, shape):
+    """Half the width of a leaf at u (0 its foot .. 1 its tip), in lengths."""
+    u = np.clip(u, 0, 1)
+    if shape == "oval":            # beech, bush
+        return 0.31 * np.sin(np.pi * u ** 0.9) ** 0.8 * (1 - 0.15 * u)
+    if shape == "heart":           # linden
+        return 0.47 * np.clip(1 - u, 0, 1) ** 0.62 * np.clip(u / 0.2, 0, 1) ** 0.45 * (1 + 0.03 * np.sin(u * 70))
+    if shape == "birch":           # a toothed triangle
+        return 0.44 * np.clip(1 - u, 0, 1) ** 0.85 * np.clip(u / 0.24, 0, 1) ** 0.6 * (1 + 0.09 * np.sin(u * 62))
+    return 0.31 * np.sin(np.pi * u ** 1.15) ** 0.6 * (0.74 + 0.26 * np.cos((u - 0.12) * 2 * np.pi * 4.2))     # oak: lobes
+
+
+def fine_atlas():
+    """Four sprays (2 x 2) on 2048 x 2048: a twig from the bottom middle of each cell with side
+    twigs, small leaves along them (`leaf_m` m long on a card of `card` m). Each leaf has its own
+    turn to the light, a midrib, side veins, and shades what lies under it. Cells 2, 3 darker."""
+    R, SS = 2048, 2
+    big = R * SS
+    cell = big // 2
+    rgb = np.zeros((big, big, 3), np.float32)
+    alpha = np.zeros((big, big), np.float32)
+    base = np.array(S["leaf_rgb"])
+    shape = S["leaf"]
+    size = S["leaf_m"] / S["card"]
+    for ci in range(4):
+        r = random.Random(SEED * 10 + ci)
+        tone = (1.08, 1.0, 0.86, 0.74)[ci]
+        crgb = np.zeros((cell, cell, 3), np.float32)
+        ca = np.zeros((cell, cell), np.float32)
+
+        def box(x0, x1, y0, y1):
+            i0, i1 = max(0, int(x0 * cell)), min(cell, int(x1 * cell) + 2)
+            j0, j1 = max(0, int(y0 * cell)), min(cell, int(y1 * cell) + 2)
+            yy, xx = np.mgrid[j0:j1, i0:i1] / cell
+            return slice(j0, j1), slice(i0, i1), yy, xx
+
+        def stem(p0, p1, w0, w1):
+            m = 0.012
+            sy, sx, yy, xx = box(min(p0[0], p1[0]) - m, max(p0[0], p1[0]) + m, min(p0[1], p1[1]) - m, max(p0[1], p1[1]) + m)
+            dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+            t = np.clip(((xx - p0[0]) * dx + (yy - p0[1]) * dy) / (dx * dx + dy * dy), 0, 1)
+            on = np.hypot(xx - p0[0] - t * dx, yy - p0[1] - t * dy) < (w0 + (w1 - w0) * t)
+            crgb[sy, sx][on] = np.array(S.get("twig_rgb", (0.27, 0.2, 0.13))) * tone
+            ca[sy, sx][on] = 1
+
+        def leaf(p, ang, L, lit):
+            dx, dy = math.sin(ang), -math.cos(ang)
+            tip = (p[0] + dx * L, p[1] + dy * L)
+            if not (0.02 < tip[0] < 0.98 and 0.02 < tip[1] < 0.985):
+                return
+            m = L * 0.62
+            sy, sx, yy, xx = box(min(p[0], tip[0]) - m, max(p[0], tip[0]) + m, min(p[1], tip[1]) - m, max(p[1], tip[1]) + m)
+            px, py = xx - p[0], yy - p[1]
+            # A short stalk, a tip bent to one side, seen a little from the side (narrower).
+            bend, narrow = r.uniform(-0.18, 0.18), r.uniform(0.72, 1.0)
+            u = ((px * dx + py * dy) / L - 0.1) / 0.9
+            w = (px * -dy + py * dx) / L / narrow - bend * u * u
+            half = fine_leaf(u, w, shape)
+            inside = (u > 0) & (u < 1) & (np.abs(w) < half)
+            inside |= (u > -0.12) & (u <= 0.02) & (np.abs(w) < 0.022)
+            # Its shadow on the leaves under it.
+            sh = np.roll(np.roll(inside, int(L * cell * 0.10), 0), int(L * cell * 0.05), 1)
+            crgb[sy, sx][sh] *= 0.72
+            hue = r.uniform(-1, 1) * S["leaf_var"]
+            col = base * tone * lit * np.array([1 + 1.1 * hue, 1 + 0.35 * hue, 1 - 0.3 * hue])
+            veins = 0.5 + 0.5 * np.cos((u - np.abs(w) * 0.75) * 2 * np.pi * 7)
+            shade = np.where(w > 0, 1.09, 0.91) * (0.92 + 0.13 * veins) * (0.9 + 0.16 * np.clip(u, 0, 1))
+            shade = shade * (1 - 0.18 * np.clip(np.abs(w) / np.maximum(half, 1e-3) - 0.8, 0, 0.2) * 5)
+            c = col[None, None, :] * shade[..., None]
+            rib = np.exp(-(w / 0.014) ** 2)[..., None] * 0.55
+            c = c * (1 - rib) + col * np.array([1.5, 1.35, 1.35]) * rib
+            crgb[sy, sx][inside] = c[inside]
+            ca[sy, sx][inside] = 1
+
+        bend = r.uniform(-0.05, 0.05)
+        at = lambda t: (0.5 + bend * math.sin(t * 3.0), 1 - 0.86 * t)
+        for i in range(12):
+            stem(at(i / 12), at((i + 1) / 12), 0.0065 * (1.1 - i / 12), 0.0065 * (1.1 - (i + 1) / 12))
+        leaves = []
+        n = S.get("side_twigs", 9)
+        for k in range(n):
+            t = 0.1 + 0.8 * (k + r.uniform(0.2, 0.8)) / n
+            sgn = 1 if k % 2 else -1
+            ang = sgn * math.radians(r.uniform(42, 62) * (1 - 0.35 * t))
+            L = 0.5 * math.sin(math.pi * (0.2 + 0.68 * t)) ** 0.8 * r.uniform(0.85, 1.1)
+            p = at(t)
+            L = min(L, (p[1] - 0.05) / max(math.cos(ang), 0.2))      # (not out of the card's top)
+            turn = -sgn * r.uniform(0.0, 0.35)          # (curving up toward the light)
+            q = p
+            steps = max(2, int(L / (size * 0.42)))
+            for i in range(steps):
+                a1 = ang + turn * i / steps
+                q2 = (q[0] + math.sin(a1) * L / steps, q[1] - math.cos(a1) * L / steps)
+                stem(q, q2, 0.0035, 0.0025)
+                s2 = 1 if i % 2 else -1
+                leaves.append((q2, a1 + s2 * math.radians(r.uniform(30, 68))))
+                if r.random() < 0.45:
+                    leaves.append((q2, a1 - s2 * math.radians(r.uniform(35, 75))))
+                q = q2
+            leaves.append((q, ang + turn))
+        for i in range(8):                               # leaves on the twig itself
+            t = 0.2 + 0.78 * i / 8
+            leaves.append((at(t), (1 if i % 2 else -1) * math.radians(r.uniform(25, 60))))
+        leaves.append((at(0.98), bend))
+        r.shuffle(leaves)
+        for i, (p, ang) in enumerate(leaves):
+            lit = r.uniform(0.74, 1.0) + 0.24 * i / len(leaves)      # (those on top catch more light)
+            leaf(p, ang, size * r.uniform(0.75, 1.15), lit)
+        print(f"  spray {ci}: {len(leaves)} leaves, {ca.mean() * 100:.0f}% of the card")
+        y0, x0 = big - (ci // 2) * cell - cell, (ci % 2) * cell
+        rgb[y0:y0 + cell, x0:x0 + cell] = crgb
+        alpha[y0:y0 + cell, x0:x0 + cell] = ca
+    rgb = (rgb * alpha[..., None]).reshape(R, SS, R, SS, 3).mean((1, 3))
+    alpha = alpha.reshape(R, SS, R, SS).mean((1, 3))
+    mean = rgb.sum((0, 1)) / max(alpha.sum(), 1)
+    rgb = np.where(alpha[..., None] > 0.01, rgb / np.maximum(alpha[..., None], 1e-3), mean)
+    return np.clip(rgb, 0, 1), alpha
+
+
 def to_image(name, rgb, alpha=None):
     h, w = rgb.shape[:2]
     img = bpy.data.images.new(name, w, h, alpha=alpha is not None)
@@ -749,8 +964,8 @@ def to_image(name, rgb, alpha=None):
 
 
 common.reset()
-bark_img = to_image(f"{SPECIES_NAME}_bark", bark_image())
-lrgb, la = leaf_atlas()
+bark_img = to_image(f"{SPECIES_NAME}_bark", *(fine_bark() if S.get("fine") else (bark_image(),)))
+lrgb, la = fine_atlas() if S.get("fine") else leaf_atlas()
 leaf_img = to_image(f"{SPECIES_NAME}_leaves", lrgb, la)
 
 
