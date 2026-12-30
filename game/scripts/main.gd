@@ -145,7 +145,7 @@ extends Node3D
 ##                     or a prop, or out of his sight ("SPOTS")
 ##   --bloodlust-test  test (a shaman, level 16): Bloodlust's speeds, its cooldown after kills, Stormbringer's chain of kills ("LUST")
 ##   --strikes CLIPS   test (with --enemy-lineup, --lineup-dist, --strikes-out DIR): pictures of an enemy's blows
-##   --birds-run still|on|stop   test (with --birds): he stands, runs on, or stops when one shoots ("BIRD hit", "missed")
+##   --birds-run still|on|stop   test (with --birds): he stands, runs on, or stops when one lets go ("BIRD hit", "missed")
 ##   --birds-log       test: the birds about, every 60 frames ("BIRDS here")
 ##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
@@ -2148,6 +2148,7 @@ func _presence_test() -> void:
 		print("PRESENCE 300 swings: the hammer ready again %d times" % ready)
 	if _frame == 290:
 		p.cooldowns["judgment_hammer"] = Combatant.now() + 25.0
+	print("PRESENCE attack speeds: %s" % [_pt_foes.map(func(e): return snappedf(e.stats.buff_mult("attack_speed"), 0.01) if is_instance_valid(e) else 0.0)])
 	print("PRESENCE hammer on cooldown: %s" % (float(p.cooldowns.get("judgment_hammer", 0.0)) > Combatant.now()))
 	print("PRESENCE frame %d: kills %d, mana %.0f, target %d, problem '%s', fighting %s" % [_frame, p.kills, p.stats.mana, World.enemies.find(p.target), why,
 		_pt_foes.map(func(e): return p._fighting(e))])
@@ -2702,6 +2703,58 @@ func _wedge_test() -> void:
 		_wedge.way += Vector2(player.global_position.x - _wedge.last.x, player.global_position.z - _wedge.last.z).length()
 	_wedge.last = player.global_position
 	_wedge.fall = maxf(_wedge.fall, -player.velocity.y)
+
+
+var _around := {}
+
+## Test (--around-test R, with --pos X,Z): he walks 0.4 s in each of 8 directions from places 1 m apart
+## within R m of the spot. AROUND lines: where he got less than half as far as he should have, the slope
+## there (of the triangle he meets) and what he touched. Fast headless.
+func _around_test() -> void:
+	const STEPS := 24
+	if player.stats.dead or not player.is_on_floor() and not _around.has("at"):
+		return
+	if not _around.has("at"):
+		var r := int(args["around-test"])
+		var c := player.global_position
+		_around = {"at": [], "k": -1, "left": 0, "bad": 0}
+		for x in range(-r, r + 1):
+			for z in range(-r, r + 1):
+				for a in 8:
+					_around.at.append([Vector3(c.x + x, 0, c.z + z), TAU * a / 8.0])
+	if _around.left > 0:
+		_around.left -= 1
+		for i in player.get_slide_collision_count():
+			var col := player.get_slide_collision(i)
+			var deg := roundi(rad_to_deg(col.get_normal().angle_to(Vector3.UP)))
+			if deg > 30:
+				_around.met["%s %d°" % [col.get_collider().name if col.get_collider() else "?", deg]] = true
+		return
+	if _around.k >= 0:
+		var w: Array = _around.at[_around.k]
+		var far := Vector2(player.global_position.x - w[0].x, player.global_position.z - w[0].z).length()
+		if far < 1.4:
+			_around.bad += 1
+			print("AROUND %.0f,%.0f heading %d°: %.2f m of 2.8, height %.2f -> %.2f, met %s" % [w[0].x, w[0].z, roundi(rad_to_deg(w[1])), far, World.height_at(w[0].x, w[0].z), player.global_position.y, _around.met.keys()])
+	_around.k += 1
+	if _around.k >= _around.at.size():
+		print("AROUND done: %d of %d held up, freed %d times" % [_around.bad, _around.at.size(), player.unsunk])
+		args.erase("around-test")
+		player.auto_forward = false
+		return
+	var s: Array = _around.at[_around.k]
+	player.global_position = Vector3(s[0].x, World.height_at(s[0].x, s[0].z) + 0.03, s[0].z)
+	player.velocity = Vector3.ZERO
+	player._good_pos = player.global_position
+	player.rotation.y = s[1]
+	player.auto_forward = true
+	_around.left = STEPS
+	_around.met = {}
+
+
+func _physics_process(_dt: float) -> void:
+	if args.has("around-test") and player and _frame > 60:
+		_around_test()
 
 
 func _process(_dt: float) -> void:

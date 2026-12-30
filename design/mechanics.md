@@ -1,7 +1,7 @@
 # Game Mechanics
 
-> Part of the [Oldworld3 design docs](game-design.md). Starting values, to be tuned by
-> playtesting. Based on Oldworld2's `mechanics.md`, converted from turns to real time.
+> Part of the [Oldworld3 design docs](game-design.md). The formulas are in
+> `game/scripts/combat/rules.gd` and `combatant.gd`.
 
 ## 1. Combat Overview
 
@@ -15,19 +15,13 @@
 - The hero is **in combat** while any enemy is fighting them and for 5 s after the last hit.
   Some things only work out of combat (resting, eating, Charge).
 
-## 2. Turns Become Seconds
+## 2. Timing
 
-| Oldworld2 (turn-based) | Oldworld3 (real time) |
-|---|---|
-| One action per turn | **Global cooldown (GCD)** of 1.5 s after most abilities |
-| Fallback attack (Punch, Fire Bolt…) | **Auto-attack** on a swing timer (melee) or a free filler spell (casters, later) |
-| Priority +1/+2 | Gone. Instant abilities simply happen at once |
-| "N rounds" | N × 3 s (1 round ≈ 3 s) |
-| Once per battle | Cooldown (usually 30 s – 2 min) |
-| First round only | Only while the target is not in combat yet |
-| Stat stage ±1 | Timed buff/debuff ±25% (stacks to ±3 stages, no further) |
-| Wait | Gone |
-| Grace period between battles | Gone |
+- **Global cooldown (GCD):** 1.5 s after most abilities.
+- **Auto-attack** on a swing timer (melee), or a free filler spell (casters).
+- Strong abilities have a cooldown of their own, usually 10 s to 2 min.
+- Damage and healing over time tick every 3 s.
+- Buffs and debuffs run for a set time. One that raises or lowers a stat does so by 25% as a rule.
 
 ## 3. Stats
 
@@ -41,16 +35,13 @@
 | Resistance | Reduces magical damage |
 | Crit chance | 5% base; a crit deals 1.5× (abilities) or 2× (auto-attacks) |
 
-- Oldworld2's **Speed** stat is dropped: turn order doesn't exist anymore. Attack speed comes
-  from the weapon, movement speed is the same for everyone (enemies have their own).
-- **Health scale:** real-time fights last longer than two or three turns, so all health values
-  (hero and enemies) are **4× Oldworld2's**. A level-1 Warrior has 480 HP.
-- Growth per level (from Oldworld2): HP × (1 + 0.09 × (Level − 1)), other stats
+- Attack speed comes from the weapon; movement speed is the same for every hero (enemies have their own).
+- A level-1 Warrior has 480 HP. Growth per level: HP × (1 + 0.09 × (Level − 1)), other stats
   × (1 + 0.1 × (Level − 1)).
 
 ## 4. Damage
 
-Oldworld2's formula at level 1, per hit, growing with the attacker's level like health:
+Per hit, growing with the attacker's level like health:
 
 ```
 Base   = ((2.4 × Power × Atk / Def) / 50 + 2) × (1 + 0.09 × (Level − 1))
@@ -58,28 +49,23 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
 ```
 
 - The level growth matches HP's, so a hit takes the same share of a same-level target's
-  health at every level (Oldworld2's factor 2 × Level / 5 + 2 didn't scale the flat + 2, and
-  enemies hit a level-12 hero a third less, relative to its health, than a level-1 one).
+  health at every level.
 - Atk/Def: Attack vs. Defense for physical hits, Magic vs. Resistance for magical ones.
 - Affinity 1.5 if the ability's element is one of the attacker's affinities.
 - **Weapon (the hero's physical hits):** Other includes 1.2 × weapon Damage / 8 (Rules
   WEAPON_PAR, WEAPON_BASE); hits don't grow with the hero's level, the weapon brings the growth
   (a weapon's Damage: 8 grown 10% per item level, × rarity, two-handers × 1.3). Melee weapons
-  (off-hand daggers too) have half that Damage since 0.40 (Rules.MELEE_DAMAGE), ranged weapons
-  (bows) since 0.54 (Rules.RANGED_DAMAGE); older saves' weapons are halved on loading (save
-  versions 2 and 3); fists count as Damage 2. Enemies: 1. Spells don't
+  (off-hand ones too, Rules.MELEE_DAMAGE) and bows (Rules.RANGED_DAMAGE) have half that Damage; fists count as Damage 2. Enemies: 1. Spells don't
   use it.
-- Element: the chart from Oldworld2 (8 elements; heroes are always Physical-typed and take
-  neutral damage), but fire burns Nature ×2, Nature does ×1 against Fire (Oldworld2 had
-  Fire ×0.5 against Nature and Nature ×2 against Fire) and ×2 against Water;
-  and every effective element is ×1.25, every resisted one ×0.75 (Oldworld2: ×2 and ×0.5;
-  Nature against Air stays ×0). Random 0.85–1.0. Other: buffs, debuffs, Enrage, gear.
+- Element: a chart of attack elements against the defender's types (`Rules`; heroes are always
+  Physical-typed and take neutral damage). An effective element does ×1.25 (Fire against Nature,
+  Nature against Water), a resisted one ×0.75; Nature does nothing against Air. Random 0.85–1.0. Other: buffs, debuffs, Enrage, gear.
 - **Enemy rank** (Rules.TIER_DAMAGE, in Other): trash ×0.8, elite ×1.4, champion ×1.54,
-  dungeon boss ×1.68 (elites, champions and bosses each +40% since 0.50). Health: elites ×1.4,
+  dungeon boss ×1.68. Health: elites ×1.4,
   champions ×3.5, dungeon bosses ×6.5 the kind's own. Spells know no rank (`roll_spell`), except the
   necromancers' (enemy_data "spell_k" 1.25, times the rank's factor). Necromancer dungeon bosses
   deal double damage on top ("boss_damage").
-- **No random misses**, as in Oldworld2: hits always land unless a visible mechanic says
+- **No random misses:** hits always land unless a visible mechanic says
   otherwise (Flying dodges 50% of melee; Smoke; evade abilities).
 - **Glancing and crushing blows** (classic WoW, 5 weapon skill a level; `Combatant`), so
   farming far stronger monsters doesn't pay. lv = the monster's level − the hero's:
@@ -99,35 +85,35 @@ Damage = max(1, floor(3 × Base × Affinity × Element × Crit × Random × Othe
 | Resource | Classes | Rules |
 |----------|---------|-------|
 | **Rage** 0–100 | Warrior | Starts at 0. Dealing damage gives rage (auto-attack hit: 8, crit: 16, 32 with Rampage); taking damage gives 1 per 2% of max HP lost. Decays by 2/s out of combat |
-| Energy 0–100 | Rogue (later) | Refills 10 per 2 s |
-| Mana | Casters (later) | Abilities cost ~5–10% of max mana; regenerates 2%/s after 5 s without casting |
+| Energy 0–100 | Rogue | Refills 5 per second |
+| Mana | All others | Most abilities cost ~5–10% of max mana (300, it doesn't grow with level); regenerates 2%/s after 5 s without casting |
 
 ## 6. Status Effects
 
-From Oldworld2, with rounds replaced by ticks every 3 s. The heroes' damage and healing over
-time stay **fractions of the target's max HP**, so they matter at every level. Monsters' damage
+Damage and healing over time tick every 3 s. Most of the heroes' are **fractions of the target's
+max HP**, so they matter at every level; some (Rupture, Venom Arrow, Flame Shock) are a set amount
+rolled like a hit. Monsters' damage
 over time on the hero (poison, bleeding, burning, disease, Life Drain) is a set amount per tick
 instead (0.38), rolled once when it lands from the monster's Attack against the hero's Defense
 (burning and Life Drain: Magic against Resistance), about two thirds of its swing
 (`Enemy.DOT_POWER`): a share of his health hit a plated warrior as hard as a mage.
 
-| Effect | Real-time version |
+| Effect | What it does |
 |--------|-------------------|
-| Bleed, Poison, Burn, other DoTs | 1/32 of max HP per 3 s tick (half the old per-round value, since fights have more ticks) |
-| Drain (Warlock) | 1/16 per tick, heals the caster as much |
-| Regen | Heals 1/32 of max HP per tick |
+| Bleed, Poison, Burn, other DoTs | Damage every 3 s: 4–5% of max HP a tick, or the rolled amount |
+| Drain (Warlock) | The same, and heals the caster as much |
+| Regen | Heals a share of max HP every 3 s |
 | Stun | Can't act or move |
 | Freeze | Like Stun, broken by damage |
-| Slow | Movement −50% (new in real time, e.g. Hamstring, Frost) |
-| Root | Can't move, can act (new) |
+| Slow | Movement slower, by 30–70% (Hamstring, frost spells) |
+| Root | Can't move, can act |
 | Dazed | The hero hit from behind by an enemy (direct hits): 30% chance of half speed for 4 s; 10% less of that chance for each level the enemy is below the hero (none 10 levels below) |
 | Interrupt | Stone Shock (4 s) and Counterspell (8 s): break off the spell being cast and lock its school (element) for that long, no effect on one not casting; other schools go on (`Enemy.interrupt`). There is no full silence |
-| Smoke | Bandit Smoke Screen: a cloud on the ground; attacks from inside it miss 50%. Step out of it |
+| Smoke | Bandit Smoke Screen: a cloud on the ground; attacks from inside it miss 50%. Step out of it. (The rogue's own keeps shots and spells from crossing its edge) |
 | Shield | Absorbs damage up to a value, then breaks |
 
 - The same effect doesn't stack; reapplying it refreshes the duration. Different effects stack.
-- No damage over time deals more than 1/16 of max HP per tick.
-- **Diminishing returns on dungeon bosses and kings** (since 0.59.1, as in WoW TBC;
+- **Diminishing returns on dungeon bosses and kings** (as in WoW TBC;
   `Combatant.diminish`, `diminishing` set for rank "boss"): crowd control lasts at most 10 s on
   them, and within a category each new effect lasts 100%, then 50%, then 25% of that, then not
   at all ("Immune") until 15 s after the last one ended. Categories: stuns (Mind Blast, Charge),
@@ -161,7 +147,8 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
   4 m): a normal enemy's 12 m is 9.6 m at 4 levels up, 6 m from 10 up. They grow by 1 m per
   level the hero is below it.
 - **Social pull:** when an enemy enters combat, members of its group within 10 m join (only the one pulled calls; no chain).
-- **Threat:** v1 is single-player with one hero, so every enemy simply attacks the hero.
+- **Threat:** there is no threat table: every enemy goes for the hero. Struck by a gate guard or one of
+  the warlock's imps it may turn on that one, and near a totem on the totem.
 - **Leash:** an enemy that is dragged more than 40 m from its spawn point and hasn't taken
   damage for 6 s runs back, heals to full and resets. It ignores the hero on the way back. While
   the hero keeps hurting it, it keeps following, however far (a hunter can kite it).
@@ -180,29 +167,25 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
 
 ## 9. Regeneration and Resting
 
-- Out of combat, after 5 s: health regenerates 2% of max HP per second (Warriors 4%, from
-  Oldworld2's double regeneration). None in combat, for the hero or the monsters: the hero is
+- Out of combat, after 5 s: health regenerates 2% of max HP per second (Warriors 4%). None in combat, for the hero or the monsters: the hero is
   in combat as long as a monster is after him (however long since the last blow), a monster
   while it chases. Abilities, potions, Demon Armor and the like still heal.
 - **Camp:** press C while standing still out of combat: a fire is lit and health regenerates
-  10% per second until the hero moves (from Oldworld2). One fire a minute (60 s cooldown from
+  10% per second until the hero moves. One fire a minute (60 s cooldown from
   lighting it, shown by the camp button in the bottom left corner with its clock). A hit on a
   hero sitting by the fire is always a critical hit, and it gets him up.
-- Food (later, with items): heals over 20 s while sitting.
 
 ## 10. XP and Levels
-
-Oldworld2's curve, unchanged:
 
 ```
 KillsNeeded(L) = round(2 + 2 × log2(L))       # same-level trash kills from L to L+1
 EnemyXP        = 10 × EnemyLevel × TierMod × LevelMod
-(every gain, kills and quests, then × 0.28: Rules.XP_RATE; 0.5 from 0.17 to 0.62, 0.4 in 0.63 and 0.64)
+(every gain, kills and quests, then × 0.28: Rules.XP_RATE; past hero level 8 × 0.7 more: XP_LATE)
 XPToNext(L)    = KillsNeeded(L) × 10 × L
-LevelMod       = clamp(1 + 0.1 × (EnemyLevel − PlayerLevel), 0.1, 1.5)
+LevelMod       = 1 + 0.1 a level the enemy is above the hero (at most 1.5); 1 down to 5 below,
+                 then 0.8, 0.6, 0.4, 0.2, 0.1 at 6 to 10 below, 0.05 beyond
 TierMod        = trash 1, elite 2, champion 3, boss 5
 ```
 
-- Levels are uncapped in the long run; v1 ends at level 10.
-- Real-time fights with packs are faster to chain than turn-based fights, so the curve may need
-  more kills per level. TODO: check by playtesting (target: level 10 after about 1.5 hours).
+- Levels are uncapped.
+- Zones the hero has outgrown give next to nothing (quests.md).

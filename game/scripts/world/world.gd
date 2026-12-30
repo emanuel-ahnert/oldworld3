@@ -249,6 +249,7 @@ static func _free_spot(at: Vector3, text: String, size: int, own: bool, hold := 
 ## the end is hidden by fog that thickens from a quarter of the way to full at the end (DayNight).
 static func set_view(view: float, far: float) -> void:
 	view_range = view
+	RenderingServer.global_shader_parameter_set("trees_end", view)
 	fog_end = far * 0.92 if far < 500.0 else 0.0
 	if player and player.camera:
 		player.camera.far = far

@@ -6,7 +6,11 @@ extends Node3D
 ## line of sight).
 
 const CHUNK := 64.0
+## The trees with our own shaders go one by one, each by its own distance (shaders/far_fade): their
+## chunks are kept this much farther (m, half a chunk's diagonal), or near ones went with the chunk.
+const BEYOND := 45.0
 var view_range := 160.0
+var own_range := 1000.0        ## the land's own (zone info "view_range"), whatever the quality's is
 
 
 ## A new view range for the vegetation already placed.
@@ -14,7 +18,7 @@ func set_view(r: float) -> void:
 	view_range = r
 	for c in get_children():
 		if c is MultiMeshInstance3D:
-			(c as MultiMeshInstance3D).visibility_range_end = r
+			(c as MultiMeshInstance3D).visibility_range_end = r + (BEYOND if c.has_meta("dithered") else 0.0)
 
 ## kind -> {path, height range (m), sink (m), trunk radius (m, 0 = no collision)}
 const KINDS := {
@@ -284,7 +288,7 @@ func build() -> void:
 		if not ResourceLoader.exists(spec.path):
 			push_warning("scatter: missing %s" % spec.path)
 			continue
-		var model := _load_mesh(spec.path, spec.get("tint", Color.WHITE), float(spec.get("snow", 0.0)), bool(spec.get("bare", false)), bool(spec.get("matte", false)))
+		var model := _load_mesh(spec.path, spec.get("tint", Color.WHITE), float(spec.get("snow", 0.0)), bool(spec.get("bare", false)), bool(spec.get("matte", false)), own_range)
 		if model.is_empty():
 			continue
 		var mesh: Mesh = model.mesh
@@ -295,6 +299,7 @@ func build() -> void:
 		var birds_here: bool = birds != null and not perches.is_empty() and (_bird_trees.is_empty() or kind in _bird_trees)
 		var give := float(WIND.get(base, 1.0)) if base in CARD_TREES else 0.0      # (the generated ones stand still in the wind)
 		counts[kind] = 0
+		var dithered := range(mesh.get_surface_count()).all(func(i): return mesh.surface_get_material(i) is ShaderMaterial)
 		for key in placed[kind]:
 			var list: Array = placed[kind][key]
 			var mm := MultiMesh.new()
@@ -322,11 +327,14 @@ func build() -> void:
 					cy.radius = maxf(0.3, 0.5 * maxf(aabb.size.x, aabb.size.z) * s * 0.85)
 					cy.height = maxf(0.5, float(list[k][1]) - float(spec.sink))
 					_collide("TreeCollision", t.origin + Vector3(0, float(spec.sink) + cy.height * 0.5, 0), cy)
+			if dithered:
+				mmi.set_meta("dithered", true)
 			World.mm_fill(mm, xf)
 			mmi.multimesh = mm
-			mmi.visibility_range_end = view_range
-			mmi.visibility_range_end_margin = 20.0
-			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			mmi.visibility_range_end = view_range + (BEYOND if dithered else 0.0)
+			if not dithered:
+				mmi.visibility_range_end_margin = 20.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			mmi.name = "%s_%d_%d" % [kind, key.x, key.y]
 			add_child(mmi)
 			counts[kind] += list.size()
@@ -387,10 +395,16 @@ func _perch_crows(tree: Transform3D, perch: Array, crow: Dictionary, at: Vector3
 static var _models := {}
 
 
-func _load_mesh(path: String, tint := Color.WHITE, snow := 0.0, bare := false, matte := false) -> Dictionary:
-	var key := "%s|%s|%.3f|%s|%s" % [path, tint, snow, bare, matte]
+## own_end: the land's own view range (shaders/far_fade).
+func _load_mesh(path: String, tint := Color.WHITE, snow := 0.0, bare := false, matte := false, own_end := 0.0) -> Dictionary:
+	var key := "%s|%s|%.3f|%s|%s|%.0f" % [path, tint, snow, bare, matte, own_end]
 	if not _models.has(key):
 		_models[key] = _make_mesh(path, tint, snow, bare, matte)
+		if _models[key].has("mesh"):
+			var mesh: Mesh = _models[key].mesh
+			for i in mesh.get_surface_count():
+				if mesh.surface_get_material(i) is ShaderMaterial:
+					(mesh.surface_get_material(i) as ShaderMaterial).set_shader_parameter("own_end", own_end)
 	return _models[key]
 
 

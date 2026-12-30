@@ -8,6 +8,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "res://shaders/wind.gdshaderinc"
+#include "res://shaders/far_fade.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
@@ -17,7 +18,10 @@ uniform float snow = 0.0;                    // snow lying on the upward-facing 
 uniform vec4 wind_box = vec4(0.0);           // the model's foot (x, y, z) and height (0: no wind)
 uniform float wind_amount = 1.0;             // how much it gives (stiff kinds less)
 
+varying flat float far;                      // 1: near enough, 0: out of view (far_fade)
+
 void vertex() {
+	far = far_seen(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	if (wind_box.w > 0.0) {
 		vec3 root = (MODEL_MATRIX * vec4(wind_box.xyz, 1.0)).xyz;
 		float height = wind_box.w * length(MODEL_MATRIX[1].xyz);
@@ -26,11 +30,14 @@ void vertex() {
 		vec3 off = wind_bend(root, h, height, wind_time) + wind_branch(wp, root, height, wind_time) + wind_flutter(wp, root, h, height, wind_time);
 		VERTEX += wind_to_model(MODEL_MATRIX, off * wind_amount);
 	}
+	if (far <= 0.0) {
+		VERTEX = vec3(0.0);             // (out of view: nothing of it to draw)
+	}
 }
 
 void fragment() {
 	vec4 c = texture(albedo_tex, UV);
-	float fade = smoothstep(near_fade.x, near_fade.y, -VERTEX.z);
+	float fade = min(smoothstep(near_fade.x, near_fade.y, -VERTEX.z), far);
 	// Ordered dither (4x4 Bayer) by screen pixel, as the standard material's pixel dither.
 	ivec2 q = ivec2(FRAGCOORD.xy) % 4;
 	int i = q.x + q.y * 4;

@@ -1,20 +1,28 @@
 # Asset Pipeline: Characters, Bones and Gear
 
-> Part of the Oldworld3 design docs. Status: spike done (section 6). The approach works with
-> ControlNet-guided outfits.
+> Part of the [Oldworld3 design docs](game-design.md).
 > How to use the generation server: [gen3D-server.md](gen3D-server.md).
 
-TRELLIS (on the gen3D server) makes **static meshes**: one fused piece, no skeleton, its own UV
-layout per model. A third-person RPG needs animated characters and visible gear. This doc says
-how we get from one to the other.
+How the things in the game are made today:
 
-The approach follows WoW Classic: a character is **one fixed body** per body type. Most armor is
-**texture** on that body, and only bulky, rigid pieces are separate meshes on bones.
+| What | How | Where |
+|---|---|---|
+| Heroes, townsfolk, guards, pirates, vampires, children | A MakeHuman body on our skeleton; clothes, armor and hair are meshes grown off that body | `mh_*.py`, section 6.9 |
+| Other humanoid enemies | One generated base body; each kind's outfit is a texture baked onto it, with rigid pieces on bones | sections 1–3 |
+| Creatures | Generated, then rigged by geometry | section 4 |
+| Weapons, buildings, shrines, ships, wagons | Built from shapes by Blender scripts | sections 6.4, 6.5 |
+| Props, ground textures, icons, title pictures | Generated | sections 6.5, [gen3D-server.md](gen3D-server.md) |
+| Animations | Keyed in code, some from text-to-motion | sections 6.6, 6.7 |
+| Sounds and music | Synthesized; music partly generated | section 6.8 |
+
+TRELLIS (on the gen3D server) makes **static meshes**: one fused piece, no skeleton, its own UV
+layout per model. Sections 1–3 say how the base body and the baked outfits come from that. They follow
+WoW Classic: a character is **one fixed body**, most armor is **texture** on that body, and only bulky,
+rigid pieces are separate meshes on bones.
 
 ## 1. Base bodies
 
-One base body per body type (v1: human male; later human female, goblin, …). Each is made
-**once**, carefully, and reused by every class, NPC and outfit of that body type.
+The base body is made **once**, carefully, and reused by every outfit.
 
 1. Generate it in an **A-pose** (arms about 45° away from the body, legs apart) in plain
    clothes, so limbs don't fuse. `gen3d image --object` with several seeds, pick the cleanest,
@@ -32,19 +40,16 @@ One base body per body type (v1: human male; later human female, goblin, …). E
 
 - **One skeleton per body family.** Humanoids use bone names from Godot's
   `SkeletonProfileHumanoid`, so one animation library can be retargeted onto every humanoid
-  body (warrior, bandit, later all classes). Quadrupeds (wolf, boar) share a quadruped skeleton
+  body. Creatures have rigs of their own (section 4)
 - **Placing the joints:** the body is in a known A-pose, so a script finds the joints from
   horizontal slices through the mesh (crotch, knees, ankles, hips, waist, chest, neck, head)
   and from the arm direction (shoulders, elbows, wrists)
 - **Weights:** Blender's automatic weights (bone heat) on the remeshed body, checked in motion
   (shoulders, hips, knees), not only in the bind pose
-- **Animations:** keyframed by Blender scripts (as in Oldworld2's `tools/models/rigkit.py`), on
+- **Animations:** keyframed by Blender scripts (sections 6.6 and 6.7), on
   the shared skeleton: idle, walk, run, jump, two auto-attacks, ability strike, hit, death.
   Godot adds procedural layers: foot IK on slopes, head look-at, an additive flinch on hits,
   blending through `AnimationTree`
-- **Later options**, only if needed: an ML auto-rigger on the GPU box (e.g. UniRig, check the
-  license) for many creature types. Text-to-motion models are not planned: their training data
-  (AMASS/SMPL) usually comes with non-commercial terms
 
 ## 3. Gear
 
@@ -78,7 +83,7 @@ Slots are split by how they move:
 Armor on the deforming slots is only as bulky as the body under it. The rigid pieces make up for
 most of that (as in WoW Classic).
 
-### 3.4 Armor layers (2026-11-15)
+### 3.4 Armor layers
 
 A texture alone made plate legs look like painted pants. Plate now has **layers**: extra skinned
 meshes on the shared skeleton, worn over the body and shown or hidden per gear (WoW's geosets).
@@ -104,12 +109,7 @@ meshes on the shared skeleton, worn over the body and shown or hidden per gear (
 
 ## 4. Creatures
 
-One rig per creature family (quadruped for wolf and boar, humanoid with other proportions for
-the goblin), same steps as a base body: A-pose or standing pose, remesh, own UVs, slicing for
-joints, automatic weights. A creature's look is fixed; variants come from new textures or new
-generated models on the same rig.
-
-**As built (2026-11-15):** `tools/pipeline/creature_rig.py` rigs a prepared static creature
+`tools/pipeline/creature_rig.py` rigs a prepared static creature
 (`creature.py` output) by geometry, without remesh or bakes; `tools/build_creatures.sh` holds
 the settings per creature and writes `<name>_rig.glb` (skeleton, skin, clips) and
 `<name>_rig.json` (walk/run speeds at rate 1). The game uses the `_rig` model when there is one.
@@ -144,73 +144,41 @@ texture size, resolution, job id, date, the post-processing script and its setti
 size, and for attachments the bone and offset. The pipeline must be able to rebuild every asset
 from the manifest.
 
-## 6. Spike
+## 6. How it is done, and what was learned
 
-Goal: prove sections 1–3 before building the game.
+### 6.1 Base body and baked outfits
 
-1. One base body (human male, A-pose) with skeleton, weights and a walk cycle
-2. Two outfits baked onto it, then mixed (outfit A's chest with outfit B's legs)
-3. A helmet and a sword on bones
-4. Shown in Godot, walking
+Scripts: `body.py`, `outfit.py`, `skeleton.py`, `common.py`, `debug_joints.py` in `tools/pipeline/`.
 
-Questions it answers:
+- **Body** from one generated A-pose image: weld, voxel remesh (8 mm), decimate to 24k triangles, smart UV,
+  bake the TRELLIS colors (2048²). About 8 s in Blender on the laptop
+- **Joints by slicing** (edge–plane intersections, 2D flood fill per slice): crotch from the central parts
+  merging, shoulder top from the width jump below the neck, elbows where the arm separates from the torso,
+  hand tips as the lowest outer point
+- **Slots** as a per-vertex attribute (`slot` color, R = slot / 8 + 1/16, from the dominant bone) and a
+  shader that picks each slot's texture from outfit A or B
+- **Outfit bake:** the outfit gets its own skeleton (same joint finder), the skeleton is posed onto the
+  body's, then colors are baked into the body's UVs. Texels whose rays miss the outfit are filled with the
+  body's own color (hit mask), so there are no black holes
+- **Rigid pieces on bones:** placement in character space relative to the bone's rest position
+  (offset, rotation, scale), converted in code
+- **Generated weapons:** `weapon.py` aligns the long axis (PCA), finds the handle end by the pommel bump, puts
+  the origin on the grip and scales to a real length
 
-1. Does the A-pose come out reliably from a text prompt? If not, the server needs pose
-   conditioning (e.g. ControlNet OpenPose for SDXL)
-2. Is a separately generated outfit close enough in shape to the body to bake cleanly?
-3. Do the automatic weights deform well at shoulders and hips after remeshing?
+What to watch for:
 
-### 6.1 Spike results (2026-11-12)
+1. **Pose by prompt is unreliable** (2 of 12 images usable), and outfits generated separately have other
+   proportions. The cure is ControlNet (6.2)
+2. **Alignment limits the bake.** A tabard between the legs moved an outfit's crotch and smeared the legs.
+   Loose parts (tabards, skirts, capes) are lost
+3. **The single-object check passes overlapping objects** (two crossed swords became one broken mesh).
+   Generate the image first, check it, then `gen3d model --image`
+4. **TRELLIS fattens thin, flat shapes:** sword blades come out cone-like, so weapons are built (6.4)
+5. **Hair pokes through helmets:** it needs a head of its own under a helmet
 
-Scripts: `tools/pipeline/` (`body.py`, `outfit.py`, `skeleton.py`, `common.py`,
-`debug_joints.py`). Godot test scene: `spike/godot/` (`shot.sh` takes screenshots on a hidden
-workspace). Generated files: `spike/` (not meant to be kept).
+### 6.2 ControlNet
 
-**Works:**
-- Base body from one generated A-pose image: weld, voxel remesh (8 mm), decimate to 24k
-  triangles, smart UV, bake the TRELLIS colors (2048²). About 8 s in Blender on the laptop
-- Joints by slicing (edge–plane intersections, 2D flood fill per slice): crotch from the
-  central parts merging, shoulder top from the width jump below the neck, elbows where the
-  arm separates from the torso, hand tips as the lowest outer point. Correct on the test body
-- Automatic weights after remeshing: 0 unweighted vertices; the walk cycle deforms hips and
-  knees cleanly. Imports into Godot 4.7 with animation and shadows
-- Slots as a per-vertex attribute (`slot` color, R = slot / 8 + 1/16, from the dominant
-  bone) and a Godot shader that picks each slot's texture from outfit A or B. Regions are
-  clean; mixing outfits works
-- Outfit bake: the outfit gets its own skeleton (same joint finder), the skeleton is posed
-  onto the body's, then colors are baked into the body's UVs. Texels whose rays miss the
-  outfit are filled with the body's own color (hit mask), so there are no black holes
-- Rigid pieces on bones: placement given in character space relative to the bone's rest
-  position (`assets/<piece>.json`: offset, rotation, scale), converted in code. The helmet
-  fits after three tries
-- Weapons: `weapon.py` aligns the long axis (PCA), finds the handle end by the pommel bump,
-  puts the origin on the grip and scales to a real length; the sword then sits in the right
-  hand and follows the walk
-
-**Problems found:**
-1. **Pose by prompt is unreliable.** 2 of 12 images were usable (body 1/4, plate 0/4, mail
-   1/4). The plate prompts ignored "no helmet" and added swords and crops; others had hands
-   on hips, arms down or four arms. Outfits generated separately also have other proportions
-2. **Alignment limits the bake.** Only 55% of the body's texture was hit by the mail outfit;
-   a tabard between the legs moved the outfit's crotch from about 0.83 m to 0.63 m, which
-   smeared the legs. Loose parts (tabards, skirts, capes) are lost, as expected
-3. **The single-object check passes overlapping objects** (two crossed swords became one
-   broken mesh). Generate the image first, check it, then `gen3d model --image`
-4. **TRELLIS fattens thin, flat shapes:** sword blades come out cone-like. Acceptable at game
-   distance; if not, weapons could get a flattening step or be built from generated parts
-5. **Hair pokes through helmets.** Needs a helmet-head variant or a vertex shrink of the
-   head under a helmet
-6. **Godot test windows** must be matched by window class (the project name), not title, to
-   land on the hidden workspace
-
-**Conclusion:** the approach works. Its quality is limited by how well generated outfits
-match the base body in pose and proportions. The fix is pose/shape conditioning on the
-server: render the base body's depth (or OpenPose skeleton) and use it as a ControlNet input
-for SDXL, so every outfit is generated on exactly the body's silhouette (see 6.2).
-
-### 6.2 ControlNet (done 2026-11-12)
-
-The gen3D server now takes a control image (`gen3d image|model --control <png>`, see
+The gen3D server takes a control image (`gen3d image|model --control <png>`, see
 [gen3D-server.md](gen3D-server.md#pose-and-shape-control-controlnet)), using
 `xinsir/controlnet-union-sdxl-1.0` (Apache-2.0). Peak VRAM 8.3 GB, about 80 s per image.
 
@@ -237,9 +205,8 @@ and chest and legs mix with other outfits. Remaining:
 - Small gaps on the forearms where the armor is far from the body
 - Armor follows the body's silhouette closely (control_scale 0.7, control_end 0.8); bulkier
   plate may need a lower scale or end, at the cost of alignment. To try
-- An OpenPose control image (from the found joints) is not made yet; depth worked well enough
 
-### 6.3 Normal maps (2026-11-13)
+### 6.3 Normal maps
 
 `body.py` and `outfit.py` also bake a tangent-space normal map (`body_normal.png`,
 `<outfit>_normal.png`) from the generated high-detail surface onto the base body. The game's
@@ -249,7 +216,7 @@ armor (the map reproduces the outfit's surface direction). Detail is limited by 
 outfit: a prompt asking for articulated plate, mail at the joints, straps and buckles gives
 far more than "plate armor".
 
-### 6.4 Built from shapes (2026-11-13)
+### 6.4 Built from shapes
 
 Thin, flat objects come out thick from TRELLIS (the sword looked like an umbrella), so weapons
 are built by Blender scripts: `tools/pipeline/sword.py` (sword, dagger, short sword by blade
@@ -257,7 +224,7 @@ length), `staff.py` (crystal color), `mace.py`, `axe.py` and `bow.py`. Outfits: 
 every humanoid enemy and the village people; `tools/build_characters.sh` rebuilds the base body
 and re-bakes all of them.
 
-### 6.5 Preparing generated props (2026-11-13)
+### 6.5 Preparing generated props, and buildings
 
 - `tools/pipeline/creature.py`: four-legged creatures (body along the forward axis, real length,
   feet on the ground; the head end is guessed, `flip` reverses it).
@@ -267,14 +234,13 @@ and re-bakes all of them.
 - `tools/pipeline/seamless.py`: ground textures made tileable. Grass textures must show **very
   short** grass, or the blades look like they lie flat on the ground: "seamless texture of very
   short closely mown (dry / withered) lawn grass seen from directly above, dense tiny upright
-  grass blades, ..." works ("short grass" alone still gives long blades). Old textures in
-  `spike/img/v2/old_terrain/`.
+  grass blades, ..." works ("short grass" alone still gives long blades).
 - **Skin showing through armor:** where the bake ray (0.15 m) misses the generated outfit, the
   texel falls back to the base body, so a sleeve sitting a little off the arm showed a bare
   forearm. `outfit.py ... <height> <reach_m>` bakes those misses again with a longer ray
   (`reach` 0.4 for the plate, set in build_characters.sh; it filled 1.9% of the texture) and only
   then falls back to the body. Opt-in, because outfits with bare arms (berserker) would get
-  torso colors on them. Backups of the old plate maps: `spike/body/plate_*.png.bak-reach`.
+  torso colors on them.
 - `tools/pipeline/shrub.py`: SDXL draws a small tree for every "bush" prompt (even with a
   negative prompt; ControlNet would help but needs more VRAM than is free while the box is
   gaming). The shrub (`nature/shrub.glb`, the Unholy bushes) is built instead from the generated
@@ -307,7 +273,7 @@ and re-bakes all of them.
 - **The druid's antlered wreath (2026-12-22):** `tools/pipeline/mh_antlers.py`, laid round the outline of
   the head and his hair together (his cowl before stood out round the head like a mushroom).
 
-### 6.6 Animations (2026-11-13)
+### 6.6 Animations
 
 - All humanoids share the base body's skeleton and clips (idle, walk, run, jump, attacks, hit,
   cast, death), keyed in `tools/pipeline/skeleton.py`.
@@ -319,7 +285,7 @@ and re-bakes all of them.
   `game/assets/characters/warrior/body.glb`).
 - `tools/pipeline/rerig.py` re-detects the joints and re-weights without changing the mesh or
   UVs (the outfits stay valid).
-- **Whole-body poses (2026-11-14):** `_full(upper, twist, pitch, left, right, shift)` builds a
+- **Whole-body poses:** `_full(upper, twist, pitch, left, right, shift)` builds a
   pose where the pelvis turns (`twist`) and tips (`pitch`) over planted feet: the thighs carry
   the opposite rotation, so the legs keep their direction in the world. Legs are
   `(thigh, knee, ankle[, adduct])`. `make_clip` keys with `hips_drop` None lower the body until
@@ -331,7 +297,7 @@ and re-bakes all of them.
   the hand rotation that points the blade forward).
 - `anim_dev.py --sword` holds the warrior's sword in the review renders.
 
-### 6.7 Generated motion (MoMask, 2026-11-13)
+### 6.7 Generated motion (MoMask)
 
 - **Model:** MoMask (CVPR 2024, code MIT), text to motion, installed on the GPU box (own venv,
   outside the gen3d container; the path is in `design/local/gen3d-access.md`). It also runs on the box's CPU in about
@@ -353,8 +319,9 @@ and re-bakes all of them.
   "a man walks straight ahead at a normal speed", "a person runs forward and jumps up high,
   then lands and keeps running". Plain "walks forward" often walks on the spot or in a circle.
 
-### 6.8 Generated music and sounds (2026-11-26)
-Until now every sound and track was synthesized in code (tools/audio/makeaudio.py). Generated
+### 6.8 Music and sounds
+
+The sound effects are synthesized in code (tools/audio/makeaudio.py), the music partly generated. Generated
 audio comes from models on the GPU box, set up like MoMask (own uv venv under `/data/audio`,
 outside the gen3d container; `/data/audio/DOC.md` there).
 - Music: ACE-Step 1.5 (MIT; outputs ours). `ssh <gpu box> 'cd /data/audio && ./gen_music.sh
@@ -380,3 +347,15 @@ outside the gen3d container; `/data/audio/DOC.md` there).
 - Into the game: trimmed, loudness-normalized, music looped, as the same file names in
   game/assets/audio (so no code changes).
 - Not used: MusicGen, YuE2, MMAudio, Sony Woosh (non-commercial weights).
+
+### 6.9 The MakeHuman bodies
+
+- `tools/pipeline/mh_body.py <out> male|female|boy|girl` makes a body with MPFB 2, the MakeHuman extension
+  for Blender (its base mesh is CC0), from macro targets (gender, age, muscle, weight, proportions). The mesh
+  keeps MakeHuman's topology and UVs; joints, skeleton, weights and clips are ours, as for the base body.
+- **Gear made from the body itself** lies on it and moves with it: cloth, leather, mail and plate by slot, in
+  cuts, dyes and patterns drawn by `shaders/cloth.gdshaderinc`. What a hero wears comes from his items
+  (`Player.mh_dress`, `Humanoid.set_dress`). Only one piece again: `MH_GEAR_ONLY=<piece,…>`.
+- Pieces with a script of their own: hair and beards (`mh_hair.py`), faces (`mh_face.py`), the Embroidered
+  Robe (`mh_robe.py`), the shaman's gear (`mh_tribal.py`, `mh_headdress.py`), the rogue's cowl
+  (`mh_cowl.py`), the druid's antlers (`mh_antlers.py`).

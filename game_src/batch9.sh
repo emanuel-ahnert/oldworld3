@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Night batch 9: the Ancient Desert (Egyptian; Oldworld2 design/world.md 2.3.4).
+# Night batch 9: the Ancient Desert (Egyptian; design/world.md, 7).
 cd "$(dirname "$0")/raw"
 T="seen from directly above, top down, flat even lighting, no shadows, stylized game texture, seamless tileable"
 N3="flat, 2D, painting, illustration, drawing, sketch, multiple, group, ground, base, pedestal, cropped"

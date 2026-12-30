@@ -1,8 +1,7 @@
-# Items and Economy (v1)
+# Items and Economy
 
 > Implemented in `game/scripts/items/items.gd` (rules), `player/player.gd` (bag, equip, loot,
-> potions, buy/sell) and `ui/inventory.gd` (the bags window). Based on Oldworld2's
-> `design/items.md`, simplified for a first version. Numbers are starting values.
+> potions, buy/sell) and `ui/inventory.gd` (the bags window).
 
 ## 1. What exists
 
@@ -10,19 +9,15 @@
   to equip it (the old one goes back to the bag), click a potion to drink it, click an equipped
   item to take it off. Hover shows the details.
 - **Slots:** Head, Chest, Legs, Hands, Feet, Main hand, Off hand, Ranged, Neck, Ring. The
-  Ranged slot (right of the two hands) holds the ranged weapon, for every class; only bows so
-  far, and only hunters can use them (no class but the hunter has ranged abilities yet). Bows
-  in the main hand of older saves move there on load; a hunter left with an empty main hand
-  gets the starting hatchet.
+  Ranged slot (right of the two hands) holds the ranged weapon, for every class; there are only bows,
+  and only hunters can use them.
 - **Bow and melee weapons together** (hunter): the weapon last used stays in hand. A melee blow
   draws the melee weapons (the bow goes on the back), a shot the bow (the melee weapons are put
   away, not shown); at first the bow. A target in melee reach in a fight starts the auto-attack
   by itself. Arrows hit with the bow's Damage, melee blows with the melee weapon's. Bow shots need at least 5 m.
-- **Weapons and shields are visible:** the main hand shows the item's kind (sword, mace, dagger,
-  staff, axe), a shield appears on the forearm, and a head item shows as a plate helm,
-  chainmail coif, leather cap or cloth hood. Other armor changes the numbers only; the class
-  outfit stays (visible body armor needs per-item outfits, later).
-- **Healing Potion:** restores 35% health, 60 s cooldown, key R. New heroes start with 3.
+- **Everything worn is visible** but the jewelry: weapons and shields by their kind, and each piece of
+  armour by its type, cut, dye or finish and pattern (`Player.mh_dress`).
+- **Healing Potion:** restores 35% health, 60 s cooldown, key G. New heroes start with one.
 - **Money** is counted in bronze and shown WoW style: 100 bronze = 1 silver, 100 silver = 1 gold.
 
 ## 2. Rarity and stat budget
@@ -46,10 +41,10 @@ orb is used from its level − 5 on. So a low hero can't be sent overpowered thi
   (warrior/paladin plate, hunter mail, rogue/druid/shaman leather, mage/warlock/priest cloth).
 - **Weapons** carry **Damage** (always): 8 × (1 + 0.1 × (item level − 1)) × the rarity's factor,
   two-handed weapons (staffs too) ×1.3. It multiplies the hero's physical hits (mechanics.md, 4): the weapon
-  is the biggest damage piece. Physical weapons carry no Attack any more (suffixes still add
+  is the biggest damage piece. Physical weapons carry no Attack (suffixes still add
   stats); casters' staves, maces and daggers also put 2.2× their budget into Magic plus some
-  Mana. Kinds per class as in Oldworld2 (sword, axe, mace, dagger, staff, bow) and the
-  two-handed **greatsword** (warrior, paladin, hunter), **greataxe**
+  Mana. One-handed kinds: sword, axe, mace, dagger (`Items.WEAPONS` says which class uses what); two-handed: the
+   **greatsword** (warrior, paladin, hunter), **greataxe**
   (warrior) and **maul** (warrior, paladin; paladins use swords and maces, no axes): 30% more damage, no off hand. The **staff** (mage, warlock, priest only) is
   two-handed as well: on top of its own stats it has those of an orb of its level and rarity,
   suffix included, so it is worth a dagger or mace and an orb together (`Items.grow_staff` brings
@@ -71,9 +66,6 @@ Auto loot into the bag (a message and a colored floating name):
 |---|---:|---|---:|
 | Trash | 7% | 80 / 18 / 2 / 0 | 3.6% |
 | Elite | 60% | 55 / 35 / 9 / 1 | 9% |
-
-Potions drop at 30% of the first rates (`Items.POTION_DROP`, was 12% / 30% / chests 50%); a new
-hero starts with one.
 
 Item level = enemy level; 60% of the gear is made for the hero's class.
 
@@ -226,5 +218,4 @@ The weapon stays, unenchanted; the orb has the weapon's item level.
 
 ## 7. Later
 
-Visible armor, more slots (shoulders, back, wrist, waist, trinkets, ranged/relic), food,
-cures, named rare and epic items, item comparison in the tooltip.
+More slots (shoulders, back, wrist, waist, trinkets), food, cures, named rare and epic items.

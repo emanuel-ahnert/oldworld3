@@ -32,8 +32,8 @@ scripts, a synthesizer in Python). No third-party assets.
 ## Features
 
 - **Eight classes:** Warrior, Mage, Rogue, Priest, Paladin, Warlock, Hunter and Shaman, each with its own resource (rage, mana, energy), abilities learned by level and
-  passives (6 action slots, 3 passive slots).
-- **An endless seeded world** of 512 m zones on a grid, streamed in around you: the
+  passives (three action bars of 6 slots, 3 passive slots).
+- **An endless seeded world** of 1.3 km zones on a grid, streamed in around you: the
   Grassland at the center, the North, the Desert (Middle Eastern or Ancient), the
   Mediterranean, the Unholy and the Undead lands around it, each with its own ground, trees, buildings,
   music, names and enemies. Difficulty rises by one per zone outward; roads lead through
@@ -42,11 +42,15 @@ scripts, a synthesizer in Python). No third-party assets.
   damage and healing over time, slows, stuns and roots, dazes from behind, buffs and
   debuffs on the HUD. Enemies have their own abilities; elites and named champions with
   modifiers.
+- **Dungeons:** one kind for every land, from the Goblin Lair to the Necropolis, with bosses and
+  their treasure.
 - **Loot and gear:** generated items by armor type and rarity, worn on the character
-  (helms, hoods, plate), potions, a merchant at every inn, quests per zone.
-- **Settlements** with an inn (checkpoint, merchant), road shrines, camps, lakes; a camp fire
+  (cloth, leather, mail and plate, dyed and reforged in town), enchantments, potions, merchants,
+  a mailbox between your heroes, hunts and side quests in every zone.
+- **Towns** with an inn (checkpoint), traders and crafters; farms, road shrines, camps, lakes, rivers
+  and the sea; a camp fire
   to rest anywhere; a day and night cycle; weather (rain, thunder, snow, sandstorms) and a wind
-  that bends the trees and drives it; death and respawn at the last checkpoint;
+  that bends the trees and drives it; death and respawn at the last town's inn;
   autosave.
 
 ## Download
@@ -70,7 +74,7 @@ are in the repository, so no download is needed.
     tools/run.sh                 # fullscreen (on Hyprland: workspace 9)
 
 or in VS Code: Run and Debug → "Oldworld3 (desktop 9, fullscreen)". The title screen lets
-you continue, or start a new game with a class, a start land (any of the six; it becomes
+you continue, or start a new game with a class, a name, a start land (any of the seven; it becomes
 difficulty 1) and a world seed.
 
 Extra arguments go to the game after `--` (see `game/scripts/main.gd`): `--class C`,
@@ -89,10 +93,10 @@ Extra arguments go to the game after `--` (see `game/scripts/main.gd`): `--class
 | Tab / click / right-click | target the nearest in front / select / attack |
 | T | auto-attack |
 | 1–6 (F, R: 5, 6) | abilities on the main action bar |
-| Shift+1–4, F1, F2 | abilities on the upper action bar (Alt+1–6: the third bar) (every slot's key can be set in the abilities menu: Set keys) |
+| Shift+1–4, F1, F2 | abilities on the upper action bar (Alt+1–6: the third bar); every slot's key can be set in the abilities menu |
 | G | healing potion |
 | B or I / M | bags (and the merchant near an inn; drag your figure with the left button to turn it) / world map |
-| N | abilities menu: both action bars (6 slots each), 3 passive slots, Set keys (K) |
+| N | abilities menu: the action bars (6 slots each), 3 passive slots, Set keys (K) |
 | C | camp: light a fire and rest |
 | Middle mouse | re-center the camera behind the hero, autorun |
 | Num Lock, mouse 4 | autorun (switched on while sprinting it keeps sprinting; Shift again: back to running) |
@@ -114,9 +118,10 @@ Everything in the game is made by scripts in this repository:
   Blender scripts in `tools/pipeline/` (`tools/build_characters.sh`,
   `tools/build_creatures.sh`). The prompts, seeds and jobs are in `game_src/manifest.json`.
 - **Animations:** text-to-motion on the same server, retargeted to our skeleton.
-- **Terrain, buildings, effects:** built in code (heightmaps, shaders, procedural meshes).
-- **Music and sound effects:** synthesized by `tools/audio/makeaudio.py` (oscillators,
-  noise, filters, a small composer).
+- **Buildings and weapons:** modelled from shapes by Blender scripts (`tools/build_houses.sh`).
+- **Terrain and effects:** built in code (heightmaps, shaders, procedural meshes).
+- **Sound effects:** synthesized by `tools/audio/makeaudio.py`. **Music:** synthesized from written
+  tunes (`tools/audio/tunes`) or generated on our server.
 
 ## Project Layout
 
@@ -131,7 +136,7 @@ Everything in the game is made by scripts in this repository:
 | `game/scripts/items` | Items, loot and quests |
 | `game/scripts/ui` | HUD, minimap, world map, bags, abilities menu, title, menu |
 | `game/shaders` | Terrain, water, body slots, armor, effects |
-| `design/` | The design documents, starting with [game-design.md](design/game-design.md); [nightlog.md](design/nightlog.md) lists what was built when |
+| `design/` | The design documents, starting with [game-design.md](design/game-design.md); [nightlog.md](design/nightlog.md) is the history of the first weeks |
 | `tools/` | The asset pipeline, audio, test runner, benchmark and screenshot scripts |
 | `game_src/` | Generated sources (`raw/`), batch scripts, `manifest.json` |
 | `docs/screenshots` | The screenshots above |

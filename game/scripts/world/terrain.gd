@@ -184,7 +184,7 @@ func build() -> void:
 
 
 ## One crossing per border, at a place both zones derive from the same hash, so the road
-## continues on the other side (Oldworld2: crossings from hash(seed, zoneA, zoneB)).
+## continues on the other side (crossings from hash(seed, zoneA, zoneB)).
 func _make_crossings(cell: Vector2i, world_seed: int) -> void:
 	crossings.clear()
 	var half := SIZE / 2
@@ -2084,7 +2084,7 @@ func _build_lava(m: ShaderMaterial) -> void:
 		add_child(glow)
 
 
-# --- The sea (design/world.md 2.7) ------------------------------------------------------------
+# --- The sea (design/world.md, 2.1) ------------------------------------------------------------
 # An ocean zone (ZoneTypes.is_ocean) is open water. A zone beside one (or with one at a corner)
 # has a coast toward it: no border mountains or pass on that side, the land coming down to a
 # beach or a cliff, a shelf under shallow water, and at the sea zone's edge the open sea's floor.

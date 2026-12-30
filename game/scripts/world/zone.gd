@@ -83,7 +83,7 @@ func build(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 
 ## The data part: terrain heights, landmarks, where trees grow. No rendering objects are made
 ## here, so it runs on a worker thread while the game renders; making meshes and loading models
-## on a worker deadlocked against the renderer compiling a new material (night log 42).
+## on a worker deadlocked against the renderer compiling a new material.
 func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	cell = p_cell
 	type = ZoneTypes.type_at(cell, world_seed)
@@ -105,7 +105,8 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	landmarks = Settlement.landmark_spots(terrain, info, seed)
 	scatter = Scatter.new()
 	scatter.name = "Scatter"
-	scatter.view_range = minf(World.view_range, float(info.get("view_range", 1000.0)))
+	scatter.own_range = float(info.get("view_range", 1000.0))
+	scatter.view_range = minf(World.view_range, scatter.own_range)
 	graveyards = Graveyard.spots(terrain, int(info.get("graveyards", 0)), seed)
 	dungeons = Dungeon.spots(terrain, info, seed, landmarks + graveyards, landmarks)
 	var taken: Array[Vector3] = landmarks + graveyards

@@ -1,6 +1,6 @@
 class_name Chest
 extends Node3D
-## A treasure chest (design/items.md, 7): walk up to it outside of combat and it opens: money,
+## A treasure chest (design/items.md, 3): walk up to it outside of combat and it opens: money,
 ## often a potion, often an item of the zone's level. Opened chests stay open (saved by key).
 ## The minimap shows chests within 40 m.
 
@@ -128,7 +128,7 @@ func _roll(p: Player) -> Dictionary:
 			rarity = ("epic" if rng.randf() < 0.15 else "rare") if rng.randf() < 0.34 else "uncommon"
 		var item := Items.generate(level, rarity, p.cls if rng.randf() < 0.6 else "", rng)
 		if rich and rng.randf() < Items.ORB_CHANCE:
-			# A dungeon boss's chest: sometimes an enchantment orb as well (design/items.md, 8).
+			# A dungeon boss's chest: sometimes an enchantment orb as well (design/items.md, 5).
 			items.append(Items.orb(Items.ENCHANTS.keys()[rng.randi() % Items.ENCHANTS.size()], level))
 		items.append(item)
 	_loot = {"cash": cash, "items": items}

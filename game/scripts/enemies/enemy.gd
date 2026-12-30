@@ -74,7 +74,7 @@ var _steer_last := 0.0            ## when it last steered (moving): a pause rest
 var _shield_at := 0.0
 
 
-## champion_name: a named champion of this kind (design/world.md, 7): 2.5× health, +15%
+## champion_name: a named champion of this kind (design/world.md, 7): 3.5× health, +15%
 ## Attack and Defense, bigger, always drops gear.
 func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modifier := "", p_rank := "") -> void:
 	kind = p_kind
@@ -2823,7 +2823,7 @@ func hit_sound() -> String:
 	return "claw" if kind in ["bear", "scorpion", "crab"] else "bite"
 
 
-## Champion modifiers in a fight (Oldworld2 world.md 3.1).
+## Champion modifiers in a fight.
 func _champion_process(t: float, dist: float) -> void:
 	match modifier:
 		"Burning":

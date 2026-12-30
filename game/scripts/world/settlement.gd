@@ -180,7 +180,7 @@ static func _along(pts: PackedVector2Array, d: float) -> Array:
 	return [pts[0], Vector2.RIGHT]
 
 
-## Ancient Desert landmarks (Oldworld2 world.md 2.3.4): two pyramid groups 70–180 m from the
+## Ancient Desert landmarks: two pyramid groups 70–180 m from the
 ## settlement, clear of roads, lakes and each other. Computed before vegetation and enemies.
 static func landmark_spots(terrain: Terrain, info: Dictionary, seed: int) -> Array[Vector3]:
 	var out: Array[Vector3] = []

@@ -1,4 +1,4 @@
-"""Builds the casters' robe as a skinned layer on the base body (after Oldworld2's robes).
+"""Builds the casters' robe as a skinned layer on the base body.
 
 blender -b --python tools/pipeline/robe_layer.py -- <body_dir> <out.glb>
 

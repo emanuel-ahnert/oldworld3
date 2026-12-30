@@ -1,23 +1,8 @@
-# Night log 2026-11-13
+# Night Log, November 2026
 
-What was built overnight while the user slept, in order. Start the game from VS Code
-("Oldworld3 (desktop 9, fullscreen)") as before; it now opens a title screen.
-
-## How to play now
-
-- **Title screen:** Continue (if a save exists), New game (world seed, empty = random), Quit.
-  Esc in the game (with no target) saves and returns to the title.
-- **Combat (WoW Classic style):** Tab targets the nearest enemy in front; left-click selects,
-  right-click on an enemy attacks it; F toggles auto-attack; 1–6 are the warrior's abilities.
-  Rage fills from hitting and being hit.
-- **Abilities** (unlocked by level, see design/classes.md): 1 Heavy Strike, 2 Battle Cry,
-  3 Overwhelm (lights up after a miss in a bandit's smoke), 4 Thunder Clap (level 4),
-  5 Charge (level 6, from 8–25 m, out of combat), 6 Rend (level 10). Passives: Enrage (3),
-  Second Wind (8).
-- **Checkpoints:** walking up to the inn or a road shrine outside of combat sets the respawn
-  point and heals fully. On death you wake up there and lose 10% money and the level's XP.
-- Test arguments (VS Code "other seed" config passes `--seed`): `--level N` starts at a higher
-  level, `--fight wolf|boar|goblin|bandit` starts next to a group and fights automatically.
+> History: what was built in the first weeks, in order, as it was then. It is not kept up, and much has
+> changed since; the other design documents say how things are now. Oldworld2, named here and there,
+> is the turn-based game this one grew out of.
 
 ## Done
 
@@ -954,18 +939,3 @@ What was built overnight while the user slept, in order. Start the game from VS 
      - Ground: stochastic hex tiling for grass, roads and shores (terrain.gdshader hex_sample):
        random offset and rotation per large hex cell, no visible repeat (~1% of the frame).
      - Title pictures retaken with today's look (High, no HUD).
-
-
-## Known issues / next
-
-- Only head items, weapons and shields are visible; body armor keeps the class outfit (visible
-  armor needs outfits per item type).
-- Elite groups (2–3 elites one level above you) kill rogues, priests, mages and hunters of the
-  same level in automated fights; tune if that feels too hard in play.
-- Two-handed weapons are the one-handed models, larger.
-- After crossing zones, 78 plain RefCounted objects are reported leaked at exit (harmless,
-  probably a reference cycle in a script object).
-- Some generated buildings look rough up close (the Mediterranean villa), the obelisk has no
-  pointed tip, the tomb guardian's kilt came out as trousers.
-- Sunrise and sunset light is dim on the side facing away from the sun.
-- Not built yet: dungeons, trainers, story quests, mounts.

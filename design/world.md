@@ -1,27 +1,26 @@
 # World, Zones and Enemies
 
-> Part of the [Oldworld3 design docs](game-design.md). Based on Oldworld2's `world.md`, moved
-> from a tile grid to 3D terrain. Distances in meters.
+> Part of the [Oldworld3 design docs](game-design.md). Distances in meters.
 
 ## 1. World Structure
 
 - **Endless and seeded:** the same seed always gives the same world. Zones are generated when
   the hero gets near them.
-- **Zone grid** (from Oldworld2): each zone is a roughly square cell. The Grassland is in the
-  middle; north leads to the North, east to the Unholy or the Undead lands, west to the Mediterranean, south
-  to the Mediterranean or the Desert, with a chance to stay the same type. Difficulty is
+- **Zone grid** (`game/scripts/world/zones.gd`, `zone.gd`, `zone_types.gd`): each zone is a square cell. The
+  Grassland is in the middle; north leads to the North, east to the Unholy or the Undead lands, west to the
+  Mediterranean, south to the Desert or the Ancient Desert. The first ring stays Grassland with 30% chance (15%
+  in the second, 5% beyond), and the diagonals between these lands (|x| = |y|) are Grassland, so every way from
+  one land into the next crosses it. Difficulty is
   1 + the zone's steps from the start (east/west plus north/south: the zones meet only at
   their sides, so a diagonal is two steps); enemy levels at difficulty d are 5d−4 to 5d.
-- **Zone size:** a cell is **1344 × 1344 m** (`Terrain.SIZE`; 512 m at first, then 1024 m, 30% larger in 0.34: a whole number of 64 m chunks). Six groups per kind the zone lists; dungeons and farms spread out with it. Saves from before carry the hero to the same spot relative to the zone's middle (`Game._rezone`).
-  At 7 m/s that is about 75 s to cross, a bit less than a small WoW zone. TODO: tune.
-- **Borders** (from Oldworld2): zones are separated by natural barriers (dense forest, cliffs,
-  steep mountains, deep water) and connected by 1–3 crossings where a road leads through
-  (pass, bridge, gap in the forest).
-- v1: one Grassland zone; the land beyond the crossings is blocked off.
+- **Zone size:** a cell is **1344 × 1344 m** (`Terrain.SIZE`, a whole number of 64 m
+  chunks): a good 3 minutes to cross at 7 m/s. Six groups per kind of enemy the zone lists.
+- **Borders:** zones are separated by steep mountains and connected by one crossing per border, where a road
+  leads through a gap (none to the sea).
 
 ## 2. Terrain
 
-- A **heightmap** per zone, 1 sample per 2 m (TODO: check detail vs. performance), from layered
+- A **heightmap** per zone, 1 sample per 2 m, from layered
   noise (FastNoiseLite, seeded):
   - low rolling hills everywhere (amplitude ~8 m, wavelength ~150 m)
   - a few larger hills (up to ~25 m) away from the center
@@ -53,7 +52,7 @@
 - Walkable: slopes up to 45°; steeper is a wall.
 - Collision: Godot `HeightMapShape3D` per chunk.
 
-### 2.1 Sea, coasts, rivers and bridges (0.36)
+### 2.1 Sea, coasts, rivers and bridges
 
 - **Ocean zones** (`ZoneTypes.is_ocean`, type `ocean`): open sea, nothing else (no town, trees
   or monsters; the minimap shows no town and no arrow there). Placed per 3×3 block of zones: at
@@ -141,19 +140,19 @@
 - Tests: `--feature river` (every zone has a river), `--feature-log` (rivers, bridges). Seed 1
   (test runs): ocean at (-2,-2)/(-2,-3) and (-3,0)/(-3,1); harbour town (-2,0).
 
-## 3. The Grassland (v1)
+## 3. The Grassland, and what every land has
 
 - Meadows, farmland at the edges, small forests of oaks and birches, a river or lakes, bushes,
   rocks and flowers.
 - **Forests:** clusters from a noise mask, 40–75% tree density inside; dense forest bands form
   the zone border where there is no cliff.
 - **Roads:** about 4 m wide, from each crossing to the settlement, winding (midpoint-displaced
-  curves, from Oldworld2), flattened into the terrain and painted with the dirt material.
+  curves), flattened into the terrain and painted with the dirt material.
   A road that would wind into the sea or along its very edge is bent inland there (`_off_the_sea`).
 - **Loading:** sent to a zone that isn't loaded (the wizard's teleport, Town Teleport, Ancestral
   Recall, waking after a death), the hero sees that land's loading picture until it is built (`LoadingScreen`).
 - **Settlement:** one per zone, near the center: a plaza, an **inn** (checkpoint, heals) and
-  3–5 houses. No enemies within 60 m; no elite groups within 170 m and the champion beyond 190 m, so the ring around the settlement (about 10–20 groups of normal enemies, levels 5d-4 to 5d-2) is for levelling first.
+  up to six houses. No enemies within 60 m; no elite groups within 170 m and the champion beyond 190 m, so the ring around the settlement (about 10–20 groups of normal enemies, levels 5d-4 to 5d-2) is for levelling first.
 - **Shrines:** a shrine halfway along roads longer than 180 m, 6–8 m beside the road, facing it; every land
   has its own (`shrine/` in `TownHouse`: a mossy fieldstone niche, a rune stone, a domed pavilion, a cat goddess's naos, a marble
   aedicula, a black gothic chapel, a broken arch with a hooded saint), a little light in it. No
@@ -164,7 +163,7 @@
   farmers go in (from raiders); to the hero the house is solid.
 - **Children** (`Children`, `tools/build_children.sh`): two to four in every town, playing tag on the plaza, resting and
   talking in between; a boy's and a girl's model of their own (`Villager.child_look`).
-- Zone name generated in the style of English place names, shown on entering (from Oldworld2).
+- Zone name generated in the style of English place names, shown on entering; the other lands' in their own tongues.
 
 **Birds** (`world/birds.gd`, `world/bird.gd`; zone key `birds`: 22): blackbirds, robins, blue tits, wood
 pigeons and magpies, made in code. About 22 keep within ~60 m of the hero (one left behind turns up on a tree ahead of him), at most three to a tree, sitting on limbs
@@ -178,27 +177,27 @@ across the limb, one to a perch, and aren't drawn on a tree too far off to be dr
 The North has ravens, hooded crows and bullfinches (20), the Mediterranean collared doves, magpies, hoopoes,
 golden orioles and bee-eaters (22). The Unholy lands have ravens (14, only in the bare dead trees), the Undead lands vultures (9, gliding on broad wings; `world/vulture_mesh.gd`, feathers by `shaders/plumage`); the
 zone key `bird_mix` says which kinds.
-When the hero crosses a bird's way (7 m), it goes for him a quarter of the time: down at him,
-and from 10 m off it shoots a dropping at his head, straight and at 15 m/s, aimed at where he will be if he goes on as he
-does. Standing still he is always hit; stopping or turning off he is missed, and it splats on the ground. Then 4 min of peace. Not while he is dead, stealthed, swimming, flying, shapeshifted,
+When the hero crosses a bird's way (7 m), it goes for him a quarter of the time: it flies over him,
+4.5 m above his head, or above the spot he will be at if he goes on as he does, and lets a dropping fall, almost straight
+down (about a second). Standing still he is hit; stopping or turning off he is missed, and it splats on the ground. Then 4 min of peace. Not while he is dead, stealthed, swimming, flying, shapeshifted,
 in a dungeon, or under a roof. The dropping stays on his head (`Player.soil`, a decal over whatever he wears;
 on the paper doll too, and in the save) until he stands in water 1 m deep or swims, or
 changes his headgear (off and on again will do). No effect on play.
 
 ## 4. Enemies
 
-Enemies are a creature plus an optional class, as in Oldworld2. Tiers:
+Tiers (health on top of the kind's own; mechanics.md, 4):
 
-| Tier | HP vs. hero | Damage vs. hero | XP | Notes |
+| Tier | Health | Damage | XP | Notes |
 |------|-----:|-----:|---:|-------|
-| Trash | ~40% | ~50% | 1× | Beasts, goblins; fight in packs |
-| Elite | ~70% | ~100% | 2× | Humanoids with a class; the main source of gear later |
-| Champion | ~100% | ~110% | 3× | Random modifier (Burning, Swift, Shielded, Thorned, Winged); later |
-| Boss | 200%+ | ~120% | 5× | Later |
+| Trash | 1× | 0.8× | 1× | Beasts, goblins; fight in packs |
+| Elite | 1.4× | 1.4× | 2× | Mostly humanoids; the main source of gear |
+| Champion | 3.5× | 1.54× | 3× | The named ones have a random modifier (Burning, Swift, Shielded, Thorned, Winged) |
+| Boss | 6.5× | 1.68× | 5× | In the dungeons; the dragons and the sandworm outside |
 
-### 4.1 Grassland Enemies (v1)
+### 4.1 Grassland Enemies
 
-Level-1 values; health is Oldworld2's × 4. Abilities in real time (cooldowns in seconds).
+Level-1 values (`EnemyData`, where the other lands' are too), cooldowns in seconds.
 
 | Enemy | Tier | Types | HP | Atk | Def | Res | Behavior | Speed | Group | Habitat |
 |-------|------|-------|---:|----:|----:|----:|----------|-------|-------|---------|
@@ -248,53 +247,45 @@ fought, until the hero is far above the zone's level. No bounty is posted on the
 
 - Auto-attack power for enemies follows the same rule as the hero's (speed × 12) before tier
   damage scaling.
-- Levels in v1: difficulty 1 → levels 1–5; trash at the low end near the settlement, elites at
-  the high end, rising with distance from the settlement.
+- Levels within a zone rise with the distance from the settlement: trash at the low end near it, elites at
+  the high end.
 
 ## 5. Placement
 
-From Oldworld2, scaled to meters:
 - **Habitats** decide where each creature spawns (table above).
 - **Groups** keep at least 30 m from each other (Poisson disc); group sizes are rolled.
 - **Safe areas:** no spawns within 60 m of the settlement and 20 m of shrines; roads are
   quieter (no groups within 10 m) except bandit camps near them.
 - **Density** grows with distance from roads and the settlement, highest near the zone border.
 - A few enemies wander within 15 m of their spawn point.
-- **Respawn:** 5 minutes after death, if the hero is more than 60 m away. TODO: confirm.
+- **Respawn:** 5 minutes after death, if the hero is more than 60 m away and its spot isn't in view.
 
-## 6. Points of Interest (later)
+## 6. Points of Interest
 
-Bandit camps (tents opening toward the fire, crates) are in v1. Later: goblin caves, ruins, towers (hedge wizards),
-dungeons, treasure.
+Raiders' camps (tents opening toward the fire, crates), farms, graveyards, ruins, necromancers' camps, pyramids,
+old mines, pirate ships and dungeons; each in its place below, in quests.md or in dungeons.md.
 
-## 7. Implemented (2026-11-13)
+## 7. The Lands and their Towns
 
-- **Zone grid** (`game/scripts/world/zones.gd`, `zone.gd`, `zone_types.gd`): 512 m zones, the
-  start zone at (0, 0). North of the start lies the **North**, south the **Desert**, west the
-  **Mediterranean**, east the **Unholy lands** (the first ring stays Grassland with 30% chance,
-  as in Oldworld2); the diagonals between these lands (|x| = |y|) are Grassland, so every way
-  from one land into the next crosses Grassland. Difficulty = 1 + steps from the start (|dx| + |dy|); enemy levels 5d−4 to 5d.
 - **Crossings:** one per border, placed along the border from `hash(seed, zone A, zone B)`, so
   both zones agree. Every crossing has a road to the settlement; the rim is lowered along roads,
   and near a crossing both zones meet at the same height (`Terrain.CROSS_H`).
 - **Hills** come from world-space noise (continuous across zones); lakes and roads per zone.
-- **Loading:** a neighbor zone is built on a worker thread when the hero comes within 140 m of
-  its border, then attached; zones two cells away are unloaded.
+- **Loading:** a neighbor zone is built on a worker thread when the hero comes within 500 m of
+  its border (`LOAD_DIST`), then attached; one more than 800 m away is unloaded.
 - **Lakes:** 2–3 per zone, irregular shores, shallow (wade through); frozen and walkable in the
   North. Goblin camps sit by the water.
 - **Settlement:** inn (checkpoint) north of the plaza, houses around it, a well; shrines halfway
   along long roads. Each land has five house models of its own beside the inn (the grassland four; `TownHouse`,
   next bullet); a town draws them in a shuffled order of its own, so no model stands twice in a town
-  before all have stood. **Foundations** (`Placement.add_footing`): a generated house whose walls
-  stop short of its lowest point (a step, a sloping base: it was set on the ground by that
-  point and the walls floated above it, the grassland's red-roofed houses most of all) gets a
+  before all have stood. **Foundations** (`Placement.add_footing`): a building whose walls
+  stop short of its lowest point (a step, a sloping base) gets a
   plinth: the hull of the walls' foot (the lowest level whose vertices span most of the
   footprint), drawn in a little, from there 3 m down into the ground, stone of the house's own
   colour (sampled from its texture at the foot). Worked out once per model.
 - **North enemies** (`EnemyData.NORTH`): Snow Wolf (packs, Howl), Frost Wisp (floats, shoots ice
   from 14 m), Ice Troll (big, slow, Troll Smash), Berserker (elite, goes berserk at half health,
-  Cleave). Fallback models are used until a generated one exists.
-- **Zone names** from Oldworld2's lists (English for Grassland, Norse for the North).
+  Cleave).
 - **Desert, Mediterranean, Unholy lands:** their own ground, trees, houses, music, light and
   enemies (`zone_types.gd`, `EnemyData.DESERT`, `WEST_EAST`).
 - **Towns' buildings** (`TownHouse`, `tools/build_houses.sh`): modelled from shapes in real size, plaster and
@@ -316,11 +307,11 @@ dungeons, treasure.
     chapel, a fieldstone homestead with a wood shed, a rotting thatched house. Candlelight in the windows: people live here. In the wild:
     roofless ruins and bone huts.
 - **Champions:** every zone has three named champions ("Vessa Two-Scars") of its elite kind (or, in a land with a pool of champion kinds, each of another kind: the Mediterranean's are drawn from cyclopes, minotaurs, corsairs and hoplites. Cyclopes are one-eyed giants about 6 m tall, with names and titles of their own: "Brontes the Shepherd"; they bring a big club down or sweep it low at the hero, and stamp the ground in a Thunder Clap that hurts and slows the hero within 8 m), far
-  from the settlement and at least 160 m from each other: level 5d + 1, 2.5× health, +15% stats, 1.2× size, an orange nameplate
+  from the settlement and at least 160 m from each other: level 5d + 1, 3.5× health, +15% stats, 1.2× size, an orange nameplate
   and an orange dot on the minimap. Always drops gear (uncommon or better), 40 × level bronze,
   3× XP. Respawns like everything else (5 min); its bounty handed in, a new champion (a new name) takes its place and rises as soon as the hero is away (quests.md).
 - **Inn:** merchant (design/items.md) and notice board with quests (design/quests.md).
-- **Ancient Desert** (Oldworld2 world.md 2.3.4): a desert zone is Middle Eastern or Ancient by
+- **Ancient Desert:** a desert zone is Middle Eastern or Ancient by
   smooth noise over the grid (`ZoneTypes.type_at`), so neighbors usually share the theme. Same
   sand as the desert, fewer trees; two pyramid groups per zone 70–180 m from the settlement
   (`Settlement.landmark_spots`, computed before vegetation: trees keep 45 m away, other enemies
@@ -335,6 +326,8 @@ dungeons, treasure.
 - **Sky** colors are part of the zone type (murky grey-green in the Unholy lands, pale gold over
   the deserts); so is the fog density (`fog_density`, default 0.002).
 - **Houses fade like the land:** the dirt laid over them (`shaders/grime`) takes the fog too.
+- **Trees go one by one:** each tree with our own shaders fades by its own distance over the last 12 m of the view
+  range, as a fine dither (`shaders/far_fade`). Godot's own fade took a 64 m patch at once and drew it without depth.
 - **Lakes and rivers fade like the land:** they take the same distance fog. What shows through the water is fogged
   already, so the shader takes that off first (`DayNight._fog_globals`, `fog_at` in `shaders/water`). The sea takes
   none: it stays blue to the horizon.
@@ -351,7 +344,7 @@ dungeons, treasure.
   when the hero comes that close. `--eyes` shows many, often (screenshots).
 - **The crypt** is no home: it stands in the wild instead, three to a zone (`world/ruins.gd`, as the Undead
   lands' wrecks).
-- **Undead lands (0.38):** the other face of the east: an eastern zone is the Unholy lands or
+- **Undead lands:** the other face of the east: an eastern zone is the Unholy lands or
   the Undead lands, half and half, by smooth noise over the grid like the two deserts
   (`ZoneTypes.land_type_at`), so neighbours mostly share it. The necromancers' country, a plague
   on everything: sickly yellow-green grass with grey mould (`undead_grass`), ashen mud paths

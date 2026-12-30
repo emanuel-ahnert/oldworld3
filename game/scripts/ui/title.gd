@@ -1,5 +1,5 @@
 extends Control
-## Title screen in Oldworld2's style (design/game-design.md, 7.4), made for the keyboard:
+## Title screen, made for the keyboard:
 ##   Main page: Continue (the hero played last), Load game, New game, Quit.
 ##   Load game: every hero (Game.saves; any number, the list scrolls), Back; Delete takes the one at the
 ##              cursor away.

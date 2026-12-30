@@ -272,7 +272,7 @@ func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: Fas
 			if forest > 0.6 or road < 20.0 or ld < 8.0 or ld > 30.0:
 				return false
 		"tomb_guardian":
-			# Tomb guardians watch the pyramids (Oldworld2 world.md 2.3.4).
+			# Tomb guardians watch the pyramids.
 			if zone.landmarks.is_empty() or not zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 72.0):
 				return false
 		"mummy", "scarab", "cobra":

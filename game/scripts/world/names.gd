@@ -1,6 +1,6 @@
 class_name ZoneNames
 extends RefCounted
-## Generated zone names (from Oldworld2's procgen/names.go). Patterns pick words from lists;
+## Generated zone names. Patterns pick words from lists;
 ## the seed decides, so a zone always has the same name.
 
 const LISTS := {

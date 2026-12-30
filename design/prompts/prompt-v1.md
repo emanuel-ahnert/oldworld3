@@ -1,7 +1,10 @@
 # Prompt: Oldworld3, first version (Warrior + Grassland)
 
+> **History.** This brief has been carried out and is kept as it was given. What it says about Oldworld2 (the
+> turn-based game before this one) and about the scope no longer holds; see [game-design.md](../game-design.md).
+
 > **Status (2026-11-12):** step 1 (design docs) done; step 2 (asset pipeline spike) done, see
-> [asset-pipeline.md](asset-pipeline.md); step 3 started: `game/` has the Grassland terrain,
+> [asset-pipeline.md](../asset-pipeline.md); step 3 started: `game/` has the Grassland terrain,
 > vegetation and the warrior with third-person movement (run with `tools/run.sh`).
 >
 > This is the brief for the agent that builds the first playable version of Oldworld3.
@@ -207,7 +210,7 @@ look under the game's lighting.
 
 ### 6.4 Known problems to solve first
 
-**The plan for bones and gear is in [asset-pipeline.md](asset-pipeline.md)** (one base body per
+**The plan for bones and gear is in [asset-pipeline.md](../asset-pipeline.md)** (one base body per
 body type with a shared skeleton, armor as texture regions plus rigid pieces on bones). Read it
 and its spike results first. The list below is the background.
 

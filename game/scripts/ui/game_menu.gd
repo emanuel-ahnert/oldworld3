@@ -2,7 +2,7 @@ class_name GameMenu
 extends CanvasLayer
 ## The in-game menu (Esc): resume, options, save and back to the title, save and quit. Options
 ## (also from the title screen, options_only): quality, day and night, sound effects and music
-## volume. Keyboard like the title screen (Oldworld2 style): Up/Down (W/S) choose, Left/Right
+## volume. Keyboard like the title screen: Up/Down (W/S) choose, Left/Right
 ## (A/D) change a setting, Enter/Space select, Esc back/close; the mouse works too.
 ## Settings are stored in user://settings.cfg and applied at once.
 

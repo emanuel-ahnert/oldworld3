@@ -38,6 +38,10 @@ fog_tint={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+trees_end={
+"type": "float",
+"value": 160.0
+}
 rain_wet={
 "type": "float",
 "value": 0.0

@@ -1,6 +1,6 @@
 class_name EnemyData
 extends RefCounted
-## Grassland enemies (design/world.md, section 4.1). Level-1 values; health is Oldworld2's × 4.
+## Grassland enemies (design/world.md, section 4.1). Level-1 values.
 ## behavior: aggressive / normal / passive / defensive (design/mechanics.md, section 7).
 ## speed: m/s while chasing. model: "creature:<glb>" (uses <name>_rig.glb with its clips when built, else the static mesh moved procedurally) or
 ## "humanoid:<outfit>" (base body with a baked outfit and the shared animations).
@@ -77,7 +77,7 @@ const KINDS := {
 	},
 }
 
-# The North (design/world.md, Oldworld2's north enemies; health × 4).
+# The North (design/world.md, 7).
 const NORTH := {
 	"snow_wolf": {
 		"name": "Snow Wolf", "types": ["Ice"], "resistance": 9, "tier": "trash", "hp": 200, "attack": 9, "defense": 9,
@@ -106,7 +106,7 @@ const NORTH := {
 }
 
 
-# The Desert (design/world.md, Oldworld2's desert enemies; health × 4).
+# The Desert (design/world.md, 7).
 const DESERT := {
 	"sand_snake": {
 		"name": "Sand Snake", "types": ["Nature"], "resistance": 8, "tier": "trash", "hp": 180, "attack": 9, "defense": 9,
@@ -135,7 +135,7 @@ const DESERT := {
 }
 
 
-# The Ancient Desert (Oldworld2's ancient desert enemies; health × 4).
+# The Ancient Desert.
 const ANCIENT := {
 	"scarab": {
 		"name": "Scarab", "types": ["Physical", "Nature"], "resistance": 7, "tier": "trash", "hp": 160, "attack": 9, "defense": 12,
@@ -173,7 +173,7 @@ const ANCIENT := {
 }
 
 
-# The Mediterranean and the Unholy lands (Oldworld2's enemies; health × 4).
+# The Mediterranean and the Unholy lands.
 const WEST_EAST := {
 	"crab": {
 		"name": "Giant Crab", "types": ["Water", "Physical"], "resistance": 6, "tier": "trash", "hp": 240, "attack": 10, "defense": 15,

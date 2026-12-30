@@ -21,7 +21,7 @@ signal saved_point                  ## something worth an autosave happened (che
 signal loadout_changed              ## the action bar's abilities changed (abilities menu)
 
 const RUN_SPEED := 7.0
-const SPRINT_FACTOR := 1.5          ## sprint = 10.5 m/s (from Oldworld2: sprint on Shift)
+const SPRINT_FACTOR := 1.5          ## sprint = 10.5 m/s (on Shift)
 const DAZE_TIME := 4.0              ## s of half speed after being dazed (hit from behind)
 const STAMINA_TIME := 10.0          ## seconds of sprinting on a full bar
 const SPRINT_MIN := 0.2             ## of the bar needed to start a sprint
@@ -102,7 +102,7 @@ const WRATH_KILL_TIME := 5.0
 const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill
 const WHIRL_SPIN := 3.4
 
-## Mage spells (design/classes.md; Oldworld2's Mage in real time). cast: seconds (0 = instant),
+## Mage spells (design/classes.md). cast: seconds (0 = instant),
 ## mana: cost, range: meters, element: for the element chart and the Mage's affinities.
 const ABILITIES_MAGE := [
 	{"id": "fire_bolt", "name": "Fire Bolt", "key": 9, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Fire", "range": 30.0},
@@ -144,7 +144,7 @@ var _sheeped: Enemy                 ## the enemy this hero's Polymorph holds (on
 ## Blizzard: channelled over a circle of BLIZZARD_RADIUS m at the target (fixed when it starts).
 const BLIZZARD_RADIUS := 8.0
 
-## Rogue abilities (Oldworld2's Rogue in real time). energy: cost.
+## Rogue abilities. energy: cost.
 const ABILITIES_ROGUE := [
 	{"id": "quick_stab", "name": "Quick Stab", "key": 1, "level": 1, "energy": 40, "cd": 0.0, "power": 45.0},
 	{"id": "stealth", "name": "Stealth", "key": 7, "level": 1, "energy": 0, "cd": 6.0},
@@ -162,7 +162,7 @@ const ABILITIES_ROGUE := [
 	{"id": "smoke_screen", "name": "Smoke Screen", "key": 11, "level": 7, "energy": 20, "cd": 20.0, "self": true},
 ]
 
-## Priest (Oldworld2's Priest in real time): Holy damage, heals, a shield, Dark damage over time.
+## Priest: Holy damage, heals, a shield, Dark damage over time.
 ## self: no target needed.
 const ABILITIES_PRIEST := [
 	{"id": "smite", "name": "Smite", "key": 5, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.8, "power": 45.0, "element": "Holy", "range": 30.0},
@@ -178,9 +178,9 @@ const ABILITIES_PRIEST := [
 	{"id": "dark_command", "name": "Dark Command", "key": 10, "level": 20, "mana": 30, "cd": 10.0, "cast": 0.0, "element": "Dark", "range": 30.0},
 ]
 
-## Paladin: holy melee with mana, a stun, defense and heals.
+## Paladin: melee and Holy damage with mana, a stun, defense and heals.
 const ABILITIES_PALADIN := [
-	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 15, "cd": 0.0, "power": 50.0, "element": "Holy"},
+	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 15, "cd": 0.0, "power": 50.0},
 	{"id": "holy_seal", "name": "Holy Seal", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "self": true, "seal": true},
 	{"id": "seal_of_wisdom", "name": "Seal of Wisdom", "key": 7, "level": 2, "mana": 0, "cd": 0.0, "self": true, "seal": true},
 	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 5, "level": 2, "mana": 10, "cd": 25.0, "power": 30.0, "element": "Holy", "range": 15.0},
@@ -197,7 +197,7 @@ const ABILITIES_PALADIN := [
 	{"id": "holy_wrath", "name": "Holy Wrath", "key": 10, "level": 16, "mana": 0, "cd": 120.0, "self": true},
 ]
 
-## Warlock: the strongest damage over time and life drain (Oldworld2).
+## Warlock: the strongest damage over time and life drain.
 const ABILITIES_WARLOCK := [
 	{"id": "hex_bolt", "name": "Hex Bolt", "key": 1, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Dark", "range": 30.0},
 	{"id": "siphon_life", "name": "Siphon Life", "key": 3, "level": 1, "mana": 30, "cd": 0.0, "cast": 0.0, "element": "Dark", "range": 30.0, "any_facing": true},
@@ -266,7 +266,7 @@ const ABILITIES_DRUID := [
 	{"id": "bear_form", "name": "Bear Form", "key": 4, "level": 6, "mana": 30, "cd": 10.0, "self": true},
 ]
 
-## Per class: base stats at level 1 (health × 4, design/mechanics.md), look and weapon.
+## Per class: base stats at level 1 (design/mechanics.md), look and weapon.
 const CLASSES := {
 	"warrior": {"name": "Warrior", "desc": "Tough melee fighter with high mobility.", "base": {"hp": 480.0, "attack": 14.0, "defense": 12.0, "magic": 4.0, "resistance": 8.0},
 		"outfit": "res://assets/characters/warrior/plate", "pick": [0, 1, 1, 1, 1], "helmet": true,
@@ -2231,7 +2231,7 @@ func _execute(a: Dictionary) -> void:
 			target.fear(FEAR_TIME)
 			Audio.sfx("magic", -4.0)
 		"righteous_strike":
-			_melee_hit(float(a.power), "strike", 1.0, false, 0.0, "Holy")
+			_melee_hit(float(a.power), "strike", 1.0)
 		"judgment_hammer":
 			var land := _stun.bind(6.0, "Judgment Hammer")
 			var stun := func(foe_: Enemy):
@@ -2245,7 +2245,9 @@ func _execute(a: Dictionary) -> void:
 			foe.engage()
 			Projectile.hammer(global_position + Vector3(0, 1.5, 0) - global_transform.basis.z * 0.6, foe, func():
 				if not foe.stats.dead and not stats.dead and not _smoke_miss(foe):
-					_melee_land(foe, float(a.power), "attack2", 1.0, true, 0.0, "Holy", stun, 1.0, true))      # (it can't be dodged)
+					_melee_land(foe, float(a.power), "attack2", 1.0, true, 0.0, "Holy", stun, 1.0, true)      # (it can't be dodged)
+				if is_instance_valid(foe) and not foe.stats.dead and not stats.dead:
+					_hammer_weight(foe))
 		"holy_seal":
 			_raise_seal("holy_seal")
 			model.anim.play_shot("vow")
@@ -2518,6 +2520,36 @@ func _exorcise(e: Enemy) -> void:
 	e.engage()
 
 
+## Absolution (paladin, level 10): only on a target below ABSOLUTION_BELOW of its health: golden light
+## closes round the target for a second (cast by him: a flare in his hand as well).
+func _absolve(e: Enemy) -> void:
+	var a := ability_by_id("absolution")
+	SpellFx.Engulf.on(e)
+	Audio.sfx("holy_shield", -6.0, 1.15)
+	Audio.sfx("holy_hit", -3.0, 0.8)
+	var hp0 := e.stats.hp
+	_spell_hit(e, float(a.power), a.element)
+	_crusade(hp0 - e.stats.hp)
+	if not e.stats.dead:
+		e.stats.add_buff("absolution", ABSOLUTION_TIME, ABSOLUTION_MARK)
+	else:
+		RisingSoul.of(e)                  # (killed: its soul rises from the body)
+	e.engage()
+
+
+## Judgment Hammer's weight on top of its light: HAMMER_WEIGHT of an auto-attack, Physical (its own
+## number; it can't be dodged either).
+const HAMMER_WEIGHT := 0.5
+
+
+func _hammer_weight(e: Enemy) -> void:
+	var r := stats.roll_damage(e.stats, Rules.swing_power(stats.swing_time), false, HAMMER_WEIGHT)
+	r.amount = roundi(r.amount * stats.buff_mult("melee"))
+	e.stats.take_damage(r.amount, r.crit, stats)
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("EXORCISM hammer's weight %d%s" % [r.amount, " crit" if r.crit else ""])      # test
+
+
 ## Holy Wrath: the Exorcism a Righteous Strike brings, a moment after the blow.
 func _wrath_exorcism() -> void:
 	get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(func():
@@ -2548,20 +2580,8 @@ func _bolt(a: Dictionary) -> void:
 		e.engage()
 		return
 	if a.id == "absolution":
-		# Absolution (paladin, level 10): only on a target below ABSOLUTION_BELOW of its health: a flare in
-		# his hand, golden light closes round the target for a second.
 		SpellFx.hand_flare(model)
-		SpellFx.Engulf.on(e)
-		Audio.sfx("holy_shield", -6.0, 1.15)
-		Audio.sfx("holy_hit", -3.0, 0.8)
-		var abs_hp := e.stats.hp
-		_spell_hit(e, float(a.power), a.element)
-		_crusade(abs_hp - e.stats.hp)
-		if not e.stats.dead:
-			e.stats.add_buff("absolution", ABSOLUTION_TIME, ABSOLUTION_MARK)
-		else:
-			RisingSoul.of(e)                  # (killed: its soul rises from the body)
-		e.engage()
+		_absolve(e)
 		return
 	if a.id == "exorcism":
 		_exorcise(e)
@@ -3295,10 +3315,15 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		_storm_passives(anim == "offhand")
 	if stats.auto_hit and has_passive("Judgment of Justice") and randf() < JUSTICE_CHANCE:
 		_hammer_ready("swing")
-	if element == "Holy" and anim == "strike" and has_passive("Commanding Presence") and randf() < PRESENCE_CHANCE:
-		_presence_strike(e, EXTRA_DELAY, "hit")            # (only Righteous Strike is a Holy "strike")
-	if element == "Holy" and stats.has_buff("holy_wrath"):
-		_wrath_exorcism()                                  # (the Holy blows: Righteous Strike and Commanding Presence's)
+	# (A paladin's only blows besides his auto-attacks: Righteous Strike, Commanding Presence's own
+	# ("attack3"), and the hammer thrown.)
+	var ability := cls == "paladin" and not stats.auto_hit
+	if ability and not thrown and has_passive("Commanding Presence") and not e.stats.dead:
+		e.stats.add_buff("commanding_presence", PRESENCE_SLOW_TIME, {"attack_speed": PRESENCE_SLOW})
+	if ability and anim == "strike" and has_passive("Commanding Presence") and randf() < PRESENCE_CHANCE:
+		_presence_strike(e, EXTRA_DELAY, "hit")
+	if ability and stats.has_buff("holy_wrath"):
+		_wrath_exorcism()
 
 
 ## The shaman's passives on every melee hit that lands. Lord of Thunder (12): THUNDER_ORB makes a
@@ -3354,8 +3379,8 @@ func _random_foe(reach: float, at := global_position, but: Enemy = null) -> Enem
 	return near.pick_random() if not near.is_empty() else null
 
 
-## Righteous Crusade (paladin, level 10): CRUSADE_HEAL of the health his Holy damage takes (his
-## strikes, Holy Seal, Holy Shield, Retribution Aura) heals him. The parts of one blow heal together,
+## Righteous Crusade (paladin, level 10): CRUSADE_HEAL of the health his Holy damage takes (Judgment
+## Hammer, Exorcism, Consecration, Holy Seal, Holy Shield, Retribution Aura) heals him. The parts of one blow heal together,
 ## and what is left under a whole point is kept for the next (a seal's hit of 8 gives 0.8).
 const CRUSADE_HEAL := 0.1
 var _crusade_due := 0.0
@@ -3374,6 +3399,39 @@ func _crusade(taken: int) -> void:
 		return
 	_crusade_due += taken * CRUSADE_HEAL
 	_crusade_pay.call_deferred()
+
+
+## Righteous Crusade casts Absolution by itself, free, at an enemy fighting within its range and below
+## ABSOLUTION_BELOW of its health (the weakest first), every CRUSADE_ABSOLVE_CD s at most; a kill makes
+## it ready again (on_kill; EXTRA_DELAY later, so a row of them is seen one after the other). His own
+## Absolution and its cooldown have nothing to do with it.
+const CRUSADE_ABSOLVE_CD := 10.0
+var _absolve_at := 0.0
+
+
+func _crusade_absolve() -> void:
+	var now := Combatant.now()
+	if now < _absolve_at or stats.dead or not has_passive("Righteous Crusade"):
+		return
+	_absolve_at = now + 0.1                      # (looks about ten times a second)
+	var foe: Enemy = null
+	var least := ABSOLUTION_BELOW
+	for o in World.enemies:
+		if not _fighting(o) or o.global_position.distance_to(global_position) > float(ability_by_id("absolution").range):
+			continue
+		var share := float(o.stats.hp) / maxf(o.stats.max_hp, 1.0)
+		if share < least and in_sight(global_position, o):
+			least = share
+			foe = o
+	if foe == null:
+		return
+	_absolve_at = now + CRUSADE_ABSOLVE_CD
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("PRESENCE crusade absolves foe %d at %.1f%%, %.1f m off, at %.1f s; his own on cooldown %s" % [World.enemies.find(foe), least * 100.0,
+			foe.global_position.distance_to(global_position), now, cooldowns.has("absolution")])      # test
+	_cast_enchant(foe)                           # (a spell cast at a target, as the one he casts himself)
+	if not foe.stats.dead:
+		_absolve(foe)
 
 
 func _crusade_pay() -> void:
@@ -3408,6 +3466,9 @@ func _hammer_ready(why: String) -> void:
 ## sure, the kills by these too. A free one (its own swing, "attack3") doesn't roll for more.
 const PRESENCE_CHANCE := 0.5
 const PRESENCE_REACH := 4.0
+## Whom a Righteous Strike hits, a free one too, swings slower for PRESENCE_SLOW_TIME s.
+const PRESENCE_SLOW := 0.85
+const PRESENCE_SLOW_TIME := 10.0
 
 
 func _presence_strike(from: Enemy, delay: float, why: String) -> void:
@@ -3419,7 +3480,7 @@ func _presence_strike(from: Enemy, delay: float, why: String) -> void:
 			return
 		var aimed := target
 		target = foe
-		_melee_hit(float(ability_by_id("righteous_strike").power), "attack3", 1.0, false, 0.0, "Holy", func(e: Enemy):
+		_melee_hit(float(ability_by_id("righteous_strike").power), "attack3", 1.0, false, 0.0, "Physical", func(e: Enemy):
 			SpellFx.light_rays(e.aim_point(), 0.6 * e.foot_size()))
 		target = aimed
 		if OS.get_cmdline_user_args().has("--dmg-log"):
@@ -4146,6 +4207,8 @@ func _combat_process(t: float) -> void:
 			print("SHIELD water beat at %.1f: mana %.1f" % [Combatant.now(), stats.mana])      # test
 	if cls == "shaman":
 		_thunder_process()
+	if cls == "paladin":
+		_crusade_absolve()
 	if _weapon_look != "":
 		_show_enchants()                 # (gone with death: the look goes)
 	if weapon_enchant != "":
@@ -4840,6 +4903,7 @@ func on_kill(e: Enemy) -> void:
 	if has_passive("Dark Domain"):
 		cooldowns.erase("mind_blast")                # Dark Domain: a kill makes Mind Blast ready again
 	cooldowns.erase("absolution")                    # paladin: a kill makes Absolution ready again
+	_absolve_at = minf(_absolve_at, Combatant.now() + EXTRA_DELAY)      # ... and Righteous Crusade's own
 	if float(cooldowns.get("whirlwind", 0.0)) > Combatant.now():
 		# Every kill takes WHIRL_KILL_CD s off Whirlwind's cooldown.
 		cooldowns["whirlwind"] = float(cooldowns["whirlwind"]) - WHIRL_KILL_CD
@@ -5027,7 +5091,7 @@ func _shake_process(dt: float) -> void:
 
 # --- camp --------------------------------------------------------------------------------
 
-## Camp (Oldworld2): C while standing still lights a fire; the hero sits and regenerates 10% of
+## Camp: C while standing still lights a fire; the hero sits and regenerates 10% of
 ## max HP and 20% of max mana per second, energy CAMP_ENERGY a second on top of its own 5. Moving, turning, jumping, an ability or a direct hit (not damage over time) breaks
 ## camp. Enemies can still find a resting hero.
 const CAMP_HP := 0.10
@@ -5297,7 +5361,7 @@ func _physics_process(dt: float) -> void:
 	sprinting = (sprint_key and moving and can_sprint and is_on_floor()) or (sprinting and not is_on_floor() and stamina > 0.0 and moving and sprint_key)
 	if sprinting:
 		speed *= SPRINT_FACTOR
-		# Improved Sprint (rogue, level 2): stamina lasts five times as long (Oldworld2).
+		# Improved Sprint (rogue, level 2): stamina lasts five times as long.
 		var drain := 0.2 if has_passive("Improved Sprint") else 1.0
 		if has_passive("Superior Specimen"):
 			drain *= 0.2                # warrior perk (level 4): sprinting tires a fifth as fast
@@ -5382,6 +5446,7 @@ func _physics_process(dt: float) -> void:
 		_step_up(dt)
 	var before := global_position
 	move_and_slide()
+	_slip_free(before, wish, dt)
 	if World.dungeon:
 		World.dungeon.keep_off_walls(self, 0.35)
 	# Held in the air by something (wedged): he isn't falling. (The pull added up all the while: come
@@ -5520,6 +5585,7 @@ func _animate(local: Vector3, speed: float, dt: float) -> void:
 
 ## What holds the hero (a stun, a root, a slow): its icon and name over his head, with the
 ## seconds left, for as long as it lasts; the strongest one when there are several.
+const CC_UP := 3.45                    ## m over his feet (raised from 2.75 and 3.05: too close to his head)
 var _cc_node: Node3D
 var _cc_icon: Sprite3D
 var _cc_text: Label3D
@@ -5553,7 +5619,6 @@ func _cc_process() -> void:
 	if _cc_node == null:
 		_cc_node = Node3D.new()
 		add_child(_cc_node)
-		_cc_node.position = Vector3(0, 3.45, 0)          # (raised from 2.75 and 3.05: too close to the hero's head)
 		_cc_icon = Sprite3D.new()
 		_cc_icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_cc_icon.fixed_size = true
@@ -5581,6 +5646,20 @@ func _cc_process() -> void:
 		_cc_node.scale = Vector3.ONE * 1.5
 		_cc_node.create_tween().tween_property(_cc_node, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_cc_text.text = "%s  %.1f" % [what, maxf(left, 0.0)]
+	# Always in the picture: with the camera pushed up close to him (a dungeon's low ceiling, a wall
+	# behind him) the place over his head was above its upper edge, and nothing was seen of it.
+	_cc_node.position = Vector3(0, CC_UP, 0)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var top := view.y * 0.13                         # (the icon stands over the name)
+	var at := cam.unproject_position(_cc_node.global_position)
+	if cam.is_position_behind(_cc_node.global_position) or at.y < top or at.y > view.y * 0.9 or at.x < view.x * 0.1 or at.x > view.x * 0.9:
+		var spot := Vector2(clampf(at.x, view.x * 0.1, view.x * 0.9), clampf(at.y, top, view.y * 0.9))
+		if cam.is_position_behind(_cc_node.global_position):
+			spot = Vector2(view.x * 0.5, top)
+		_cc_node.global_position = cam.project_position(spot, 2.0)
 
 
 ## The camera's zoom into the settings a second after the last change (not at every wheel step).
@@ -6910,6 +6989,14 @@ func _unsink(before: Vector3, want: float, dt: float) -> void:
 	if _stalled < UNSINK_TIME:
 		return
 	_stalled = 0.0
+	if under > SUNK:
+		# (The ground as he collides with it: two flat triangles to a square, up to 0.12 m off
+		# height_at's curved one where it twists.)
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 1.0, 0), global_position - Vector3(0, 0.3, 0), collision_mask, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and String((hit.collider as Node).name).begins_with("TerrainCollision"):
+			ground = (hit.position as Vector3).y
+			under = ground - global_position.y
 	# Stuck for real: sunk into the ground, or boxed in (a step of 0.3 m every way, lifted clear of
 	# the floor, runs into something). Against a plain wall he can always step back: left alone.
 	if under <= SUNK and not _boxed_in():
@@ -7063,6 +7150,25 @@ func _stuck_log(what: String, under: float, ground: float, to: Vector3) -> void:
 ## Lifted a millimetre he was free every way; so when nothing but the floor is there and even a
 ## step up is refused, he is lifted CREASE_LIFT (_unsink), and walks on.
 const CREASE_LIFT := 0.02
+
+
+## The same at once, with nothing but walkable ground touching him: on slopes well within his reach
+## (35-40 degrees, a road's edge) one step after another was refused, and he stuck for UNSINK_TIME
+## each time. Lifted a hair, the same step again.
+func _slip_free(before: Vector3, wish: Vector3, dt: float) -> void:
+	var want := Vector2(wish.x, wish.z).length()
+	if want < 0.5 or not is_on_floor() or is_on_wall() or is_on_ceiling() or velocity.y > 1.0 or swimming or flying() or World.dungeon:
+		return
+	if Vector2(global_position.x - before.x, global_position.z - before.z).length() > 0.15 * want * dt or get_slide_collision_count() == 0:
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		for k in c.get_collision_count():
+			if c.get_angle(k) > floor_max_angle:
+				return
+	global_position.y += CREASE_LIFT
+	velocity = Vector3(wish.x, 0.0, wish.z)
+	move_and_slide()
 
 
 func _held_in_ground() -> bool:

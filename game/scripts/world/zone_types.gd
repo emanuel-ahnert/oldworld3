@@ -1,7 +1,7 @@
 class_name ZoneTypes
 extends RefCounted
 ## Zone types (design/world.md, section 2): ground textures, trees, enemies, buildings, music,
-## names and light per type. Grassland in the middle, the North beyond it (Oldworld2's grid).
+## names and light per type. Grassland in the middle, the North beyond it.
 
 const TYPES := {
 	"grassland": {
@@ -97,7 +97,7 @@ const TYPES := {
 		"fog": Color(0.72, 0.82, 0.94), "sun": Color(1.0, 0.95, 0.84), "frozen_lakes": false,
 		"rock_tint": Color(1.12, 1.0, 0.8), "rock_moss": Color(0.42, 0.44, 0.2, 0.35),
 	},
-	# The sea (design/world.md 2.7): a zone of open water, nothing in it; the hero never enters
+	# The sea (design/world.md, 2.1): a zone of open water, nothing in it; the hero never enters
 	# one (the coast's deep-water wall, Terrain._build_sea_wall). Its neighbours have a matching
 	# coast on that side, instead of the mountains and the pass of a land border.
 	"ocean": {
@@ -167,7 +167,7 @@ const TYPES := {
 
 
 ## Type of the zone at grid cell (cx, cz): the start is Grassland; going north leads to the North
-## (Oldworld2: the larger offset decides the direction; the first ring stays Grassland with 30%
+## (The larger offset decides the direction; the first ring stays Grassland with 30%
 ## chance); south leads to the Desert (Middle Eastern or Ancient), east to the Unholy or the Undead lands,
 ## west to the Mediterranean. Between them, on the diagonals, Grassland again.
 static func type_at(cell: Vector2i, seed: int) -> String:
@@ -240,7 +240,7 @@ static func land_type_at(cell: Vector2i, seed: int) -> String:
 		if cell.y < 0:
 			return "north"
 		# A desert zone is the Middle Eastern or the Ancient (Egyptian) Desert; smooth noise over
-		# the grid makes neighbors usually share the theme (Oldworld2, world.md 2.3.2).
+		# the grid makes neighbors usually share the theme.
 		var n := FastNoiseLite.new()
 		n.seed = seed + 404
 		n.frequency = 0.35
@@ -256,7 +256,7 @@ static func land_type_at(cell: Vector2i, seed: int) -> String:
 
 
 ## The zone the hero started in (difficulty 1); difficulty rises by one per step away from it
-## (Oldworld2: the chosen start zone is difficulty 1).
+## (The chosen start zone is difficulty 1).
 static var home := Vector2i.ZERO
 
 const START_TYPES := ["grassland", "north", "desert", "ancient", "mediterranean", "unholy", "undead"]

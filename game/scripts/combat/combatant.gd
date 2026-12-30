@@ -110,7 +110,7 @@ func recompute() -> void:
 	defense = Rules.grow(base.defense, level) + float(gear.get("defense", 0))
 	magic = Rules.grow(float(base.get("magic", 4.0)), level) + float(gear.get("magic", 0)) + attack * attack_to_magic
 	resistance = Rules.grow(float(base.get("resistance", base.defense * 0.7)), level) + float(gear.get("resistance", 0))
-	max_mana = float(base.get("mana", 0.0))      # mana doesn't grow with level (Oldworld2)
+	max_mana = float(base.get("mana", 0.0))      # mana doesn't grow with level
 	if max_mana > 0.0:
 		max_mana = (max_mana + float(gear.get("mana", 0))) * mana_mult
 	crit_chance = base_crit + float(gear.get("crit", 0)) / 100.0
@@ -391,7 +391,7 @@ func add_wound(dealt: int, source: Combatant, name := "deep_wounds", ticks := DE
 	d["stacks"] = (d.parts as Array).size()
 
 
-## A physical hit with an element (Paladin's Righteous Strike): Attack vs. Defense, but the
+## A physical hit with an element (Judgment Hammer's light, Holy Seal): Attack vs. Defense, but the
 ## element chart and the element's affinity apply.
 ## Crit chance against `target` (Prey on the Weak adds 10% per level above it; Master of Arms
 ## 15% and 2% per level above it; up to 100%).

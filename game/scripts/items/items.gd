@@ -1,6 +1,6 @@
 class_name Items
 extends RefCounted
-## Items, loot and prices (design/items.md, after Oldworld2's design/items.md). An item is a plain
+## Items, loot and prices (design/items.md). An item is a plain
 ## Dictionary so it saves as JSON:
 ##   {name, slot, kind, ilvl, rarity, stats: {damage, attack, defense, magic, resistance, hp, mana, crit},
 ##    count (potions only)}
@@ -218,7 +218,7 @@ const STAT_SCALE := {"attack": 1.0, "defense": 1.0, "magic": 1.0, "resistance": 
 const STAT_NAMES := {"damage": "Damage", "attack": "Attack", "defense": "Defense", "magic": "Magic", "resistance": "Resistance",
 	"hp": "Health", "mana": "Mana", "crit": "% Crit"}
 
-## Enchantments (design/items.md, 8): orbs from dungeon bosses' chests. Used from the bags, an
+## Enchantments (design/items.md, 5): orbs from dungeon bosses' chests. Used from the bags, an
 ## orb enchants the main-hand weapon (for good, until another orb replaces it; item.enchant,
 ## at the orb's item level: item.enchant_lvl). Its hits may set the foe ablaze, strike it with
 ## lightning, poison it or steal its life, for fixed amounts set by that level (enchant_amount),

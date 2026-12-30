@@ -8,11 +8,11 @@ const TIER_DAMAGE := {"player": 1.0, "trash": 0.8, "elite": 1.4, "champion": 1.5
 const TIER_XP := {"trash": 1.0, "elite": 2.0, "champion": 3.0, "boss": 5.0}
 
 
-## Damage per hit (Oldworld2's formula at level 1). power: ability power; atk/def: the attacker's
+## Damage per hit (always as at level 1). power: ability power; atk/def: the attacker's
 ## Attack and the defender's Defense (or Magic/Resistance); affinity 1.5 when the element matches.
 ## It grows with the attacker's level like health does (9% per level), so a hit takes the same
-## share of a same-level target's health at every level. (Oldworld2's level factor 2L/5+2 left
-## its flat +2 behind: by level 12 enemies hit a third less, measured in the hero's health.)
+## share of a same-level target's health at every level. (A level factor of 2L/5+2 left
+## the flat +2 behind: by level 12 enemies hit a third less, measured in the hero's health.)
 static func damage(level: int, power: float, atk: float, def: float, affinity: float, crit_mult: float, other: float, rng: RandomNumberGenerator) -> int:
 	var base := grow((2.4 * power * atk / maxf(def, 1.0)) / 50.0 + 2.0, level, true)
 	var rnd := rng.randf_range(0.85, 1.0)
@@ -64,7 +64,7 @@ static func weapon_mult(weapon_damage: float) -> float:
 	return WEAPON_PAR * maxf(weapon_damage, FIST * WEAPON_BASE) / WEAPON_BASE
 
 
-## Stat at a level: HP grows 9% per level, other stats 10% (Oldworld2).
+## Stat at a level: HP grows 9% per level, other stats 10%.
 static func grow(base: float, level: int, is_hp := false) -> float:
 	return base * (1.0 + (0.09 if is_hp else 0.1) * (level - 1))
 
@@ -106,12 +106,11 @@ static func swing_power(swing_time: float) -> float:
 	return swing_time * 12.0
 
 
-## Oldworld2's element chart (design/mechanics.md): attack element against defender types.
-## Changed: fire burns nature (beasts, plants, insects) ×2, and nature does no more than normal
-## against fire (Oldworld2 had it the other way round: its Nature was the earth smothering fire);
-## nature drinks up water ×2.
-const STRONG := 1.25        ## an effective element (Oldworld2: 2x, too strong)
-const RESISTED := 0.75      ## a resisted one (Oldworld2: 0.5)
+## The element chart (design/mechanics.md): attack element against defender types.
+## Fire burns nature (beasts, plants, insects), and nature does no more than normal against
+## fire; nature drinks up water.
+const STRONG := 1.25        ## an effective element
+const RESISTED := 0.75      ## a resisted one
 const CHART := {
 	"Fire": {"Fire": RESISTED, "Water": RESISTED, "Ice": STRONG, "Nature": STRONG, "Dark": STRONG},
 	"Water": {"Fire": STRONG, "Water": RESISTED, "Nature": STRONG},

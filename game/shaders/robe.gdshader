@@ -1,4 +1,4 @@
-// A caster's robe (tools/pipeline/robe_layer.py, after Oldworld2's): woollen cloth in `tint`
+// A caster's robe (tools/pipeline/robe_layer.py): woollen cloth in `tint`
 // with soft drape wrinkles; a narrow front panel, the collar, the hem and the
 // cuffs in `accent` with a subtle embroidery in `trim`; a leather belt with a small buckle.
 // UV: the robe u around (0.5 at the front), v 0 at the collar to 1 at the hem (the belt at

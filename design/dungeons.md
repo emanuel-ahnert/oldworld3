@@ -1,9 +1,9 @@
 # Dungeons
 
-> The next big feature after 0.14. Implemented so far: the Grassland's **Goblin Lair**, the
+> One kind for each land: the Grassland's **Goblin Lair**, the
 > Unholy lands' **Mausoleum**, the Ancient Desert's **Pyramid Tomb**, the North's **Frozen
 > Halls**, the Desert's **Sunken Palace**, the Mediterranean's **Labyrinth** and the Undead
-> lands' **Necropolis** (one per zone type)
+> lands' **Necropolis**
 > (`game/scripts/world/dungeon.gd`, the entrance in `dungeon_entrance.gd`, the quest in
 > `items/quests.gd`).
 
@@ -11,10 +11,9 @@
 
 - A place of its own beside the open world: tunnels, caves and halls, entered through an
   entrance somewhere in a zone (a cave mouth, a crypt door, a ruin's stairs).
-- **Each zone has one or two dungeons.** Zone types have their own dungeon types; the first is
-  the Goblin Lair of the Grassland. Later ideas: an ice cave with trolls (North), a bandit or
-  smugglers' hideout, sea caves (Mediterranean), a cultists' crypt (Unholy lands); the
-  Mausoleum, the Pyramid Tomb, the Frozen Halls, the Sunken Palace and the Labyrinth are built.
+- **Each zone has one dungeon,** of its land's kind (`ZoneTypes`, `dungeons`: a list, so a land could have
+  more). Ideas for further kinds: a bandit or smugglers' hideout, sea caves (Mediterranean), a cultists'
+  crypt (Unholy lands).
 - **Larger on the inside than on the outside.** The inside is not under the entrance: walking
   into the entrance teleports the hero (a short fade to black) into the dungeon's own space,
   built far below the zone, and walking out of the daylight at its start brings him back in

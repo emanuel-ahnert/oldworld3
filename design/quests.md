@@ -1,7 +1,7 @@
-# Quests (v1)
+# Quests
 
 > Implemented in `game/scripts/items/quests.gd`, `player/player.gd` (`visit_inn`) and the
-> tracker in `ui/hud.gd`. A first, simple version of the "quests" item in game-design.md, 10.
+> tracker in `ui/hud.gd`; the side quests in `world/side_quests.gd`.
 
 - Every inn has a **notice board** with at most three hunting quests open at once for the enemies of its zone
   ("Thin out the Wolves 0/8", "Bounty: Bandits 0/4"). Arriving at the board (within 10 m of it) takes them on, so
@@ -125,8 +125,7 @@ own enemies (`Enemy.quest_tag`). They don't count towards the board's three hunt
   whole crew's death, because they fall upon the villagers; then back to him: a rare item. The crew doesn't come
   back by itself; it is made up to full strength when the quest is taken.
 
-Later: story quests with an NPC and text (Oldworld2's plots), delivery and exploration quests,
-quest markers on the minimap.
+Later: story quests with a plot.
 
 Every open quest has a colour (`Quests.color_of`): its title in the tracker (with a ► when there is a
 way to it), its arrow and mark on the minimap and its enemies' dots there. A champion's bounty is
