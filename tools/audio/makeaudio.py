@@ -1524,6 +1524,23 @@ def sfx():
                                       (0.004, iron * 0.42), (0.03, voices((57, 64, 69, 76), 1.1, 0.06, 0.7) * 0.3),
                                       *[(0.08 + i * 0.05, bell(hz(k), 0.35, 0.1) * 0.1) for i, k in enumerate((100, 95, 97, 90))]), 1.7, 0.32, seed=73)
 
+    # Suffering (priest): darkness slams shut round the target: a deep blow with the air rushing in,
+    # then a muffled, sinking moan of many voices and a dying rumble.
+    r = np.random.default_rng(1010)
+    dur = 1.35
+    n = int(dur * SR)
+    t = t_of(dur)
+    air = sweep_filter(noise(0.5, r), np.geomspace(3800, 220, int(0.5 * SR) // 1024 + 1)) * decay(int(0.5 * SR), 0.16)
+    moan = np.zeros(n)
+    for k, note in enumerate((45, 46, 52, 57.4, 58)):
+        wob = 1 + 0.012 * np.sin(2 * np.pi * (4.3 + 0.5 * k) * t + k)
+        x = phase(hz(note) * 2 ** (-5 / 12 * np.clip(t / dur, 0, 1) ** 1.3) * wob, n) / (2 * np.pi)
+        moan += (2 * (x % 1) - 1) * (0.8 if k < 3 else 0.5)
+    moan = fft_filter(moan, low=950, high=380) * 1.2 + fft_filter(moan, low=330) * 0.7      # (an "oh", the mouth covered)
+    moan *= np.clip(t / 0.09, 0, 1) * np.clip((dur - t) / 0.75, 0, 1) ** 1.5
+    rumble = fft_filter(noise(dur, r), low=140) * np.exp(-t / 0.45) * (1 + 0.5 * np.sin(2 * np.pi * 11 * t))
+    S["suffering"] = reverb(mix((0, thump(130, 34, 0.7, 0.2) * 1.2), (0, air * 0.9), (0.02, moan * 0.2), (0, rumble * 1.1)), 1.7, 0.3, seed=79)
+
     # Counterspell: a spell's rising hum sucked in and cut off dead; it breaks like thin glass, the
     # splinters tinkling downward, and its voice drops away, wobbling, into a muffled hush.
     r = np.random.default_rng(1818)

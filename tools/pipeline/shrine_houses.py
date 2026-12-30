@@ -242,7 +242,7 @@ def unholy():
     K.block((-0.85, -0.85, -1.0), (0.85, 0.8, 0.26), "ashlar")
     K.box((-0.75, -0.72, 0.26), (0.75, 0.7, 0.36), "stone")
     X, Y0, Y1, H = 0.56, -0.48, 0.56, 1.75
-    h = Hole(X, 0.75, 0.56, 1.05, "open", 0.5, pointed=True, deep=0.5, trim="stone", tw=0.09)
+    h = Hole(X, 0.7, 0.56, 0.93, "open", 0.5, pointed=True, deep=0.5, trim="stone", tw=0.09)
     lw = [Hole(0.52, 0.85, 0.24, 0.75, "window", 0.24, pointed=True, deep=0.08, trim="stone", tw=0.05, sill=False)]
     F = K.body(-X, Y0, X, Y1, 0.34, H, "ashlar", front=[h], left=lw, right=lw)
     niche(K, F["front"], h, 0.5, "paint", (1, 1, 1))

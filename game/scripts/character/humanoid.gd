@@ -1254,8 +1254,11 @@ func set_fade(f: float) -> void:
 		_skin_mat.set_shader_parameter("fade_alpha", 1.0 - f)
 	for part in _dress:
 		# The MakeHuman body's parts: the see-through variant of their shader.
-		var pm := (_layers.get(part) as MeshInstance3D).material_override as ShaderMaterial if _layers.has(part) else null
-		if pm:
+		# (In Shadow Form their own one is put away and all share its black one: that one was turned
+		# into cloth here, and he stood in his clothes among the dark flames.)
+		var layer := _layers.get(part) as MeshInstance3D
+		var pm := layer.get_meta("shadow_own", layer.material_override) as ShaderMaterial if layer else null
+		if pm and pm.shader in [preload("res://shaders/cloth.gdshader"), preload("res://shaders/cloth_fade.gdshader")]:
 			pm.shader = preload("res://shaders/cloth_fade.gdshader") if f > 0.0 else preload("res://shaders/cloth.gdshader")
 			pm.set_shader_parameter("fade_alpha", 1.0 - f)
 	if _eye_mat:
@@ -1276,7 +1279,7 @@ func set_fade(f: float) -> void:
 			continue
 		g.transparency = 0.0 if (g == _mesh and _skin_mat) else f      # (the skin's shader fades itself; the eyes go below)
 		var mi := g as MeshInstance3D
-		if mi == null or mi.mesh == null or mi.material_override != null:
+		if mi == null or mi.mesh == null or (mi.material_override != null and f > 0.0):
 			continue
 		for k in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(k) as BaseMaterial3D

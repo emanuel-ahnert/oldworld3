@@ -174,6 +174,8 @@ deep_wounds | a deep jagged sword wound torn open in red flesh with dark blood w
 rampage | two crossed bloody battle axes over a roaring red flame of fury, dark red background
 master_of_arms | a gauntleted fist gripping a gleaming longsword with a second blurred blade swinging behind it, golden sparks of a critical hit, dark steel blue background
 reflective_shield | a radiant golden shield of light with bright rays of light bouncing back off its surface, pale gold background
+# (suffering: drawn, not painted: tools/icons/suffering.py)
+mind_rot | a cracked glowing purple brain rotting and dissolving into black dripping slime, sickly violet smoke rising from the cracks, dark green background
 mind_blast | an exploding burst of dark purple shadow energy shattering outward like broken glass from a glowing violet core, black background
 mind_flay | a ghostly pale face melting and dripping downward into streams of shadow, deep blue background, blue tones
 dark_command | a shadowy clawed gauntlet pointing forward commandingly, wreathed in crimson and violet dark magic, glowing red chains of energy shooting from its finger, black and deep crimson background

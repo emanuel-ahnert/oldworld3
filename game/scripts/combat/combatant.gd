@@ -456,7 +456,7 @@ func roll_spell(target: Combatant, power: float, element: String, mult := 1.0, m
 	var em := Rules.element_mult(element, target.types)
 	if element == "Dark" and has_buff("shadowform"):
 		em = maxf(em, 1.0)           # Shadow Form: no resisting its shadow (undead, demons...)
-	var other: float = buff_mult("damage") * buff_mult("spell") * em * (buff_mult("dark") if element == "Dark" else 1.0) * mult * spell_mult
+	var other: float = buff_mult("damage") * buff_mult("spell") * em * (buff_mult("dark") * target.buff_mult("dark_taken") if element == "Dark" else 1.0) * mult * spell_mult      # (dark_taken: the priest's Mind Rot)
 	var amount := Rules.damage(level, power, magic * buff_mult("magic"), target.resistance, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit, "mult": em}
 
@@ -653,6 +653,8 @@ func _process(dt: float) -> void:
 				var amt: int = d.amount
 				if poison_resist and k == "poison":
 					amt = maxi(1, amt / 4)
+				if d.get("dark", false):
+					amt = maxi(1, roundi(amt * buff_mult("dark_taken")))      # (Mind Rot, as it is at this tick)
 				ticking = true
 				tick_dot = k
 				if not is_instance_valid(d.source):

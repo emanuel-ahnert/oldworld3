@@ -112,68 +112,34 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 const BODY_MARGIN := 0.01
 
 ## Many small hits of one kind on a unit in one number, "54 (3)": the damage added up and how
-## many hits (Retribution Aura's: every blow given and taken had a number of its own). It stays
-## over the unit GROUP_WAIT s after the last hit, then rises and fades; after GROUP_LONG s in all a
-## new one begins.
-const GROUP_WAIT := 2.5
-const GROUP_LONG := 6.0
-static var _groups := {}             ## [unit's instance id, kind] -> its label
+## many hits (Retribution Aura's: every blow given and taken had a number of its own). Hits are
+## gathered unseen for GROUP_TIME s from the first; then their number appears like any other and
+## the count begins at nothing again (one that grew on the screen looked like a stacking effect).
+const GROUP_TIME := 1.0
+static var _groups := {}             ## [unit's instance id, kind] -> {sum, hits, pos}
 
 
 static func group_text(pos: Vector3, amount: int, kind: String, color: Color, size: int, follow: Node3D) -> void:
 	if root == null:
 		return
 	var key := [follow.get_instance_id(), kind]
-	var now := Combatant.now()
-	var l: Label3D = null
-	var had: Variant = _groups.get(key)
-	if is_instance_valid(had) and not had.is_queued_for_deletion() and now < float(had.get_meta("until")):
-		l = had
-		(l.get_meta("tween") as Tween).kill()
-		l.modulate.a = 1.0
-	else:
-		for k in _groups.keys():
-			if not is_instance_valid(_groups[k]):
-				_groups.erase(k)
-		l = Label3D.new()
-		l.font_size = size
-		l.outline_size = 10
-		l.outline_modulate = Color(0, 0, 0, 0.8)
-		l.modulate = color
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.no_depth_test = true
-		l.fixed_size = true
-		l.pixel_size = 0.0012
-		l.render_priority = 3
-		l.outline_render_priority = 2
-		root.add_child(l)
-		l.offset.x = size * 1.5                       # (beside the blows' own numbers)
-		l.set_meta("off", pos - follow.global_position)
-		l.set_meta("sum", 0)
-		l.set_meta("hits", 0)
-		l.set_meta("since", now)
-		l.global_position = pos
-		_groups[key] = l
-		_add_text(l, null)
-	l.set_meta("sum", int(l.get_meta("sum")) + amount)
-	l.set_meta("hits", int(l.get_meta("hits")) + 1)
-	l.text = str(l.get_meta("sum")) if int(l.get_meta("hits")) == 1 else "%d (%d)" % [l.get_meta("sum"), l.get_meta("hits")]
-	var wait := clampf(GROUP_LONG - (now - float(l.get_meta("since"))), 0.6, GROUP_WAIT)
-	l.set_meta("until", now + wait)
+	if _groups.has(key):
+		var g: Dictionary = _groups[key]
+		g.sum += amount
+		g.hits += 1
+		g.pos = pos
+		return
+	_groups[key] = {"sum": amount, "hits": 1, "pos": pos}
 	var wf: WeakRef = weakref(follow)                 # (weak: see float_text)
-	var off: Vector3 = l.get_meta("off")
-	var life := wait + 1.1
-	l.scale = Vector3.ONE * 1.25                      # (a small jump at every hit)
-	var tw := l.create_tween()
-	l.set_meta("tween", tw)
-	tw.set_parallel(true)
-	tw.tween_property(l, "scale", Vector3.ONE, 0.12)
-	tw.tween_method(func(k: float) -> void:
+	root.get_tree().create_timer(GROUP_TIME, false).timeout.connect(func() -> void:
+		var g: Dictionary = _groups.get(key, {})
+		_groups.erase(key)
+		if g.is_empty() or not is_instance_valid(root) or not root.is_inside_tree():
+			return
 		var f: Node3D = wf.get_ref()
-		var at := f.global_position + off if f and f.is_inside_tree() else pos
-		l.global_position = at + Vector3(0, _rise(k * life, wait), 0), 0.0, 1.0, life)
-	tw.tween_property(l, "modulate:a", 0.0, 0.7).set_delay(wait + 0.4)
-	tw.chain().tween_callback(l.queue_free)
+		if f and not f.is_inside_tree():
+			f = null
+		float_text(g.pos, str(g.sum) if g.hits == 1 else "%d (%d)" % [g.sum, g.hits], color, size, f))
 
 
 ## Words (Dodge, Immune, +25 XP, Mesmerized...) rather than numbers: they stack (_status_text).

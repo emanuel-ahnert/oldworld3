@@ -12,11 +12,12 @@ const QUALITY := {
 		"view": 100.0, "far": 180.0, "aniso": 0},
 	"Medium": {"scale": 0.75, "shadow": 45.0, "clutter": [20.0, 0.55], "view": 160.0, "far": 1400.0, "aniso": 1,
 		"ssao": true, "grass": 18.0},
-	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 1400.0, "aniso": 2,
+	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 1400.0, "aniso": 2, "splits": 4,
 		"ssao": true, "grass": 26.0, "trees": 1.0},
 }
 ## aniso: anisotropic texture filtering (Viewport.anisotropic_filtering_level: 0 off, 1 2x, 2 4x),
 ## sharp ground at shallow angles; on an integrated GPU it cost a quarter of the frame.
+## splits: the shadow map's zones, the near ones finer (shadow_zones).
 ## clutter: radius m, density. view: m to the last trees, rocks and bushes; far: m to the end of
 ## the world drawn: past the mountains on the far side of a zone (at 600 m they were cut off; Low: thick fog hides where it ends, World.set_view). ssao: contact shade.
 ## trees: relief on the bark and sun through the leaves (shaders/bark, shaders/leaf).
@@ -116,6 +117,21 @@ static func load_weather() -> bool:
 	return true
 
 
+## The sun's shadow map in zones by distance, each as fine as its size lets it. With two, all from 7 m
+## off the camera on lay in one with cells of 8 cm: zoomed out, a house's shadow had an edge in
+## stairs that jumped as the camera or the sun moved. With four, 21 m around are 3 cm and finer,
+## the edges are smoothed, and one zone passes softly into the next.
+static func shadow_zones(p_sun: DirectionalLight3D, q: Dictionary) -> void:
+	var fine := int(q.get("splits", 2)) == 4
+	p_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if fine else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	p_sun.directional_shadow_split_1 = 0.1
+	p_sun.directional_shadow_split_2 = 0.3
+	p_sun.directional_shadow_split_3 = 0.55
+	p_sun.directional_shadow_blend_splits = fine
+	p_sun.shadow_blur = 1.5 if fine else 1.0
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if fine else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+
+
 static func apply_quality(name: String, viewport: Viewport, p_sun: DirectionalLight3D) -> void:
 	quality = name
 	var q: Dictionary = QUALITY.get(name, QUALITY.Medium)
@@ -125,6 +141,7 @@ static func apply_quality(name: String, viewport: Viewport, p_sun: DirectionalLi
 	if p_sun:
 		p_sun.directional_shadow_max_distance = q.shadow
 		p_sun.shadow_enabled = q.get("shadows", true)
+		shadow_zones(p_sun, q)
 	BlobShadow.enabled = not q.get("shadows", true)
 	Clutter.set_quality(float(q.clutter[0]), float(q.clutter[1]), float(q.get("grass", 0.0)))
 	var env: Environment = viewport.world_3d.environment if viewport.world_3d else null

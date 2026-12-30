@@ -10,6 +10,7 @@ const RADIUS := 47.0
 const GATE := 8.0                   ## m of opening per road
 const LOG_R := 0.15                 ## m, a log's radius
 const HEIGHT := 2.0
+const BACKING := 1.76               ## m, how high the dark wall behind the slits goes
 
 var _gates: Array[Dictionary] = []  ## {pos: Vector3, out: Vector3 (outward), yaw}
 
@@ -46,7 +47,7 @@ func build(terrain: Terrain, seed: int) -> void:
 	rng.seed = seed + 777
 	var openings := gate_angles(terrain)
 	var half_gate := (GATE * 0.5) / RADIUS            # radians either side of a road's center
-	var step := (LOG_R * 1.9) / RADIUS
+	var step := (LOG_R * 1.7) / RADIUS
 	var xf: Array[Transform3D] = []
 	var cols: Array[Color] = []
 	var a := 0.0
@@ -62,7 +63,7 @@ func build(terrain: Terrain, seed: int) -> void:
 			var s := rng.randf_range(0.85, 1.15)
 			var h := rng.randf_range(0.92, 1.12)
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, h, s))
-			b = Basis(Vector3(cos(a), 0, -sin(a)), rng.randf_range(-0.04, 0.04)) * b      # a slight lean
+			b = Basis(Vector3(cos(a), 0, -sin(a)), rng.randf_range(-0.025, 0.025)) * b      # a slight lean
 			xf.append(Transform3D(b, Vector3(p.x, y, p.z)))
 			var v := rng.randf_range(0.8, 1.08)
 			cols.append(Color(v, v * rng.randf_range(0.96, 1.0), v * rng.randf_range(0.92, 1.0)))     # lighter or darker logs
@@ -90,7 +91,40 @@ func build(terrain: Terrain, seed: int) -> void:
 	mi.multimesh = mm
 	mi.visibility_range_end = 260.0
 	add_child(mi)
+	_backing(terrain, openings, half_gate, mi)
 	_collision(terrain, openings, half_gate)
+
+
+## A dark wall in the logs' middle, a little lower than their points: the slits between them
+## (they taper and lean) showed the snow behind, and from afar, narrower than a pixel, they
+## flickered as dotted lines.
+func _backing(terrain: Terrain, openings: Array[float], half_gate: float, logs: MultiMeshInstance3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := int(TAU * RADIUS / 0.5)
+	for i in n:
+		var a := TAU * i / n
+		var b := TAU * (i + 1) / n
+		if openings.any(func(g: float) -> bool: return absf(angle_difference(g, (a + b) * 0.5)) < half_gate + (b - a) * 0.5):
+			continue
+		var q: Array[Vector3] = []
+		for ang: float in [a, b]:
+			var p := Vector3(sin(ang) * RADIUS, 0, cos(ang) * RADIUS)
+			var y := terrain.height_at(p.x, p.z)
+			q.append(Vector3(p.x, y - 0.35, p.z))
+			q.append(Vector3(p.x, y + BACKING, p.z))
+		for k: int in [0, 1, 3, 0, 3, 2]:
+			st.set_normal(Vector3(sin(a), 0, cos(a)))
+			st.add_vertex(q[k])
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.07, 0.055, 0.045)
+	mat.roughness = 1.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var wall := MeshInstance3D.new()
+	wall.mesh = st.commit()
+	wall.material_override = mat
+	wall.visibility_range_end = logs.visibility_range_end
+	add_child(wall)
 
 
 ## Thin boxes along the closed stretches of the ring (about 1 m each, up to the gates' edges:

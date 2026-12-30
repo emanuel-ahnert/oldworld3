@@ -777,6 +777,96 @@ class Engulf extends Node3D:
 				g.material_overlay = null
 
 
+## Suffering (priest): purple darkness closes over the target and holds it for about a second: its body
+## goes black with violet veins, dark smoke winds round it (shaders/suffering.gdshader, on the body
+## and on a capsule about it), black flames lick up from the ground. It stays with the target, also as
+## that falls.
+class Suffering extends Node3D:
+	const TIME := 1.1
+	const CLOSE := 0.14            ## s until it has closed
+	const VIOLET := Color(0.45, 0.12, 0.95)
+	var target: Enemy
+	var _body := ShaderMaterial.new()
+	var _cloud := ShaderMaterial.new()
+	var _shell := MeshInstance3D.new()
+	var _light := OmniLight3D.new()
+	var _smoke: Array[GPUParticles3D] = []
+	var _covered: Array[GeometryInstance3D] = []
+	var _t := 0.0
+
+	static func on(e: Enemy) -> void:
+		var fx := Suffering.new()
+		fx.target = e
+		World.root.add_child(fx)
+		fx.global_position = e.global_position
+
+	func _ready() -> void:
+		var size := target.foot_size()
+		var high := clampf((target.aim_point().y - target.global_position.y) / 0.7, 0.6, 5.0)
+		for m: ShaderMaterial in [_body, _cloud]:
+			m.shader = load("res://shaders/suffering.gdshader")
+		_cloud.set_shader_parameter("shell", 1.0)
+		_cloud.set_shader_parameter("grow", 0.0)
+		if target.kind != "sandworm":                    # (its body is bent in its own shader)
+			for g: GeometryInstance3D in target._model.find_children("*", "MeshInstance3D", true, false):
+				if g.material_overlay == null:
+					_covered.append(g)
+					g.material_overlay = _body
+		var cap := CapsuleMesh.new()
+		cap.radius = 1.0 * size
+		cap.height = maxf(high * 1.7, cap.radius * 2.0)
+		_cloud.set_shader_parameter("half_high", cap.height * 0.5)
+		_shell.mesh = cap
+		_shell.material_override = _cloud
+		_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shell.position.y = high * 0.52
+		add_child(_shell)
+		# (mixed, not added: dark)
+		var flames := SealGlow._ring(SpellFx.particles(60, 0.6, 0.3, Color(0.16, 0.03, 0.34, 0.85), Color(0.02, 0.0, 0.05), false, 8.0,
+			Vector2(1.2, 2.4) * high * 0.7, Vector3(0, 0.5, 0)), 0.8 * size, 0.4 * size, high * 0.3)
+		(flames.draw_pass_1 as QuadMesh).size = Vector2(0.2 * size, 0.42 * high)
+		flames.position.y = high * 0.2
+		var puffs := SealGlow._ring(SpellFx.particles(44, 0.9, 0.65 * size, Color(0.05, 0.0, 0.11, 0.6), Color(0.1, 0.02, 0.2), false, 40.0,
+			Vector2(0.3, 0.9), Vector3(0, 0.6, 0)), 0.7 * size, 0.2, high)
+		puffs.position.y = high * 0.5
+		var motes := SealGlow._ring(SpellFx.particles(26, 0.7, 0.07, Color(0.7, 0.35, 1.0, 1.0), VIOLET, true, 30.0,
+			Vector2(0.6, 1.8), Vector3(0, 0.6, 0)), 0.9 * size, 0.3, high)
+		motes.position.y = high * 0.5
+		_smoke = [flames, puffs, motes]
+		for p in _smoke:
+			p.local_coords = true
+			add_child(p)
+		_light.light_color = VIOLET
+		_light.omni_range = 3.5 * size
+		_light.position.y = high * 0.6
+		add_child(_light)
+		_process(0.0)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		if is_instance_valid(target):
+			global_position = target.global_position
+		var shut := 1.0 - pow(1.0 - minf(_t / CLOSE, 1.0), 2.0)
+		var a := shut * smoothstep(0.0, 1.0, clampf((TIME - _t) / 0.35, 0.0, 1.0))
+		for m: ShaderMaterial in [_body, _cloud]:
+			m.set_shader_parameter("amount", a)
+			m.set_shader_parameter("turn", _t * 2.6)
+		var wide := lerpf(1.7, 1.0, shut)
+		_shell.scale = Vector3(wide, lerpf(1.15, 1.0, shut), wide)
+		_shell.visible = a > 0.0
+		_light.light_energy = 1.6 * a
+		if _t > TIME - 0.35:
+			for p in _smoke:
+				p.emitting = false
+		if _t > TIME + 0.9:
+			queue_free()
+
+	func _exit_tree() -> void:
+		for g in _covered:
+			if is_instance_valid(g) and g.material_overlay == _body:
+				g.material_overlay = null
+
+
 ## Counterspell: a blue magic circle closes on the target's chest, facing the camera, and bursts like
 ## glass with the spell in it (shaders/counterspell.gdshader): splinters, sparks, a flash.
 class Counterspell extends Node3D:
@@ -2175,6 +2265,8 @@ class ShadowForm extends Node3D:
 			if _smoke:
 				_smoke.set_on(false)
 		_amount = move_toward(_amount, 1.0 if _on else 0.0, dt * 2.0)
+		var figure := player.get("model") as Humanoid
+		_mat.set_shader_parameter("solid", 1.0 - (figure._fade if figure else 0.0))      # (the camera close up: Player._camera_fade)
 		_scan -= dt
 		if _on and _scan <= 0.0:
 			_scan = 0.5

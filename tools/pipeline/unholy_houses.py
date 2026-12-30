@@ -153,7 +153,7 @@ def chapel():
     K.roofing = {"slate": SL}
     X, Y0, Y1, H = 3.0, -2.6, 4.6, 4.4
     la = lambda u: SW(u, 1.4, 0.75, 2.4, arch=0.75)
-    K.body(-X, Y0, X, Y1, 0, H, "ashlar", left=[la(1.5), la(3.6), la(5.7)], right=[la(1.5), la(3.6), la(5.7)], back=[SW(3.0, 1.6, 1.4, 3.0, arch=1.2)], base=(0.2, 0.45, "ashlar"))
+    K.body(-X, Y0, X, Y1, 0, H, "ashlar", left=[la(1.5), la(3.6), la(5.7)], right=[la(1.5), la(3.6), la(5.7)], back=[SW(3.0, 1.4, 1.4, 2.7, arch=1.2)], base=(0.2, 0.45, "ashlar"))
     top, sf = K.roof(-X, Y0, X, Y1, H, 1.75, "slate", 0.4, 0.25, flare=0.3, sag=0.12, key="ashlar", axis="y", verge="stone", rafters=False)
     K.cresting((0, -0.2, sf(-0.2, 0) + 0.05), (0, 4.4, sf(4.4, 0) + 0.05), 0.42)
     for s in (-1, 1):                                                 # buttresses with little gables

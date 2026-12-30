@@ -147,6 +147,9 @@ extends Node3D
 ##   --strikes CLIPS   test (with --enemy-lineup, --lineup-dist, --strikes-out DIR): pictures of an enemy's blows
 ##   --birds-run still|on|stop   test (with --birds): he stands, runs on, or stops when one lets go ("BIRD hit", "missed")
 ##   --birds-log       test: the birds about, every 60 frames ("BIRDS here")
+##   --shade-test [fall]   test (a priest): Shadow Form's black through the close camera's fade, or a real fall ("SHADE")
+##   --suffer-test [look]  test (a priest, level 10 or more): Suffering's damage, cost and cooldown ("SUFFER"; look: cast at frame 100 only, for pictures)
+##   --rot-test        test (a priest, level 12 or more): Mind Rot's stacks and what they add ("ROT")
 ##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
 ##   --storm-test      test (a shaman, level 16): Lord of Thunder and Stormbringer over 500 blows, the shields ("STORM")
@@ -1459,7 +1462,7 @@ func _setup_environment() -> void:
 	env.ssao_enabled = bool(quality.get("ssao", false)) and not args.has("no-ssao")
 	sun.shadow_enabled = quality.get("shadows", true)   # Low: none, blob shadows under units instead
 	BlobShadow.enabled = not sun.shadow_enabled
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	GameMenu.shadow_zones(sun, {"splits": int(args["splits"])} if args.has("splits") else quality)    # (--splits: test)
 	# A small depth bias and no normal bias: Godot's default normal bias (2 texels) pushed a
 	# low sun's shadows half a metre off the feet, and the heroes looked like they floated.
 	# (A depth bias of 0.05 still keeps the grass free of shadow stripes.)
@@ -1875,6 +1878,110 @@ func _bloodlust_test() -> void:
 	print("LUST over: swing %.2f s, cast %.2f s, effect gone %s" % [p._swing(), p.cast_time(bolt), not p.has_node("BloodlustFx") and not p.has_node("BloodlustOld") and p.model.find_children("*", "MeshInstance3D", true, false).all(func(g): return g.material_overlay == null)])
 
 
+## Test (--suffer-test): see the switch above.
+func _suffer_test() -> void:
+	var p := player
+	p.set_passive_loadout(["", "", ""])
+	var e := Enemy.new()
+	var at := p.global_position - p.global_transform.basis.z * 7.0
+	at.y = World.height_at(at.x, at.z)
+	e.setup("bandit", p.stats.level, at)
+	e.no_respawn = true
+	e.prepare()
+	p.get_parent().add_child(e)
+	e.global_position = at
+	e.stats.max_hp = 10000000
+	e.stats.hp = e.stats.max_hp
+	World.enemies.push_front(e)
+	e.stats.stun(600.0)
+	p.set_target(e)
+	p.loadout[0] = "suffering"
+	if String(args["suffer-test"]) == "look":
+		while _frame < 100:
+			await get_tree().process_frame
+		p.use_ability(1)
+		return
+	p.stats.mana = p.stats.max_mana
+	var cast := func(share: float) -> int:
+		e.stats.hp = int(e.stats.max_hp * share)
+		p.cooldowns.erase("suffering")
+		p.gcd_until = 0.0
+		p.stats.mana = p.stats.max_mana
+		var hp := e.stats.hp
+		p.use_ability(1)
+		return hp - e.stats.hp                              # (in the same frame: no missile)
+	print("SUFFER one cast: %d damage at once, %.0f mana, cooldown %.1f s" % [cast.call(1.0), p.stats.max_mana - p.stats.mana, float(p.cooldowns.get("suffering", 0.0)) - Combatant.now()])
+	p.gcd_until = 0.0
+	print("SUFFER again: '%s'" % p.ability_problem(p.ability_by_id("suffering")))
+	p.stats.rng.seed = 5
+	var sums := {}
+	for share: float in [1.0, 0.31, 0.29]:
+		sums[share] = 0
+		for i in 300:
+			sums[share] += int(cast.call(share))
+	print("SUFFER mean of 300: %.1f at full health, %.1f at 31%%, %.1f at 29%%: x%.2f" % [sums[1.0] / 300.0, sums[0.31] / 300.0, sums[0.29] / 300.0, float(sums[0.29]) / sums[1.0]])
+	cast.call(1.0)
+	e.stats.hp = 3
+	p.cooldowns["mind_blast"] = Combatant.now() + 9.0
+	e.stats.take_damage(100, false, p.stats)
+	print("SUFFER after another kill: dead %s, on cooldown %s (Mind Blast %s)" % [e.stats.dead, p.cooldowns.has("suffering"), p.cooldowns.has("mind_blast")])
+	get_tree().quit()
+
+
+## Test (--rot-test): see the switch above.
+func _rot_test() -> void:
+	var p := player
+	p.set_passive_loadout(["Mind Rot", "", "", ""].slice(0, Player.PASSIVE_SLOTS) + Array(range(maxi(0, Player.PASSIVE_SLOTS - 4))).map(func(_i): return ""))
+	var e := Enemy.new()
+	var at := p.global_position - p.global_transform.basis.z * 9.0
+	e.setup("bandit", p.stats.level, at)
+	e.no_respawn = true
+	e.prepare()
+	p.get_parent().add_child(e)
+	e.global_position = at
+	e.stats.max_hp = 10000000
+	e.stats.hp = e.stats.max_hp
+	World.enemies.push_front(e)
+	e.stats.stun(600.0)
+	p.set_target(e)
+	var mean := func() -> float:
+		var sum := 0.0
+		for i in 3000:
+			sum += p.stats.roll_spell(e.stats, 100.0, "Dark").amount
+		return sum / 3000.0
+	var holy := func() -> float:
+		var sum := 0.0
+		for i in 3000:
+			sum += p.stats.roll_spell(e.stats, 100.0, "Holy").amount
+		return sum / 3000.0
+	var dark0: float = mean.call()
+	var holy0: float = holy.call()
+	p._spell_hit(e, 10.0, "Holy", false)
+	print("ROT passive %s; after a Holy hit: %s" % [p.has_passive("Mind Rot"), e.stats.buffs.has("mind_rot")])
+	for i in 7:
+		p._spell_hit(e, 10.0, "Dark", false)
+		print("ROT hit %d: %d stacks, Dark x%.3f (measured), %.1f s left" % [i + 1, e.stats.buffs.mind_rot.charges, float(mean.call()) / dark0, float(e.stats.buffs.mind_rot.until) - Combatant.now()])
+	print("ROT Holy x%.3f; aura %s" % [float(holy.call()) / holy0, e.stats.auras().filter(func(x): return x.id == "mind_rot")])
+	p.stats.mana = p.stats.max_mana
+	e.stats.buffs.erase("mind_rot")
+	p.mind_pain(e)
+	print("ROT Dark Domain's Mind Pain adds none: %s" % not e.stats.buffs.has("mind_rot"))
+	p.loadout[0] = "mind_pain"
+	p.gcd_until = 0.0
+	p.use_ability(1)
+	print("ROT Mind Pain cast: stacks %s" % e.stats.buffs.get("mind_rot", {}).get("charges", 0))
+	e.stats.dots.mind_pain.amount = 1000
+	var hp := e.stats.hp
+	var t0 := Combatant.now()                          # (the clock of the buffs, not the frames')
+	while Combatant.now() < t0 + 3.3:
+		await get_tree().process_frame
+	print("ROT a tick of 1000 at 1 stack: %d; stacks after it %d" % [hp - e.stats.hp, e.stats.buffs.mind_rot.charges])
+	while Combatant.now() < t0 + 15.8:
+		await get_tree().process_frame
+	print("ROT after 15.8 s: %s" % ["still there" if e.stats.buffs.has("mind_rot") else "gone"])
+	get_tree().quit()
+
+
 ## Test (--command-test): see the switch above.
 func _command_test() -> void:
 	var p := player
@@ -1947,7 +2054,21 @@ func _command_test() -> void:
 	p.set_target(a)
 	press.call()
 	a.stats.take_damage(200000000, false, p.stats)
-	print("COMMAND it dies under it: dead %s, cooldown left %s" % [a.stats.dead, p.cooldowns.has("dark_command")])
+	print("COMMAND it dies under it: dead %s, cooldown left %s (without Mass Psychosis: true)" % [a.stats.dead, p.cooldowns.has("dark_command")])
+	var a2: Enemy = foe.call(Vector3(0, 0, -9))
+	p.passive_loadout[0] = "Mass Psychosis"
+	p.cooldowns.clear()
+	p.set_target(a2)
+	press.call()
+	p.mind_pain(a2)
+	print("COMMAND with it: commanded %s, on cooldown %s" % [a2.commander != null, p.cooldowns.has("dark_command")])
+	a2.stats.take_damage(200000000, false, p.stats)
+	await wait.call(0.2)
+	print("COMMAND dead under it %s: on cooldown %s, Mind Pain spread to %d" % [a2.stats.dead, p.cooldowns.has("dark_command"),
+		World.enemies.filter(func(o): return is_instance_valid(o) and not o.stats.dead and o.stats.dots.has("mind_pain")).size()])
+	p.passive_loadout[0] = ""
+	p.cooldowns.clear()
+	p.set_target(c)
 	# One under Mind Control beside another: that one is set on it; the controlled one can't be commanded.
 	c.mind_control(p)
 	p.controlled.append(c)
@@ -3212,7 +3333,7 @@ func _process(_dt: float) -> void:
 		var nb: PackedStringArray = String(args["nbias-steps"]).split(",")
 		_sun.shadow_normal_bias = float(nb[clampi((_frame - 100) / 20, 0, nb.size() - 1)])
 	if args.has("shadow-steps") and args.has("burst"):
-		# (test, with --burst: the sun's "bias,normal bias,blur,splits,distance,quality", another every 3 pictures)
+		# (test, with --burst: the sun's "bias,normal bias,blur,splits,distance,quality[,split ends x3]", another every 3 pictures)
 		var sv: PackedStringArray = String(args["shadow-steps"]).split(";")
 		var sk := int(args.get("burst-step", 3))
 		var si := (_frame - int(args.get("frame", 120)) + int(args.burst) * sk + sk - 1) / sk / 3
@@ -3223,6 +3344,10 @@ func _process(_dt: float) -> void:
 		_sun.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[int(sw[3])]
 		_sun.directional_shadow_max_distance = float(sw[4])
 		RenderingServer.directional_soft_shadow_filter_set_quality(int(sw[5]) as RenderingServer.ShadowQuality)
+		if sw.size() > 8:                                  # (and its splits' ends, shares of the distance)
+			_sun.directional_shadow_split_1 = float(sw[6])
+			_sun.directional_shadow_split_2 = float(sw[7])
+			_sun.directional_shadow_split_3 = float(sw[8])
 	if args.has("side-test") and player:
 		_side_test(String(args["side-test"]))
 	if args.has("stance-test") and player and _frame in [60, 200]:
@@ -4585,6 +4710,48 @@ func _process(_dt: float) -> void:
 		_cast_test(String(args["cast-test"]))
 	if args.has("bloodlust-test") and player and _frame == 60:
 		_bloodlust_test()
+	if String(args.get("shade-test", "")) == "fall" and player:
+		# Test (--shade-test fall): a real fall of 11 m in Shadow Form.
+		if _frame == 60:
+			player.shadowform_on()
+		elif _frame == 90:
+			player.global_position.y += 11.0
+			var cliff := StaticBody3D.new()             # (a cliff at his back: it pushes the camera up to him)
+			var cs := CollisionShape3D.new()
+			cs.shape = BoxShape3D.new()
+			(cs.shape as BoxShape3D).size = Vector3(20, 40, 1)
+			cliff.add_child(cs)
+			add_child(cliff)
+			cliff.global_transform = Transform3D(player.global_basis, player.global_position + player.global_basis.z * 1.0)
+		elif _frame == 160:
+			player.global_position -= player.global_basis.z * 6.0        # (and away from it)
+		if _frame == 250:
+			Game.write_save(player)
+			print("SHADE saved in Shadow Form: %s" % Game.read_save("priest").get("shadowform"))
+		if _frame >= 60 and (_frame % 20 == 0 or player._shown_fade > 0.0):
+			var black := 0
+			for g in player.model.find_children("*", "MeshInstance3D", true, false):
+				var sm := (g as MeshInstance3D).material_override as ShaderMaterial
+				black += 1 if sm and sm.shader and sm.shader.resource_path.ends_with("shadow_form.gdshader") else 0
+			print("SHADE fall frame %d: %d parts black, faded %.1f, health %d of %d" % [_frame, black, player._shown_fade, player.stats.hp, player.stats.max_hp])
+	elif args.has("shade-test") and player and _frame in [60, 90, 110, 130, 150]:
+		# Test (--shade-test, a priest): Shadow Form with the camera's see-through look coming and going.
+		if _frame == 60:
+			player.shadowform_on()
+		elif _frame < 150:
+			player.model.set_fade({90: 0.5, 110: 0.0, 130: 0.0}[_frame])
+		else:
+			player.stats.buffs.erase("shadowform")
+		var seen := {}
+		for g in player.model.find_children("*", "MeshInstance3D", true, false):
+			var sm := (g as MeshInstance3D).material_override as ShaderMaterial
+			var nm: String = sm.shader.resource_path.get_file() if sm and sm.shader else "own"
+			seen[nm] = int(seen.get(nm, 0)) + 1
+		print("SHADE frame %d: %s" % [_frame, seen])
+	if args.has("suffer-test") and player and _frame == 60:
+		_suffer_test()
+	if args.has("rot-test") and player and _frame == 60:
+		_rot_test()
 	if args.has("command-test") and player and _frame == 60:
 		_command_test()
 	if args.has("overload-test") and player and _frame in [60, 90]:

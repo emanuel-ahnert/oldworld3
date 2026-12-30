@@ -139,6 +139,7 @@ def logcabin():
     K.cover(P, 9.5, 4.2, "snow", wavy=1.4)
     P2 = lambda u, s: V((-4.75 + u, -1.7 + s * 0.81, sf(-4.75 + u, -1.7 + s * 0.81) + 0.2))
     K.cover(P2, 9.5, 2.3, "snow", wavy=0.9)
+    K.snowcap(sf, -4.75, 4.75, 0.1, 0.2)
     for y_, s in ((Y0 - 0.62, -1), (Y1 + 0.62, 1)):                  # the log that holds the turf
         K.beam((-X - 0.7, y_, sf(0, y_) + 0.12), (X + 0.7, y_, sf(0, y_) + 0.12), 0.2, 0.2, "log", 8, (0.8, 0.8, 0.78))
     for x in (-X - 0.55, X + 0.55):
@@ -247,7 +248,7 @@ def loft():
 def stonehut():
     K = Kit()
     X, Y0, Y1 = 3.1, -3.4, 3.6
-    D = Hole(X, 0, 1.2, 1.95, "door", 0.0, trim="timber", proud=0.12, tw=0.2, deep=0.3)
+    D = Hole(X, 0, 1.2, 1.74, "door", 0.0, trim="timber", proud=0.12, tw=0.16, deep=0.3)      # (lower than the wall: a taller one isn't cut out)
     mk = K.mark()
     K.body(-X, Y0, X, Y1, 0, 1.9, "field", front=[D], left=[Hole(4.0, 0.9, 0.55, 0.5, deep=0.35, trim="timber", tw=0.1)], right=[Hole(3.0, 0.9, 0.55, 0.5, deep=0.35, trim="timber", tw=0.1)], base=(0.25, 0.1, "field"))
     K.batter(mk, 0, 0.1, 0.03)
@@ -256,6 +257,7 @@ def stonehut():
     K.cover(P, 7.4, 4.55, "snow", wavy=2.0)
     P2 = lambda u, s: V((-3.0 + s * 0.76, 3.8 - u, sf(3.8 - u, 3.0 - s * 0.76) + 0.34))
     K.cover(P2, 7.4, 3.9, "snow", wavy=1.6)
+    K.snowcap(sf, -3.6, 3.8, 0.0, 0.34, axis="y")
     crossed(K, sf, Y0 - 0.3, 0, 1.0, axis="y", ext=0.75)
     # Boulders against the walls, a stone path, the smoke hole's collar.
     for i in range(26):

@@ -107,8 +107,11 @@ The laptop is limited by pixels (fill rate), not by geometry or shadows. Quality
 | Quality | Render scale | Sun shadows | Contact shade (SSAO) | Vegetation seen to |
 |---------|---:|---|---|---:|
 | Low | 0.6 | none (blobs under the figures) | no | 100 m |
-| Medium | 0.75 | to 45 m | yes | 160 m |
-| High | 1.0 | to 70 m | yes | 160 m |
+| Medium | 0.75 | to 45 m, 2 zones | yes | 160 m |
+| High | 1.0 | to 70 m, 4 zones, soft edges | yes | 160 m |
+
+The zones are the shadow map's (`GameMenu.shadow_zones`): with two, everything from 7 m off lies in cells of
+8 cm, and the edges jump in stairs whenever the sun moves on (every 1.2 s); four cost 22.4 to 21.6 FPS.
 
 Below 1.0 the picture is scaled up with FSR. `--scale`, `--shadow-dist` and `--view` override single
 values. Measure with `tools/bench.sh 12` (hidden window, vsync off, the hero runs through the start area).

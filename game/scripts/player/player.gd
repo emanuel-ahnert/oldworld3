@@ -175,6 +175,7 @@ const ABILITIES_PRIEST := [
 	{"id": "shadowform", "name": "Shadow Form", "key": 11, "level": 6, "mana_pct": 0.5, "cd": 1.5, "cast": 0.0, "self": true},
 	{"id": "mind_control", "name": "Mind Control", "key": 6, "level": 7, "mana": 40, "cd": 30.0, "cast": 1.5, "element": "Dark", "range": 30.0},
 	{"id": "mind_pain", "name": "Mind Pain", "key": 3, "level": 1, "mana": 20, "cd": 0.0, "cast": 0.0, "power": 43.0, "element": "Dark", "range": 30.0, "any_facing": true},
+	{"id": "suffering", "name": "Suffering", "key": 12, "level": 10, "mana": 15, "cd": 20.0, "cast": 0.0, "power": 100.0, "element": "Dark", "range": 30.0},
 	{"id": "dark_command", "name": "Dark Command", "key": 10, "level": 20, "mana": 30, "cd": 10.0, "cast": 0.0, "element": "Dark", "range": 30.0},
 ]
 
@@ -1867,7 +1868,7 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 ## him comes back on it, and every kill makes Mind Blast ready again. Enemies not fighting him
 ## are left alone (it pulls none), and so are those under his Mind Control. Every enemy inside it
 ## (fighting him or not) takes 15% more damage (DOMAIN_TAKEN).
-const DOMAIN_RADIUS := 10.0
+const DOMAIN_RADIUS := 15.0
 const DOMAIN_TAKEN := 1.15            ## enemies inside it take 15% more damage
 var _domain_in := {}                  ## the enemies inside it last frame (instance ids)
 
@@ -2187,10 +2188,19 @@ func _execute(a: Dictionary) -> void:
 					World.enemies.filter(func(o): return is_instance_valid(o) and o.stats.has_buff("dark_domain")).size()])   # test
 			Audio.sfx("mind_blast", -2.0)
 			target.engage()
+		"suffering":
+			# Suffering (priest, level 10): no missile, it strikes at once, twice as hard below
+			# SUFFERING_BELOW of the target's health; darkness closes over it. Any kill: ready again (on_kill).
+			model.anim.play_shot("release")
+			SpellFx.Suffering.on(target)
+			Audio.sfx("suffering", 0.0)
+			_spell_hit(target, float(a.power), "Dark", true, 2.0 if target.stats.hp < target.stats.max_hp * SUFFERING_BELOW else 1.0, false)
+			target.engage()
 		"mind_pain":
 			model.anim.play_shot("release")
 			# A set amount a tick: rolled once from its power (Magic, the target's Resistance).
 			mind_pain(target)
+			_mind_rot(target)
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"wither", "siphon_life":
@@ -2646,6 +2656,7 @@ func _spell_hit(e: Enemy, power: float, element: String, aimed := true, mult := 
 			World.float_text(global_position + Vector3(0, 2.4, 0), "+%d mana" % roundi(back), Color(0.45, 0.7, 1.0), 32, self)
 	if element == "Dark":
 		_shadow_heal(hp0 - maxi(e.stats.hp, 0))
+		_mind_rot(e)
 	if element == "Holy" and has_passive("Holy Fire") and not e.stats.dead:
 		# Holy Fire (priest, level 5): half the hit again, burning over the next 6 s. Every hit a
 		# burn of its own (as Deep Wounds): nothing of an earlier one is lost to a new cast.
@@ -3941,6 +3952,22 @@ const MIND_FLAY_BLUE := Color(0.35, 0.6, 1.0)
 const MIND_FLAY_SLOW := 0.3            ## Mind Flay: the target moves at 30% of its speed
 
 
+const SUFFERING_BELOW := 0.3          ## of the target's health: under it Suffering does double damage
+## Mind Rot (priest passive, level 12): every Dark attack of his (Mind Blast, Suffering, each hit of Mind Flay, a
+## cast of Mind Pain; not its ticks, nor the ones Dark Domain gives) adds a stack that raises the Dark
+## damage the enemy takes, and renews the time of them all.
+const ROT_TAKEN := 0.03
+const ROT_STACKS := 5
+const ROT_TIME := 15.0
+
+
+func _mind_rot(e: Enemy) -> void:
+	if not has_passive("Mind Rot") or e.stats.dead or e.controller != null:
+		return
+	var n := mini(ROT_STACKS, int(e.stats.buffs.get("mind_rot", {}).get("charges", 0)) + 1)
+	e.stats.add_buff("mind_rot", ROT_TIME, {"dark_taken": 1.0 + ROT_TAKEN * n, "charges": n, "debuff": true})
+
+
 ## In Shadow Form, Dark damage dealt heals him by SHADOWFORM_HEAL of it (`dealt`: what the hit
 ## took off; Mind Pain's ticks: Combatant).
 func _shadow_heal(dealt: int) -> void:
@@ -4723,28 +4750,16 @@ func warlock_dot(e: Enemy, id: String) -> void:
 	e.engage()
 
 
-## Mind Pain on `e` (cast, or spread by Mass Psychosis): a set amount a tick, rolled once from
+## Mind Pain on `e` (cast, or given by Dark Domain): a set amount a tick, rolled once from
 ## its power (Magic, the target's Resistance; in Shadow Form its crit chance).
 func mind_pain(e: Enemy) -> void:
 	var a := ability_by_id("mind_pain")
-	e.stats.add_dot_amount("mind_pain", 8, stats.roll_spell(e.stats, float(a.get("power", 43.0)), "Dark", SPELL_DAMAGE.mind_pain).amount, stats)
+	# (Mind Rot taken out of the roll: it counts at every tick, as high as it is then)
+	var mult: float = SPELL_DAMAGE.mind_pain / e.stats.buff_mult("dark_taken")
+	e.stats.add_dot_amount("mind_pain", 8, stats.roll_spell(e.stats, float(a.get("power", 43.0)), "Dark", mult).amount, stats)
 	e.stats.dots["mind_pain"].dark = true        # (its ticks heal him in Shadow Form: Combatant)
 	SpellFx.MindHead.of(e)                        # (the thorn crown at its head, while it lasts)
 	e.engage()
-
-
-## Mass Psychosis (priest passive, level 10): an enemy dying with his Mind Pain on it gives Mind
-## Pain to every enemy within PSYCHOSIS_REACH of it (and those spread it on when they die).
-const PSYCHOSIS_REACH := 20.0
-func psychosis_spread(dead: Enemy) -> void:
-	if not has_passive("Mass Psychosis"):
-		return
-	for e: Enemy in World.enemies:
-		if not is_instance_valid(e) or e == dead or e.stats.dead or not e.visible or e.is_sheep() or e.controller != null:
-			continue
-		if e.global_position.distance_to(dead.global_position) < PSYCHOSIS_REACH:
-			mind_pain(e)
-			SpellFx.impact(e.aim_point(), "Dark", 0.6)
 
 
 ## Plaguebringer (warlock, level 6): an enemy dying with the hero's Wither or Siphon Life on it
@@ -4922,6 +4937,7 @@ func on_kill(e: Enemy) -> void:
 		cooldowns.erase("mind_control")              # Mass Psychosis: a kill makes Mind Control ready again
 	if has_passive("Dark Domain"):
 		cooldowns.erase("mind_blast")                # Dark Domain: a kill makes Mind Blast ready again
+	cooldowns.erase("suffering")                     # priest: a kill makes Suffering ready again
 	cooldowns.erase("absolution")                    # paladin: a kill makes Absolution ready again
 	_absolve_at = minf(_absolve_at, Combatant.now() + EXTRA_DELAY)      # ... and Righteous Crusade's own
 	if float(cooldowns.get("whirlwind", 0.0)) > Combatant.now():

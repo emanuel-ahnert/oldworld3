@@ -103,6 +103,9 @@ class Kit:
         out = V((d.y, -d.x, 0))
         W = Frame(self, a, d, out, ln, key)
         outer = [(0, z0), (ln, z0)] + (top or [(ln, z1), (0, z1)])
+        for h in holes:                                               # (such a hole isn't cut: a walled-up door)
+            if not top and h.z + h.h >= z1:
+                raise ValueError("a %s %.2f m high reaches over its wall (%.2f)" % (h.kind, h.z + h.h, z1))
         rings = [[V((u, z, 0)) for u, z in outer]] + [[V((u, z, 0)) for u, z in h.outline()] for h in holes]
         flat = [p for r in rings for p in r]
         bm = bmesh.new()
@@ -682,6 +685,33 @@ class Kit:
             pass
 
     roofing = {}                                                       # kind -> options (a house's own way)
+
+    def snowcap(self, sf, x0, x1, ym, lift, axis="x", w=0.75):
+        """Snow over a ridge along x (axis "y": along y, sf from a roof of that axis), where two
+        snow covers laid `lift` over the surface sf meet: it closes their upper ends."""
+        m, prof = max(4, round((x1 - x0) / 0.3)), [-1, -0.85, -0.6, -0.35, -0.12, 0.12, 0.35, 0.6, 0.85, 1]
+        k, vs, t = len(prof), [], TILE["snow"]
+        peak = sf((x0 + x1) / 2, ym) - sf((x0 + x1) / 2, ym + 0.5)
+        for i in range(m + 1):
+            x = x0 + (x1 - x0) * i / m
+            ww = w * (1 + 0.12 * math.sin(i * 1.9) + 0.07 * math.sin(i * 0.8 + 1))
+            end = 0.07 if i in (0, m) else 0.0
+            for g in prof:
+                y = ym + g * (ww if g * g > 0.5 else w)
+                rnd = peak * 0.5 * max(0.0, 1 - abs(y - ym) / 0.3) ** 2      # the peak rounded off
+                up = 0.27 * math.sqrt(max(0.0, 1 - g * g)) - 0.05 - end
+                vs.append(V((x, y, sf(x, y) + lift + 0.06 + up - rnd)))
+        fs = [(i * k + j, (i + 1) * k + j, (i + 1) * k + j + 1, i * k + j + 1) for i in range(m) for j in range(k - 1)]
+        uv = [[(vs[a].x / t, vs[a].y / t) for a in f] for f in fs]
+        mk = self.mark()
+        self.poly(vs, fs, "snow", uvs=uv, smooth=True)
+        for i in (0, m):                                              # its ends, down to the roof
+            e = vs[i * k:(i + 1) * k]
+            low = [V((p.x, p.y, sf(p.x, p.y))) for p in e]
+            q = [(j, j + 1, k + j + 1, k + j) for j in range(k - 1)]
+            self.poly(e + low, q if i == 0 else [f[::-1] for f in q], "snow")
+        if axis == "y":
+            self.turn(mk, 1)
 
     def blade(self, q, up, h, key="grass"):
         a = R(0, 6.28)
