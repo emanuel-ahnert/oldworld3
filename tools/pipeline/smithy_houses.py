@@ -209,6 +209,7 @@ def smithy(wall, roof, dressed="stone", back="slate", tone=0.62):
     K.box((fx0 + 0.002, fy0, H), (fx0 + 0.012, fy1, HT), wall, (0.3, 0.28, 0.26))
     K.solids.append([(fx0, fr, HB - 0.2), (rt, fr, HB - 0.2), (rt, fy1, HB - 0.2), (fx0, fy1, HB - 0.2)] + tp)
     K.solid((fx1 - 0.06, fr - 0.02, 0), (rt + 0.02, fr + 0.2, HB))
+    K.solid((fx0, fr, H - 0.1), (rt, fy1, HB))                          # (the fire itself: the hero got stuck between hearth and hood)
     px0, px1, py0, py1 = fx0 + RIM, fx1 - RIM, fy0 + RIM, fy1 - RIM
     cx, cy = (px0 + px1) / 2, (py0 + py1) / 2
     K.box((px0, py0, PIT), (px1, py1, PIT + 0.05), "coals")

@@ -162,10 +162,33 @@ class Kit:
                 self.lathe((cx, cy, 0), [(r, z0 + (z1 - z0) * i / n) for i in range(n + 1)], key, 4, a0=a, a1=a + math.pi / 2)
         if base:                                                      # the foundation, a little out
             o, up, bk = base
-            self.box((x0 - o, y0 - o, -DEEP), (x1 + o, y1 + o, up), bk)
+            self.foundation(x0, y0, x1, y1, o, up, bk, W, {"front": front, "right": right, "back": back, "left": left}, r)
         if solid:
             self.solid((x0, y0, -DEEP), (x1, y1, z1))
         return W
+
+    def foundation(self, x0, y0, x1, y1, o, up, key, W, holes, r=0.0):
+        """A foundation `o` out from the walls, `up` high over the floor; open where a door stands on
+        the floor (it ran on before them and hid their feet: the steps ended far under the door)."""
+        doors = {n: [h for h in hs if h.kind in ("door", "open") and h.z < up - 0.02] for n, hs in holes.items()}
+        if not any(doors.values()):
+            self.box((x0 - o, y0 - o, -DEEP), (x1 + o, y1 + o, up), key)
+            return
+        sill = min(h.z for hs in doors.values() for h in hs)
+        self.box((x0 - o, y0 - o, -DEEP), (x1 + o, y1 + o, sill), key)
+        for n, hs in doors.items():
+            f = W[n]
+            u = -r - (o if n in ("front", "back") else 0.0)                  # (the corners are the front's and the back's)
+            end = f.len - u
+            for h in sorted(hs, key=lambda h: h.u):
+                g = h.w / 2 + (h.tw if h.trim else 0.02)
+                if h.u - g > u:
+                    f.box(u, h.u - g, -0.02, o, sill, up, key)
+                if h.z > sill + 0.01:
+                    f.box(h.u - g, h.u + g, -0.02, o, sill, h.z, key)
+                u = h.u + g
+            if end > u:
+                f.box(u, end, -0.02, o, sill, up, key)
 
     def coping(self, x0, y0, x1, y1, z, w, h, key, gaps=()):
         """A parapet's rounded top along the rectangle's edges; gaps: sides left out."""
@@ -775,8 +798,7 @@ class Kit:
                     for p, q in zip(pts, pts[1:]):
                         e = [p + nn * 0.05 + d * -0.02, q + nn * 0.05 + d * -0.02, q + nn * 0.05 + d * 0.2, p + nn * 0.05 + d * 0.2]
                         f = [v + nn * 0.035 for v in e]
-                        fs = [(4, 5, 6, 7), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2)]
-                        self.poly(e + f, [g if sy > 0 else g[::-1] for g in [(7, 6, 5, 4), (2, 3, 7, 6), (0, 4, 7, 3), (1, 2, 6, 5)]], k, (0.8, 0.8, 0.8))
+                        self.poly(e + f, [g if sy > 0 else g[::-1] for g in [(4, 5, 6, 7), (3, 7, 6, 2), (0, 4, 7, 3), (1, 2, 6, 5)]], k, (0.8, 0.8, 0.8))
             elif cap in ("thatch", "turf", "snow"):
                 th = self.roofing.get(cap, {}).get("thick", {"thatch": 0.3, "turf": 0.24, "snow": 0.18}.get(cap, 0.2))
                 a = math.atan(sl)

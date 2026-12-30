@@ -234,8 +234,12 @@ void fragment() {
 	// rock and dirt are only sampled where they show (branches are coherent: whole screen areas
 	// are meadow), the slow variation comes from the vertices (`large`).
 	vec2 uv = wpos.xz;
-	vec3 dpx = dFdx(wpos);
-	vec3 dpy = dFdy(wpos);
+	// (From the place relative to the camera: kilometres from the world's middle wpos is only good
+	// to a millimetre, a third of a pixel up close; the triangle's facing below was noise there,
+	// and dots of rock in the snow flickered as the camera moved.)
+	mat3 to_world = mat3(INV_VIEW_MATRIX);
+	vec3 dpx = to_world * dFdx(VERTEX);
+	vec3 dpy = to_world * dFdy(VERTEX);
 	// The grass without a visible repeat: stochastic hex tiling (hex_sample).
 	vec3 g = hex_sample(grass_tex, uv / grass_tile, dpx.xz / grass_tile, dpy.xz / grass_tile);
 	float g_rel = dot(g, vec3(0.3, 0.59, 0.11)) / max(large.x * 0.75, 0.02);    // (blade tips over 1, gaps under)

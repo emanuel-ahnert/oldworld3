@@ -5216,7 +5216,10 @@ func _physics_process(dt: float) -> void:
 		if eye:
 			end_eye()
 		velocity = Vector3(0, velocity.y - GRAVITY * dt, 0) if not is_on_floor() else Vector3.ZERO
+		var y0 := global_position.y
 		move_and_slide()
+		velocity.y = maxf(velocity.y, minf((global_position.y - y0) / maxf(dt, 0.001), 0.0) - 0.5)      # (held by something: not falling)
+		_catch_fall()
 		if t - _dead_at > DEAD_TIME:
 			_respawn()
 		return
@@ -5234,11 +5237,7 @@ func _physics_process(dt: float) -> void:
 		if not World.zones.ensure_here(global_position):
 			velocity = Vector3.ZERO                       # a zone still building: wait, don't fall
 			return
-	# Fallen through the world (a save from an older version, a gap in the ground): back on top.
-	var ground := World.height_at(global_position.x, global_position.z)
-	if global_position.y < ground - 2.0:
-		global_position.y = ground + 0.5
-		velocity = Vector3.ZERO
+	_catch_fall()
 	_deep_water(dt)
 	_wash()
 	if t < _charge_until and _charge_target and not _charge_target.stats.dead:
@@ -5385,6 +5384,10 @@ func _physics_process(dt: float) -> void:
 	move_and_slide()
 	if World.dungeon:
 		World.dungeon.keep_off_walls(self, 0.35)
+	# Held in the air by something (wedged): he isn't falling. (The pull added up all the while: come
+	# free, he struck the ground a hand below at 40 m/s and died of the fall.)
+	if not is_on_floor() and velocity.y < 0.0:
+		velocity.y = maxf(velocity.y, minf((global_position.y - before.y) / maxf(dt, 0.001), 0.0) - 0.5)
 	_over_water()
 	_unsink(before, Vector2(wish.x, wish.z).length(), dt)
 	if in_air and is_on_floor() and not _under_water():
@@ -6915,10 +6918,65 @@ func _unsink(before: Vector3, want: float, dt: float) -> void:
 		return
 	unsunk += 1
 	var to := _good_pos if _good_pos != Vector3.INF and _good_pos.distance_to(global_position) < 6.0 else Vector3(global_position.x, ground + 0.15, global_position.z)
+	to.y += 0.05
+	if under <= SUNK and to.distance_to(global_position) < 0.4:
+		to = _free_spot(to)          # (he stood right there, cleanly, when it took hold: back there he was held again, for good)
 	_stuck_log("FREED (%s)" % ("sunk" if under > SUNK else "boxed in"), under, ground, to)
-	global_position = to + Vector3(0, 0.05, 0)
+	global_position = to
 	velocity = Vector3.ZERO
 	_stall_total = 0.0
+
+
+## The nearest place he can move from: a few centimetres off what he touches (one box touched at
+## just its margin refused him every way), else on the ground round him, further and further out.
+## `else_`: when there is none.
+func _free_spot(else_: Vector3) -> Vector3:
+	var was := global_transform
+	var tries: Array[Vector3] = []
+	var away := Vector3.ZERO
+	for i in get_slide_collision_count():
+		away += get_slide_collision(i).get_normal()
+	away.y = 0.0
+	if away.length() > 0.01:
+		for k: float in [0.05, 0.15, 0.3]:
+			tries.append(was.origin + away.normalized() * k + Vector3(0, 0.03, 0))
+	var on := -global_basis.z                    # (the way he faces first: on through a gap rather than back)
+	for r: float in [0.15, 0.4, 0.8, 1.2, 1.8, 2.5, 3.5]:
+		for k in 12:
+			var q := was.origin + on.rotated(Vector3.UP, TAU * ((k + 1) / 2) / 12.0 * (1 if k % 2 else -1)) * r
+			tries.append(Vector3(q.x, World.height_at(q.x, q.z) + 0.1, q.z))
+	var found := else_
+	var sq := PhysicsShapeQueryParameters3D.new()
+	var body := CapsuleShape3D.new()
+	body.radius = 0.3
+	body.height = 1.5
+	sq.shape = body
+	sq.collision_mask = collision_mask
+	sq.exclude = [get_rid()]
+	for p in tries:
+		if absf(p.y - was.origin.y) > 1.5 and p.y > was.origin.y:
+			continue
+		if World.dungeon:
+			var l := World.dungeon.to_local(p)
+			if World.dungeon.sdf(Vector2(l.x, l.z)) > -0.45:
+				continue
+		sq.transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 1.1, 0))
+		if not get_world_3d().direct_space_state.intersect_shape(sq, 1).is_empty():
+			continue                                        # (inside something)
+		global_position = p
+		if not _boxed_in():
+			found = p
+			break
+	global_transform = was
+	return found
+
+
+## Fallen through the world (a save from an older version, a gap in the ground): back on top.
+func _catch_fall() -> void:
+	var ground := World.height_at(global_position.x, global_position.z)
+	if global_position.y < ground - 2.0:
+		global_position.y = ground + 0.5
+		velocity = Vector3.ZERO
 
 
 ## Debug: what the guard saw, appended to user://stuck.log (on Windows

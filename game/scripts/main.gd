@@ -21,6 +21,8 @@ extends Node3D
 ##   --kill-at F       test: the nearest enemy dies at frame F
 ##   --swing CLIP      test: play a one-shot (attack1, strike, hit, cast...) every 50 frames
 ##   --burst N         test: also save N pictures every --burst-step frames before the shot
+##   --view-sweep DEG  test (with --burst): the camera DEG further round every third picture; of the
+##                     three one with everything, one without SSAO, one without shadows
 ##   --gamble-test     test: five gambles on weapon bases (printed)
 ##   --press-id ID     test: ability ID on key 1, pressed from --press-at N (default 450) until it goes
 ##   --fight KIND      test: start next to the nearest group of KIND and fight automatically
@@ -99,7 +101,7 @@ extends Node3D
 ##   --no-quests       test: drop every quest after 3 s (the minimap's dots in their own colours)
 ##   --town-tour       test: a camera going round the zone's town houses, a new one every 12 frames,
 ##                     no HUD (with --frame 46+12N --burst N --burst-step 12: a picture each);
-##                     --tour-from I, --tour-yaw DEG, --tour-dist F, --tour-only grave/crypt,barn/north
+##                     --tour-from I, --tour-yaw DEG, --tour-dist F,  --tour-h M, --tour-look M (the camera, the point looked at), --tour-only grave/crypt,barn/north
 ##   --weather-demo    test: the zone's weather round quickly, over and over (calm 25 s, rising
 ##                     8 s, 25 s at its height, clearing 8 s; soaking 12 s, drying 20 s)
 ##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
@@ -2635,6 +2637,73 @@ func _book_clicks(book: SpellBook) -> void:
 	click.call("left slot 6 (picked up for the picture)", 0, 5)
 
 
+var _wedge := {}
+
+## Test (--wedge-test X,Y,Z, with --pos there): what stands at that spot (a trunk, a crate) tried from
+## all round: the hero set against it in 48 places, from touching it to 9 cm in, walking on at it for
+## 24 frames, then away. The first place is X,Y,Z itself. WEDGE lines: does he get away, how fast does
+## he "fall" meanwhile.
+func _wedge_test() -> void:
+	for e in World.enemies:
+		e.process_mode = Node.PROCESS_MODE_DISABLED         # (nobody to fight him meanwhile)
+	if not _wedge.has("mid") and player.stats.dead:
+		return
+	var v := String(args["wedge-test"]).split_floats(",")
+	var spot := Vector3(v[0], v[1], v[2])
+	if not _wedge.has("mid"):
+		var sq := PhysicsShapeQueryParameters3D.new()
+		var ball := SphereShape3D.new()
+		ball.radius = 0.6
+		sq.shape = ball
+		sq.transform.origin = spot + Vector3(0, 0.7, 0)
+		sq.exclude = [player.get_rid()]
+		for h in player.get_world_3d().direct_space_state.intersect_shape(sq, 8):
+			if h.collider is Node and not (h.collider is Terrain) and not (h.collider is CharacterBody3D):
+				var st := PhysicsServer3D.body_get_state(h.rid, PhysicsServer3D.BODY_STATE_TRANSFORM) as Transform3D
+				var m := st * PhysicsServer3D.body_get_shape_transform(h.rid, h.shape)
+				if Vector2(m.origin.x - spot.x, m.origin.z - spot.z).length() < 3.0:
+					_wedge = {"mid": m.origin, "rid": h.rid, "f0": _frame, "bad": 0}
+					print("WEDGE at %s, %s, frame %d" % [m.origin, h.collider.name, _frame])
+		return
+	var f: int = _frame - int(_wedge.f0) - 1
+	var k := f / 45
+	if f % 45 == 0:
+		if k > 0:
+			var d: float = _wedge.way
+			if (d < 0.7 and player._boxed_in()) or _wedge.fall > 6.0 or player.stats.dead:
+				_wedge.bad += 1
+			print("WEDGE %d: walked %.2f m of 2.4 back, fell at up to %.1f m/s, freed %d, dead %s, held %s" % [k - 1, d, _wedge.fall, player.unsunk, player.stats.dead, player._boxed_in()])
+		if k > 48:
+			print("WEDGE done, bad: %d of 49" % _wedge.bad)
+			args.erase("wedge-test")
+			return
+		var mid: Vector3 = _wedge.mid
+		mid.y = spot.y + 0.8
+		var at := spot
+		if k > 0:
+			var o := Vector3(cos(TAU * k / 12.0), 0, sin(TAU * k / 12.0))
+			var rq := PhysicsRayQueryParameters3D.create(mid + o * 3.0, mid)
+			rq.exclude = [player.get_rid()]
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(rq)
+			if not hit.is_empty() and hit.rid == _wedge.rid:
+				at = (hit.position as Vector3) + o * (0.36 - 0.03 * (k / 12))
+				at.y = World.height_at(at.x, at.z) + 0.02
+		player.global_position = at
+		player.velocity = Vector3.ZERO
+		player._good_pos = at                                # (as in the game: he had stood right there)
+		player.rotation.y = atan2(at.x - mid.x, at.z - mid.z) + [0.0, 0.7, -0.7][k % 3]
+		player.auto_forward = true
+		_wedge.from = at
+		_wedge.fall = 0.0
+		_wedge.way = 0.0
+	elif f % 45 == 24:
+		player.rotation.y += PI
+	elif f % 45 > 24:
+		_wedge.way += Vector2(player.global_position.x - _wedge.last.x, player.global_position.z - _wedge.last.z).length()
+	_wedge.last = player.global_position
+	_wedge.fall = maxf(_wedge.fall, -player.velocity.y)
+
+
 func _process(_dt: float) -> void:
 	if args.has("leave-test") and player and _frame == 60:
 		_leave_test()
@@ -3137,6 +3206,8 @@ func _process(_dt: float) -> void:
 		player._stuck_log("TEST", 0.0, World.height_at(player.global_position.x, player.global_position.z), Vector3.INF)
 	if args.has("stuck-test") and _frame in [61, 90, 150, 240]:
 		print("STUCK-TEST f%d y %.2f ground %.2f unsunk %d pos %s" % [_frame, player.global_position.y, World.height_at(player.global_position.x, player.global_position.z), player.unsunk, player.global_position.snapped(Vector3.ONE * 0.1)])
+	if args.has("wedge-test") and _frame >= 100:
+		_wedge_test()
 	if args.has("slope-test") and _frame >= 60:
 		_slope_test()
 	if args.has("dungeon-tour") and World.dungeon and _frame >= 60:
@@ -3952,7 +4023,7 @@ func _process(_dt: float) -> void:
 		# Test: a camera going round the zone's town houses (the inn first), a new one every 12
 		# frames (with --frame 50 --burst N --burst-step 12: one picture each).
 		var tz: Zone = zones.zone_at(player.global_position)
-		var hs := tz.find_children("*", "Node3D", true, false).filter(func(h): return TownHouse.is_one(h.scene_file_path) and (not args.has("tour-only") or String(args["tour-only"]).split(",").has(TownHouse.key_of(h.scene_file_path))))
+		var hs := tz.find_children("*", "Node3D", true, false).filter(func(h): return (TownHouse.is_one(h.scene_file_path) or "/smithy/" in h.scene_file_path) and (not args.has("tour-only") or String(args["tour-only"]).split(",").has(TownHouse.key_of(h.scene_file_path))))
 		var i := (_frame - 40) / 12 + int(args.get("tour-from", 0))
 		if i < hs.size():
 			var h: Node3D = hs[i]
@@ -3965,11 +4036,11 @@ func _process(_dt: float) -> void:
 				add_child(cam)
 				for cl in get_tree().root.find_children("*", "CanvasLayer", true, false):
 					cl.visible = false
-			var d := float(args.get("tour-dist", 1.0)) * (6.0 + TownHouse.size_of(h.scene_file_path) * 1.05)
+			var d := float(args.get("tour-dist", 1.0)) * (6.0 + (TownHouse.size_of(h.scene_file_path) if TownHouse.is_one(h.scene_file_path) else 7.0) * 1.05)
 			var a := deg_to_rad(float(args.get("tour-yaw", 28.0)) * (1 if i % 2 == 0 else -1))
-			cam.global_position = h.global_transform * Vector3(sin(a) * d, 3.2, cos(a) * d)
+			cam.global_position = h.global_transform * Vector3(sin(a) * d, float(args.get("tour-h", 3.2)), cos(a) * d)
 			cam.global_position.y = maxf(cam.global_position.y, World.height_at(cam.global_position.x, cam.global_position.z) + 1.7)
-			cam.look_at(h.global_position + Vector3(0, 3.4, 0))
+			cam.look_at(h.global_position + Vector3(0, float(args.get("tour-look", 3.4)), 0))
 			cam.current = true
 			print("TOUR %d %s at %s" % [i, key, h.global_position.snapped(Vector3.ONE * 0.1)])
 	if args.has("town-aerial") and player and _frame == 20:
@@ -5120,6 +5191,11 @@ func _process(_dt: float) -> void:
 		var i := (_frame - int(args.get("frame", 120))) / k + int(args.burst)
 		if i >= 0 and i < int(args.burst) and (_frame - int(args.get("frame", 120))) % k == 0:
 			get_viewport().get_texture().get_image().save_png(String(args.shot).replace(".png", "_%d.png" % i))
+		if args.has("view-sweep") and (_frame - int(args.get("frame", 120))) % k == 0 and i >= -1:
+			var n := i + 1                                      # (the next picture's look)
+			player.cam_yaw = deg_to_rad(float(args.get("cam-yaw", 0.0)) + float(args["view-sweep"]) * (n / 3))
+			_env.ssao_enabled = n % 3 != 1
+			_sun.shadow_enabled = n % 3 != 2
 	if args.has("shot") and _frame == int(args.get("frame", 120)):
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(String(args.shot))
