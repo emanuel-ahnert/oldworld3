@@ -81,23 +81,24 @@ interrupts them. Magic damage uses Magic vs. Resistance and the element chart.
 | Level | Spell | What it does | Mana | Cooldown |
 |---:|---|---|---:|---|
 | 1 | Fire Bolt | Cast 1.6 s, power 40, Fire projectile (filler) | 0 | GCD |
-| 1 | Ice Bolt | Cast 2.0 s, power 55, Ice; slows the target 40% for 6 s | 24 | GCD |
+| 1 | Ice Bolt | Cast 2.0 s, power 65, Ice; slows the target 40% for 6 s | 24 | GCD |
 | 2 | Frost Ring | Instant, all enemies within 8 m: power 22 Ice, rooted 8 s | 30 | 20 s |
 | 3 | Mana Shield | 1 min: 60% of the damage taken is absorbed for mana, 1 for every 10 absorbed, 1 for every 20 of periodic damage (damage over time, ground effects such as Death and Decay, a ring of fire, a breath, a sandstorm: `Combatant.take_periodic`); ends when the mana is gone; a blue bubble round the mage, dimmer as the mana runs down, fading out over the last 20 s, bursting when the mana is gone | 30 | 30 s |
 | 4 | Ignite | Instant, Fire burn: 5% of max HP every 3 s for 24 s | 24 | GCD |
 | 5 | Polymorph | Cast 1.5 s, 30 m: the target is a sheep for 50 s, healing 20% of its health a second; any damage turns it back; one sheep at a time | 30 | GCD |
 | 6 | Blink | Teleport 15 m forward (stops at walls), breaks stuns, roots and slows; usable while stunned | 15 | 15 s |
-| 8 | Blizzard | Channelled 6 s: snow and ice on an 8 m circle at the target, Ice damage (power 22) every second to each enemy in it and a 50% slow for 2 s; moving or a stun breaks it. Not on the bar by default (abilities menu, N) | 45 | — |
+| 8 | Blizzard | Channelled 6 s: snow and ice on an 8 m circle at the target, Ice damage (power 30) every second to each enemy in it and a 50% slow for 2 s; moving or a stun breaks it. Not on the bar by default (abilities menu, N) | 45 | — |
 | 3 | Evocation | Channelled 8 s: 80% of the max mana back, 10% with each of its 8 ticks; moving or a stun breaks it | 0 | 60 s |
 | 12 | Blastwave | Instant, all enemies within 7 m (in sight): power 63 Fire, and a 70% slow for 3 s | 35 | 12 s |
-| 4 | Arcane Missiles | Channelled 5 s, 30 m: 5 Arcane missiles, one a second, power 45 each; costs 40% of the max mana; moving, a stun or losing the target breaks it. Not on the bar by default | 40% | GCD |
+| 4 | Arcane Missiles | Channelled 5 s, 30 m: 5 Arcane missiles, one a second, power 55 each; costs 40% of the max mana; moving, a stun or losing the target breaks it. Not on the bar by default | 40% | GCD |
 | 14 | Arcane Power | Instant, self: all damage dealt +30% for 20 s, with lightning crackling round the mage (`SpellFx.ArcanePower`) | 0 | 60 s |
 | 18 | Counterspell | Instant, off the global cooldown, 30 m: breaks off the spell the target is casting and locks its school for 8 s (`Enemy.interrupt`); refused (nothing spent) on a target that isn't casting; ends the mage's own cast; a blue circle closing on the target and bursting like glass (`SpellFx.Counterspell`) | 15 | 15 s |
 | 7 | Town Teleport | Cast 10 s, self, only out of combat (being attacked breaks the cast): a column of arcane light, and the mage comes out of another at his checkpoint (the inn of the last town he came into), out of a dungeon too | 0 | — |
-| 10 | Fireball | Cast 2.0 s, power 60, a big Fire projectile; ignites the target (Ignite's burn, 24 s). Not on the bar by default (abilities menu, N) | 25 | GCD |
+| 10 | Fireball | Cast 2.0 s, power 80, a big Fire projectile; ignites the target (Ignite's burn, 24 s). Not on the bar by default (abilities menu, N) | 25 | GCD |
 
 Passives: **Frostbite** (6): an Ice spell's slow (Ice Bolt, Blizzard) roots the target for 3 s
-too, 30% of the time. **Firestarter** (12): every enemy a fire spell hits burns (Ignite's burn).
+too, 30% of the time. **Firestarter** (12): every enemy a fire spell hits burns (Ignite's burn); every kill
+takes 5 s off Blastwave's remaining cooldown.
 **Arcane Domination** (14): all damage dealt +10% (`Combatant.damage_bonus`),
 and every killing blow lengthens Arcane Power by 5 s; in a fight, also a 10% chance
 (100% while Arcane Power is on) every second of a bolt of arcane lightning from the mage (Arcane Power's violet and white, not

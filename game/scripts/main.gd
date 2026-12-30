@@ -152,6 +152,7 @@ extends Node3D
 ##   --rot-test        test (a priest, level 12 or more): Mind Rot's stacks and what they add ("ROT")
 ##   --daze-test       test: which hits from behind daze the hero, without and with Aspect of the Cheetah ("DAZE")
 ##   --buff-left ID@S@F,... test: from frame F on the hero's buff ID has S seconds left
+##   --fire-kill-test  test (a mage, level 12): Firestarter's seconds off Blastwave ("FIREKILL")
 ##   --cast-death KIND test: three of KIND killed at frame 60 on, in the middle of a cast, lie as the dead do ("CASTDEATH")
 ##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
@@ -2093,6 +2094,40 @@ func _daze_test() -> void:
 				if p.stats.slow_name == "Dazed" and Combatant.now() < p.stats.slow_until:
 					n += 1
 			print("DAZE %s%s: %d of 500" % [what, ", Cheetah" if cheetah else "", n])
+	get_tree().quit()
+
+
+## Test (--fire-kill-test): see the switch above.
+func _fire_kill_test() -> void:
+	var p := player
+	var foe := func(ahead: float) -> Enemy:
+		var e := Enemy.new()
+		var at := p.global_position - p.global_transform.basis.z * ahead
+		e.setup("bandit", p.stats.level, at)
+		e.no_respawn = true
+		e.prepare()
+		p.get_parent().add_child(e)
+		e.global_position = at
+		e.stats.stun(600.0)
+		World.enemies.append(e)
+		return e
+	var left := func() -> float: return float(p.cooldowns.get("blastwave", 0.0)) - Combatant.now()
+	for worn in [["Firestarter"], []]:
+		p.passive_loadout.assign(worn)
+		p.cooldowns["blastwave"] = Combatant.now() + 12.0
+		for i in 3:
+			(foe.call(20.0) as Enemy).stats.take_damage(10000000, false, p.stats)
+			print("FIREKILL %s, kill %d: %.1f s left of 12" % [worn, i + 1, left.call()])
+	# Two killed by the blast itself.
+	p.passive_loadout.assign(["Firestarter"])
+	p.cooldowns.erase("blastwave")
+	for i in 2:
+		(foe.call(2.0 + i) as Enemy).stats.hp = 1
+	p.stats.mana = p.stats.max_mana
+	p.gcd_until = 0.0
+	p.loadout[0] = "blastwave"
+	p.use_ability(1)
+	print("FIREKILL Blastwave killing two: %.1f s left" % left.call())
 	get_tree().quit()
 
 
@@ -4913,6 +4948,8 @@ func _process(_dt: float) -> void:
 		_rot_test()
 	if args.has("daze-test") and player and _frame == 60:
 		_daze_test()
+	if args.has("fire-kill-test") and player and _frame == 60:
+		_fire_kill_test()
 	if args.has("cast-death") and player and _frame == 60:
 		_cast_death()
 	if args.has("command-test") and player and _frame == 60:

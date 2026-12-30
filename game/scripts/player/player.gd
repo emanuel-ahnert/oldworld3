@@ -99,6 +99,7 @@ const WRATH_DAMAGE := 1.2
 const WRATH_REACH := 5.0
 const WRATH_KILL_CD := 5.0
 const WRATH_KILL_TIME := 5.0
+const FIRE_KILL_CD := 5.0           ## s off Blastwave's per kill (Firestarter)
 const WHIRL_KILL_CD := 5.0          ## s off Whirlwind's cooldown per kill
 const WHIRL_SPIN := 3.4
 
@@ -106,17 +107,17 @@ const WHIRL_SPIN := 3.4
 ## mana: cost, range: meters, element: for the element chart and the Mage's affinities.
 const ABILITIES_MAGE := [
 	{"id": "fire_bolt", "name": "Fire Bolt", "key": 9, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Fire", "range": 30.0},
-	{"id": "ice_bolt", "name": "Ice Bolt", "key": 7, "level": 1, "mana": 24, "cd": 0.0, "cast": 2.0, "power": 55.0, "element": "Ice", "range": 30.0},
+	{"id": "ice_bolt", "name": "Ice Bolt", "key": 7, "level": 1, "mana": 24, "cd": 0.0, "cast": 2.0, "power": 65.0, "element": "Ice", "range": 30.0},
 	{"id": "frost_ring", "name": "Frost Ring", "key": 3, "level": 2, "mana": 30, "cd": 20.0, "cast": 0.0, "power": 22.0, "element": "Ice", "range": 0.0},
 	{"id": "mana_shield", "name": "Mana Shield", "key": 12, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0},
 	{"id": "ignite", "name": "Ignite", "key": 13, "level": 4, "mana": 24, "cd": 0.0, "cast": 0.0, "element": "Fire", "range": 30.0, "any_facing": true},
 	{"id": "blink", "name": "Blink", "key": 6, "level": 6, "mana": 15, "cd": 15.0, "cast": 0.0},
-	{"id": "fireball", "name": "Fireball", "key": 8, "level": 10, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 60.0, "element": "Fire", "range": 30.0},
-	{"id": "blizzard", "name": "Blizzard", "key": 1, "level": 8, "mana": 45, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 22.0, "element": "Ice", "range": 30.0},
+	{"id": "fireball", "name": "Fireball", "key": 8, "level": 10, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 80.0, "element": "Fire", "range": 30.0},
+	{"id": "blizzard", "name": "Blizzard", "key": 1, "level": 8, "mana": 45, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 30.0, "element": "Ice", "range": 30.0},
 	{"id": "polymorph", "name": "Polymorph", "key": 5, "level": 5, "mana": 30, "cd": 0.0, "cast": 1.5, "range": 30.0},
 	{"id": "evocation", "name": "Evocation", "key": 10, "level": 3, "mana": 0, "cd": 60.0, "channel": 8.0, "tick": 1.0, "self": true, "glow": "Ice"},
 	{"id": "blastwave", "name": "Blastwave", "key": 4, "level": 12, "mana": 35, "cd": 12.0, "cast": 0.0, "power": 63.0, "element": "Fire", "range": 0.0},
-	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 2, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 45.0, "element": "Arcane", "range": 30.0},
+	{"id": "arcane_missiles", "name": "Arcane Missiles", "key": 2, "level": 4, "mana_pct": 0.4, "cd": 0.0, "channel": 5.0, "tick": 1.0, "power": 55.0, "element": "Arcane", "range": 30.0},
 	{"id": "arcane_power", "name": "Arcane Power", "key": 11, "level": 14, "mana": 0, "cd": 60.0, "cast": 0.0, "self": true},
 	{"id": "counterspell", "name": "Counterspell", "key": 14, "level": 18, "mana": 15, "cd": 15.0, "cast": 0.0, "range": 30.0},
 	{"id": "town_teleport", "name": "Town Teleport", "key": 18, "level": 7, "mana": 0, "cd": 0.0, "cast": 10.0, "self": true, "glow": "Arcane"},
@@ -4996,6 +4997,8 @@ func on_kill(e: Enemy) -> void:
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
 		cooldowns.erase("blink")
+	if has_passive("Firestarter") and float(cooldowns.get("blastwave", 0.0)) > Combatant.now():
+		cooldowns["blastwave"] = float(cooldowns["blastwave"]) - FIRE_KILL_CD      # mage (level 12): each kill takes 5 s off Blastwave
 	if has_passive("Arcane Domination") and stats.buffs.has("arcane_power"):
 		# Mage passive (level 14): a killing blow lengthens Arcane Power by 5 s.
 		stats.buffs.arcane_power.until = float(stats.buffs.arcane_power.until) + 5.0
