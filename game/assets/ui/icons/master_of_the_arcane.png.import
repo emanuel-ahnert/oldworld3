@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b271xde3fc618"
-path="res://.godot/imported/student_of_the_arcane.png-4aa3e3627494fa8433a55f6a29b349ce.ctex"
+path="res://.godot/imported/master_of_the_arcane.png-bb0a1051ee129dc17104abc1991ab776.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/icons/student_of_the_arcane.png"
-dest_files=["res://.godot/imported/student_of_the_arcane.png-4aa3e3627494fa8433a55f6a29b349ce.ctex"]
+source_file="res://assets/ui/icons/master_of_the_arcane.png"
+dest_files=["res://.godot/imported/master_of_the_arcane.png-bb0a1051ee129dc17104abc1991ab776.ctex"]
 
 [params]
 

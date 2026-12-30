@@ -83,7 +83,7 @@ interrupts them. Magic damage uses Magic vs. Resistance and the element chart.
 | 1 | Fire Bolt | Cast 1.6 s, power 40, Fire projectile (filler) | 0 | GCD |
 | 1 | Ice Bolt | Cast 2.0 s, power 55, Ice; slows the target 40% for 6 s | 24 | GCD |
 | 2 | Frost Ring | Instant, all enemies within 8 m: power 22 Ice, rooted 8 s | 30 | 20 s |
-| 3 | Mana Shield | 1 min: 60% of the damage taken is absorbed for mana, 1 for every 10 absorbed, 1 for every 20 of periodic damage (damage over time, ground effects such as Death and Decay, a ring of fire, a breath, a sandstorm: `Combatant.take_periodic`); ends when the mana is gone; a blue bubble round the mage, dimmer as the mana runs down, bursting when it is gone | 30 | 30 s |
+| 3 | Mana Shield | 1 min: 60% of the damage taken is absorbed for mana, 1 for every 10 absorbed, 1 for every 20 of periodic damage (damage over time, ground effects such as Death and Decay, a ring of fire, a breath, a sandstorm: `Combatant.take_periodic`); ends when the mana is gone; a blue bubble round the mage, dimmer as the mana runs down, fading out over the last 20 s, bursting when the mana is gone | 30 | 30 s |
 | 4 | Ignite | Instant, Fire burn: 5% of max HP every 3 s for 24 s | 24 | GCD |
 | 5 | Polymorph | Cast 1.5 s, 30 m: the target is a sheep for 50 s, healing 20% of its health a second; any damage turns it back; one sheep at a time | 30 | GCD |
 | 6 | Blink | Teleport 15 m forward (stops at walls), breaks stuns, roots and slows; usable while stunned | 15 | 15 s |
@@ -102,9 +102,9 @@ too, 30% of the time. **Firestarter** (12): every enemy a fire spell hits burns 
 and every killing blow lengthens Arcane Power by 5 s; in a fight, also a 10% chance
 (100% while Arcane Power is on) every second of a bolt of arcane lightning from the mage (Arcane Power's violet and white, not
 from the sky: `SpellFx.arcane_strike`) into a random enemy fighting him within 15 m, in sight and
-not a sheep: power 60 Arcane, no mana, no global cooldown.
+not a sheep: power 30 Arcane, no mana, no global cooldown.
 
-Perks (always on, `AbilityText.PERKS`): **Student of the Arcane** (2): 50% more max mana; all damage dealt +15% (times Arcane Domination's); every killing blow gives back 10% of the mana and
+Perks (always on, `AbilityText.PERKS`): **Master of the Arcane** (2): 50% more max mana; all damage dealt +30% (times Arcane Domination's); every killing blow gives back 10% of the mana and
 resets Blink's cooldown. **Clearcasting** (4): any spell has a 10% chance to make the next one
 free (a 15 s buff); rolled when a spell is paid for, so a channel (Blizzard, Arcane Missiles)
 rolls as it begins and never on its ticks. **Improved Blink** (8): a hit taken has a 20%

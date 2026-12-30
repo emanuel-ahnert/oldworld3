@@ -910,9 +910,9 @@ func _level_passives() -> void:
 	stats.deep_wounds = has_passive("Deep Wounds")
 	stats.master_of_arms = has_passive("Master of Arms")
 	stats.damage_bonus = (1.1 if has_passive("Arcane Domination") else 1.0) \
-			* (1.15 if has_passive("Student of the Arcane") else 1.0)      # mage passive (level 14) and perk (level 2)
+			* (1.3 if has_passive("Master of the Arcane") else 1.0)      # mage passive (level 14) and perk (level 2)
 	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
-	var mm := 1.5 if has_passive("Student of the Arcane") else 1.0      # mage perk: 50% more mana (and 15% more damage, above)
+	var mm := 1.5 if has_passive("Master of the Arcane") else 1.0      # mage perk: 50% more mana (and 30% more damage, above)
 	# (shaman and paladin perks: half his Attack as Magic too)
 	var mental := 0.5 if has_passive("Mental Strength") or has_passive("Holy Strength") else 0.0
 	if mm != stats.mana_mult or mental != stats.attack_to_magic:
@@ -3046,7 +3046,7 @@ func _apocalypse_process(t: float) -> void:
 ## never a sheep): DOMINATION_POWER Arcane, free (no mana, no cast, no global cooldown).
 const DOMINATION_CHANCE := 0.1
 const DOMINATION_RANGE := 15.0
-const DOMINATION_POWER := 60.0
+const DOMINATION_POWER := 30.0
 var _domination_next := 0.0          ## when the next roll comes
 
 
@@ -4992,7 +4992,7 @@ func on_kill(e: Enemy) -> void:
 		var back := roundi(stats.max_mana * 0.15)          # hunter (level 5): every kill, 15% of max mana
 		stats.mana = minf(stats.max_mana, stats.mana + back)
 		World.float_text(World.text_point(self), "+%d mana" % back, Color(0.4, 0.6, 1.0), 32, self)
-	if has_passive("Student of the Arcane"):
+	if has_passive("Master of the Arcane"):
 		# Mage perk (level 2): a killing blow gives back 10% of the mana, Blink is ready again.
 		stats.mana = minf(stats.max_mana, stats.mana + stats.max_mana * 0.1)
 		cooldowns.erase("blink")

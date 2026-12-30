@@ -151,6 +151,7 @@ extends Node3D
 ##   --suffer-test [look]  test (a priest, level 10 or more): Suffering's damage, cost and cooldown ("SUFFER"; look: cast at frame 100 only, for pictures)
 ##   --rot-test        test (a priest, level 12 or more): Mind Rot's stacks and what they add ("ROT")
 ##   --daze-test       test: which hits from behind daze the hero, without and with Aspect of the Cheetah ("DAZE")
+##   --buff-left ID@S@F,... test: from frame F on the hero's buff ID has S seconds left
 ##   --cast-death KIND test: three of KIND killed at frame 60 on, in the middle of a cast, lie as the dead do ("CASTDEATH")
 ##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
@@ -5126,6 +5127,11 @@ func _process(_dt: float) -> void:
 		_log_test()
 	if args.has("pig-slope") and player and _frame >= 100:
 		_pig_slope()
+	if args.has("buff-left") and player:
+		for c in String(args["buff-left"]).split(","):
+			var bl := c.split("@")
+			if _frame == int(bl[2]) and player.stats.has_buff(bl[0]):
+				player.stats.buffs[bl[0]].until = Combatant.now() + float(bl[1])
 	if args.has("casts") and player:
 		# test: abilities by id at set frames, one after another (Arcane Power, then Blizzard)
 		for c in String(args.casts).split(","):
