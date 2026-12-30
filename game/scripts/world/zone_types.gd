@@ -54,7 +54,7 @@ const TYPES := {
 		"dungeons": ["sunken_palace"],  # design/dungeons.md
 		"inn": "res://assets/buildings/desert/caravanserai.glb", "houses": ["res://assets/buildings/desert/domehouse.glb", "res://assets/buildings/desert/bazaar.glb", "res://assets/buildings/desert/towerhouse.glb", "res://assets/buildings/desert/windhouse.glb", "res://assets/buildings/desert/rooftop.glb"], "town_houses": 6,
 		"music": "desert", "village_music": "oasis", "names": "desert",
-		"fog": Color(0.92, 0.84, 0.7), "distance_fog": false, "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
+		"fog": Color(0.92, 0.84, 0.7), "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
 		"heat": 1.0, "weather": "sand",    # world/day_night.gd: the burning sun; world/weather.gd: sandstorms
 		"sky": [Color(0.3, 0.52, 0.85), Color(0.9, 0.82, 0.68)],
 	},
@@ -72,7 +72,7 @@ const TYPES := {
 		"landmarks": true,
 		"dungeons": ["pyramid"],        # design/dungeons.md: inside the great pyramid of the first group
 		"music": "ancient", "village_music": "oasis", "names": "ancient",
-		"fog": Color(0.95, 0.86, 0.68), "distance_fog": false, "sun": Color(1.0, 0.9, 0.72), "frozen_lakes": false,
+		"fog": Color(0.95, 0.86, 0.68), "sun": Color(1.0, 0.9, 0.72), "frozen_lakes": false,
 		"heat": 1.0, "weather": "sand",
 		"sky": [Color(0.28, 0.5, 0.85), Color(0.95, 0.85, 0.65)],
 	},
@@ -92,7 +92,6 @@ const TYPES := {
 		"houses": ["res://assets/buildings/med/cyclades.glb", "res://assets/buildings/med/townhouse.glb", "res://assets/buildings/med/stonehouse.glb", "res://assets/buildings/med/chapel.glb", "res://assets/buildings/med/towerhouse.glb"],     # (real size: TownHouse)
 		"town_houses": 6,     # (the smithy takes the place of one)
 		"grime": 0.4,         # (their stone and plaster have their own wear: a little dirt over it)
-		"distance_fog": false,  # clear Mediterranean air, like the deserts
 		"music": "mediterranean", "village_music": "harbor", "names": "mediterranean",
 		"fog": Color(0.72, 0.82, 0.94), "sun": Color(1.0, 0.95, 0.84), "frozen_lakes": false,
 		"rock_tint": Color(1.12, 1.0, 0.8), "rock_moss": Color(0.42, 0.44, 0.2, 0.35),

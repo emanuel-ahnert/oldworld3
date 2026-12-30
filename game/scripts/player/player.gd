@@ -412,7 +412,7 @@ var _swing_at := 0.0
 var _charge_until := 0.0
 var _charge_target: Enemy
 var _knock := Vector3.ZERO
-var _ring: MeshInstance3D
+var _ring: Decal                 ## round the target, projected onto the ground
 var _dead_at := -1.0
 var _next_attack := "attack1"
 var whirling := false
@@ -490,16 +490,13 @@ func _ready() -> void:
 	_arm.add_child(camera)
 	camera.add_child(Underwater.new())   # (the view through the water when the camera dips under it)
 
-	_ring = MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.75
-	torus.outer_radius = 0.85
-	_ring.mesh = torus
-	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(1, 0.25, 0.2)
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring.material_override = rm
-	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring = Decal.new()
+	_ring.texture_albedo = _ring_texture(false)
+	_ring.texture_emission = _ring_texture(true)       # (as bright in the shade and at night)
+	_ring.emission_energy = 0.8
+	_ring.upper_fade = 0.05
+	_ring.lower_fade = 0.05
+	_ring.normal_fade = 0.2                            # (not up walls and trunks)
 	_ring.top_level = true
 	_ring.visible = false
 	add_child(_ring)
@@ -2739,6 +2736,21 @@ func _frostbite(e: Enemy) -> void:
 		SpellFx.bind_feet(e, 3.0, "ice", e.foot_size())
 
 
+## The target's circle: a red ring, its outer edge at the picture's.
+const RING_OUT := 0.85
+const RING_IN := 0.75
+## `glow`: for the decal's emission, which takes no heed of alpha: black round the ring.
+static func _ring_texture(glow: bool) -> ImageTexture:
+	var img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	for y in 256:
+		for x in 256:
+			var d := Vector2(x - 127.5, y - 127.5).length() / 126.0
+			var a := smoothstep(RING_IN / RING_OUT - 0.012, RING_IN / RING_OUT + 0.012, d) * (1.0 - smoothstep(0.976, 1.0, d))
+			img.set_pixel(x, y, Color(a, 0.25 * a, 0.2 * a, 1.0) if glow else Color(1.0, 0.25, 0.2, a))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
 ## A flat ring flashing on the ground (Frost Ring).
 func _ring_effect(color: Color, radius: float) -> void:
 	var mi := MeshInstance3D.new()
@@ -4233,11 +4245,11 @@ func _combat_process(t: float) -> void:
 		set_target(null)
 	if target:
 		_ring.visible = true
-		_ring.global_position = target.global_position + Vector3(0, 0.08, 0)
+		_ring.global_position = target.global_position
 		var s: float = float(target.data.radius) * 1.6 + 0.4
 		if target is Sandworm:
 			s = 5.6                       # (outside the heap round its hole)
-		_ring.scale = Vector3(s, 1, s)
+		_ring.size = Vector3(s * RING_OUT * 2.0, s * RING_OUT * 2.0 + 0.6, s * RING_OUT * 2.0)      # (as deep: slopes up to 45 degrees)
 	else:
 		_ring.visible = false
 	_totem_process()

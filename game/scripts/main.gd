@@ -158,6 +158,9 @@ extends Node3D
 ##   --autorun-test    test: autorun switched on with Shift held, Shift let go, tapped again ("AUTORUN")
 ##   --aura-up M       test (--aura): set M m higher (onto the bridge over him)
 ##   --aura ID         test (a paladin): that aura on, his speed and stamina every 30 frames ("SEAL aura")
+##   --slope-look      test: a dying soldier, a chest, a crate and a targeted bandit on the steepest hillside near
+##   --text-test       test: bursts of combat text over three spots before the hero and over him; how much of it
+##                     lies on other text ("TEXT", every 60 frames)
 ##   --presence-test   test (a paladin): Commanding Presence's extra strikes, Judgment of Justice ("PRESENCE"; with --dmg-log; --wrath: under Holy Wrath, "WRATH")
 ##   --consecration-test [slope]  test (a paladin): Consecration, on a hillside ("CONSECRATION")
 ##   --wrath-look      test (a paladin, level 16): Holy Wrath cast at frame 80, no fight (--wrath-end F: over at frame F)
@@ -2091,6 +2094,115 @@ func _weapon_looks() -> Array:
 	return ["weapon", "offhand"].map(func(k):
 		var fx = player.model._held[k].get_node_or_null("Enchant") if player.model._held.has(k) else null
 		return "%s %s" % [k, fx.kind if fx else "-"])
+
+
+## Test (--slope-look): what lies on the ground, on a hillside of about 25 to 30 degrees within 250 m.
+func _slope_look() -> void:
+	var best := player.global_position
+	var steep := 0.0
+	for i in 4000:
+		var q := player.global_position + Vector3(sin(i * 1.7), 0, cos(i * 2.3)) * (20.0 + i * 0.055)
+		var g := World.ground_normal(q.x, q.z, 4.0).angle_to(Vector3.UP)
+		if g > steep and g < 0.52 and World.ground_normal(q.x, q.z, 1.5).angle_to(Vector3.UP) < 0.6 and World.height_at(q.x, q.z) > 3.0:
+			steep = g
+			best = q
+	var n := World.ground_normal(best.x, best.z, 4.0)
+	var down := Vector3(n.x, 0, n.z).normalized()
+	var side := down.cross(Vector3.UP)
+	var zone := World.zones.zone_at(best)
+	var at := func(s: float, d: float) -> Vector3:
+		var q := best + side * s + down * d
+		return Vector3(q.x, World.height_at(q.x, q.z), q.z)
+	print("SLOPE %.0f degrees at %s" % [rad_to_deg(steep), best.snapped(Vector3.ONE)])
+	player.global_position = at.call(3.0, -6.0)
+	player.stats.max_hp = 1000000
+	player.stats.hp = 1000000
+	_slope_cam = Camera3D.new()
+	add_child(_slope_cam)
+	_slope_cam.make_current()
+	_slope_side = side
+	_slope_at = [at.call(0.6, 2.2), at.call(-1.5, -0.6), at.call(-1.0, 4.4), at.call(-4.5, 2.0)]
+	var rng := RandomNumberGenerator.new()
+	var so := SideQuests.Soldier.new()
+	so.setup(zone, rng)
+	add_child(so)
+	so.global_position = at.call(0.6, 2.2)
+	so.global_rotation.y = atan2(side.x, side.z)
+	var ch := Chest.new()
+	ch.setup("test:slope", 1, zone.terrain)
+	add_child(ch)
+	ch.global_position = at.call(-1.5, -0.6)
+	ch.global_rotation.y = atan2(side.x, side.z)
+	var cr: Node3D = load("res://assets/props/crate.glb").instantiate()
+	zone.add_child(cr)
+	Placement.lay_on_ground(cr, zone.terrain, zone.to_local(at.call(-1.0, 4.4)), 0.8, 0.6)
+	var e := SideQuests.spawn(zone, "bandit", 1, at.call(-4.5, 2.0), "test")
+	e.stats.stun_until = Combatant.now() + 600.0
+	player.set_target(e)
+	_slope_things = [so, ch, cr]
+
+
+var _slope_cam: Camera3D
+var _slope_side := Vector3.RIGHT
+var _slope_at: Array = []
+var _slope_things: Array = []
+
+
+## Where the soldier's body lies in his own frame, and how high the ground under each thing really is
+## (a ray) next to World.height_at.
+func _slope_report() -> void:
+	var so: SideQuests.Soldier = _slope_things[0]
+	for b in ["Hips", "Head", "LeftFoot", "RightFoot"]:
+		print("SLOPE soldier's %s at %s, %.2f m over the ground" % [b, so._lie.to_local(so._model.bone_global(b)), so._model.bone_global(b).y - World.height_at(so._model.bone_global(b).x, so._model.bone_global(b).z)])
+	for n: Node3D in _slope_things:
+		var p := n.global_position
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 3, 0), p - Vector3(0, 5, 0), 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		print("SLOPE %s at %.2f, height_at %.2f, ray %s; tilted %.0f degrees" % [n.name, p.y, World.height_at(p.x, p.z), hit.get("position", Vector3.ZERO).y, rad_to_deg((n.get("_lie") if n.get("_lie") else n).global_basis.y.angle_to(Vector3.UP))])
+	print("SLOPE target at %s, hero at %s, ring shown %s at %s, size %s" % [player.target.global_position if player.target else Vector3.ZERO, player.global_position, player._ring.visible, player._ring.global_position, player._ring.size])
+
+
+## Test (--text-test): a paladin's blows landing together, twice a second, on three spots; counts the
+## pairs of texts lying on each other (their letters' boxes, both still well visible).
+var _tt_spots: Array[Node3D] = []
+var _tt_next := 0.0
+var _tt_queue: Array = []
+var _tt_sum := Vector3.ZERO          ## frames, pairs overlapping, texts
+
+
+func _text_test() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if _tt_spots.is_empty():
+		for x: float in [0.0, 1.6, -4.0]:
+			var n := Node3D.new()
+			add_child(n)
+			n.global_position = player.global_position + player.global_transform.basis * Vector3(x, 0, -4.0 - absf(x) * 0.5)
+			_tt_spots.append(n)
+	if now >= _tt_next:
+		_tt_next = now + 0.5
+		var hits := [[0, "212", 48, false], [0, "38", 48, false], [0, "64", 48, false], [0, "431", 70, true], [0, "150", 48, false],
+			[1, "64", 48, false], [1, "150", 48, false], [2, "88", 48, false], [3, "+12 mana", 32, false], [3, "+80", 40, false], [0, "Dodge", 36, false]]
+		for i in hits.size():
+			_tt_queue.append([now + (i % 5) * 0.03] + hits[i])
+	for q: Array in _tt_queue.filter(func(x): return x[0] <= now):
+		_tt_queue.erase(q)
+		var n: Node3D = player if q[1] == 3 else _tt_spots[q[1]]
+		World.float_text(World.text_point(n), q[2], Color(0.45, 0.7, 1.0) if q[1] == 3 else Color(1, 0.86, 0.15), q[3], n, q[4])
+	var cam := get_viewport().get_camera_3d()
+	var k := 0.0012 * get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	var boxes: Array[Rect2] = []
+	for l: Variant in World._live:
+		if is_instance_valid(l) and l.modulate.a > 0.3 and not cam.is_position_behind(l.global_position):
+			var h := Vector2(l.text.length() * l.font_size * 0.28, l.font_size * 0.36) * k
+			boxes.append(Rect2(cam.unproject_position(l.global_position) + Vector2(l.offset.x, -l.offset.y) * k - h, h * 2.0))
+	_tt_sum += Vector3(1, 0, boxes.size())
+	for i in boxes.size():
+		for j in i:
+			if boxes[i].intersects(boxes[j]):
+				_tt_sum.y += 1
+	if _frame % 60 == 0 and _tt_sum.x > 1:
+		print("TEXT f%d: %.1f texts, %.2f pairs overlapping a frame, %.0f fps" % [_frame, _tt_sum.z / _tt_sum.x, _tt_sum.y / _tt_sum.x, Engine.get_frames_per_second()])
+		_tt_sum = Vector3.ZERO
 
 
 ## Test (--presence-test, a paladin): Commanding Presence: Righteous Strikes at the first of three
@@ -4563,6 +4675,20 @@ func _process(_dt: float) -> void:
 				player.global_position.y - World.height_at(player.global_position.x, player.global_position.z), player.is_on_floor(), player._step_ease])
 	if args.has("wrath-end") and player and _frame == int(args["wrath-end"]):
 		player.stats.buffs.erase("holy_wrath")
+	if args.has("slope-look") and player and _frame <= 60:
+		player.stats.max_hp = 1000000
+		player.stats.hp = 1000000
+	if args.has("slope-look") and player and _frame == 60:
+		_slope_look()
+	elif args.has("slope-look") and player and _frame > 60:
+		# (one view per --burst picture: soldier, chest, crate, target)
+		var v := clampi((_frame - int(args.get("frame", 120)) + int(args.get("burst", 0)) * int(args.get("burst-step", 3)) + 4) / int(args.get("burst-step", 3)), 0, 3)
+		var l: Vector3 = _slope_at[v]
+		_slope_cam.look_at_from_position(l + _slope_side * 3.2 + Vector3(0, 1.1, 0), l + Vector3(0, 0.3, 0))
+		if _frame == int(args.get("frame", 120)) - 1:
+			_slope_report()
+	if args.has("text-test") and player and _frame >= 60:
+		_text_test()
 	if args.has("presence-test") and player and _frame in [60, 90, 130, 170, 210, 250, 290, 330, 370]:
 		_presence_test()
 	if args.has("seal-look") and player and _frame in [60, 80, 130, 180, 200, 235, 245]:

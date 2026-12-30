@@ -10,8 +10,7 @@ static var root: Node3D
 static var enemies: Array[Enemy] = []     ## the monsters around the hero (a dungeon's while he is in one)
 static var dungeon: Dungeon                ## the dungeon the hero is in (design/dungeons.md), or null
 static var smokes: Array[Dictionary] = []    ## {pos: Vector3, radius: float, until: float, node}
-static var _live: Array = []         ## float_text's labels still on screen (for _free_spot)
-const STACK_TIME := 1.2              ## s: a text this young still claims its spot (its whole life)
+static var _live: Array = []         ## the combat texts still on screen, oldest first (_spread_texts)
 
 
 ## Floating combat text above a position (damage numbers, "Miss", XP). With `follow` it rises
@@ -79,15 +78,15 @@ static func float_text(pos: Vector3, text: String, color: Color, size := 48, fol
 	l.render_priority = 3               # (over light lying on the ground: Consecration; under the plates' names)
 	l.outline_render_priority = 2
 	root.add_child(l)
-	var start := pos + Vector3(randf_range(-0.1, 0.1), 0, randf_range(-0.1, 0.1))
+	var start := pos
 	var hold := 0.7 if sticky else 0.0
-	l.offset = _free_spot(start, text, size, follow == player and player != null, hold)
-	l.set_meta("hold", hold)
-	_live.append(l)
+	# (the hero's own in a lane to his left: his target stands ahead of him, behind it on the screen)
+	l.offset.x = randf_range(-0.12, 0.12) * size - (size * 2.2 if follow == player and player != null else 0.0)
+	_add_text(l, follow)
 	var offset := start - follow.global_position if follow else Vector3.ZERO
 	l.global_position = start
-	l.set_meta("born", Time.get_ticks_msec() / 1000.0)
 	var tw := l.create_tween()
+	l.set_meta("tween", tw)
 	tw.set_parallel(true)
 	if sticky:
 		l.render_priority = 6                       # over the other numbers
@@ -116,9 +115,8 @@ static func _is_status(text: String) -> bool:
 
 
 ## A unit's status words in a stack of their own, a little over where its numbers start:
-## each new one appears at the bottom and pushes the others up a line; no more than STATUS_MAX
-## at once (the oldest fades out at once). They don't rise; the numbers keep clear of them
-## (_free_spot: "hold" 99, never rising).
+## each new one appears at the bottom and pushes the others up (_spread_texts); no more than
+## STATUS_MAX at once (the oldest fades out at once). They don't rise by themselves.
 const STATUS_MAX := 3
 const STATUS_LIFE := 1.8
 static var _stacks := {}             ## a unit's instance id -> its status labels, oldest first
@@ -143,15 +141,6 @@ static func _status_text(pos: Vector3, text: String, color: Color, size: int, fo
 	var base := pos + Vector3(0, 0.2, 0)
 	var off := base - follow.global_position
 	l.global_position = base
-	l.set_meta("born", Time.get_ticks_msec() / 1000.0)
-	l.set_meta("hold", 99.0)
-	l.set_meta("ty", 0.0)
-	# The others up a line (to where they're headed, if already moving).
-	var line := size * 1.15
-	for o: Label3D in stack:
-		var ty := float(o.get_meta("ty", 0.0)) + line
-		o.set_meta("ty", ty)
-		o.create_tween().tween_property(o, "offset:y", ty, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	stack.append(l)
 	while stack.size() > STATUS_MAX:
 		var old: Label3D = stack.pop_front()
@@ -160,7 +149,7 @@ static func _status_text(pos: Vector3, text: String, color: Color, size: int, fo
 		ft.tween_property(old, "modulate:a", 0.0, 0.15)
 		ft.tween_callback(old.queue_free)
 	_stacks[key] = stack
-	_live.append(l)
+	_add_text(l, null)
 	l.scale = Vector3.ONE * 1.3
 	var tw := l.create_tween()
 	tw.set_parallel(true)
@@ -179,70 +168,69 @@ static func _rise(age: float, hold: float) -> float:
 	return 1.4 * clampf((age - hold) / 1.1, 0.0, 1.0)
 
 
-## Where a new combat text goes (its Label3D offset, label pixels, y up): the first spot on
-## the screen not taken by the texts of the last STACK_TIME s, going up and to alternate sides,
-## further out each time. Checked over the whole flight, not just now: the texts rise, a crit
-## only after holding still (they used to rise into each other), so each is checked where it
-## will be at a few moments ahead against where the new one will be then. Hits on different
-## units overlapped as much as on one (the camera behind the hero, his target ahead): the
-## hero's own get a lane to his left.
-const FLOAT_LOOK := [0.0, 0.3, 0.6, 0.9, 1.2]     ## s ahead the spots are compared
+## Combat texts never lie on each other for long: a new one keeps its place, and whatever it
+## touches is pushed up, quickly, and what that touches in turn, other units' texts too (the
+## screen counts, not the unit). Many blows at once push the older numbers up all the faster.
+const PUSH_RATE := 32.0              ## 1/s: how fast a text catches up with where it is pushed to
+const NUMBERS_MAX := 7               ## numbers over one unit at once: past it the oldest fades out at once
 
 
-static func _free_spot(at: Vector3, text: String, size: int, own: bool, hold := 0.0) -> Vector2:
-	var cam := root.get_viewport().get_camera_3d() if root.is_inside_tree() else null
+static func _add_text(l: Label3D, unit: Node3D) -> void:
 	_live = _live.filter(func(x): return is_instance_valid(x) and x.is_inside_tree())
-	var lane := Vector2(-size * 2.2, 0.0) if own else Vector2.ZERO
-	if cam == null or cam.is_position_behind(at):
-		return lane
-	var vh := root.get_viewport().get_visible_rect().size.y
-	var k := 0.0012 * vh / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))      # screen px per label px
-	var now := Time.get_ticks_msec() / 1000.0
-	var up := Vector3.UP
-	# The others, at each look-ahead moment: [[centre, half size] per moment].
-	var taken: Array = []
-	for o: Label3D in _live:
-		var age := now - float(o.get_meta("born", 0.0))
-		if age > STACK_TIME + 0.7 or cam.is_position_behind(o.global_position):
+	l.set_meta("want", 0.0)          # label px pushed up (its offset.y follows)
+	if unit:
+		var id := unit.get_instance_id()
+		l.set_meta("unit", id)
+		var mine := _live.filter(func(x): return x.get_meta("unit", 0) == id and not x.get_meta("going", false))
+		if mine.size() >= NUMBERS_MAX:
+			var old: Label3D = mine[0]
+			old.set_meta("going", true)
+			(old.get_meta("tween") as Tween).kill()
+			var ft := old.create_tween()
+			ft.tween_property(old, "modulate:a", 0.0, 0.15)
+			ft.tween_callback(old.queue_free)
+	_live.append(l)
+	var tree := root.get_tree()
+	if tree and not tree.process_frame.is_connected(_spread_texts):
+		tree.process_frame.connect(_spread_texts)
+
+
+static func _spread_texts() -> void:
+	if _live.is_empty() or not is_instance_valid(root) or not root.is_inside_tree():
+		return
+	var cam := root.get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var k := 0.0012 * root.get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))      # screen px per label px
+	# From the bottom of the screen up, at a height the newest first: [row, age, label, centre, half size].
+	var order: Array = []
+	for i in _live.size():
+		var l: Variant = _live[i]
+		if not is_instance_valid(l) or not l.is_inside_tree() or l.is_queued_for_deletion() or l.get_meta("going", false) \
+				or l.modulate.a < 0.1 or cam.is_position_behind(l.global_position):
 			continue
-		var oh := float(o.get_meta("hold", 0.0))
-		var ground := o.global_position - up * _rise(age, oh)
-		var ohalf := Vector2(o.text.length() * o.font_size * 0.36 + 12.0, o.font_size * 0.55) * k
-		var at_t: Array = []
-		for dt: float in FLOAT_LOOK:
-			if age + dt > 1.1 + oh + 0.2:
-				at_t.append(null)                  # (gone by then: faded out)
-				continue
-			var c := cam.unproject_position(ground + up * _rise(age + dt, oh)) + Vector2(o.offset.x, -o.offset.y) * k
-			at_t.append([c, ohalf * (o.scale.x if dt == 0.0 else 1.0)])
-		taken.append(at_t)
-	var half := Vector2(text.length() * size * 0.36 + 12.0, size * 0.55) * k
-	var mine: Array = []
-	for dt: float in FLOAT_LOOK:
-		mine.append(cam.unproject_position(at + up * _rise(dt, hold)))
-	var pick := lane
-	for j in 25:
-		# 0, then up a row each pair, left and right of the middle; past the first rows further out.
-		var row := ceili(j / 2.0)
-		var side := 0.0 if j == 0 else (1.0 if j % 2 == 1 else -1.0)
-		var wide := 0.8 if row <= 4 else 1.7
-		var off := lane + Vector2(side * size * wide, (row if row <= 4 else row - 4) * size * 1.0)
-		var free := true
-		for i in FLOAT_LOOK.size():
-			var c: Vector2 = mine[i] + Vector2(off.x, -off.y) * k
-			for t: Array in taken:
-				if t[i] == null:
-					continue
-				var d: Vector2 = (c - t[i][0]).abs()
-				if d.x < half.x + (t[i][1] as Vector2).x and d.y < half.y + (t[i][1] as Vector2).y:
-					free = false
-					break
-			if not free:
-				break
-		if free:
-			pick = off
-			break
-	return pick
+		var c := cam.unproject_position(l.global_position) + Vector2(l.offset.x, -float(l.get_meta("want", 0.0))) * k
+		order.append([-floori(c.y / 10.0), _live.size() - i, l, c, Vector2(l.text.length() * l.font_size * 0.3 + 6.0, l.font_size * 0.44) * k])
+	order.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var push := 1.0 - exp(-PUSH_RATE * root.get_process_delta_time())
+	for i in order.size():
+		var o: Array = order[i]
+		var c: Vector2 = o[3]
+		var half: Vector2 = o[4]
+		var again := true
+		while again:                     # (up over one, it may touch the next; only ever up, so it ends)
+			again = false
+			for j in i:
+				var pc: Vector2 = order[j][3]
+				var ph: Vector2 = order[j][4]
+				if absf(c.x - pc.x) < half.x + ph.x and absf(c.y - pc.y) < half.y + ph.y - 0.01:
+					c.y = pc.y - half.y - ph.y
+					again = true
+		var l: Label3D = o[2]
+		var want := float(l.get_meta("want", 0.0)) + ((o[3] as Vector2).y - c.y) / k
+		o[3] = c
+		l.set_meta("want", want)
+		l.offset.y = lerpf(l.offset.y, want, push)
 
 
 ## How far the world is drawn: vegetation and rocks to `view`, everything to `far`. Below 500 m
@@ -265,6 +253,20 @@ static func ground_normal(x: float, z: float, r := 0.6) -> Vector3:
 	var dx := height_at(x + r, z) - height_at(x - r, z)
 	var dz := height_at(x, z + r) - height_at(x, z - r)
 	return Vector3(-dx, 2.0 * r, -dz).normalized()
+
+
+## Lays something standing upright on the ground (a chest, a crate, a dying man) along its slope:
+## `r` m round its middle, `centre` (its own frame; a man's origin is at his feet). Once.
+static func lay(n: Node3D, r: float, centre := Vector3.ZERO) -> void:
+	var b := n.global_basis
+	var p := n.global_position
+	var c := p + b * centre
+	var ring := 0.0
+	for d: Vector2 in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+		ring += height_at(c.x + d.x, c.z + d.y) * 0.25
+	var tilted := Basis(Quaternion(Vector3.UP, ground_normal(c.x, c.z, r))) * b
+	c.y = p.y + ring - height_at(p.x, p.z)
+	n.global_transform = Transform3D(tilted, c - tilted * centre)
 
 
 ## Euler x and z (YXZ order, after the yaw `yaw`) that tilt a node's up onto `n` (world), at

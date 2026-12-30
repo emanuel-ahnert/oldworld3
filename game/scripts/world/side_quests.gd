@@ -881,6 +881,9 @@ class Soldier extends Node3D:
 	var wife_name := ""
 	var _model: Humanoid
 	var _bubble: SpeechBubble
+	var _lie: Node3D               ## he and his blood, laid along the slope
+	var _blood: MeshInstance3D
+	var _lies_in := 3.0            ## s till he has fallen (one of a few ways) and is laid down
 
 	const NAMES := ["Aldric", "Bram", "Cedric", "Dunstan", "Edmund", "Godfrey", "Harold", "Ivo", "Lothar", "Osric", "Roland", "Wystan"]
 	const WIVES := ["Agnes", "Beatrix", "Cecily", "Edith", "Elinor", "Gwen", "Hilda", "Isolde", "Mabel", "Rosamund", "Matilda", "Sybil"]
@@ -894,14 +897,18 @@ class Soldier extends Node3D:
 		wife_name = wives[rng.randi() % wives.size()]
 
 	func _ready() -> void:
+		_lie = Node3D.new()
+		add_child(_lie)
 		_model = Humanoid.new()
-		add_child(_model)
+		_lie.add_child(_model)
 		_model.build({"mh": "male", "dress": {"gear/mail_chest": Color(0.55, 0.56, 0.58), "trousers": Color(0.3, 0.24, 0.18),
 			"gear/belt": Color(0.2, 0.13, 0.08), "gear/leather_feet": Color(0.25, 0.16, 0.1), "hair": Color(0.3, 0.2, 0.1),
 			"beard_short": Color(0.3, 0.2, 0.1)}})
 		_model.anim.set_move("death")
-		var blood := SideQuests.part(self, SideQuests.cyl(0.55, 0.55, 0.01, 20), SideQuests.mat(Color(0.28, 0.02, 0.02), 0.25), Vector3(0, 0.02, 0.6), Vector3.ZERO, Vector3(1.0, 1.0, 1.4))
-		blood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_model.position.y = -0.16              # (the fall ends that far over the ground)
+		_blood = SideQuests.part(_lie, SideQuests.cyl(0.55, 0.55, 0.01, 20), SideQuests.mat(Color(0.2, 0.01, 0.01), 0.7), Vector3(0, 0.02, 0), Vector3.ZERO, Vector3(1.0, 1.0, 1.4))
+		(_blood.material_override as StandardMaterial3D).metallic_specular = 0.1      # (the sky in it made it purple in the shade)
+		_blood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	func say(text: String) -> void:
 		if _bubble == null:
@@ -915,8 +922,15 @@ class Soldier extends Node3D:
 		if OS.get_cmdline_user_args().has("--print-speech"):
 			print("SAY %s: %s" % [soldier_name, text])      # test
 
-	func _process(_dt: float) -> void:
+	func _process(dt: float) -> void:
 		var p := World.player
+		if _lies_in > 0.0 and p and World.dungeon == null:
+			_lies_in -= dt
+			if _lies_in <= 0.0:
+				var hips := _lie.to_local(_model.bone_global("Hips"))
+				var mid := Vector3(hips.x, 0, hips.z) if hips.is_finite() else Vector3.ZERO
+				_blood.position = mid + Vector3(0, 0.02, 0)
+				World.lay(_lie, 0.8, mid)
 		if p == null or zone == null or p.stats.dead:
 			return
 		var key := SideQuests.zone_key(zone)
@@ -1280,11 +1294,12 @@ class Wreck extends Node3D:
 		for c in crates:
 			var g := global_transform * c.position
 			c.global_position.y = World.height_at(g.x, g.z)
+			World.lay(c, 0.4)
 
 	var _grounded := false
 
 	func _process(_dt: float) -> void:
-		if not _grounded and is_inside_tree():
+		if not _grounded and is_inside_tree() and World.dungeon == null:
 			_grounded = true
 			_ready_ground()
 		var p := World.player

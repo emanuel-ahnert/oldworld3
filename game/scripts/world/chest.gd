@@ -10,6 +10,8 @@ var key := ""                  ## "x,z:i", unique per zone and chest
 var level := 1
 var opened := false
 var _model: Node3D
+var _lie: Node3D                ## holds what is seen, laid along the slope (World.lay)
+var _laid := false
 var terrain: Terrain
 var rich := false              ## a dungeon boss's: an item always, rare or better a third of the time
 var locked_by: Enemy           ## a dungeon boss's: locked until he is dead
@@ -24,6 +26,8 @@ func setup(p_key: String, p_level: int, p_terrain: Terrain) -> void:
 
 
 func _ready() -> void:
+	_lie = Node3D.new()
+	add_child(_lie)
 	opened = World.player != null and World.player.opened_chests.has(key)
 	_show()
 	if locked_by and not opened:
@@ -38,7 +42,7 @@ func _ready() -> void:
 		m.roughness = 0.45
 		_lock.material_override = m
 		_lock.position = Vector3(0, 0.42, 0.36)
-		add_child(_lock)
+		_lie.add_child(_lock)
 
 
 func _show() -> void:
@@ -53,7 +57,7 @@ func _show() -> void:
 	_model = Node3D.new()
 	_model.rotation.y = -PI / 2.0 if path.ends_with("chest_open.glb") else 0.0
 	_model.add_child(scene)
-	add_child(_model)
+	_lie.add_child(_model)
 	# Scale to ~1.1 m wide, bottom on the ground.
 	var box := AABB()
 	var first := true
@@ -69,6 +73,10 @@ func _show() -> void:
 
 
 func _process(_dt: float) -> void:
+	# (the heights are those of where the hero is: his dungeon's floor, or the land)
+	if not _laid and (World.dungeon == null or World.dungeon.is_ancestor_of(self)):
+		_laid = true
+		World.lay(_lie, 0.5)
 	if opened:
 		return
 	var p := World.player

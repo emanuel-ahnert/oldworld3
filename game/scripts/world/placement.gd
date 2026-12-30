@@ -32,6 +32,21 @@ static func put_on_ground(n: Node3D, terrain: Terrain, pos: Vector3, size: float
 	n.position = Vector3(pos.x + off.x, g - aabb.position.y * s - sink, pos.z + off.z)
 
 
+## The same for something small and loose (a crate): laid along the slope instead of upright.
+static func lay_on_ground(n: Node3D, terrain: Terrain, pos: Vector3, size: float, yaw: float) -> void:
+	var aabb := _aabb(n)
+	var s := size / maxf(maxf(aabb.size.x, aabb.size.z), 0.001)
+	var r := size * 0.5
+	var e := terrain.height_at(pos.x + r, pos.z)
+	var w := terrain.height_at(pos.x - r, pos.z)
+	var so := terrain.height_at(pos.x, pos.z + r)
+	var no := terrain.height_at(pos.x, pos.z - r)
+	var up := Vector3(w - e, 2.0 * r, no - so).normalized()
+	var b := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, yaw)
+	var c := aabb.get_center()
+	n.transform = Transform3D(b.scaled_local(Vector3.ONE * s), Vector3(pos.x, (e + w + so + no) * 0.25, pos.z) - up * 0.04 - b * Vector3(c.x, aabb.position.y, c.z) * s)
+
+
 static func _aabb(n: Node3D) -> AABB:
 	var box := AABB()
 	var first := true

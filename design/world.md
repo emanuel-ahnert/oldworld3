@@ -324,10 +324,9 @@ old mines, pirate ships and dungeons; each in its place below, in quests.md or i
   desert's Sand Snake the same body in sand colours, dark pale-edged saddles and slit pupils), Mummy (slow; Wrap: 30% slow for 5 s; Ancient Curse: −25% Attack for
   10 s), Tomb Guardian (elite, 32–55 m from a pyramid; Sun Strike: Holy blow; Sacred Ward).
 - **Sky** colors are part of the zone type (murky grey-green in the Unholy lands, pale gold over
-  the deserts); so is the fog density (`fog_density`, default 0.002).
-- **Distance fog** (grassland, the North, the sea): the land is clear to 85 m, the fog full at 230 m, where it hides
-  the mountains round a zone (`DayNight.DIST_FOG_BEGIN`, `DIST_FOG_END`). Lands with their own `fog_end` (Unholy,
-  Undead) are misty from near the hero on. Low quality keeps its own thick fog.
+  the deserts); so is the fog density (`fog_density`, default `DayNight.CLEAR_AIR`).
+- **Fog** comes with the weather. Every land has clear air, except the misty Unholy and Undead lands
+  (`fog_end`: m where it is full). Low quality ends the world in thick fog instead.
 - **Houses fade like the land:** the dirt laid over them (`shaders/grime`) takes the fog too.
 - **Trees go one by one:** each tree with our own shaders fades by its own distance over the last 12 m of the view
   range, as a fine dither (`shaders/far_fade`). Godot's own fade took a 64 m patch at once and drew it without depth.

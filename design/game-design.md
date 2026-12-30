@@ -132,7 +132,7 @@ position at most every 30 s while he moves, and everything on quit. Format: see 
 - **Look:** stylized fantasy, hand-painted textures, readable silhouettes, WoW Classic as the
   mood reference. All 3D models and textures are generated (see
   [asset-pipeline.md](asset-pipeline.md)); nothing third-party.
-- **Lighting:** sun with shadows, sky, fog in the distance. **Day and night** (`world/day_night.gd`):
+- **Lighting:** sun with shadows, sky; fog only with the weather and in the misty lands. **Day and night** (`world/day_night.gd`):
   a day lasts 40 minutes; the sun arcs east to west, sunrise and sunset tint sky and light
   orange, at night a bluish moon lights the world at a third of the strength (nights stay
   playable). The zone type sets the daytime colors. The menu switches it off (fixed morning).

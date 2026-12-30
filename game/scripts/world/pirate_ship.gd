@@ -141,7 +141,10 @@ func _ready() -> void:
 		zone.spawner.add_child.call_deferred(n)      # (the spawner is still being built)
 		var at: Vector2 = pr[1]
 		var to_fire := to_local2(FIRE) - to_local2(at)
-		Placement.put_on_ground(n, zone.terrain, to_local2(at), float(pr[2]), atan2(to_fire.x, to_fire.z) if pr[0] == "tent" else rng.randf() * TAU)
+		if pr[0] == "crate":
+			Placement.lay_on_ground(n, zone.terrain, to_local2(at), float(pr[2]), rng.randf() * TAU)
+		else:
+			Placement.put_on_ground(n, zone.terrain, to_local2(at), float(pr[2]), atan2(to_fire.x, to_fire.z) if pr[0] == "tent" else rng.randf() * TAU)
 		if pr[0] != "campfire":
 			Placement.add_box_collision(n)
 
