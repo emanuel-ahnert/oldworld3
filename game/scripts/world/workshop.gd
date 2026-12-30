@@ -32,7 +32,7 @@ static func build(parent: Node3D, terrain: Terrain, pos: Vector3, yaw: float, p_
 
 ## The blacksmith's open smithy, its middle at `center` (zone-local), its front turned by `yaw`;
 ## on the highest ground under it (its floor slab reaches down over a slope).
-static func build_smithy(parent: Node3D, terrain: Terrain, center: Vector3, yaw: float, grime: float) -> Workshop:
+static func build_smithy(parent: Node3D, terrain: Terrain, center: Vector3, yaw: float, zone_type: String, grime: float) -> Workshop:
 	var w := Workshop.new()
 	w.name = "Workshop_blacksmith"
 	w.trade = "blacksmith"
@@ -44,9 +44,9 @@ static func build_smithy(parent: Node3D, terrain: Terrain, center: Vector3, yaw:
 		for z: float in [-2.3, 0.0, 2.3]:
 			var q := center + b * Vector3(x, 0, z)
 			g = maxf(g, terrain.height_at(q.x, q.z))
-	w.position = Vector3(center.x, g - float(SMITHY.floor) + 0.02, center.z)
+	w.position = Vector3(center.x, g - float(SMITHY.floor) + 0.04, center.z)
 	w.rotation.y = yaw
-	w._smithy(grime)
+	w._smithy(zone_type, grime)
 	w._sign(Vector3(float(SMITHY.w) / 2.0 + 0.6, 0, float(SMITHY.d) / 2.0 + 0.2))
 	return w
 
@@ -135,17 +135,6 @@ func _solid(at: Vector3, size: Vector3) -> void:
 	add_child(body)
 
 
-## A solid of any shape: the hull of `pts` (the smithy's roof and gables).
-func _solid_hull(pts: PackedVector3Array) -> void:
-	var body := StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var sh := ConvexPolygonShape3D.new()
-	sh.points = pts
-	cs.shape = sh
-	body.add_child(cs)
-	add_child(body)
-
-
 ## A plain table: a top on four legs, `at` the middle of the floor under it.
 func _table(at: Vector3, w: float, d: float, h: float) -> void:
 	_box(at + Vector3(0, h - 0.03, 0), Vector3(w, 0.06, d), _wood(true))
@@ -156,66 +145,34 @@ func _table(at: Vector3, w: float, d: float, h: float) -> void:
 	_solid(at + Vector3(0, h / 2.0, 0), Vector3(w, h, d))
 
 
-## The blacksmith's: his own open smithy (assets/buildings/smithy_open.glb, tools/pipeline/smithy.py)
-## in place of a house, walked into from the front: the forge (part of the building: a hearth
-## under the chimney at the back left, its hood up into it, bellows beside it; its coals glowing,
-## shaders/coals), the smith before it facing out, the anvil on its stump at his hand, a quench
-## barrel, iron on a rack. The origin is the smithy's middle on
-## its floor's foot; its front +Z. Its walls and roof are solid (the camera keeps under the roof);
-## the sides are open over their low walls.
-const SMITHY := {"w": 7.0, "d": 5.0, "eave": 2.9, "ridge": 4.5, "over": 0.45, "wall": 0.4, "floor": 0.12}
+## The blacksmith's: his own open smithy (assets/buildings/smithy/, tools/pipeline/smithy_houses.py)
+## in place of a house, walked into from the front through its stone arches: the forge at the back
+## left under a stone hood and the chimney (its coals glowing, shaders/coals), bellows, a quenching
+## trough, tools on the wall and iron on a stone bench, all of the model, which brings its own
+## collision (the roof's too: the camera keeps under it); the smith before the fire facing out, the
+## anvil on its stump at his hand. Grey stone and slates, limestone and clay tiles in the warm
+## lands; dressed in the land's colours (TownHouse). The origin is the smithy's middle, `floor`
+## under its floor; its front +Z.
+const SMITHY := {"w": 7.0, "d": 5.0, "floor": 0.12}
 const SMITH_AT := Vector3(-0.55, 0, -0.45)
+const WARM_LANDS := ["med", "desert", "ancient"]
 var _glow: OmniLight3D
 
 
-func _smithy(grime: float) -> void:
-	var w: float = SMITHY.w
-	var d: float = SMITHY.d
-	var eave: float = SMITHY.eave
-	var wall: float = SMITHY.wall
-	var fl: float = SMITHY.floor
-	var path := "res://assets/buildings/smithy_open.glb"
-	var house: Node3D = load(path).instantiate()
+func _smithy(zone_type: String, grime: float) -> void:
+	var land := String(TownHouse.LAND_OF.get(zone_type, "grass"))
+	var house: Node3D = load("%ssmithy/%s.glb" % [TownHouse.DIR, "warm" if land in WARM_LANDS else "stone"]).instantiate()
 	add_child(house)
-	Placement.weather(house, path, grime)
-	# Walls and posts solid, the open front and the inside free.
-	_solid(Vector3(0, eave / 2.0, -d / 2.0 + wall / 2.0), Vector3(w, eave, wall))
-	for sx: float in [-1.0, 1.0]:
-		var wx := sx * (w / 2.0 - wall / 2.0)
-		_solid(Vector3(wx, 0.6, 0), Vector3(wall, 1.2, d))             # (low, open above)
-		for z: float in [0.05, -d / 2.0 + wall / 2.0 + 0.3]:
-			_solid(Vector3(wx, eave / 2.0, z), Vector3(0.2, eave, 0.2))
-	_solid(Vector3(-w / 2.0 + wall / 2.0, eave / 2.0, -1.55), Vector3(wall, eave, 1.9))      # (behind the forge)
-	for x: float in [-w / 2.0 + 0.2, -1.35, 1.35, w / 2.0 - 0.2]:
-		_solid(Vector3(x, eave / 2.0, d / 2.0 - 0.14), Vector3(0.3, eave, 0.3))
-	# The roof solid too, for the camera: inside, it stays under the roof (it rose out through it
-	# and looked in through it).
-	var ridge: float = SMITHY.ridge
-	var over: float = SMITHY.over
-	var hw := w / 2.0 + over
-	var ze := eave - over * (ridge - eave) / (d / 2.0)
-	for sz: float in [-1.0, 1.0]:
-		var pts := PackedVector3Array()
-		for x: float in [-hw, hw]:
-			for k: float in [0.0, 0.14]:
-				pts.append(Vector3(x, ridge + k, 0))
-				pts.append(Vector3(x, ze + k, sz * (d / 2.0 + over)))
-		_solid_hull(pts)
-	# The forge is the building's (under the chimney, its hood up into it): its coals glow
-	# (shaders/coals), its fire lights the room; the hearth and the bellows solid.
-	var coals := house.find_child("coals", true, false) as MeshInstance3D
-	var heart := Vector3(-2.2, 0.8, -1.48)
-	if coals:
-		var cm := ShaderMaterial.new()
-		cm.shader = load("res://shaders/coals.gdshader")
-		cm.set_shader_parameter("heart", heart)
-		coals.material_override = cm
-	_solid(Vector3(-2.1, 0.5, -1.38), Vector3(2.0, 1.0, 1.45))
-	_solid(Vector3(-0.66, 0.6, -1.75), Vector3(1.05, 1.2, 0.6))
-	# The hood over it and the chimney up from it to the roof (the camera stuck in the hood).
-	_solid_hull(PackedVector3Array([Vector3(-3.1, 1.54, -2.1), Vector3(-1.1, 1.54, -2.1), Vector3(-3.1, 1.54, -0.65), Vector3(-1.1, 1.54, -0.65),
-		Vector3(-2.75, 2.35, -2.1), Vector3(-1.35, 2.35, -2.1), Vector3(-2.75, 2.35, -1.6), Vector3(-1.35, 2.35, -1.6)]))
-	_solid(Vector3(-2.05, 3.4, -1.85), Vector3(1.4, 2.2, 0.5))
+	TownHouse.dress(house, land, 0, grime)
+	var heart := Vector3(-2.175, 0.8, -1.45)       # (the coals' middle)
+	var cm := ShaderMaterial.new()
+	cm.shader = load("res://shaders/coals.gdshader")
+	cm.set_shader_parameter("heart", heart)
+	for mi: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			if m and m.resource_name == "coals":
+				mi.set_surface_override_material(i, cm)
 	_glow = OmniLight3D.new()
 	_glow.light_color = Color(1.0, 0.5, 0.2)
 	_glow.light_energy = 1.8
@@ -225,15 +182,7 @@ func _smithy(grime: float) -> void:
 	_glow.distance_fade_begin = 40.0
 	_glow.distance_fade_length = 10.0
 	add_child(_glow)
-	_anvil(Vector3(0.45, fl, -0.75), 0.5)          # (at his hand: the fire, him, the anvil)
-	_barrel(Vector3(0.35, fl, -d / 2.0 + wall + 0.4), Color(0.12, 0.16, 0.17))
-	# Iron stock and finished pieces along the right wall: a rack of bars, a stack of blades.
-	var iron := _mat(Color(0.2, 0.2, 0.21), 0.45, 0.8)
-	var r := Vector3(w / 2.0 - wall - 0.35, fl, -0.6)
-	_box(r + Vector3(0, 0.45, 0), Vector3(0.5, 0.9, 1.6), _wood())
-	for k in 6:
-		_box(r + Vector3(-0.05 + 0.02 * k, 0.95 + 0.02 * k, -0.6 + 0.24 * k), Vector3(0.04, 0.04, 1.3), iron, Vector3(PI / 2.0 - 0.2, 0, 0))
-	_solid(r + Vector3(0, 0.6, 0), Vector3(0.6, 1.2, 1.7))
+	_anvil(Vector3(0.45, float(SMITHY.floor), -0.75), 0.5)          # (at his hand: the fire, him, the anvil)
 
 
 func _process(_dt: float) -> void:
@@ -289,27 +238,6 @@ func _anvil(a: Vector3, turn := 0.0) -> void:
 		mi.rotation.y = 0.4
 		n.add_child(mi)
 	_solid(a + Vector3(0, 0.4, 0), Vector3(0.6, 0.8, 0.6))
-
-
-## A staved barrel with a liquid's surface in it.
-func _barrel(at: Vector3, liquid: Color) -> void:
-	var tub := _cyl(at + Vector3(0, 0.35, 0), 0.32, 0.28, 0.7, _wood())
-	(tub.mesh as CylinderMesh).cap_top = false
-	var lm := _mat(liquid, 0.15)
-	lm.metallic_specular = 0.6
-	_cyl(at + Vector3(0, 0.62, 0), 0.3, 0.3, 0.02, lm)
-	var iron := _mat(Color(0.16, 0.15, 0.14), 0.6, 0.6)
-	for hy: float in [0.12, 0.56]:
-		var hoop := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		var rr := lerpf(0.28, 0.32, hy / 0.7)
-		tm.inner_radius = rr - 0.005
-		tm.outer_radius = rr + 0.022
-		hoop.mesh = tm
-		hoop.material_override = iron
-		hoop.position = at + Vector3(0, hy, 0)
-		add_child(hoop)
-	_solid(at + Vector3(0, 0.35, 0), Vector3(0.6, 0.7, 0.6))
 
 
 ## The leatherworker's: hides hung over a drying rack, a workbench with a rolled hide, straps and a

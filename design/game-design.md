@@ -79,6 +79,8 @@ WoW Classic style, keyboard and mouse. Gamepad: later (IDEA).
 | Shift (hold) | Sprint: 1.5× running speed (10.5 m/s) while stamina lasts (10 s, refills in 20 s, twice as fast standing still; from Oldworld2) |
 
 - The camera never clips into terrain, trees or buildings: it pulls in toward the hero.
+  Closer to his head than 1.15 m he turns see-through, at 0.7 m he is gone (`Player._camera_fade`), so it never looks into him.
+- With Shift held (the sprint) a slot's key works too, unless Shift with that key has a slot of its own (`KeyBinds.slot_for`).
 - Running speed 7 m/s, backward 4.5 m/s, turning 180°/s with the keys.
 - Jump: about 1.5 m high, 0.8 s in the air; the way and speed of the take-off are kept in the air
   (he can turn, and from standing drift 2.5 m/s). A jump pressed up to 0.12 s before landing counts.

@@ -94,6 +94,7 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 		for fm in zone.farms:
 			var gaps := groups.filter(func(g): return g.get("camp", false)).map(func(g): return Vector2(g.pos.x - fm.pos.x, g.pos.z - fm.pos.z).length())
 			print("FARMGAP %s: nearest camp %.0f m off; %d camps" % [Quests.key_of(zone.cell), gaps.min() if not gaps.is_empty() else -1.0, gaps.size()])
+	NecroCamp.place(self, seed, terrain)
 	_place_chests(rng, terrain)
 	_place_figure(seed, terrain)
 	if zone.type == "desert":
@@ -529,9 +530,10 @@ func _spawn_rare(terrain: Terrain, placed: Array[Vector3]) -> void:
 			break
 
 
-func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberGenerator, terrain: Terrain) -> void:
+## `cast`: just these kinds, one each (NecroCamp; it lays its own camp).
+func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberGenerator, terrain: Terrain, cast: Array[String] = []) -> void:
 	var data: Dictionary = EnemyData.get_kind(kind)
-	var n := rng.randi_range(data.group.x, data.group.y)
+	var n := cast.size() if not cast.is_empty() else rng.randi_range(data.group.x, data.group.y)
 	# Difficulty d: levels 5d-4 .. 5d, rising with the distance from the settlement; elites at
 	# the top (design/world.md).
 	var lo := 5 * zone.difficulty - 4
@@ -545,7 +547,7 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 		var p := center + off
 		p.y = terrain.height_at(p.x, p.z) + 0.3
 		var e := Enemy.new()
-		e.setup(_member_kind(kind, i, rng), clampi(lvl + rng.randi_range(-1, 0), lo, lo + 4), p + zone.position)
+		e.setup(cast[i] if not cast.is_empty() else _member_kind(kind, i, rng), clampi(lvl + rng.randi_range(-1, 0), lo, lo + 4), p + zone.position)
 		add_child(e)
 		e.position = p
 		members.append(e)
@@ -555,7 +557,7 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 	var camp: bool = kind in CAMPERS
 	if camp:
 		_camp(center, rng, terrain, kind != "goblin")
-	groups.append({"kind": kind, "pos": center, "members": members, "camp": camp})
+	groups.append({"kind": kind, "pos": center, "members": members, "camp": camp or not cast.is_empty()})
 
 
 ## Cultist camps are mixed: acolytes and zealots together (the camp's own kind first, then

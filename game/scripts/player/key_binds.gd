@@ -1,7 +1,8 @@
 class_name KeyBinds
 ## The action bars' keys, set by the player in the abilities menu (N, "Set keys"): each of the
 ## Player.SLOTS slots has a list of key combinations, a physical key plus modifiers (Shift, Ctrl,
-## Alt), matched exactly: 1, Shift+1 and Alt+1 are three different keys. Stored in the settings
+## Alt): 1, Shift+1 and Alt+1 are three different keys. Shift is also the sprint: with it held, a
+## key whose Shift combination has no slot of its own works as without it. Stored in the settings
 ## (GameMenu.SETTINGS, section "keys"), the same for every hero.
 ## Defaults: 1-6 (and the keypad's 1-6; F and R for 5 and 6 too), Shift+1-4, F1 and F2 the upper
 ## bar, Alt+1-6 the third bar.
@@ -85,6 +86,11 @@ static func slot_for(ev: InputEventKey) -> int:
 	ensure()
 	var k := int(ev.physical_keycode)
 	var m := mods_of(ev)
+	var i := _slot_of(k, m)
+	return _slot_of(k, m & ~SHIFT) if i < 0 and m & SHIFT else i      # (sprinting: F, not Shift+F)
+
+
+static func _slot_of(k: int, m: int) -> int:
 	for i in binds.size():
 		for kb: Array in binds[i]:
 			if kb[0] == k and kb[1] == m:

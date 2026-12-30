@@ -126,7 +126,7 @@ const TYPES := {
 		"dungeons": ["mausoleum"],      # design/dungeons.md: under a big graveyard far out
 		"inn": "res://assets/buildings/unholy/gothicinn.glb", "houses": ["res://assets/buildings/unholy/crooked.glb", "res://assets/buildings/unholy/chapel.glb", "res://assets/buildings/unholy/manor.glb", "res://assets/buildings/unholy/darkhouse.glb", "res://assets/buildings/unholy/gables.glb"], "town_houses": 6,
 		# The crypt is a tomb, not a home: out in the wild (Ruins).
-		"ruins": ["res://assets/buildings/crypt.glb"], "ruin_count": 3,
+		"ruins": ["res://assets/buildings/grave/crypt.glb"], "ruin_count": 3,
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
 		"fog": Color(0.34, 0.37, 0.33), "fog_density": 0.011, "fog_end": 170.0, "sun": Color(0.8, 0.88, 0.66), "sun_energy": 0.68, "frozen_lakes": false,
 		"sky": [Color(0.16, 0.12, 0.2), Color(0.36, 0.42, 0.3)],

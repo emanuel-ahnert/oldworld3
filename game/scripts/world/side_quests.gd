@@ -888,8 +888,10 @@ class Soldier extends Node3D:
 	func setup(p_zone: Zone, rng: RandomNumberGenerator) -> void:
 		zone = p_zone
 		name = "Soldier"
-		soldier_name = NAMES[rng.randi() % NAMES.size()]
-		wife_name = WIVES[rng.randi() % WIVES.size()]
+		var men := FolkNames.of(FolkNames.MEN, zone.type, NAMES)
+		var wives := FolkNames.of(FolkNames.WOMEN, zone.type, WIVES)
+		soldier_name = men[rng.randi() % men.size()]
+		wife_name = wives[rng.randi() % wives.size()]
 
 	func _ready() -> void:
 		_model = Humanoid.new()
@@ -1346,11 +1348,14 @@ class KidnapCamp extends Node3D:
 		name = "KidnapCamp"
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([SideQuests.zone_key(zone), "kidnap names"])
-		mother_name = MOTHERS[rng.randi() % MOTHERS.size()]
-		child_name = GIRLS[rng.randi() % GIRLS.size()]
+		var mothers := FolkNames.of(FolkNames.WOMEN, zone.type, MOTHERS)
+		var girls := FolkNames.of(FolkNames.GIRLS, zone.type, GIRLS)
+		mother_name = mothers[rng.randi() % mothers.size()]
+		child_name = girls[rng.randi() % girls.size()]
 		boy = rng.randf() < 0.5
 		if boy:
-			child_name = BOYS[rng.randi() % BOYS.size()]
+			var boys := FolkNames.of(FolkNames.BOYS, zone.type, BOYS)
+			child_name = boys[rng.randi() % boys.size()]
 
 	## An open quest taken up again (a save loaded, the hero back in the zone): the camp's people
 	## marked again (they came back unmarked: the slain didn't count and the child stayed bound), no

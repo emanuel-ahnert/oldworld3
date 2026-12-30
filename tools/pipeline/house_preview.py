@@ -27,7 +27,7 @@ base = os.environ.get("HOUSES_OUT", ROOT + "/game/assets/buildings")
 for v in views:
     kind, yaw, dist, h, *_ = (v.split(":") + ["0", "19", "6"][len(v.split(":")) - 1:])
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=f"{base}/{land}/{kind}.glb")
+    bpy.ops.import_scene.gltf(filepath=f"{base}/{kind if '/' in kind else land + '/' + kind}.glb")
     for o in list(bpy.data.objects):
         if "solid" in o.name:
             bpy.data.objects.remove(o)
@@ -56,10 +56,10 @@ for v in views:
             nt.links.new(mx.outputs[0], last.inputs[1])
             nt.links.new(t.outputs[0], last.inputs[2])
         nt.links.new(last.outputs[0], b.inputs[0])
-        glow = OWN.get("panes", 0.012) if k == "glass" else 0.9 if k == "glow" else 0
+        glow = OWN.get("panes", 0.012) if k == "glass" else 0.9 if k in ("glow", "witch") else 0.12 if k == "witchpane" else 0
         if glow:
             e, s = nt.nodes.new("ShaderNodeEmission"), nt.nodes.new("ShaderNodeAddShader")
-            e.inputs[0].default_value = (*[x ** 2.2 for x in OWN.get("lamp", (1, 0.6, 0.25))], 1)
+            e.inputs[0].default_value = (*[x ** 2.2 for x in ((0.5, 1.0, 0.35) if k.startswith("witch") else OWN.get("lamp", (1, 0.6, 0.25)))], 1)
             e.inputs[1].default_value = glow
             nt.links.new(b.outputs[0], s.inputs[0])
             nt.links.new(e.outputs[0], s.inputs[1])
@@ -95,5 +95,5 @@ for v in views:
     sc.eevee.taa_render_samples = 8
     sc.render.resolution_x, sc.render.resolution_y = 760, 640
     sc.view_settings.view_transform = "Standard"
-    sc.render.filepath = f"{out[:-4]}_{kind}_{yaw}.png"
+    sc.render.filepath = f"{out[:-4]}_{kind.replace("/", "-")}_{yaw}.png"
     bpy.ops.render.render(write_still=True)

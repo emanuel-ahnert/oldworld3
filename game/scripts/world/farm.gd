@@ -11,7 +11,6 @@ extends Node3D
 ## meanwhile, mourn it when it dies ("Oh poor Herbert!"), thank him and hand him the reward
 ## there. Another pig killed instead: they are upset.
 
-const BARN := "res://assets/buildings/barn.glb"
 const CLEAR := 42.0              ## m round the middle kept free of monsters
 const CROPS := {"grassland": "wheat", "mediterranean": "wheat", "unholy": "pumpkin", "undead": "pumpkin"}
 ## The layout, farm-local (+Z toward the town): [x, z] of the buildings, the pen, the fields.
@@ -84,7 +83,7 @@ static func build(parent: Node3D, p_terrain: Terrain, f: Dictionary, zone_type: 
 	farm.name = "Farm"
 	farm.terrain = p_terrain
 	farm.index = p_index
-	farm.family = family_of(f)
+	farm.family = family_of(f, zone_type)
 	farm.farm_name = ("%s' Farm" if farm.family.ends_with("s") else "%s's Farm") % farm.family
 	farm.crop = String(CROPS.get(zone_type, ""))
 	farm.robed = zone_type in Villager.ROBED_LANDS
@@ -110,7 +109,7 @@ func _make(f: Dictionary, info: Dictionary, seed: int, zone_type: String) -> voi
 	var zone := _zone()
 	if zone:
 		zone.bare_rects.append([Vector2(hp.x, hp.z), yaw, Vector2(Farmhouse.W / 2.0, Farmhouse.D / 2.0)])      # (no grass through its floor)
-	_put(BARN, _at(BARN_AT), 9.5, yaw + PI / 2)        # its doors toward the fields (-X)
+	TownHouse.place(self, terrain, TownHouse.of_land("barn", zone_type), _at(BARN_AT), yaw - PI / 2, float(info.get("grime", 0.35)))        # its doors toward the fields (-X)
 	_pen(rng)
 	if crop != "":
 		for r: Rect2 in FIELDS:
@@ -128,7 +127,7 @@ func _make(f: Dictionary, info: Dictionary, seed: int, zone_type: String) -> voi
 		v.look = Villager.farmer_look(rng, "male" if i % 2 == 0 else "female")      # a farmer and his wife
 		v.spots = spots
 		v.robed = robed
-		var first: Array = MEN if i == 0 else WOMEN
+		var first := FolkNames.of(FolkNames.MEN, zone_type, MEN) if i == 0 else FolkNames.of(FolkNames.WOMEN, zone_type, WOMEN)
 		v.title = "%s %s" % [first[rng.randi() % first.size()], family]
 		v.role = "Farmer"
 		v.setup("farmer", spots[i] - Vector3(0, spots[i].y, 0), terrain, true, seed + 31 + i)
@@ -170,8 +169,9 @@ var _thanked := false            ## thanked for it already (the hero was too far
 var _turn_in_at := 0.0           ## not before then (bags full: asked again in a while)
 
 
-static func family_of(f: Dictionary) -> String:
-	return FAMILIES[absi(hash([snappedf(float(f.pos.x), 0.1), snappedf(float(f.pos.z), 0.1), "family"])) % FAMILIES.size()]
+static func family_of(f: Dictionary, zone_type: String) -> String:
+	var names := FolkNames.of(FolkNames.FAMILIES, zone_type, FAMILIES)
+	return names[absi(hash([snappedf(float(f.pos.x), 0.1), snappedf(float(f.pos.z), 0.1), "family"])) % names.size()]
 
 
 ## `n` names for a farm's pigs, all different (the same farm always the same names).
@@ -543,17 +543,6 @@ func _pig_died(e: Enemy) -> void:
 			"Leave our pigs alone!"]
 	var who := _wife if randf() < 0.6 else _man
 	who.say(lines[randi() % lines.size()], 3.5)
-
-
-func _put(path: String, at: Vector3, size: float, yaw: float) -> void:
-	if not ResourceLoader.exists(path):
-		return
-	var n: Node3D = load(path).instantiate()
-	add_child(n)
-	Placement.put_on_ground(n, terrain, Vector3(at.x, 0, at.z), size, yaw, false, 0.15)
-	Placement.add_footing(n, path)
-	Placement.add_planks(n, path)          # (wooden doors, boards and a floor where the grass showed inside)
-	Placement.add_box_collision(n)
 
 
 # --- the pig pen ---------------------------------------------------------------------------

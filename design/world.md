@@ -124,7 +124,10 @@
   wider; `_rwl`). Where it crosses a road it bends to cross nearly square
   (`_square_crossings`). Its water starts where its course levels out: the steep drop from the
   border's mountains is a dry ravine (water there was a tilted sheet). Steep stretches get
-  white water and flow faster.
+  white water and flow faster. A river ends where it first comes to the sea (it wound on over
+  the bay). **In frozen lands** it is ice to walk on (`_river_ice`): its bed flat 5 cm under it
+  (`ICE_BED`, as the lakes'), the ice laid over the terrain's grid and faded out toward the banks,
+  running on into a lake's ice and a little over the sea at its mouth.
 - **Bridges** where a road crosses a river (`_plan_bridges`, `Waterfront.bridge`): an arched
   stone bridge with parapets in the Mediterranean and the deserts, a timber one on piles with
   rails elsewhere. Built from pieces along the road's own path, so any length works: a **ramp**
@@ -152,8 +155,8 @@
 - **Settlement:** one per zone, near the center: a plaza, an **inn** (checkpoint, heals) and
   3–5 houses. No enemies within 60 m; no elite groups within 170 m and the champion beyond 190 m, so the ring around the settlement (about 10–20 groups of normal enemies, levels 5d-4 to 5d-2) is for levelling first.
 - **Shrines:** a shrine halfway along roads longer than 180 m, 6–8 m beside the road, facing it; every land
-  has its own (`Settlement.SHRINES`: a mossy fieldstone niche, a rune post, a domed pavilion, a cat goddess's naos, a marble
-  aedicula, a black gothic chapel, a broken arch of skulls), a little light in it. No
+  has its own (`shrine/` in `TownHouse`: a mossy fieldstone niche, a rune stone, a domed pavilion, a cat goddess's naos, a marble
+  aedicula, a black gothic chapel, a broken arch with a hooded saint), a little light in it. No
   checkpoint: standing by one (6 m) out of combat restores health, mana and energy like a camp
   fire (`Player._shrine_process`); only the inn is a checkpoint.
 - **Farmhouses** (`Farmhouse`, `tools/pipeline/farmhouse.py`, `tools/build_farmhouses.sh`): one for every land with
@@ -331,6 +334,7 @@ dungeons, treasure.
   10 s), Tomb Guardian (elite, 32–55 m from a pyramid; Sun Strike: Holy blow; Sacred Ward).
 - **Sky** colors are part of the zone type (murky grey-green in the Unholy lands, pale gold over
   the deserts); so is the fog density (`fog_density`, default 0.002).
+- **Houses fade like the land:** the dirt laid over them (`shaders/grime`) takes the fog too.
 - **Lakes and rivers fade like the land:** they take the same distance fog. What shows through the water is fogged
   already, so the shader takes that off first (`DayNight._fog_globals`, `fog_at` in `shaders/water`). The sea takes
   none: it stays blue to the horizon.
@@ -363,6 +367,8 @@ dungeons, treasure.
   The ruined cottage and the bone hut looked deserted in a town:
   they stand in the wild instead (`world/ruins.gd`, info `ruins`, `ruin_count` 5), by a road
   but away from it, the town, the graveyards, farms and dungeons, in a small clearing.
+  Before every bone hut is a **necromancers' camp** (`world/necro_camp.gd`): a cauldron over a camp fire, an altar
+  with candles, skulls on stakes, a necromancer and two skeletons (from difficulty 3 two of each).
   The watch wear plague doctors' leather. Enemies (`EnemyData.UNDEAD`, with the Mausoleum's
   zombies and ghouls): **Necromancer** (elite caster in black and green robes, Life Drain from
   15 m; **Raise Dead**: two skeletons claw their way out of the ground between him and the hero,
@@ -379,7 +385,7 @@ dungeons, treasure.
   pebbles near the hero, more on High graphics quality.
 - **Farms** (`world/farm.gd`; grasslands 2 per zone, Mediterranean 2, North 1, Unholy 1):
   150-330 m out, near a road, on open level ground. Two plowed fields in the middle, the
-  farmhouse (a home of the land: `farmhouses`, never a crypt or a villa) at their head and the barn on their right, both doors
+  farmhouse (a home of the land: `farmhouses`, never a crypt or a villa) at their head and the land's own barn (`barn/` in `TownHouse`) on their right, both doors
   toward the fields; on their left a fenced pig pen with 3-5 pigs. The pigs are monsters like
   wild boars (`pig`: defensive, one group per pen, keeping to it), each with its own name
   (Herbert, Hilde, Truffles: `Farm.PIGS`, on its nameplate); strike one and only that one fights
@@ -391,6 +397,10 @@ dungeons, treasure.
   Every farm belongs to a family (`Farm.FAMILIES`, made-up homely names, by the farm's place):
   "Applegate's Farm", shown as a banner on walking onto it (30 m), and the farmers are "Tom
   Applegate <Farmer>" and his wife. They give the farmer's quest (quests.md).
+- **People's names** (`FolkNames`): townsfolk, gamblers, farmers and their families, soldiers and
+  children of the quests have names of their land: Norse, Arabic, Egyptian, Greek, Romanian and Hungarian
+  (unholy), old German (undead); English ones in the grasslands (the lists by trade in Villager, Farm, SideQuests).
+  No two of a town's tradesmen have the same name (one shuffle per town).
 - **Town names** (`ZoneNames.town`): every settlement has its own name from the land's
   syllables (Thornwick, Frostvik, Per-Merka, Ravenmora), shown as a banner on walking in through
   the palisade, on the minimap over the inn and on the notice board's messages.
@@ -407,7 +417,10 @@ dungeons, treasure.
   rolled hide and straps, folded hides on a crate; a table of cloth bolts, a dress form, a line of
   dyed cloth. A sign on a post shows the trade as a picture, no words (`tools/pipeline/signs.py`): an
   anvil and hammer, a stretched hide and a round knife, scissors. The blacksmith's own smithy
-  (`tools/pipeline/smithy.py`) has a stone back, low stone side walls open above, and an oak frame. They reforge armour (design/items.md 4).
+  (`tools/pipeline/smithy_houses.py`, `assets/buildings/smithy/`) is all stone, nothing by the fire to burn: two arches open to
+  the front to walk in through, the right side open over a low wall, a stone hood over the forge and a chimney open at its
+  top; the only wood is three roof beams. Grey fieldstone under slates, limestone under clay tiles in the mediterranean, desert and
+  ancient lands. Its ramp and floor are walked on, its roof holds the camera under it. They reforge armour (design/items.md 4).
   With no house left for one, the crafter stands on the plaza's south side, clear of the roads.
   In the Desert and the Ancient Desert all of them (and the farmers) wear white robes and
   white cloths over the head (`Villager.desert_dress`; the women's robe, head cloth and belt

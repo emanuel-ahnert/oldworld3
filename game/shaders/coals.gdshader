@@ -1,4 +1,4 @@
-// The coals in the blacksmith's forge (Workshop, assets/buildings/smithy_open.glb "coals"): black
+// The coals in the blacksmith's forge (Workshop, assets/buildings/smithy/, its material "coals"): black
 // lumps glowing orange to yellow between and under them, hottest in the middle of the heap, the
 // glow breathing slowly and creeping over them (as under a bellows).
 shader_type spatial;

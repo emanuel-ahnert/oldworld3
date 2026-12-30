@@ -24,6 +24,7 @@ class Kit:
     def __init__(self):
         self.vs, self.fs = [], []          # faces: (indices, material, colour, uvs or None, smooth, normal or None)
         self.solids = []
+        self.ground = -0.35                # (the ground's height, for the baked shadow)
 
     def poly(self, verts, faces, key, col=(1, 1, 1), uvs=None, smooth=False, normal=None):
         o = len(self.vs)
@@ -1453,7 +1454,8 @@ class Kit:
                 p = me.polygons[i]
                 for v in f[0]:
                     vn[v] = vn.get(v, V((0, 0, 0))) + p.normal * p.area
-        ground = [V((-30, -30, -0.35)), V((30, -30, -0.35)), V((30, 30, -0.35)), V((-30, 30, -0.35))]
+        g = self.ground
+        ground = [V((-40, -40, g)), V((40, -40, g)), V((40, 40, g)), V((-40, 40, g))]
         n0 = len(self.vs)
         hard = [f[0] for f in self.fs if f[1] not in CARDS]
         tree = BVHTree.FromPolygons(self.vs + ground, hard + [(n0, n0 + 1, n0 + 2, n0 + 3)])
@@ -1663,7 +1665,14 @@ def jetty(K, x0, y0, x1, y1, z, out, sides=("front",), d=0.17, key="timber", ste
             K.beam(*e, d, d, key, 0, (c, c, c))
 
 
+def swap(K, a, b):
+    """All that is of one material in another."""
+    K.fs = [(f[0], b if f[1] == a else f[1], *f[2:]) for f in K.fs]
+
+
 def build(houses):
+    if next(iter(houses.values())).__module__ != "__main__":           # (another script takes a piece from this one)
+        return
     for kind in ARGS[1:] or houses:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         random.seed(kind)

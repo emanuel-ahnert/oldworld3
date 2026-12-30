@@ -315,7 +315,13 @@ func _mouth_lake() -> void:
 		if sg < it - n or sg >= iw:
 			continue
 		var drop := _rlevel[k] - lerpf(levels[sg], levels[sg + 1], _rt[k])
-		if drop > 0.01:
+		if drop > 0.01 and frozen:
+			# (flat right under its ice from bank to bank, as in _apply_features: dug less toward its
+			# banks the ground stood through the ice, a staircase along the grid)
+			var q := (_rdist[k] + _rwl[k]) / _rwl[k]
+			var bed := _rlevel[k] - drop - ICE_BED + maxf(q - 1.0, 0.0) * 2.4
+			heights[k] = lerpf(minf(heights[k], bed), heights[k], smoothstep(1.0, 2.2, q))
+		elif drop > 0.01:
 			# (in its bed all of it, its banks less toward their top: they still hide its water's
 			# edge; never deeper than its deepest under its water)
 			var f := 1.0 - smoothstep(0.0, _rwl[k] * 0.3, _rdist[k])
@@ -323,14 +329,17 @@ func _mouth_lake() -> void:
 	# Its channel on into the lake's bed for a few metres: the lake's water is only a hand deep at
 	# its shore, and where the river came in that rim showed as a strip of sand between them.
 	var ca := pts[iw - 1]
-	var cb := pts[iw] + (pts[iw] - ca).normalized() * 14.0
-	var cw := wids[iw] * 1.3
+	var cb := pts[iw] + (pts[iw] - ca).normalized() * (26.0 if frozen else 14.0)
+	var cw := wids[iw] * (1.6 if frozen else 1.3)
 	for j in range(clampi(int((minf(ca.y, cb.y) - cw + HALF) / STEP), 0, N - 1), clampi(int((maxf(ca.y, cb.y) + cw + HALF) / STEP) + 1, 0, N - 1) + 1):
 		for i in range(clampi(int((minf(ca.x, cb.x) - cw + HALF) / STEP), 0, N - 1), clampi(int((maxf(ca.x, cb.x) + cw + HALF) / STEP) + 1, 0, N - 1) + 1):
 			var cq := Vector2(-HALF + i * STEP, -HALF + j * STEP)
 			var cd := _seg_dist(cq, ca, cb) / cw
 			var ck := j * N + i
-			if cd < 1.0 and heights[ck] < level + 0.6:
+			if frozen:
+				if cd < 1.0:                       # (flat under the ice, _river_ice)
+					heights[ck] = minf(heights[ck], level - ICE_BED + maxf(cd - 0.8, 0.0) * 5.0)
+			elif cd < 1.0 and heights[ck] < level + 0.6:
 				var bed := level - 0.15 - 1.0 * (1.0 - cd * cd)
 				heights[ck] = minf(heights[ck], lerpf(bed, heights[ck], smoothstep(level - 0.1, level + 0.6, heights[ck])))
 	# Its water level grid (made with the river, before these levels) from the levels now; past
@@ -363,7 +372,7 @@ func _carve_lake(c: Vector2, r: float, level: float, ph: Vector3) -> void:
 			var d := p.distance_to(c) / (r * _shape(lakes[-1], p - c))
 			var k := j * N + i
 			if d < 1.0:
-				heights[k] = minf(heights[k], (level - 0.05) if frozen else (level - 1.2 * (1.0 - d * d) - 0.15))
+				heights[k] = minf(heights[k], (level - ICE_BED) if frozen else (level - 1.2 * (1.0 - d * d) - 0.15))
 			elif d < 1.5:
 				# (on from the bed's edge, through the water's level: a step of 0.4 m at the edge put the
 				# shoreline on the 2 m grid, a staircase)
@@ -416,17 +425,7 @@ func lake_distance(x: float, z: float) -> float:
 
 func _build_water() -> void:
 	if frozen:
-		var ice := StandardMaterial3D.new()
-		ice.albedo_texture = load("res://assets/terrain/ice.png") if ResourceLoader.exists("res://assets/terrain/ice.png") else null
-		ice.albedo_color = Color(0.85, 0.92, 1.0)
-		ice.uv1_triplanar = true
-		ice.uv1_world_triplanar = true
-		ice.uv1_scale = Vector3(0.12, 0.12, 0.12)
-		ice.roughness = 0.15
-		ice.metallic_specular = 0.8
-		ice.vertex_color_use_as_albedo = true
-		ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		ice.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var ice := _ice_material()
 		for l in lakes:
 			var mi := MeshInstance3D.new()
 			mi.mesh = _ice_sheet(l)
@@ -477,11 +476,89 @@ func _build_water() -> void:
 		add_child(mi)
 
 
+static func _ice_material() -> StandardMaterial3D:
+	var ice := StandardMaterial3D.new()
+	ice.albedo_texture = load("res://assets/terrain/ice.png") if ResourceLoader.exists("res://assets/terrain/ice.png") else null
+	ice.albedo_color = Color(0.85, 0.92, 1.0)
+	ice.uv1_triplanar = true
+	ice.uv1_world_triplanar = true
+	ice.uv1_scale = Vector3(0.12, 0.12, 0.12)
+	ice.roughness = 0.15
+	ice.metallic_specular = 0.8
+	ice.vertex_color_use_as_albedo = true
+	ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ice.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return ice
+
+
+## A frozen river's ice: over the terrain's own grid, at the river's level at each sample, fading
+## out toward its banks and its end (their distance field: no folds at its bends), into a lake's
+## ice, and lying a little over the sea at its mouth.
+func _river_ice() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ids := {}                       # sample -> its vertex
+	var alpha := {}
+	var near := {}                      # sample -> [m from the bank, its level]
+	for k: int in _river_touched:
+		if _rdist[k] < STEP * 2.0 and _rlevel[k] > -900.0:
+			near[k] = [_rdist[k], _rlevel[k]]
+	# On into a lake, along the channel dug into its bed (_end_lake; the river's own distances
+	# stop at the lake).
+	for rv in rivers:
+		if rv.get("lake", false):
+			var pts: PackedVector2Array = rv.pts
+			var n := pts.size()
+			var ca := pts[n - 2]
+			var cb := pts[n - 1] + (pts[n - 1] - ca).normalized() * 26.0
+			var w: float = float(rv.wids[n - 1]) * 1.15
+			var lv: float = rv.levels[n - 1]
+			var m := Vector2.ONE * (w + STEP * 2.0)
+			_each_sample(ca.min(cb) - m, ca.max(cb) + m, func(k: int, p: Vector2):
+				var d := _seg_dist(p, ca, cb) - w
+				if d < STEP * 2.0 and (not near.has(k) or d < near[k][0]):
+					near[k] = [d, lv if not near.has(k) else near[k][1]])
+	for k: int in near:
+		var p := Vector2(-HALF + (k % N) * STEP, -HALF + (k / N) * STEP)
+		var a := smoothstep(ICE_IN, ICE_IN + ICE_FADE, -float(near[k][0]))      # (as the lakes': on the bank's first rise it was cut along the grid)
+		for l in lakes:
+			var v := p - Vector2(l.center)
+			a *= smoothstep(-ICE_IN - ICE_FADE - 3.0, -ICE_IN - ICE_FADE, v.length() - float(l.radius) * _shape(l, v))
+		var y := float(near[k][1]) + 0.01
+		if not _seas.is_empty():
+			y += 0.08 * (1.0 - smoothstep(0.0, 12.0, _coast_sd(p + _crag_origin).x))
+		ids[k] = ids.size()
+		alpha[k] = a
+		st.set_color(Color(1, 1, 1, a))
+		st.set_normal(Vector3.UP)
+		st.add_vertex(Vector3(p.x, y, p.y))
+	var any := false
+	for k: int in ids:
+		if k % N == N - 1 or not (ids.has(k + 1) and ids.has(k + N) and ids.has(k + N + 1)):
+			continue
+		if maxf(maxf(alpha[k], alpha[k + 1]), maxf(alpha[k + N], alpha[k + N + 1])) <= 0.0:
+			continue
+		any = true
+		for q: int in [k, k + 1, k + N, k + 1, k + N + 1, k + N]:
+			st.add_index(ids[q])
+	if not any:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "River"
+	var ice := _ice_material()
+	ice.render_priority = 1                # (over the sea's water at its mouth)
+	mi.material_override = ice
+	add_child(mi)
+
+
 ## A frozen lake's ice: a sheet in the lake's own irregular outline (_shape), its edge ICE_IN m
 ## inside the flat lake bed and fading out over ICE_FADE m. (A round disc showed only where it
 ## cut through the rising banks: a blocky edge along the terrain's 2 m grid.)
 const ICE_IN := 2.4
 const ICE_FADE := 2.2
+const ICE_BED := 0.05              ## a frozen lake's or river's bed, m under its ice (one walks on the bed)
 
 
 func _ice_sheet(l: Dictionary) -> ArrayMesh:
@@ -1119,6 +1196,14 @@ func _plan_river(rng: RandomNumberGenerator) -> void:
 			continue
 		var raw := _wander(rng, a, b, 0.22)
 		var pts := _meander(rng, _resample(raw, 4.0))
+		# It ends where it first comes to the sea (it wound on over a bay and up the land behind it):
+		# a little out in it, a frozen one at the shore.
+		if not _seas.is_empty():
+			var out := 2.0 if frozen else -25.0
+			for i in range(30, pts.size()):
+				if _coast_sd(pts[i] + _crag_origin).x < out:
+					pts = pts.slice(0, i + 1)
+					break
 		# Its width varies along it (slow noise), about the river's own.
 		var width := rng.randf_range(6.0, 9.0)
 		var wn := FastNoiseLite.new()
@@ -1467,10 +1552,12 @@ func _apply_features() -> void:
 			var q := (_rdist[k] + wl) / wl
 			var ford := 1.0 - smoothstep(4.0, 10.0, _road_distance(p)) if q < 2.2 else 0.0     # shallow where a road crosses
 			var depth := lerpf(1.1, 0.45, ford)
+			var edge := ICE_BED if frozen else 0.15
 			if q < 1.0:
-				heights[k] = minf(heights[k], level - depth * (1.0 - q * q) - 0.15)
+				# (frozen: flat, just under its ice, to walk on, as the lakes' are)
+				heights[k] = minf(heights[k], level - (0.0 if frozen else depth * (1.0 - q * q)) - edge)
 			else:
-				var bank := level - 0.15 + (q - 1.0) * 2.4        # (no step at the edge: see _carve_lake)
+				var bank := level - edge + (q - 1.0) * 2.4        # (no step at the edge: see _carve_lake)
 				heights[k] = lerpf(minf(heights[k], bank), heights[k], smoothstep(1.0, 2.2, q))
 			shore[k] = maxf(shore[k], 1.0 - smoothstep(0.8, 1.35, q))
 
@@ -1481,7 +1568,7 @@ func _apply_features() -> void:
 ## hung over it and ended in a hard cut. A low bank up to 0.5 m over the water there, past the
 ## strip's edge, back down to the ground beyond. After the lakes (they dig round the mouth).
 func _river_levees() -> void:
-	if rivers.is_empty() or frozen:
+	if rivers.is_empty():
 		return
 	for k: int in _river_touched:
 		var wl := _rwl[k]
@@ -1491,8 +1578,10 @@ func _river_levees() -> void:
 		if q < 1.0 or q >= 2.2:
 			continue
 		var level := _rlevel[k]
-		var bank := minf(level - 0.15 + (q - 1.0) * 2.4, level + 0.5)
-		heights[k] = maxf(heights[k], lerpf(bank, heights[k], smoothstep(1.8, 2.2, q)))
+		var bank := minf(level - (ICE_BED if frozen else 0.15) + (q - 1.0) * 2.4, level + 0.5)
+		# (none at its mouth: they closed round its end, a dam between it and the sea)
+		var open := 0.0 if _seas.is_empty() else 1.0 - smoothstep(8.0, 30.0, _coast_sd(Vector2(-HALF + (k % N) * STEP, -HALF + (k / N) * STEP) + _crag_origin).x)
+		heights[k] = maxf(heights[k], lerpf(bank, heights[k], maxf(smoothstep(1.8, 2.2, q), open)))
 
 
 ## The river's distance field (before the heights: the border's spurs keep out of its valley):
@@ -1672,7 +1761,7 @@ func _river_flow(rv: Dictionary) -> Dictionary:
 
 
 ## The rivers' water: a strip along each, at its level, a little wider than the bed (the banks
-## hide its edge); ice in frozen lands.
+## hide its edge); in frozen lands ice (_river_ice).
 ## A river's strip of water: each point's edges, out to its half width each side (over its banks,
 ## ragged up to 28% out); on the inside of a tight bend no further than the bend's radius (they
 ## crossed over: the strip folded, and the fold showed as a line across the water, drawn twice).
@@ -1706,6 +1795,9 @@ func river_edges(rv: Dictionary) -> Array:
 
 
 func _build_rivers() -> void:
+	if frozen and not rivers.is_empty():
+		_river_ice()
+		return
 	for rv in rivers:
 		var pts: PackedVector2Array = rv.pts
 		var levels: PackedFloat32Array = rv.levels
@@ -1789,14 +1881,7 @@ func _build_rivers() -> void:
 			var lc: Vector2 = lakes[int(rv.lake_i)].center
 			murk_at = Vector3(lc.x, 0, lc.y)
 		_set_murk(mi, murk_at)
-		if frozen:
-			var ice := StandardMaterial3D.new()
-			ice.albedo_color = Color(0.85, 0.92, 1.0)
-			ice.roughness = 0.15
-			ice.metallic_specular = 0.8
-			mi.material_override = ice
-		else:
-			mi.material_override = water_material("river")
+		mi.material_override = water_material("river")
 		add_child(mi)
 
 

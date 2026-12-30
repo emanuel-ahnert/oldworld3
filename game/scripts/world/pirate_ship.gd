@@ -97,7 +97,8 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([SideQuests.zone_key(zone), "pirate names"])
 	captain_name = CAPTAINS[rng.randi() % CAPTAINS.size()]
-	fisher_name = FISHERS[rng.randi() % FISHERS.size()]
+	var fishers := FolkNames.of(FolkNames.MEN, zone.type, FISHERS)
+	fisher_name = fishers[rng.randi() % fishers.size()]
 	var model: Node3D = load(MODEL).instantiate()
 	var parts := {}
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):

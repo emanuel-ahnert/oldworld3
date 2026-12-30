@@ -1,10 +1,14 @@
 // Weathering over a building (Placement.weather): multiplies the lit surface with dirt splashed
 // up from the ground (the first metre), vertical rain streaks and a mottled, uneven plaster
-// tone. World-space noise, so every house looks different; fades out with distance.
+// tone. World-space noise, so every house looks different. It lies over the fogged surface, so it
+// fades as the fog closes in (else the stone stood out of the fog, the rest of the house gone).
 shader_type spatial;
 render_mode unshaded, blend_mul, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
 
 uniform float strength = 1.0;
+// The distance fog as it is now (DayNight._fog_globals): begin, end, curve, its strength at the end
+// (or, with no end, its density).
+global uniform vec4 fog_now;
 
 varying vec3 wpos;
 varying float ground;
@@ -12,6 +16,14 @@ varying float ground;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ground = NODE_POSITION_WORLD.y;
+}
+
+// The fog's share at `d` m (as the engine works it out).
+float fog_at(float d) {
+	if (fog_now.y <= 0.0) {
+		return 1.0 - exp(-d * fog_now.w);
+	}
+	return pow(smoothstep(fog_now.x, fog_now.y, d), fog_now.z) * fog_now.w;
 }
 
 float hash(vec3 p) {
@@ -46,5 +58,5 @@ void fragment() {
 	float k = clamp(1.0 - strength * dark * fade, 0.0, 1.0);
 	// Aged lime and sun-bleached paint: a warm cast over everything, the dirt warmer still.
 	vec3 aged = mix(vec3(1.0), vec3(0.9, 0.85, 0.76), strength);
-	ALBEDO = aged * vec3(k, k * 0.95, k * 0.86);
+	ALBEDO = mix(aged * vec3(k, k * 0.95, k * 0.86), vec3(1.0), clamp(fog_at(length(VERTEX)), 0.0, 1.0));
 }

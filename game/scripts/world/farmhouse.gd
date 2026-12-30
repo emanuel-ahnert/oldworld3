@@ -22,7 +22,7 @@ const STEPS := 7
 const OPEN := 1.75                ## rad: the door standing open (into the room)
 
 const WOOD := "res://assets/wood/"
-const STONE := "res://assets/buildings/smithy_open_stonewall.png"
+const STONE := "res://assets/buildings/farmhouse/stonewall.png"
 ## Zone type -> its house's looks: each material's texture and tint (the model carries only their
 ## names); "ridge" as built; "light" the room's.
 const KINDS := {

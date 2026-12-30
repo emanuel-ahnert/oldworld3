@@ -477,13 +477,7 @@ def bonehut():
     K.poly([F.at(0.0, 0, -0.5), F.at(1.6, 0, -0.5), F.at(1.35, -0.28, 2.1), F.at(0.25, -0.28, 2.1)], [(0, 1, 2, 3)], "dark")
     for i in range(6):
         K.poly([F.at(0.1 + 0.1 * i, 0.1 + 0.06 * (i % 2), -0.3), F.at(0.2 + 0.1 * i, 0.1 + 0.06 * ((i + 1) % 2), -0.3), F.at(0.35 + 0.09 * (i + 1), 0.0, 2.1), F.at(0.35 + 0.09 * i, 0.0, 2.1)], [(0, 1, 2, 3)], "cloth", (0.45, 0.36, 0.27))
-    # A ring of stones with a dead fire, bones about.
-    for i in range(9):
-        a = math.tau * i / 9
-        K.ball((2.2 + 0.45 * math.cos(a), -r - 1.6 + 0.45 * math.sin(a), -0.36), 0.15, "field", (0.8, 0.8, 0.8), 7, 5, (1, 1, 0.8))
-    for i in range(5):
-        a = math.tau * i / 5
-        K.beam((2.2 + 0.32 * math.cos(a), -r - 1.6 + 0.32 * math.sin(a), -0.38), (2.2, -r - 1.6, -0.1), 0.08, 0.08, "dark", 6)
+    # Bones about. (The fire before it is the necromancers': NecroCamp.)
     for i in range(14):
         a = R(0, 6.28)
         p = V((-1.9 + R(-0.5, 0.4), -r - 0.2 + R(-0.4, 0.3), -0.38 + R(0, 0.16)))

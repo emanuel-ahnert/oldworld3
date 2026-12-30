@@ -13,7 +13,7 @@ const CLEARING := 17.0       ## m around the middle kept free of trees (Scatter)
 const FENCE_H := 1.45
 const BAR := 0.22            ## m between the fence's bars
 const STONE := "res://assets/props/gravestone.glb"
-const CRYPT := "res://assets/buildings/crypt.glb"
+const CRYPT := "res://assets/buildings/grave/crypt.glb"      ## (the buildings: tools/pipeline/grave_houses.py, in real size, placed by TownHouse)
 const TREE := "res://assets/nature/deadtree.glb"
 
 static var _iron: StandardMaterial3D
@@ -70,9 +70,9 @@ var _d := D
 ## three crypts round it, rows of graves, dead trees, a cold green glow; zombies and ghouls
 ## roam it (Spawner). Local +Z (the gate) toward the settlement, as the small ones.
 const BIG := 40.0
-const MAUSOLEUM := "res://assets/buildings/mausoleum.glb"
+const MAUSOLEUM := "res://assets/buildings/grave/mausoleum.glb"
 const MAUSOLEUM_Z := -11.0           ## its middle, local
-const MAUSOLEUM_SIZE := 12.0         ## its depth (the widest side); 11 m wide, 16 m tall
+const MAUSOLEUM_SIZE := 12.0         ## its depth; 11 m wide, 18 m tall
 const TORCH_X := 2.9                 ## the entrance torches, left and right of the door
 const DOOR_Z := MAUSOLEUM_Z + MAUSOLEUM_SIZE * 0.5 + 0.6    ## in front of its door, local
 
@@ -82,21 +82,16 @@ const DOOR_Z := MAUSOLEUM_Z + MAUSOLEUM_SIZE * 0.5 + 0.6    ## in front of its d
 ## its pillars instead of the iron fence, an avenue of obelisks (runes glowing green) and green
 ## fires in bronze braziers from the gate to the tomb-gate, stepped tombs to the sides, rows of
 ## stone sarcophagi instead of gravestones (some heaped with skulls), bones in the grass.
-const NECROPOLIS := "res://assets/buildings/necropolis.glb"      ## (the old tomb-gate: if the palace is missing)
-## The Undead King's palace (game_src/batch26c.sh, finished by tools/pipeline/palace_fix.py:
-## its front half mirrored as its back, its own steps dropped, three such one behind the
-## other): NECRO_W m wide, its facade at NECRO_FACADE_Z, built into the city's back wall and
-## reaching far out behind it (to NECRO_BACK_Z), on a podium of basalt PODIUM_H m high with a
-## landing before its portal (the way in, NECRO_DOOR_Z) and broad steps up to it (_palace).
-const NECRO_PALACE := "res://assets/buildings/necro_palace.glb"
+## The Undead King's palace (tools/pipeline/grave_houses.py): NECRO_W m wide, its facade at
+## NECRO_FACADE_Z, built into the city's back wall and reaching far out behind it (to
+## NECRO_BACK_Z), on a podium of basalt PODIUM_H m high with a landing before its portal (the way
+## in, NECRO_DOOR_Z; the model brings the few steps up to it) and broad steps up to it (_palace).
+const NECRO_PALACE := "res://assets/buildings/grave/palace.glb"
 const NECRO_W := 32.0
 const NECRO_FACADE_Z := -6.06
-const NECRO_DEPTH := 1.193 * NECRO_W     ## (the model's depth: its width 1)
+const NECRO_DEPTH := 29.6
 const NECRO_BACK_Z := NECRO_FACADE_Z - NECRO_DEPTH
 const PODIUM_H := 1.6
-const THRESHOLD_H := 1.2                 ## m: the underside of the model's slab in its portal (at NECRO_W 32)
-const THRESHOLD_W := 15.2                ## m: the slab's width, to the outer pillars' bases (at NECRO_W 32)
-const THRESHOLD_STEPS := 5               ## rises up to it from the landing (its 2.2 m hold four treads)
 const PODIUM_LANDING := 2.2              ## m of landing before the facade
 const STEP_RISE := 0.2
 const STEP_TREAD := 0.42
@@ -104,7 +99,7 @@ const STEPS_W := 12.0
 const GUARD_PED := 1.4                   ## the pedestals of the king's statues beside the steps
 const NECRO_DOOR_Z := NECRO_FACADE_Z + 1.0     ## on the landing, before the portal
 const NECRO_OUT_Z := 2.4                 ## where the hero comes out: before the foot of the steps
-const NECRO_TOMB := "res://assets/buildings/necro_tomb.glb"
+const NECRO_TOMB := "res://assets/buildings/grave/tomb.glb"
 const OBELISK := "res://assets/props/necropolis/obelisk.glb"
 const SARCOPHAGUS := "res://assets/props/necropolis/sarcophagus.glb"
 const SARCOPHAGUS_BONES := "res://assets/props/necropolis/sarcophagus_bones.glb"
@@ -130,7 +125,7 @@ static func build_big(parent: Node3D, terrain: Terrain, center: Vector3, seed: i
 
 func _make_big(terrain: Terrain, center: Vector3, seed: int, kind := "mausoleum") -> void:
 	var necro := kind == "necropolis"
-	if necro and ResourceLoader.exists(NECROPOLIS):
+	if necro:
 		_make_necropolis(terrain, center, seed)
 		return
 	var rng := RandomNumberGenerator.new()
@@ -139,19 +134,12 @@ func _make_big(terrain: Terrain, center: Vector3, seed: int, kind := "mausoleum"
 	var basis := Basis(Vector3.UP, yaw)
 	var at := func(lx: float, lz: float) -> Vector3:
 		return center + basis * Vector3(lx, 0, lz)
-	var mpath := MAUSOLEUM if ResourceLoader.exists(MAUSOLEUM) else CRYPT
-	var myaw := yaw
-	if necro and ResourceLoader.exists(NECROPOLIS):
-		mpath = NECROPOLIS
-	_put(mpath, terrain, at.call(0.0, MAUSOLEUM_Z), MAUSOLEUM_SIZE, myaw, false, true)
-	var k := 0
+	_build(MAUSOLEUM, terrain, at.call(0.0, MAUSOLEUM_Z), yaw)
 	for c: Vector2 in [Vector2(-13.5, -11.0), Vector2(13.5, -11.0), Vector2(-13.5, 7.0)]:
-		var small := CRYPT if not necro or k == 1 else MAUSOLEUM      # (the Necropolis: small mausoleums too)
-		_put(small, terrain, at.call(c.x, c.y), 7.5, yaw + (PI / 2 if c.x < 0 else -PI / 2) * (0.0 if c.y < 0 else 1.0), false, true)
-		k += 1
+		_build(CRYPT, terrain, at.call(c.x, c.y), yaw + (PI / 2 if c.x < 0 else -PI / 2) * (0.0 if c.y < 0 else 1.0))
 	for gl in [Vector2(0.0, DOOR_Z + 1.0), Vector2(-10.0, 4.0), Vector2(10.0, -2.0)]:
 		var glow := OmniLight3D.new()
-		glow.light_color = Color(0.75, 1.0, 0.4) if necro else Color(0.45, 1.0, 0.55)
+		glow.light_color = Color(0.45, 1.0, 0.55)
 		glow.light_energy = 0.7
 		glow.omni_range = 10.0
 		add_child(glow)
@@ -180,25 +168,20 @@ func _make_necropolis(terrain: Terrain, center: Vector3, seed: int) -> void:
 	var basis := Basis(Vector3.UP, yaw)
 	var at := func(lx: float, lz: float) -> Vector3:
 		return center + basis * Vector3(lx, 0, lz)
-	var palace := ResourceLoader.exists(NECRO_PALACE)
-	if palace:
-		_palace(terrain, center, yaw, at)
-	else:
-		_put(NECROPOLIS, terrain, at.call(0.0, MAUSOLEUM_Z), MAUSOLEUM_SIZE, yaw, false, true)
-	# Stepped tombs: two beside the palace's steps facing the way in (at the back corners
-	# beside the old tomb-gate), one at the left side facing the avenue.
-	var tombs := [[-17.0, 1.0, 6.5, 0.0], [17.0, 1.0, 6.5, 0.0]] if palace else [[-13.0, -11.0, 9.0, 0.0], [13.0, -11.0, 9.0, 0.0]]
-	for t in tombs + [[-13.5, 7.0, 7.5, PI / 2]]:
-		_put(NECRO_TOMB, terrain, at.call(t[0], t[1]), t[2], yaw + t[3], false, true)
+	_palace(terrain, center, yaw, at)
+	# Stepped tombs: two beside the palace's steps facing the way in, one at the left side
+	# facing the avenue.
+	for t in [[-17.0, 1.0, 0.0], [17.0, 1.0, 0.0], [-13.5, 7.0, PI / 2]]:
+		_build(NECRO_TOMB, terrain, at.call(t[0], t[1]), yaw + t[2])
 	# The avenue: obelisks in pairs (twice a man's height and more: the way in made grand),
 	# braziers between them.
 	var flame: Array = Dungeon.KINDS.necropolis.flame
-	for z in ([3.4, 9.6, 15.8] if palace else [0.5, 7.5, 14.5]):
+	for z in [3.4, 9.6, 15.8]:
 		for sx in [-1.0, 1.0]:
 			var n := _put(OBELISK, terrain, at.call(sx * AVENUE_X, z), rng.randf_range(7.2, 8.0), yaw + rng.randf_range(-0.06, 0.06), true, true)
 			if n:
 				n.rotate_object_local(Vector3.FORWARD, rng.randf_range(-0.02, 0.02))     # (settled a little)
-	for z in ([6.5, 12.7] if palace else [4.0, 11.0]):
+	for z in [6.5, 12.7]:
 		for sx in [-1.0, 1.0]:
 			_brazier(terrain, at.call(sx * AVENUE_X, z), flame)
 	# Rows of sarcophagi, lengthwise to the way in, clear of the avenue, the tombs and where the
@@ -208,7 +191,7 @@ func _make_necropolis(terrain: Terrain, center: Vector3, seed: int) -> void:
 		for x in [-17.0, -13.5, -10.0, -6.5, 6.5, 10.0, 13.5, 17.0]:
 			var q := Vector2(x + rng.randf_range(-0.3, 0.3), z + rng.randf_range(-0.4, 0.4))
 			if (x < -8.0 and z > 1.0 and z < 12.0) or (absf(x) > 8.0 and z < 0.0) or rng.randf() < 0.15 \
-					or (palace and (absf(x) > 12.0 and z < 5.0 or z < 0.0)):        # (the tombs and the steps)
+					or absf(x) > 12.0 and z < 5.0 or z < 0.0:        # (the tombs and the steps)
 				continue
 			var near := false
 			for h in haunts:
@@ -232,30 +215,26 @@ func _make_necropolis(terrain: Terrain, center: Vector3, seed: int) -> void:
 		for b in rng.randi_range(1, 3):
 			bones.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(lp.x + rng.randf_range(-0.4, 0.4), y + 0.01, lp.z + rng.randf_range(-0.4, 0.4))))
 	if ResourceLoader.exists(TREE):
-		for c in ([Vector2(1, 1), Vector2(-1, 0.3)] if palace else [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1)]):
+		for c in [Vector2(1, 1), Vector2(-1, 0.3)]:
 			_put(TREE, terrain, at.call(c.x * (BIG / 2 - 2.0), c.y * (BIG / 2 - 2.0)), rng.randf_range(7.0, 10.0), rng.randf() * TAU, true, false)
 	_wall(terrain, center, basis, skulls)
 	_multimesh(skulls, CryptDecor.skull_mesh())
 	_multimesh(bones, CryptDecor.bone_mesh())
 
 
-## The palace on its podium: the model (its footprint from NECRO_BACK_Z to the facade), a dark
-## core inside it (its portal and the gaps between its towers showed through it), the podium
-## and its steps of basalt, walkable (a slope over the steps' noses, the podium flat), and a
-## cold green light in its portal.
+## The palace on its podium: the model (its origin the middle of its facade; it brings its
+## collision), the podium and its steps of basalt, walkable (a slope over the steps' noses, the
+## podium flat), and a cold green light in its portal.
 func _palace(terrain: Terrain, center: Vector3, yaw: float, at: Callable) -> void:
 	var basis := Basis(Vector3.UP, yaw)
 	var door: Vector3 = at.call(0.0, NECRO_DOOR_Z)
 	var top := terrain.height_at(door.x, door.z) + PODIUM_H      # the podium's top
 	var n: Node3D = load(NECRO_PALACE).instantiate()
 	add_child(n)
-	var bb := Placement._aabb(n)
-	var s := NECRO_W / bb.size.x
-	n.scale = Vector3.ONE * s
+	TownHouse.dress(n, "undead", 0, 0.0)
 	n.rotation.y = yaw
-	var mid: Vector3 = at.call(0.0, NECRO_BACK_Z + NECRO_DEPTH * 0.5)
-	var c := bb.get_center()
-	n.position = Vector3(mid.x, top - bb.position.y * s, mid.z) - basis * Vector3(c.x * s, 0, c.z * s)
+	var fc: Vector3 = at.call(0.0, NECRO_FACADE_Z)
+	n.position = Vector3(fc.x, top, fc.z)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var body := StaticBody3D.new()
@@ -270,43 +249,6 @@ func _palace(terrain: Terrain, center: Vector3, yaw: float, at: Callable) -> voi
 	var local := func(lx: float, y: float, lz: float) -> Vector3:
 		var w: Vector3 = at.call(lx, lz)
 		return Vector3(w.x, y, w.z)
-	# The core: 0.76 of its width, from near its back to a portal's depth behind the facade.
-	var ch := bb.size.y * s * 0.62
-	var cz0 := NECRO_BACK_Z + 0.6
-	var cz1 := NECRO_FACADE_Z - 2.6
-	_box(st, local.call(0.0, top + ch * 0.5, (cz0 + cz1) * 0.5), Vector3(NECRO_W * 0.76, ch, cz1 - cz0), yaw)
-	# A base course the building's full width, just inside its walls: the model's sides have
-	# no lower walls (one looked under them into the building, its walls hanging in the air).
-	var bh := bb.size.y * s * 0.3
-	_box(st, local.call(0.0, top + bh * 0.5, (cz0 + cz1) * 0.5), Vector3(NECRO_W - 0.8, bh, cz1 - cz0), yaw)
-	# Its middle higher, under the towers' tops (their upper parts showed the sky under them
-	# from the sides, as if hanging in the air); narrower, under the middle block's roof.
-	var ch2 := bb.size.y * s * 0.86
-	_box(st, local.call(0.0, top + ch2 * 0.5, (cz0 + cz1) * 0.5), Vector3(NECRO_W * 0.44, ch2, cz1 - cz0 - 1.0), yaw)
-	# Under the threshold in the portal: the model's top step (a slab 1.15-1.28 m up, from the
-	# facade 4 m in, ~11 m wide between the pillars' bases), its steps dropped (palace_fix),
-	# hung in the air, no front under it. A block from the podium up to it.
-	# As wide as the slab runs, to the outer pillars' bases (11.6 m left it hanging beside them).
-	var th := THRESHOLD_H * NECRO_W / 32.0
-	var tw := THRESHOLD_W * NECRO_W / 32.0
-	_box(st, local.call(0.0, top + th * 0.5 - 0.05, NECRO_FACADE_Z - 2.0 + 0.02), Vector3(tw, th + 0.1, 4.0), yaw)
-	box.call(Vector3(tw, th, 4.0), Transform3D(basis, local.call(0.0, top + th * 0.5, NECRO_FACADE_Z - 2.0)))
-	# Steps up to it on the landing (a sheer 1.2 m looked no way in), the same width; a slope
-	# over their noses to walk on.
-	var trise := th / THRESHOLD_STEPS
-	for j in THRESHOLD_STEPS - 1:
-		var sh := th - (j + 1) * trise
-		var zf := NECRO_FACADE_Z + (j + 1) * STEP_TREAD
-		_box(st, local.call(0.0, top + sh * 0.5 - 0.05, (NECRO_FACADE_Z + zf) * 0.5 + 0.01), Vector3(tw, sh + 0.1, zf - NECRO_FACADE_Z), yaw)
-	var t_run := (THRESHOLD_STEPS - 1) * STEP_TREAD + 0.1
-	var t_top: Vector3 = local.call(0.0, top + th, NECRO_FACADE_Z)
-	var t_foot: Vector3 = local.call(0.0, top, NECRO_FACADE_Z + t_run)
-	var t_up := (t_top - t_foot).normalized()
-	var t_side := basis * Vector3.RIGHT
-	var t_n := t_side.cross(t_up).normalized()
-	if t_n.y < 0.0:
-		t_n = -t_n
-	box.call(Vector3(tw, 0.5, t_top.distance_to(t_foot)), Transform3D(Basis(t_side, t_n, t_side.cross(t_n)), (t_top + t_foot) * 0.5 - t_n * 0.25))
 	# The podium: under the whole building and the landing, down into the ground.
 	var pz0 := NECRO_BACK_Z - 0.7
 	var pz1 := NECRO_FACADE_Z + PODIUM_LANDING
@@ -322,8 +264,6 @@ func _palace(terrain: Terrain, center: Vector3, yaw: float, at: Callable) -> voi
 	_box(st, local.call(0.0, top - (PODIUM_H + deep) * 0.5, (pz0 + pz1) * 0.5), Vector3(pw, PODIUM_H + deep, pz1 - pz0), yaw)
 	_box(st, local.call(0.0, top - 0.12, (pz0 + pz1) * 0.5), Vector3(pw + 0.3, 0.24, pz1 - pz0 + 0.3), yaw)     # its cornice
 	box.call(Vector3(pw, PODIUM_H + deep, pz1 - pz0), Transform3D(basis, local.call(0.0, top - 0.01 - (PODIUM_H + deep) * 0.5, (pz0 + pz1) * 0.5)))
-	# The building itself (one up on the podium walks round it, not into its walls).
-	box.call(Vector3(NECRO_W - 0.4, bh, cz1 - cz0 + 0.4), Transform3D(basis, local.call(0.0, top + bh * 0.5, (cz0 + cz1) * 0.5)))
 	# The steps: as many as reach the ground before the podium.
 	var foot0: Vector3 = at.call(0.0, pz1 + 8.0 * STEP_TREAD)
 	var steps := clampi(ceili((top - terrain.height_at(foot0.x, foot0.z)) / STEP_RISE), 4, 12)
@@ -372,44 +312,16 @@ func _palace(terrain: Terrain, center: Vector3, yaw: float, at: Callable) -> voi
 	glow.omni_range = 11.0
 	add_child(glow)
 	glow.position = local.call(0.0, top + 2.6, NECRO_FACADE_Z - 0.6)
-	add_child(_portal_dark(Transform3D(basis, local.call(0.0, top, NECRO_FACADE_Z - 2.2)), s))
-	add_child(_portal_dark(Transform3D(basis, local.call(0.0, top, NECRO_BACK_Z + 2.2)), s))     # (its back the front mirrored)
-
-
-## The portal's darkness: black, unlit, the opening's shape (straight sides, a pointed arch; the
-## model's at width 1: 0.27 wide, 0.335 to the arch's spring, 0.385 to its point) a little
-## inside it, the facade framing it. `t` at the opening's foot facing out (+Z); `s` the
-## model's scale.
-static func _portal_dark(t: Transform3D, s: float) -> MeshInstance3D:
-	var hw := 0.14 * s
-	var spring := 0.34 * s
-	var point := 0.4 * s
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for v in [Vector3(-hw, -0.3, 0), Vector3(-hw, spring, 0), Vector3(hw, spring, 0),
-			Vector3(-hw, -0.3, 0), Vector3(hw, spring, 0), Vector3(hw, -0.3, 0),
-			Vector3(-hw, spring, 0), Vector3(0, point, 0), Vector3(hw, spring, 0)]:
-		st.add_vertex(v)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color.BLACK
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.transform = t
-	return mi
 
 
 ## The landing's height over the ground before the portal (DungeonEntrance's way in).
 static func door_lift(kind: String) -> float:
-	return PODIUM_H if kind == "necropolis" and ResourceLoader.exists(NECRO_PALACE) else 0.0
+	return PODIUM_H if kind == "necropolis" else 0.0
 
 
 ## The way in's local z (DungeonEntrance's mouth).
 static func door_z(kind: String) -> float:
-	return NECRO_DOOR_Z if kind == "necropolis" and ResourceLoader.exists(NECRO_PALACE) else DOOR_Z
+	return NECRO_DOOR_Z if kind == "necropolis" else DOOR_Z
 
 
 ## A brazier of old bronze on a block of basalt, the Necropolis's yellow-green fire in it.
@@ -584,7 +496,7 @@ func _make(terrain: Terrain, center: Vector3, seed: int) -> void:
 		return center + basis * Vector3(lx, 0, lz)
 	# The crypt at the back, its door toward the gate.
 	if ResourceLoader.exists(CRYPT):
-		_put(CRYPT, terrain, at.call(0.0, -6.0), 7.5, yaw, false, true)
+		_build(CRYPT, terrain, at.call(0.0, -6.0), yaw)
 		var glow := OmniLight3D.new()
 		glow.light_color = Color(0.45, 1.0, 0.55)
 		glow.light_energy = 0.6
@@ -614,6 +526,11 @@ func _make(terrain: Terrain, center: Vector3, seed: int) -> void:
 		for x in [-1.0, 1.0]:
 			_put(TREE, terrain, at.call(x * (_w / 2 - 1.5), -_d / 2 + 1.5), rng.randf_range(6.5, 9.0), rng.randf() * TAU, true, false)
 	_fence(terrain, center, basis)
+
+
+func _build(path: String, terrain: Terrain, pos: Vector3, yaw: float) -> void:
+	Zone.breathe()
+	TownHouse.place(self, terrain, path, pos, yaw, 0.0)
 
 
 func _put(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: float, by_height: bool, collide: bool) -> Node3D:

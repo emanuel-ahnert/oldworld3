@@ -18,10 +18,21 @@ const HOUSES := {
 	"unholy/gothicinn": [14.6, 6.0], "unholy/crooked": [8.8, 4.8], "unholy/chapel": [10.2, 6.4], "unholy/manor": [12.0, 5.0], "unholy/darkhouse": [9.2, 5.0], "unholy/gables": [10.6, 3.9],
 	"undead/necrotower": [11.6, 5.6], "undead/plaguehouse": [9.4, 4.0], "undead/apothecary": [8.8, 3.7], "undead/plaguechapel": [8.8, 4.0], "undead/homestead": [9.4, 4.2], "undead/rothouse": [9.8, 3.8],
 	"undead/ruinhouse": [9.6, 3.4], "undead/bonehut": [6.4, 4.4],
+	# The graveyards' (Graveyard) and the necromancers' camp's (NecroCamp); one road shrine and one
+	# barn for each land.
+	"grave/crypt": [5.8, 3.7], "grave/mausoleum": [11.0, 6.5], "grave/tomb": [7.4, 4.7], "grave/palace": [33.2, 0.6],
+	"grave/cauldron": [2.0, 1.0], "grave/altar": [2.4, 1.1], "grave/pole": [0.6, 0.3],
+	"shrine/grass": [2.0, 0.8], "shrine/north": [2.0, 0.9], "shrine/desert": [2.2, 1.2], "shrine/ancient": [2.0, 1.2],
+	"shrine/med": [2.3, 1.0], "shrine/unholy": [1.8, 0.9], "shrine/undead": [2.4, 0.8],
+	"barn/grass": [12.0, 5.8], "barn/north": [12.0, 5.8], "barn/desert": [12.0, 5.6], "barn/ancient": [12.0, 5.6],
+	"barn/med": [12.0, 5.8], "barn/unholy": [12.0, 5.8], "barn/undead": [12.0, 5.8],
 }
+## A zone's type -> its land here.
+const LAND_OF := {"grassland": "grass", "mediterranean": "med", "north": "north", "desert": "desert", "ancient": "ancient", "unholy": "unholy", "undead": "undead"}
 const CHAPELS := ["med/chapel", "unholy/chapel", "undead/plaguechapel"]     ## one to a town, no crafter before it
 const ONE_COAT := ["med/cyclades", "med/chapel", "med/taverna"]       ## always the first coat
-const RISE := 0.36                ## m: the floor over the highest ground under it (two steps up)
+const RISE := 0.32                ## m: the floor over the highest ground under it: two steps up, the third just under the grass (at 0.36 its top lay level with the ground: they flickered)
+const ON_GROUND := ["shrine/", "grave/cauldron", "grave/altar", "grave/pole"]     ## (these have the ground at 0)
 
 ## Material -> [texture, its tint]. (tools/pipeline/house_preview.py reads these tables too.)
 const MATS := {
@@ -59,7 +70,10 @@ const MATS := {
 	"iron": ["", Color(0.12, 0.12, 0.13)],
 	"dark": ["", Color(0.05, 0.045, 0.04)],
 	"glass": ["", Color(0.14, 0.18, 0.21)],
+	"coals": ["", Color(0.05, 0.045, 0.04)],         # (the smithy's: Workshop gives them their glow)
 	"glow": ["", Color(1.0, 0.8, 0.5)],
+	"witch": ["", Color(0.5, 1.0, 0.35)],             # the necromancers' green (never in the towns)
+	"witchpane": ["", Color(0.05, 0.09, 0.05)],
 }
 ## What a land has in another colour. "lamp": its windows' and lanterns' light, "panes": how bright
 ## the windows stand (by day too).
@@ -131,6 +145,21 @@ static func is_chapel(path: String) -> bool:
 	return key_of(path) in CHAPELS
 
 
+## Whose colours it wears (LANDS, COATS).
+static func land_of(key: String) -> String:
+	match key.get_slice("/", 0):
+		"shrine", "barn":
+			return key.get_file()
+		"grave":
+			return "unholy" if key.get_file() in ["crypt", "mausoleum"] else "undead"
+	return key.get_slice("/", 0)
+
+
+## A land's road shrine or barn ("shrine", "barn"), by its zone's type.
+static func of_land(what: String, zone_type: String) -> String:
+	return "%s%s/%s.glb" % [DIR, what, LAND_OF.get(zone_type, "grass")]
+
+
 static func size_of(path: String) -> float:
 	return float(HOUSES[key_of(path)][0])
 
@@ -145,26 +174,38 @@ static func place(parent: Node, terrain: Terrain, path: String, pos: Vector3, ya
 	var b := Basis(Vector3.UP, yaw)
 	var g := -INF
 	var r := size_of(path) * 0.42
-	for x: float in [-1.0, 0.0, 1.0]:
-		for z: float in [-0.7, 0.0, 0.7]:
-			var q := pos + b * Vector3(x * r, 0, z * r)
-			g = maxf(g, terrain.height_at(q.x, q.z))
-	n.position = Vector3(pos.x, g + RISE, pos.z)
+	var key := key_of(path)
+	if key.begins_with("barn/"):
+		# By the ground before its gate and its shed (farms lie on slopes: over the highest of it the
+		# barrels and the hay about it hung in the air; uphill its walls go into the ground a little).
+		for q: Vector3 in [Vector3(-3, 0, 5), Vector3(0, 0, 5), Vector3(3, 0, 5), Vector3(5, 0, 1)]:
+			var w := pos + b * q
+			g = maxf(g, terrain.height_at(w.x, w.z))
+	else:
+		for x: float in [-1.0, 0.0, 1.0]:
+			for z: float in [-0.7, 0.0, 0.7]:
+				var q := pos + b * Vector3(x * r, 0, z * r)
+				g = maxf(g, terrain.height_at(q.x, q.z))
+	n.position = Vector3(pos.x, g + (0.0 if ON_GROUND.any(func(k): return key.begins_with(k)) else RISE), pos.z)
 	n.rotation.y = yaw
 	# Its coat as it comes (the same each time).
-	var key := key_of(path)
-	var land := key.get_slice("/", 0)
+	var land := land_of(key)
 	var coat := 0 if key in ONE_COAT else absi(hash([int(pos.x), int(pos.z), key.get_file()])) % (COATS[land] as Array).size()
+	dress(n, land, coat, grime)
+	return n
+
+
+## A model's materials, from their names.
+static func dress(n: Node3D, land: String, coat: int, grime: float) -> void:
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(i)
 			if m:
 				mi.set_surface_override_material(i, _material(land, m.resource_name, coat, grime))
-	return n
 
 
 static func _material(land: String, key: String, coat: int, grime: float) -> Material:
-	var id := "%s/%s%s" % [land, key, str(coat) if key in ["wall", "paint"] else ""]
+	var id := "%s/%s%s%s" % [land, key, str(coat) if key in ["wall", "paint"] else "", "" if grime > 0.0 else " clean"]
 	_lock.lock()
 	if not _mats.has(id):
 		_mats[id] = _make(land, key, coat, grime)
@@ -213,6 +254,10 @@ static func _make(land: String, key: String, coat: int, grime: float) -> Standar
 			m.emission_enabled = true
 			m.emission = own.get("lamp", Color(1.0, 0.62, 0.25))
 			m.emission_energy_multiplier = 0.9
+		"witch", "witchpane":
+			m.emission_enabled = true
+			m.emission = MATS.witch[1]
+			m.emission_energy_multiplier = 1.1 if key == "witch" else 0.13
 	if key in ["leaf", "flower", "cloth", "grass", "straw"]:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.backlight_enabled = true

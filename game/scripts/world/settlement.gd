@@ -77,7 +77,7 @@ var _at_gambler := false
 var _at_board := false
 var _shrines: Array[Vector3] = []        ## zone-local
 const SHRINE_REACH := 6.0
-## Each land's own road shrine (game_src/batch32.sh): [height (m), its light's colour, the light's height].
+## Each land's own road shrine (tools/pipeline/shrine_houses.py): [its height (m), its light's colour, the light's height].
 const SHRINES := {
 	"grassland": [2.6, Color(1.0, 0.72, 0.36), 1.2],         # a mossy fieldstone niche with a candle
 	"north": [3.0, Color(0.4, 0.75, 1.0), 1.4],              # a rune post under a snowy roof
@@ -85,7 +85,7 @@ const SHRINES := {
 	"ancient": [2.7, Color(1.0, 0.8, 0.45), 1.4],            # a cat goddess in her painted naos
 	"mediterranean": [3.0, Color(1.0, 0.9, 0.7), 1.3],       # a marble aedicula with an urn
 	"unholy": [3.4, Color(1.0, 0.2, 0.12), 1.2],             # a black gothic chapel, red within
-	"undead": [2.7, Color(0.35, 1.0, 0.45), 1.1],            # skulls and green candles under a broken arch
+	"undead": [2.6, Color(1.0, 0.66, 0.32), 1.1],            # a hooded saint and candles under a broken arch
 }
 var wizard_name := ""
 var merchant_name := ""
@@ -156,7 +156,7 @@ func _shrine(type: String, terrain: Terrain, s: Vector3) -> void:
 		if d < best:
 			best = d
 			yaw = a
-	var n := _place("res://assets/buildings/shrines/%s.glb" % (type if SHRINES.has(type) else "grassland"), terrain, s, float(look[0]), yaw, true)
+	var n := _place(TownHouse.of_land("shrine", type), terrain, s, float(look[0]), yaw, true)
 	if n == null:
 		return
 	var l := OmniLight3D.new()
@@ -296,7 +296,7 @@ func build(zone: Zone, seed: int) -> void:
 	var people := [["merchant", MERCHANT_AT, false], ["villager", Vector3(-5, 0, -3), true], ["villager2", Vector3(4, 0, 5), true]]
 	var mrng := RandomNumberGenerator.new()
 	mrng.seed = hash([seed, "merchant"])
-	merchant_name = Villager.MERCHANT_NAMES[mrng.randi() % Villager.MERCHANT_NAMES.size()]
+	merchant_name = FolkNames.townsman(zone.type, seed, 0, Villager.MERCHANT_NAMES, mrng)
 	for i in people.size():
 		Zone.breathe()
 		var pp: Array = people[i]
@@ -315,7 +315,7 @@ func build(zone: Zone, seed: int) -> void:
 	var wz := Villager.new()
 	var wrng := RandomNumberGenerator.new()
 	wrng.seed = hash([seed, "wizard"])
-	wizard_name = Villager.WIZARD_NAMES[wrng.randi() % Villager.WIZARD_NAMES.size()]
+	wizard_name = FolkNames.townsman(zone.type, seed, 1, Villager.WIZARD_NAMES, wrng)
 	wz.title = wizard_name
 	wz.role = "Wizard"
 	wz.setup("wizard", WIZARD_AT, terrain, false, seed + 7)
@@ -326,7 +326,8 @@ func build(zone: Zone, seed: int) -> void:
 	var gb := Villager.new()
 	var grng := RandomNumberGenerator.new()
 	grng.seed = hash([seed, "gambler"])
-	gambler_name = Villager.GAMBLER_NAMES[grng.randi() % Villager.GAMBLER_NAMES.size()]
+	var gnames := FolkNames.of(FolkNames.GAMBLERS, zone.type, Villager.GAMBLER_NAMES)
+	gambler_name = gnames[grng.randi() % gnames.size()]
 	var wseed := World.zones.world_seed if World.zones else Game.seed
 	if zone.type == "grassland" and zone.cell == ZoneTypes.nearest("grassland", wseed):
 		gambler_name = GAMBLER_HOME_NAME
@@ -340,7 +341,7 @@ func build(zone: Zone, seed: int) -> void:
 	var tn := Villager.new()
 	var trng := RandomNumberGenerator.new()
 	trng.seed = hash([seed, "tanner"])
-	tanner_name = Villager.TANNER_NAMES[trng.randi() % Villager.TANNER_NAMES.size()]
+	tanner_name = FolkNames.townsman(zone.type, seed, 2, Villager.TANNER_NAMES, trng)
 	tn.title = tanner_name
 	tn.role = "Tanner"
 	tn.setup("tanner", TANNER_AT, terrain, false, seed + 11)
@@ -457,11 +458,10 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 		if center != Vector3.INF:
 			# No grass through its floor (Clutter): the footprint and a little more.
 			zone.bare_rects.append([Vector2(center.x, center.z), yaw, Vector2(Workshop.SMITHY.w / 2.0 + 0.4, Workshop.SMITHY.d / 2.0 + 0.4)])
-		var ws := Workshop.build_smithy(self, terrain, center, yaw, _grime) if center != Vector3.INF else Workshop.build(self, terrain, at, yaw, trade)
+		var ws := Workshop.build_smithy(self, terrain, center, yaw, zone.type, _grime) if center != Vector3.INF else Workshop.build(self, terrain, at, yaw, trade)
 		var crng := RandomNumberGenerator.new()
 		crng.seed = hash([seed, trade])
-		var names: Array = Villager.CRAFTER_NAMES[trade]
-		var nm := String(names[crng.randi() % names.size()])
+		var nm := FolkNames.townsman(zone.type, seed, 3 + ["blacksmith", "leatherworker", "tailor"].find(trade), Villager.CRAFTER_NAMES[trade], crng)
 		var v := Villager.new()
 		v.title = nm
 		v.role = trade.capitalize()
@@ -487,7 +487,6 @@ func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: floa
 	add_child(n)
 	Placement.put_on_ground(n, terrain, pos, size, yaw, by_height, 0.15)
 	Placement.add_footing(n, path)
-	Placement.add_planks(n, path)          # (wooden doors, boards and a floor where the grass showed inside)
 	if path.get_file() == "pyramid.glb":
 		Placement.add_hull_collision(n)        # its sloping sides right to the foot
 	else:

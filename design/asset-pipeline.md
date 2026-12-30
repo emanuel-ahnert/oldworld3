@@ -285,9 +285,6 @@ and re-bakes all of them.
 - Prompts that fail: groups of things (a bat swarm) touch the image border; ask for one object.
   "No pot" in a prompt still gives a mound of soil; cut it off.
 
-- **Road shrines (2026-12-22):** one generated model per land (`game_src/batch32.sh`, raw files in
-  `game_src/raw/shrines`). Two needed repair by `tools/pipeline/shrine_fix.py`: the desert's stray fifth
-  column became a brass oil lamp, the Mediterranean's bowl an amphora.
 - **Farmhouses (2026-12-22):** built from shapes (`tools/pipeline/farmhouse.py`, all five with
   `tools/build_farmhouses.sh`), because the farmers must fit through the door: a generated house has
   no doorway, only a painted one. Generated are just its textures.
@@ -299,8 +296,12 @@ and re-bakes all of them.
   `tools/build_houses.sh LAND [house ...]` (`all`, `textures`). Vertex colours carry each tile's shade and
   a baked ambient shadow (depth on Low too); their collision is in the models (`solid*-convcolonly`).
   `house_preview.py` renders them in Blender in the game's colours (it reads `TownHouse`'s tables);
-  `--town-tour` shows them in the game. No TRELLIS model is left among the towns' houses; still
-  generated: the barn, the shrines, and the graveyards' crypts, mausoleum and necropolis.
+  `--town-tour` shows them in the game. Since 2026-12-30 the rest of the
+  buildings too, on the same kit: the graveyards' (`grave_houses.py`: crypt, mausoleum, stepped tomb, palace, and
+  the necromancers' camp's cauldron, altar and stakes), the road shrines (`shrine_houses.py`) and the barns
+  (`barn_houses.py`), one of each per land, and the blacksmith's smithy (`smithy_houses.py`), one of grey stone and one for the warm lands. No generated building is left; generated are still props (stalls,
+  notice boards, gravestones, obelisks, sarcophagi) and the Ancient Desert's pyramids and statues.
+- **The rogue's cowl** (`mh_cowl.py`): 4.5 mm off the skin, following the head and drawn in below the ears.
 - **Children (2026-12-22):** MakeHuman bodies like the townsfolk's (`mh_body.py <out> boy|girl`), with
   clothes and hair of their own; `tools/build_children.sh`.
 - **The druid's antlered wreath (2026-12-22):** `tools/pipeline/mh_antlers.py`, laid round the outline of

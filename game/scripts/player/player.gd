@@ -477,10 +477,10 @@ func _ready() -> void:
 	_arm = SpringArm3D.new()
 	_arm.spring_length = zoom
 	_arm.margin = 0.1
-	# A sphere, not a ray: the camera keeps 0.4 m from the ground and walls in every direction
+	# A sphere, not a ray: the camera keeps 0.3 m from the ground and walls in every direction
 	# (low over the ground, the ray let it sink until the view clipped into the terrain).
 	var cam_ball := SphereShape3D.new()
-	cam_ball.radius = 0.4
+	cam_ball.radius = 0.3            # (less than his own 0.35: against a wall it never starts inside of it)
 	_arm.shape = cam_ball
 	_arm.collision_mask = 1 | 8      # terrain, buildings, trunks and tree canopies
 	_pitch.add_child(_arm)
@@ -1020,7 +1020,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_zoom_save_at = Combatant.now() + 1.0
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var ke := event as InputEventKey
-		if ke.physical_keycode == KEY_G and KeyBinds.mods_of(ke) == 0:
+		if ke.physical_keycode == KEY_G and KeyBinds.mods_of(ke) & ~KeyBinds.SHIFT == 0:      # (sprinting too)
 			use_potion()
 
 
@@ -3991,6 +3991,7 @@ func _set_wolf(on: bool) -> void:
 		return
 	wolf = on
 	model.visible = not on
+	_shown_fade = -1.0                 # (the other body see-through too, the camera close up)
 	if _wolf == null:
 		_wolf = SpiritWolf.new()
 		add_child(_wolf)
@@ -4003,6 +4004,7 @@ func _set_wolf(on: bool) -> void:
 func _set_bear(on: bool) -> void:
 	bear = on
 	model.visible = not on
+	_shown_fade = -1.0                 # (the other body see-through too, the camera close up)
 	if on:
 		if _bear_model == null:
 			# The rigged bear with its clips (tools/build_creatures.sh), played like a bear
@@ -4045,7 +4047,7 @@ func _set_stealth(on: bool) -> void:
 		auto_attacking = false            # (left on, the next swing broke the stealth again)
 	if model.mat:
 		model.mat.set_shader_parameter("stealth", 1.0 if stealthed else 0.0)
-	model.set_fade(0.5 if stealthed else 0.0)
+	_show_fade()
 	model.set_smoke(stealthed)
 	model.set_sneak(stealthed and camp == null)      # sitting at the fire: the crouch when he gets up
 	message.emit("Stealth" if stealthed else "")
@@ -4074,7 +4076,7 @@ func _break_stealth() -> void:
 			stats.add_buff("subtlety", 5.0, {"damage": 1.3})     # (rogue, level 6) out of the shadows: +30% damage for 5 s
 		if model.mat:
 			model.mat.set_shader_parameter("stealth", 0.0)
-		model.set_fade(0.0)
+		_show_fade()
 		model.set_smoke(false)
 		model.set_sneak(false)
 		if not has_passive("Master of Subtlety"):          # (it takes the cooldown away)
@@ -5638,6 +5640,7 @@ func _process(dt: float) -> void:
 	_pitch.rotation.x = cam_pitch
 	_arm.spring_length = lerpf(_arm.spring_length, zoom, 0.25)
 	_arm.spring_length = minf(_arm.spring_length, _camera_room())
+	_camera_fade(dt)
 	_shake_process(dt)
 
 
@@ -6733,7 +6736,7 @@ func hand_in_farm(q: Dictionary, z: Zone) -> bool:
 
 ## How far the camera may go back: a ray along the arm, short of the first rock or wall. The
 ## arm's sphere cast alone missed walls it started inside of: the hero (0.35 m) can stand
-## closer to a wall than the sphere's 0.4 m, and then the camera went through the lair's rock.
+## closer to a wall than the sphere's radius, and then the camera went through the lair's rock.
 func _camera_room() -> float:
 	var dir := _arm.global_transform.basis.z.normalized()
 	var from := _arm.global_position
@@ -6755,6 +6758,42 @@ func _camera_room() -> float:
 				return maxf(0.3, k - 0.2)
 			k += 0.15
 	return room
+
+
+## In a tight place (his back to a wall, a low passage) the camera is pushed right up to him: he
+## turns see-through as it comes close and is gone before it would look into his body, instead of
+## it showing him from the inside. By the camera's distance from the line up through his body:
+## untouched past CAM_SOLID, gone at CAM_GONE; a beast's body is longer (CAM_BEAST m more).
+const CAM_SOLID := 1.15
+const CAM_GONE := 0.7
+const CAM_BEAST := 0.5
+var _cam_fade := 0.0                 ## 0 solid … 1 gone, eased
+var _shown_fade := 0.0               ## what the models show now
+
+
+func _camera_fade(dt: float) -> void:
+	var want := 0.0
+	if eye == null:
+		var c := camera.global_position - global_position
+		c.y -= clampf(c.y, 0.2, 1.75)
+		var more := CAM_BEAST if bear or wolf else 0.0
+		want = clampf(inverse_lerp(CAM_SOLID + more, CAM_GONE + more, c.length()), 0.0, 1.0)
+	_cam_fade = move_toward(_cam_fade, want, dt * 8.0)
+	_show_fade()
+
+
+## The see-through look: stealth's or the close camera's, whichever is more. In steps of a
+## tenth, set only when it changes (Humanoid.set_fade goes through all his parts).
+func _show_fade() -> void:
+	var f := maxf(0.5 if stealthed else 0.0, snappedf(_cam_fade, 0.1))
+	if f == _shown_fade:
+		return
+	_shown_fade = f
+	model.set_fade(f)
+	for beast: Node3D in [_bear_model, _wolf]:
+		if beast:
+			for g in beast.find_children("*", "GeometryInstance3D", true, false):
+				(g as GeometryInstance3D).transparency = snappedf(_cam_fade, 0.1)
 
 
 ## Demonic Mastery (warlock perk, level 16): sprinting, the wings bear him a little over the

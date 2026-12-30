@@ -5,24 +5,13 @@ extends RefCounted
 
 ## Scales `n` so its largest horizontal side is `size` meters (or its height, when
 ## by_height), puts its bottom on the terrain at `pos` and turns it by `yaw`.
-## Houses are sized by their footprint, so their doors came out at whatever size the model had
-## (one stone house the hero barely fit through). DOOR: each model's front door height as a share
-## of its footprint's longest side (measured on front views); door_fit scales a house so its door
-## stands about DOOR_HEIGHT m, within DOOR_FIT. Models without a door to go by (open huts, the
-## temple's columns) keep their size.
-const DOOR_HEIGHT := 2.3
-const DOOR_FIT := Vector2(0.65, 1.6)
-const DOOR := {"crypt": 0.52}     # (the towns' houses are built in real size: TownHouse)
 
 
-## The size (footprint, m) to give house `path` meant to be about `size`: its door a person's.
+## The size (footprint, m) for model `path` meant to be about `size`: a town house has its own, real one.
 static func door_fit(path: String, size: float) -> float:
 	if TownHouse.is_one(path):
 		return TownHouse.size_of(path)               # (built in real size)
-	var f := float(DOOR.get(path.get_file().get_basename(), 0.0))
-	if f <= 0.0:
-		return size
-	return size * clampf(DOOR_HEIGHT / (f * size), DOOR_FIT.x, DOOR_FIT.y)
+	return size
 
 
 static func put_on_ground(n: Node3D, terrain: Terrain, pos: Vector3, size: float, yaw: float, by_height := false, sink := 0.05) -> void:
@@ -147,98 +136,6 @@ static func add_footing(n: Node3D, path: String) -> void:
 	# whatever its scale)
 	mi.position.y = f.top
 	mi.scale = Vector3(1, f.top - f.lo + 3.0 / maxf(n.scale.y, 0.001), 1)
-
-
-## Planks inside a generated house: its mesh has no floor and here and there an opening left
-## open (a doorway with no door, a missing window, a torn bit of wall), through which the eye
-## went into the empty house and saw only the grass. A wooden panel just behind each such
-## opening (a door, a shutter, a boarded-up hole) and a plank floor inside the walls, from
-## assets/buildings/planks.json (tools/pipeline/house_holes.py: where the grass shows, seen as
-## the game's camera sees it). In the model's frame, so its scale and turn apply.
-static func add_planks(n: Node3D, path: String) -> void:
-	_footing_lock.lock()
-	if not _planks.has(path):
-		_planks[path] = _make_planks(path.get_file())
-	var m: Mesh = _planks[path]
-	_footing_lock.unlock()
-	if m == null:
-		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.name = "Planks"
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.add_child(mi)
-
-
-static var _planks := {}
-static var _plank_data = null
-static var _plank_mat: StandardMaterial3D
-const PLANK_TILE := 2.0             ## m of wall or floor one tile of the plank texture covers
-const PLANK_HOUSE := 9.0            ## m: a house's breadth in the game (Settlement: 8.5–10)
-const PLANK_THICK := 0.006          ## of the model's size: the panels' thickness
-
-
-static func _make_planks(file: String) -> Mesh:
-	if _plank_data == null:
-		_plank_data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/buildings/planks.json"))
-		if _plank_data == null:
-			_plank_data = {}
-	var d: Dictionary = _plank_data.get(file, {})
-	if d.is_empty() or (d.get("panels", []).is_empty() and not d.has("floor")):
-		return null
-	if _plank_mat == null:
-		_plank_mat = StandardMaterial3D.new()
-		_plank_mat.albedo_texture = load("res://assets/wood/planks.png")
-		_plank_mat.albedo_color = Color(0.72, 0.58, 0.44)      # (the grey boards a warmer, older brown)
-		_plank_mat.roughness = 0.95
-		_plank_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var size := float(d.get("size", 1.0))
-	var uv := PLANK_HOUSE / size / PLANK_TILE            # model units to texture tiles
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for p: Dictionary in d.get("panels", []):
-		var c := Vector3(p.c[0], p.c[1], p.c[2])
-		var nrm := Vector3(p.n[0], 0, p.n[2]).normalized()
-		var side := Vector3.UP.cross(nrm)
-		var hw := float(p.w) / 2.0
-		var hh := float(p.h) / 2.0
-		var t := PLANK_THICK * size / 2.0
-		# A thin box: its faces out and in, and the four edges (the boards upright, like a door).
-		for f in [[nrm, side, Vector3.UP, hw, hh, t], [-nrm, -side, Vector3.UP, hw, hh, t],
-				[side, -nrm, Vector3.UP, t, hh, hw], [-side, nrm, Vector3.UP, t, hh, hw],
-				[Vector3.UP, side, nrm, hw, t, hh], [Vector3.DOWN, side, -nrm, hw, t, hh]]:
-			var fn: Vector3 = f[0]
-			var a: Vector3 = f[1] * float(f[3])
-			var b: Vector3 = f[2] * float(f[4])
-			var o: Vector3 = c + fn * float(f[5])
-			_quad(st, fn, [o - a - b, o + a - b, o + a + b, o - a + b], uv, true)
-	if d.has("floor"):
-		var fl: Dictionary = d.floor
-		var y := float(fl.y)
-		var ring: Array = fl.xz
-		var mid := Vector3.ZERO
-		for q in ring:
-			mid += Vector3(q[0], y, q[1])
-		mid /= ring.size()
-		for i in ring.size():
-			var a := Vector3(ring[i][0], y, ring[i][1])
-			var b := Vector3(ring[(i + 1) % ring.size()][0], y, ring[(i + 1) % ring.size()][1])
-			for v in [mid, a, b]:
-				st.set_normal(Vector3.UP)
-				st.set_uv(Vector2(v.x, v.z) * uv)
-				st.add_vertex(v)
-	st.set_material(_plank_mat)
-	return st.commit()
-
-
-static func _quad(st: SurfaceTool, nrm: Vector3, v: Array, uv: float, upright: bool) -> void:
-	for i in [0, 1, 2, 0, 2, 3]:
-		var p: Vector3 = v[i]
-		st.set_normal(nrm)
-		# (the texture's boards run across it: turned, they stand upright)
-		var u := Vector2(p.y, p.x + p.z) if upright else Vector2(p.x + p.z, p.y)
-		st.set_uv(u * uv)
-		st.add_vertex(p)
 
 
 static var _footings := {}

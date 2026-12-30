@@ -99,9 +99,7 @@ extends Node3D
 ##   --no-quests       test: drop every quest after 3 s (the minimap's dots in their own colours)
 ##   --town-tour       test: a camera going round the zone's town houses, a new one every 12 frames,
 ##                     no HUD (with --frame 46+12N --burst N --burst-step 12: a picture each);
-##                     --tour-from I, --tour-yaw DEG, --tour-dist F
-##   --house-view FILE test: a camera on a plank panel of the first house of that model in the
-##                     zone (Placement.add_planks); --panel N which one, --house-dist M how far
+##                     --tour-from I, --tour-yaw DEG, --tour-dist F, --tour-only grave/crypt,barn/north
 ##   --weather-demo    test: the zone's weather round quickly, over and over (calm 25 s, rising
 ##                     8 s, 25 s at its height, clearing 8 s; soaking 12 s, drying 20 s)
 ##   --dungeon-empty   test (with --dungeon --dungeon-bosses): no bosses either
@@ -755,22 +753,22 @@ func _ready() -> void:
 		loading.queue_free()
 
 
-## The hero's see-through or shadowed look drawn for a few frames behind the loading picture: its
+## The hero's see-through (stealth, the camera close up) or shadowed look drawn for a few frames behind the loading picture: its
 ## shaders are compiled the first time it is drawn (once per driver, then cached), and going into
 ## stealth stood the game still for up to 5 s.
 func _warm_up() -> void:
 	var m := player.model
 	if m == null or args.has("no-warm-up"):
 		return
+	m.set_fade(0.5)
 	if player.cls == "rogue":
-		m.set_fade(0.5)
 		m.set_smoke(true)
-		for i in 5:
-			await get_tree().process_frame
-		if not player.stealthed:
-			m.set_fade(0.0)
-			m.end_smoke()
-	elif player.cls == "priest" and not player.stats.has_buff("shadowform"):
+	for i in 5:
+		await get_tree().process_frame
+	m.set_fade(player._shown_fade)
+	if not player.stealthed:
+		m.end_smoke()
+	if player.cls == "priest" and not player.stats.has_buff("shadowform"):
 		player.stats.add_buff("shadowform", 60.0, {})
 		var fx := SpellFx.ShadowForm.start(player, player.stats)
 		for i in 5:
@@ -1408,6 +1406,10 @@ var _slope_corpse: Enemy              # test (--slope-kill)
 
 
 func _setup_input() -> void:
+	if DisplayServer.get_name() == "X11":
+		# With input gathered up per frame, the engine takes a key let go and pressed again within
+		# one frame for a held key repeating (a slow frame, a key smashed): the press was lost.
+		Input.use_accumulated_input = false
 	var keys := {
 		"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN],
 		"turn_left": [KEY_A, KEY_LEFT], "turn_right": [KEY_D, KEY_RIGHT],
@@ -3946,38 +3948,11 @@ func _process(_dt: float) -> void:
 			World.set_view(1500.0, 1500.0)
 			for we in find_children("*", "WorldEnvironment", true, false):
 				(we as WorldEnvironment).environment.fog_enabled = false
-	if args.has("house-view") and player and _frame == 30:
-		# Test: the hero before the first house of this model in his zone, facing its first plank
-		# panel (Placement.add_planks), the camera behind him.
-		var tz: Zone = zones.zone_at(player.global_position)
-		for h: Node in tz.find_children("*", "Node3D", true, false):
-			if h.scene_file_path.get_file() != String(args["house-view"]):
-				continue
-			var pl: Node = h.get_node_or_null("Planks")
-			var d: Dictionary = Placement._plank_data.get(String(args["house-view"]), {}) if Placement._plank_data else {}
-			var at: Vector3 = (h as Node3D).global_position
-			var out := Vector3.FORWARD
-			if pl and not d.get("panels", []).is_empty():
-				var p0: Dictionary = d.panels[int(args.get("panel", 0)) % d.panels.size()]
-				at = (h as Node3D).to_global(Vector3(p0.c[0], p0.c[1], p0.c[2]))
-				out = ((h as Node3D).global_transform.basis * Vector3(p0.n[0], 0, p0.n[2])).normalized()
-			var stand := at + Vector3(out.x, 0, out.z).normalized() * float(args.get("house-dist", 9.0))
-			player.global_position = Vector3(stand.x, World.height_at(stand.x, stand.z) + 0.3, stand.z)
-			var to := at - stand
-			player.rotation.y = atan2(-to.x, -to.z)
-			var hcam := Camera3D.new()          # (a camera of its own: the town's houses stand close)
-			add_child(hcam)
-			var dist := float(args.get("house-dist", 9.0))
-			hcam.global_position = at + Vector3(out.x, 0, out.z).normalized() * dist + Vector3(0, dist * 0.4, 0)
-			hcam.look_at(at)
-			hcam.current = true
-			print("HOUSE-VIEW %s planks %s at %s, the hero at %s, out %s" % [h.scene_file_path.get_file(), pl != null, at, player.global_position, out])
-			break
 	if args.has("town-tour") and player and _frame >= 40 and (_frame - 40) % 12 == 0:
 		# Test: a camera going round the zone's town houses (the inn first), a new one every 12
 		# frames (with --frame 50 --burst N --burst-step 12: one picture each).
 		var tz: Zone = zones.zone_at(player.global_position)
-		var hs := tz.find_children("*", "Node3D", true, false).filter(func(h): return TownHouse.is_one(h.scene_file_path))
+		var hs := tz.find_children("*", "Node3D", true, false).filter(func(h): return TownHouse.is_one(h.scene_file_path) and (not args.has("tour-only") or String(args["tour-only"]).split(",").has(TownHouse.key_of(h.scene_file_path))))
 		var i := (_frame - 40) / 12 + int(args.get("tour-from", 0))
 		if i < hs.size():
 			var h: Node3D = hs[i]

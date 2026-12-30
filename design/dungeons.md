@@ -155,8 +155,8 @@
   and **vampires**, all of champion strength. **Bosses: vampire lords** (life drain, mesmerize,
   dark pact), one per tomb chamber, his chest behind him.
 - The quest: "Clear the Mausoleum", posted with the champion's bounty like the lair's.
-- Models: ghoul, zombie and vampire lord outfits and the mausoleum building generated in
-  game_src/batch15.sh (the outfits baked onto the base body by tools/pipeline/outfit.py).
+- Models: ghoul, zombie and vampire lord outfits generated in game_src/batch15.sh (baked onto the base
+  body by tools/pipeline/outfit.py); the mausoleum and the crypts are modelled (tools/pipeline/grave_houses.py).
 
 ## 7. The Pyramid Tomb (Ancient Desert)
 
@@ -297,24 +297,15 @@
   mausoleums or crosses; inside no wooden coffins): older, pagan, black basalt and bone.
 - **Outside: a city of the dead** (`Graveyard._make_necropolis`), as big as the Mausoleum's
   graveyard and as far out, with the **palace of the Undead King** at the back as the entrance
-  (`assets/buildings/necro_palace.glb`, game_src/batch26c.sh, image 2605; made matte, then
-  finished by tools/pipeline/palace_fix.py: image-to-3D had guessed its back and sides, torn and
-  hanging in the air, and left a skull floating before its steps, so its front half is
-  mirrored as its back and everything before its facade dropped, and three such stand one
-  behind the other, `palace_fix.py … -0.22 3`): a 32 m wide, 38 m deep palace of dark stone
-  in three bays of spiked crowns and skull reliefs (at a third of that depth it read as a
-  gateway with nothing behind it), its portal black (`_portal_dark`, unlit, the opening's
-  pointed shape set back in it: the core showed through as a stone wall shaped like a door;
-  the back's mirrored portal likewise), built into the city's back wall (opened for its
-  podium) and reaching out behind it to `NECRO_BACK_Z` (clearings there kept free of trees,
-  no camps within 60 m; its podium as deep as the ground under it falls). It stands on a **podium of basalt**
-  (`PODIUM_H` 1.6 m, a landing before the portal) built in the game with a dark core inside the
-  model (its portal and the gaps between its towers showed through it), and **broad steps**
+  (`assets/buildings/grave/palace.glb`, modelled by tools/pipeline/grave_houses.py): 33 m wide and about
+  30 m deep, a great portal between two towers, wings behind buttresses, spires, its portal dark. It is built
+  into the city's back wall (opened for its podium) and reaches out behind it to `NECRO_BACK_Z`
+  (clearings there kept free of trees, no camps within 60 m; its podium as deep as the ground under it
+  falls). It stands on a **podium of basalt** (`PODIUM_H` 1.6 m, a landing before the portal) built in the
+  game, with **broad steps**
   (12 m wide, 0.2 m risers, cheek walls; as many as reach the ground) up to it, walkable (a
   slope collider over the steps' noses, flush with the podium: a lip either way stopped the
-  hero). On the landing five more steps (0.24 m risers) up to the threshold in the portal, a
-  block 1.2 m high under the model's slab, as wide as the slab runs (15.2 m, to the outer
-  pillars' bases). Either side of the steps' foot a **colossal statue of the king** (5.6 m) on a
+  hero). The model brings the few steps up to its threshold. Either side of the steps' foot a **colossal statue of the king** (5.6 m) on a
   pedestal. The door at `NECRO_DOOR_Z` on the landing (`Graveyard.door_lift`/`door_z` place the
   entrance's mouth there; leaving puts the hero at `NECRO_OUT_Z` before the steps). Round it a
   **low wall of dark basalt** with a skull on every pillar, the gate a wide opening between two
@@ -323,9 +314,9 @@
   **stepped tombs** of black stone beside the palace (x ±17) and one at the side; **rows of
   stone sarcophagi** instead of gravestones, some heaped with skulls; skulls and bones in the
   grass, dead trees.
-  Skeletons and zombies walk between the sarcophagi. Models: game_src/batch25.sh
-  (`necro_tomb`, `props/necropolis/`: obelisk, sarcophagus, sarcophagus_bones; made matte).
-  (The first tomb-gate, `necropolis.glb` of batch24, is no longer used.)
+  Skeletons and zombies walk between the sarcophagi. Models: the palace and the tombs
+  from tools/pipeline/grave_houses.py; game_src/batch25.sh (`props/necropolis/`: obelisk, sarcophagus,
+  sarcophagus_bones; made matte).
 - **Inside: the king's residence, not a crypt.** Its own plan (`Dungeon._necro_plan`, KINDS
   "halls"): **straight galleries 6.4 m wide** (box prims, `_box_tunnel`) that turn at right
   angles, **rectangular halls**, a flat floor and **12 m walls** (`NECRO_WALL_H`) under a
@@ -417,6 +408,5 @@
 - Model tools for the Necropolis (tools/pipeline): `crown_spikes.py` (stretches a crown's
   spikes), `stone_tint.py IN OUT R G B [contrast]` (desaturates a model's texture and tints it,
   for stone statues), `drop_floaters.py` (drops loose fragments above the main part),
-  `palace_fix.py IN OUT CUT [REPEAT]` (a building made from one front view: its front half mirrored as
-  its back, what stands before its facade dropped and the cut capped), `relief_tint.py IN OUT [RAISE DARK BONE]`
+  `relief_tint.py IN OUT [RAISE DARK BONE]`
   (a plate's relief bone-pale, the rest blackened: the shield's skull).

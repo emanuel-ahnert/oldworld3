@@ -4,7 +4,8 @@ over nose and mouth, the eyes free).
 
   blender -b --python tools/pipeline/mh_cowl.py -- <male dir (body.glb, gear/)> <out_dir>
 
-A finger's width off the head, smooth over it (the ears aren't drawn under it: shaders/mh_skin
+Close on the head (half a centimetre off it: at twice that, hanging straight down from the
+temples, it looked too wide), smooth over it (the ears aren't drawn under it: shaders/mh_skin
 "hooded"), a soft point at the back of the crown, the rim standing a little over the brow; loose
 round the neck, and a collar with a wavy hem over the shoulders. (It was the body's own skin blown
 up by 2 to 5 cm, which stood round the head like a balloon and, closer, showed its ears.)
@@ -46,7 +47,7 @@ hull = BVHTree.FromBMesh(bm)
 CY = (min(p.y for p in head) + max(p.y for p in head)) / 2
 print("COWL chin %.3f eye %.3f top %.3f neck %.3f  middle %.3f" % (CHIN, EYE, TOP, NECK_Z, CY))
 
-OFF = 0.010                                      # off the head
+OFF = 0.0045                                     # off the head
 BROW, FOOT = EYE + 0.030, CHIN - 0.010           # the opening's top and bottom
 HALF = 0.72                                      # and its half width (radians round the head)
 N = 96
@@ -114,11 +115,15 @@ A = np.zeros((len(rows), N + 1))
 last = {}                                        # (how far out the cloth is, by angle, on its way down)
 
 
+FALL = 0.75
+
+
 def hang(a, z, r):
-    """It hangs: from where it was further up it comes in by at most 0.3 m a metre."""
+    """It hangs: from where it was further up it comes in by at most FALL m a metre (drawn in
+    under the cheekbones to the jaw)."""
     k = round((a % (2 * math.pi)) / (2 * math.pi) * 180) % 180
     z0, r0 = last.get(k, (z, 0.0))
-    r = max(r, r0 - 0.3 * (z0 - z))
+    r = max(r, r0 - FALL * (z0 - z))
     last[k] = (z, r)
     return r
 
@@ -142,15 +147,19 @@ for i, (kind, v) in enumerate(rows):
             p += Vector((0, 0.020, 0.016)) * k + Vector((0, 0.010, 0)) * back * up
         elif kind == "head":
             c = Vector((0, CY, v))
-            r = hang(a, v, max(hull_r(c, flat(a)), neck_r(c, a) if v < EYE - 0.075 else 0.0))    # (under the ears)
+            # (under the ears the skin itself, not the hull: that runs straight from ear to jaw)
+            low = ss(EYE - 0.055, EYE - 0.085, v)
+            r = hang(a, v, hull_r(c, flat(a)) * (1 - low) + max(neck_r(c, a), hull_r(c, flat(a)) - 0.012) * low)
+            if math.cos(a) < -0.55:                  # (behind the ears: never under the nape's skin, which the hull leaves out)
+                r = max(r, hang(a, v, neck_r(c, a) + 0.004))
             low = ss(CHIN + 0.075, FOOT, v)
             p = c + flat(a) * (r + OFF + 0.006 * low * back)
         elif kind == "neck":
             t = (FOOT - v) / (FOOT - NECK_Z)
             c = Vector((0, CY, v))
-            top = c + flat(a) * (hang(a, v, max(neck_r(c, a) + 0.008, hull_r(Vector((0, CY, CHIN + 0.012)), flat(a)) - 0.3 * (CHIN - v))) + OFF + 0.006 * back)
+            top = c + flat(a) * (hang(a, v, max(neck_r(c, a) + 0.006, hull_r(Vector((0, CY, CHIN + 0.012)), flat(a)) - 0.012 - FALL * (CHIN - v))) + OFF + 0.006 * back)
             c = Vector((0, 0.03, NECK_Z))
-            low = c + flat(a) * (neck_r(c, a) + 0.024)
+            low = c + flat(a) * (neck_r(c, a) + 0.017)
             p = top.lerp(low, ss(0.3, 1, t) * 0.5)
             p.z = v
             p += flat(a) * 0.0035 * math.sin(a * 7 + 1.0 + t * 2.5) * ss(0, 0.5, t)      # (slack)
