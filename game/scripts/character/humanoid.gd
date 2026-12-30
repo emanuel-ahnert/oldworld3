@@ -194,7 +194,9 @@ const MH_KIND := {"shirt": 0, "trousers": 0, "shoes": 1, "hair": 2,
 static func mh_kind(part: String) -> int:
 	if MH_KIND.has(part):
 		return int(MH_KIND[part])
-	for k in [["plate", 4], ["mail", 3], ["scale", 5], ["leather", 1], ["belt", 1], ["hair", 2], ["beard", 2]]:
+	for k in [["plate", 4], ["mail", 3], ["scale", 5], ["leather", 1], ["belt", 1], ["hair", 2], ["beard", 2],
+			# The creatures' (tools/pipeline/mh_creature_gear.py).
+			["fur", 2], ["horn", 11], ["hide", 12], ["ice", 13], ["rag", 14]]:
 		if part.get_file().begins_with(String(k[0])):
 			return int(k[1])
 	return 0
@@ -232,7 +234,7 @@ func _build_mh(cfg: Dictionary) -> void:
 				_skin_mat.set_shader_parameter("scatter", 0.1)
 			if cfg.has("mh_skin"):
 				_skin_mat.set_shader_parameter("pallor", cfg.mh_skin)
-				_skin_mat.set_shader_parameter("pale", 0.85)
+				_skin_mat.set_shader_parameter("pale", float(cfg.get("mh_pale", 0.85)))
 			me.surface_set_material(i, _skin_mat)
 		elif sm:
 			# The eyes (shaders/mh_eye): the iris in mh_eyes (a hero's class colour, a vampire's
@@ -241,6 +243,8 @@ func _build_mh(cfg: Dictionary) -> void:
 			_eye_mat.shader = preload("res://shaders/mh_eye.gdshader")
 			if cfg.has("mh_eyes"):
 				_eye_mat.set_shader_parameter("iris", cfg.mh_eyes)
+			if cfg.has("mh_white"):
+				_eye_mat.set_shader_parameter("white", cfg.mh_white)       # (a goblin's yellow ones)
 			_eye_mat.set_shader_parameter("void_eyes", bool(cfg.get("mh_void_eyes", false)))
 			me.surface_set_material(i, _eye_mat)
 	_mesh.mesh = me
@@ -383,6 +387,12 @@ const BOW_AIM := Vector3(90, 0, 0)
 ## the body: the hand hangs palm in, the fingers straight): the shared hold put it 7.5 cm under the
 ## wrist on the hand's middle line, through the hand. The right hand's; x mirrored for the left.
 const MH_GRIP := Vector3(0.036, -0.12, 0.02)
+## The creatures' own (their hands are bigger, their fingers closed: tools/pipeline/mh_kinds.py's curl
+## prints the fist's middle), right and left.
+const CREATURE_GRIP := {
+	"goblin": [Vector3(0.042, -0.142, 0.021), Vector3(-0.040, -0.200, 0.014)],
+	"troll": [Vector3(0.036, -0.183, 0.020), Vector3(-0.033, -0.234, 0.013)],
+}
 const STAFF_SCALE := 0.75
 static var STAFF_GRIP := Vector3(0.0, -0.16, 0.03)     ## the hand about the staff's middle
 static var STAFF_TILT := Vector3(-12, 0, -5)          ## upright in the idle hand, off the robe
@@ -501,6 +511,13 @@ func has_layer(key: String) -> bool:
 	return _layers.has(key)
 
 
+## Where the shaft goes through the hand on this MakeHuman body, from the wrist.
+func _mh_grip(left: bool) -> Vector3:
+	if CREATURE_GRIP.has(mh):
+		return CREATURE_GRIP[mh][1 if left else 0]
+	return MH_GRIP * Vector3(-1 if left else 1, 1, 1)
+
+
 ## Puts a model into a hold (replacing what was there); path "" empties it. rot: optional
 ## rotation override (staves stand upright: Vector3.ZERO).
 func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) -> void:
@@ -533,10 +550,10 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 	if key == "weapon" and path.get_file().begins_with("staff"):
 		scale_f *= STAFF_SCALE        # staves were too long: they stood far over the head
 		# Held about the middle, the top tipped a little outward and forward (clear of the robe).
-		offset = STAFF_GRIP
+		offset = _mh_grip(false) if CREATURE_GRIP.has(mh) else STAFF_GRIP
 		rot = STAFF_TILT
 	elif mh != "" and key in ["weapon", "offhand", "bow"]:
-		offset = MH_GRIP * Vector3(1 if key == "weapon" else -1, 1, 1)     # (the bow's grip too: through the hand it showed)
+		offset = _mh_grip(key != "weapon")     # (the bow's grip too: through the hand it showed)
 	var att := _attach(h[0], path, offset, rot if rot != null else h[2], scale_f)
 	if att and path.get_file().begins_with("axe"):
 		# The axe model's blade points along its -Z: turned about the haft, the edge faces
@@ -984,7 +1001,7 @@ func _update_grip() -> void:
 		_grip.position = dir * GRIP2 / maxf(m.scale.x, 0.001)
 	_ik.grip = _grip
 	# The left fist, as the right one holds it: its place and the haft's line (Y, toward the blade).
-	_ik.fist = _hold_xf(_skel.find_bone("LeftHand"), MH_GRIP * Vector3(-1, 1, 1) if mh != "" else HOLD["offhand"][1], HOLD["offhand"][2], 1.0)
+	_ik.fist = _hold_xf(_skel.find_bone("LeftHand"), _mh_grip(true) if mh != "" else HOLD["offhand"][1], HOLD["offhand"][2], 1.0)
 	_ik.tip = -_grip.position.normalized()
 	var k := _stance * _stance * (3.0 - 2.0 * _stance)
 	_ik.amount = k

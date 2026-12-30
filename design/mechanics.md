@@ -154,6 +154,9 @@ instead (0.38), rolled once when it lands from the monster's Attack against the 
   the hero keeps hurting it, it keeps following, however far (a hunter can kite it).
 - **Movement speed:** slow 4 m/s, normal 6 m/s, fast 7.5 m/s (wolves can catch a running hero;
   slow enemies can always be walked away from). The hero runs at 7 m/s.
+- **Never held by what he touches:** all walking bodies keep 1 cm (`World.BODY_MARGIN`) off what they touch.
+  The engine's 1 mm is as fine as a coordinate gets 9 km out: rounded into a boulder, the hero was refused
+  every move, away from it too (test: `--rock-test`).
 - **Never stuck in a prop:** an enemy that rode up onto a crate's edge and is set back down onto
   the ground inside it, or that is on its way (chasing, going home) and makes no headway for
   2.5 s while inside a prop (a crate, a tent), steps out to the nearest free spot within 3 m

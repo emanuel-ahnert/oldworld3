@@ -91,11 +91,12 @@ class Kit:
         self.poly(vs, fs, key, col, us, smooth=smooth)
 
     # --- walls with openings ------------------------------------------------------------------
-    def wall(self, a, b, z0, z1, key, holes=(), thick=0.3, both=False, top=None, cell=None, broken=False):
+    def wall(self, a, b, z0, z1, key, holes=(), thick=0.3, both=False, top=None, cell=None, broken=False, ends=True):
         """An upright wall whose outer face runs from a to b (plan points; its outside on the right
         hand going a -> b). holes: Hole. top: the outline's own points above z0 [(u, z)...] from b's
         end back to a's (a gable), else level at z1. both: an inner face too (one sees behind it); broken: the top's
-        own edge has the wall's thickness."""
+        own edge has the wall's thickness; ends: closed at both ends (not where walls meet at a
+        corner: an end lies in the next wall's face there, and the two flicker)."""
         a, b = V((*a, 0)), V((*b, 0))
         ln = (b - a).length
         d = (b - a) / ln
@@ -143,7 +144,7 @@ class Kit:
             q = [(ln, z0)] + top + [(0, z0)]
             for p, r in zip(q, q[1:]):
                 self.poly([W.at(p[0], 0, p[1]), W.at(r[0], 0, r[1]), W.at(r[0], -thick, r[1]), W.at(p[0], -thick, p[1])], [(0, 1, 2, 3)], key, (0.85, 0.85, 0.85))
-        elif both:
+        elif both and ends:
             for u, f in ((0, (0, 3, 2, 1)), (ln, (0, 1, 2, 3))):
                 self.poly([W.at(u, 0, z0), W.at(u, -thick, z0), W.at(u, -thick, z1), W.at(u, 0, z1)], [f], key)
         for h in holes:

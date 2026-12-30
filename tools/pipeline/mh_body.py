@@ -1,6 +1,6 @@
 """Test: a MakeHuman body (MPFB 2, the Blender extension; its base mesh is CC0) on our skeleton.
 
-blender -b --python tools/pipeline/mh_body.py -- <out_dir> <male|female|boy|girl> [height_m]
+blender -b --python tools/pipeline/mh_body.py -- <out_dir> <male|female|boy|girl|goblin|troll|yeti> [height_m]
 
 MPFB makes the body from its base mesh and macro targets (gender, age, muscle, weight,
 proportions); its helper geometry (the joint cubes, the tights and skirt helpers) is cut off. The
@@ -11,6 +11,9 @@ clips, previews. Skin: a flat skin tone for now (no MakeHuman skin assets).
 boy, girl: the towns' children, about nine: a child's proportions, not a small grown-up's. They are
 always dressed, so their body.glb has only the head, the neck and the hands: the rest is cut away
 before anything is written. Their skin is the grown woman's texture (the same UVs; no beard shadow).
+
+goblin, troll, yeti: the creatures (mh_kinds.py: their shapes, posture and skins). Only body.glb and
+joints.json (with the landmarks their gear needs); what they wear is mh_creature_gear.py's.
 
 Writes <out_dir>/body.glb, joints.json and preview renders like body.py.
 """
@@ -26,6 +29,7 @@ import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 import common  # noqa: E402
+import mh_kinds  # noqa: E402
 import skeleton  # noqa: E402
 
 from bl_ext.blender_org.mpfb.services.humanservice import HumanService  # noqa: E402
@@ -34,8 +38,9 @@ a = common.args()
 OUT = Path(a[0])
 SEX = a[1] if len(a) > 1 else "male"
 CHILD = SEX in ("boy", "girl")
-HEIGHT = float(a[2]) if len(a) > 2 else {"male": 1.85, "female": 1.72, "boy": 1.30, "girl": 1.26}[SEX]
-SEX = {"boy": "male", "girl": "female"}.get(SEX, SEX)
+CREATURE = SEX if SEX in mh_kinds.KINDS else ""
+HEIGHT = float(a[2]) if len(a) > 2 else {"male": 1.85, "female": 1.72, "boy": 1.30, "girl": 1.26, **{k: v["height"] for k, v in mh_kinds.KINDS.items()}}[SEX]
+SEX = {"boy": "male", "girl": "female", CREATURE: "male"}.get(SEX, SEX)
 OUT.mkdir(parents=True, exist_ok=True)
 
 # A fit adventurer: idealised proportions, some muscle, average weight.
@@ -46,6 +51,8 @@ MACRO = {
 }
 if CHILD:
     MACRO.update({"age": 0.17, "muscle": 0.5, "proportions": 0.5, "height": 0.5})
+if CREATURE:
+    MACRO.update(mh_kinds.KINDS[CREATURE]["macro"])
 SKIN = (0.7, 0.5, 0.38) if SEX == "male" else (0.75, 0.55, 0.43)
 
 for o in list(bpy.data.objects):
@@ -58,8 +65,12 @@ LIPS_THIN = {"mouth-upperlip-volume-decr": 0.7, "mouth-lowerlip-volume-decr": 0.
              "mouth-lowerlip-height-decr": 0.3} if SEX == "male" else \
             {"mouth-upperlip-volume-decr": 0.4, "mouth-lowerlip-volume-decr": 0.45, "mouth-upperlip-height-decr": 0.2,
              "mouth-lowerlip-height-decr": 0.15}
-for tname, w in ({} if CHILD else LIPS_THIN).items():
-    TargetService.load_target(human, TargetService.target_full_path(tname), weight=w)
+for tname, w in ({} if CHILD else mh_kinds.KINDS[CREATURE]["targets"] if CREATURE else LIPS_THIN).items():
+    key = TargetService.load_target(human, TargetService.target_full_path(tname), weight=min(w, 1.0))
+    if w > 1.0:                      # (further than MakeHuman's slider)
+        key = key or human.data.shape_keys.key_blocks[-1]
+        key.slider_max = 4.0
+        key.value = w
 # MPFB's game-engine rig with its hand-painted weights (bone heat tore the skin between the
 # thighs); posed with the arms down to our body's rest angle (MakeHuman stands at 44 degrees,
 # our clips expect about 16), which becomes the new rest shape.
@@ -85,6 +96,8 @@ def aim(pb, want):
     pb.rotation_quaternion = local
 
 
+if CREATURE:
+    mh_kinds.pose(CREATURE, mrig, bpy.context.view_layer.update)
 for side, sx in (("l", 1), ("r", -1)):
     ua = mrig.pose.bones["upperarm_" + side]
     lo = mrig.pose.bones["lowerarm_" + side]
@@ -94,7 +107,9 @@ for side, sx in (("l", 1), ("r", -1)):
     aim(ua, Vector((sgn * math.sin(a), fwd * 0.3, -math.cos(a))))
     aim(lo, Vector((sgn * math.sin(a) * 0.6, -0.08, -1.0)))       # the forearm nearly straight on
 bpy.context.view_layer.update()
+GRIP = mh_kinds.curl(CREATURE, mrig, bpy.context.view_layer.update) if CREATURE else {}
 bpy.ops.object.mode_set(mode="OBJECT")
+GRIP = {k: mrig.matrix_world @ v for k, v in GRIP.items()}
 
 # Our joints from MPFB's posed bones (world space; slicing took the hanging hands for legs).
 W = mrig.matrix_world
@@ -196,6 +211,16 @@ for o, ws in acc.items():
 import numpy as np  # noqa: E402
 
 V = np.array([tuple(v.co) for v in body.data.vertices])
+if CREATURE:
+    MARKS = mh_kinds.sculpt(CREATURE, V, FLAGS, FLAGS["eye_l"] | FLAGS["eye_r"], {k: tuple(v) for k, v in JOINTS.items()}, [tuple(e.vertices) for e in body.data.edges])
+    for g in GRIP.values():                                            # the fist's middle from the wrist, in the game's axes
+        g = (g - SHIFT) * SCALE
+        side = "Left" if g.x > 0 else "Right"
+        d = g - Vector(JOINTS[side + "Hand"])
+        MARKS["grip" + side] = [d.x, d.z, -d.y]
+        print("CREATURE", CREATURE, "grip", side, [round(c, 3) for c in MARKS["grip" + side]])
+    body.data.vertices.foreach_set("co", V.ravel())
+    body.data.update()
 EYES = [V[list(FLAGS[k])].mean(0) for k in ("eye_l", "eye_r") if FLAGS[k]]
 EYE_R = max([np.linalg.norm(V[list(FLAGS[k])] - V[list(FLAGS[k])].mean(0), axis=1).max() for k in ("eye_l", "eye_r") if FLAGS[k]] or [0.012])
 EYE_SET = FLAGS["eye_l"] | FLAGS["eye_r"]
@@ -306,6 +331,11 @@ if CHILD:
     skin_img = bpy.data.images.load(str(Path(__file__).resolve().parents[2] / "game/assets/characters/mh/female/body_body_color.png"))
     skin_img.name = "body_color"
     skin_img.pack()
+elif CREATURE:
+    def _dom(v):
+        g = max(v.groups, key=lambda g_: g_.weight, default=None)
+        return body.vertex_groups[g.group].name if g else ""
+    skin_img = to_image("body_color", mh_kinds.paint(CREATURE, body, V, FLAGS, EYE_SET, SIZE, _dom, MARKS, JOINTS))
 else:
     skin_img = to_image("body_color", raster(body, SIZE, skin_color, EYE_SET))
 body.data.materials.append(tex_material("skin", skin_img, 0.7))
@@ -527,6 +557,10 @@ if CHILD:
     body.name = "Body"
 else:
     common.export_glb([rig, body], OUT / "body.glb", animations=True)
+if CREATURE:
+    (OUT / "joints.json").write_text(json.dumps({"height": HEIGHT, "joints": {k: [round(c, 4) for c in v] for k, v in J.items()}, "marks": MARKS}, indent=1))
+    print("CREATURE", CREATURE, len(body.data.vertices), "verts,", len(MARKS["nails"]), "nails, head x%.2f" % MARKS["scale"])
+    sys.exit(0)
 body.data.color_attributes.remove(_mask)            # (the gear copied from the body: their own colours)
 
 

@@ -37,6 +37,7 @@ static func summon(p: Player) -> KilrogEye:
 func _ready() -> void:
 	born = Combatant.now()
 	collision_layer = 0
+	safe_margin = World.BODY_MARGIN
 	collision_mask = 1 | 8              # terrain, buildings, trunks: it flies round them
 	var col := CollisionShape3D.new()
 	var ball := SphereShape3D.new()

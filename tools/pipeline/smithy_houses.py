@@ -92,17 +92,17 @@ def smithy(wall, roof, dressed="stone", back="slate", tone=0.62):
     big = Hole(2.65, 0.0, 4.2, 2.8, "open", arch=0.95)                  # x -2.95 .. 1.25
     small = Hole(5.62, 0.0, 1.62, 2.66, "open", arch=0.81)              # x 1.31+0.5 .. 2.93
     q = 0.004
-    F = K.wall((X0 + q, Y0), (X1 - q, Y0), 0, EAVE, wall, [big, small], WALL, both=True)
+    F = K.wall((X0 + q, Y0), (X1 - q, Y0), 0, EAVE, wall, [big, small], WALL, both=True, ends=False)
     arch(K, F, big, 0.29, dressed)
     arch(K, F, small, 0.25, dressed)
     for a, b in ((X0, -2.95), (1.25, 1.81), (2.93, X1)):                # the piers' feet, and they are solid
-        K.box((max(a, X0) - 0.06, Y0 - 0.07, 0), (b + 0.05 * (b < X1), Y0 + WALL + 0.06, FLOOR + 0.24), dressed, (0.85, 0.85, 0.85))
+        K.box((max(a, X0) - 0.06, Y0 - 0.07, 0), (b + 0.05, Y0 + WALL + 0.06, FLOOR + 0.24), dressed, (0.85, 0.85, 0.85))
         K.solid((a, Y0, 0), (b, Y0 + WALL, EAVE))
     K.solid((X0, Y0, 2.72), (X1, Y0 + WALL, EAVE + 0.1))
     for a, s in ((-2.95, 1), (1.25, -1)):
         K.solids.append([(a, y, z) for y in (Y0, Y0 + WALL) for z in (1.9, 2.8)] + [(a + s * 1.0, y, 2.8) for y in (Y0, Y0 + WALL)])
     # The back; the sides up into the gables: the left one shut but for a slit, the right one open over a low wall.
-    K.wall((X1 - q, Y1), (X0 + q, Y1), 0, EAVE, wall, (), WALL, both=True)
+    K.wall((X1 - q, Y1), (X0 + q, Y1), 0, EAVE, wall, (), WALL, both=True, ends=False)
     K.solid((X0, Y1 - WALL, 0), (X1, Y1, EAVE))
     top, sf = K.roof(X0, Y0, X1, Y1, EAVE, SLOPE, roof, 0.4, 0.3, key=wall, walls=False, rafters=False, verge=None, solid=False, cap="tile" if roof == "tile" else None)
     K.fs = [(f[0], back, (0.42, 0.4, 0.39), *f[3:]) if f[1] == "timber" else f for f in K.fs]      # (slates seen from below: no boards)
@@ -118,8 +118,8 @@ def smithy(wall, roof, dressed="stone", back="slate", tone=0.62):
     vent = Hole(2.5, 3.55, 0.5, 0.7, "open", arch=0.25)
     side = Hole(2.35, 1.05, 2.7, 1.75, "open", arch=0.75)
     vent2 = Hole(2.5, 3.65, 0.5, 0.7, "open", arch=0.25)
-    L = K.wall((X0, Y1), (X0, Y0), 0, EAVE, wall, [slit, vent], WALL, both=True, top=gable(0, 0, -1))
-    G = K.wall((X1, Y0), (X1, Y1), 0, EAVE, wall, [side, vent2], WALL, both=True, top=gable(0, 0, 1))
+    L = K.wall((X0, Y1), (X0, Y0), 0, EAVE, wall, [slit, vent], WALL, both=True, ends=False, top=gable(0, 0, -1))
+    G = K.wall((X1, Y0), (X1, Y1), 0, EAVE, wall, [side, vent2], WALL, both=True, ends=False, top=gable(0, 0, 1))
     for f, h, t in ((L, slit, 0.16), (L, vent, 0.16), (G, side, 0.26), (G, vent2, 0.16)):
         arch(K, f, h, t, dressed)
     G.box(side.u - side.w / 2 - 0.06, side.u + side.w / 2 + 0.06, -WALL - 0.07, 0.09, side.z - 0.12, side.z + 0.015, dressed, (0.9, 0.9, 0.9))      # its sill

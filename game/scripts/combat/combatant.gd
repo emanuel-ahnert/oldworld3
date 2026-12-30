@@ -35,6 +35,7 @@ var crit_bonus := 0.0                ## + crit chance on every hit (Lone Wolf: 0
 var crit_dmg := 1.0                  ## crits deal this much more (set round a ranged roll: Master Marksman)
 var taken_mult := 1.0                ## all damage taken times this (Beast Master's beast: 0.7)
 var uses_mana := false
+var text_group := ""                 ## while set, hits taken share one floating number (World.group_text)
 var energy := 100.0                   ## rogue resource, 0..100, refills 5 per second
 var uses_energy := false
 var absorb := 0                       ## damage absorbed before health (Ward of Light)

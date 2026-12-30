@@ -56,6 +56,8 @@
   between its spot and one 11 m further from the chamber, a few seconds' look round at each end
   (`Dungeon._patrol_out`), so it can be pulled out there; a pull never brings a boss along (a
   boss is only fought by going for it).
+- **A boss's chamber is his alone:** no group stands in it or within 3 m of it (`Dungeon.group_spots`,
+  `in_lair`), and no idle monster strolls into it.
 - Idle monsters stroll only to open spots with a clear way there (they used to walk into the
   rock and stick); bosses stay within 2.5 m of their place in the chamber.
 - Killed monsters stay dead until the hero leaves the dungeon (no respawns behind him); a new
@@ -239,7 +241,7 @@
     one lights it, and each lit lamp binds the chamber's Efreet further (**Lamp-Bound**: attack
     ×0.82 and defense ×0.85 per lamp), a small puzzle within the fight. The gold hoard beside
     his chest.
-- Models (game_src/batch18.sh): yeti (outfit and a worn head), jarl and Efreet outfits, mammoth,
+- Models: the yetis and ice trolls on MakeHuman bodies (asset-pipeline.md, 6.9); (game_src/batch18.sh) jarl and Efreet outfits, mammoth,
   longship prow, brass lamp, lantern, fountain, urn, the tiles image; the hoard from batch 17.
 
 ## 10. The Labyrinth (Mediterranean)

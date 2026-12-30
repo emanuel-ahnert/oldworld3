@@ -183,11 +183,11 @@ const ABILITIES_PALADIN := [
 	{"id": "righteous_strike", "name": "Righteous Strike", "key": 1, "level": 1, "mana": 15, "cd": 0.0, "power": 50.0},
 	{"id": "holy_seal", "name": "Holy Seal", "key": 2, "level": 1, "mana": 20, "cd": 0.0, "self": true, "seal": true},
 	{"id": "seal_of_wisdom", "name": "Seal of Wisdom", "key": 7, "level": 2, "mana": 0, "cd": 0.0, "self": true, "seal": true},
-	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 5, "level": 2, "mana": 10, "cd": 25.0, "power": 30.0, "element": "Holy", "range": 15.0},
+	{"id": "judgment_hammer", "name": "Judgment Hammer", "key": 5, "level": 2, "mana": 10, "cd": 25.0, "power": 10.0, "element": "Holy", "range": 15.0},
 	{"id": "flash_of_light", "name": "Flash of Light", "key": 8, "level": 3, "mana": 10, "cd": 0.0, "cast": 1.5, "heal": 0.15, "self": true},
 	{"id": "holy_shield", "name": "Holy Shield", "key": 12, "level": 3, "mana": 10, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "shield": true},
 	{"id": "devotion", "name": "Devotion Aura", "key": 14, "level": 4, "mana": 0, "cd": 0.0, "self": true, "aura": true},
-	{"id": "retribution_aura", "name": "Retribution Aura", "key": 13, "level": 5, "mana": 0, "cd": 0.0, "power": 10.0, "element": "Holy", "self": true, "aura": true},
+	{"id": "retribution_aura", "name": "Retribution Aura", "key": 13, "level": 5, "mana": 0, "cd": 0.0, "power": 0.0, "element": "Holy", "self": true, "aura": true},
 	{"id": "vigor_aura", "name": "Vigor Aura", "key": 15, "level": 6, "mana": 0, "cd": 0.0, "self": true, "aura": true},
 	{"id": "holy_light", "name": "Holy Light", "key": 9, "level": 6, "mana": 30, "cd": 0.0, "cast": 2.5, "heal": 0.3, "self": true},
 	{"id": "exorcism", "name": "Exorcism", "key": 3, "level": 7, "mana": 40, "cd": 0.0, "cast": 2.0, "power": 40.0, "element": "Holy", "range": 20.0},
@@ -436,6 +436,7 @@ func _ready() -> void:
 	add_child(col)
 	floor_max_angle = deg_to_rad(FLOOR_SLOPE)
 	floor_snap_length = 0.4
+	safe_margin = World.BODY_MARGIN
 
 	if cls == "paladin":
 		Consecration.prepare()
@@ -2542,6 +2543,8 @@ const HAMMER_WEIGHT := 0.5
 func _hammer_weight(e: Enemy) -> void:
 	var r := stats.roll_damage(e.stats, Rules.swing_power(stats.swing_time), false, HAMMER_WEIGHT)
 	r.amount = roundi(r.amount * stats.buff_mult("melee"))
+	if stats.has_buff("retribution_aura"):
+		_retribution_hit(e, int(r.amount))
 	e.stats.take_damage(r.amount, r.crit, stats)
 	if OS.get_cmdline_user_args().has("--dmg-log"):
 		print("EXORCISM hammer's weight %d%s" % [r.amount, " crit" if r.crit else ""])      # test
@@ -3282,7 +3285,6 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		r.amount = maxi(1, roundi(r.amount * Combatant.glance_mult(lv)))
 		r.crit = false
 		World.float_text(World.text_point(e), "Glancing", Color(0.75, 0.75, 0.7), 26, e)
-	var dealt := int(r.amount)
 	if stats.has_buff("holy_seal"):
 		# Holy Seal (paladin): every physical hit adds a Holy hit of power 20.
 		var hs := stats.roll_damage_elem(e.stats, 20.0, "Holy")
@@ -3294,11 +3296,10 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		if OS.get_cmdline_user_args().has("--dmg-log"):
 			print("SEAL holy hit %d white %s, on a swing %s" % [hs.amount, e.stats.last_hit_auto, was_auto])      # test
 		stats.auto_hit = was_auto
-		dealt += int(hs.amount)
 		SpellFx.holy_glint(e.aim_point(), global_position, e.foot_size())
 		Audio.sfx("holy_hit", -11.0, randf_range(0.94, 1.07))
-	if stats.has_buff("retribution_aura"):
-		_retribution_hit(e, dealt)
+	if element == "Physical" and stats.has_buff("retribution_aura"):
+		_retribution_hit(e, int(r.amount))      # (the Holy Seal's part and Judgment Hammer's light don't count)
 	if stats.has_buff("seal_of_wisdom"):
 		_wisdom_mana(WISDOM_HIT_ENVOY if has_passive("Envoy of Light") else WISDOM_HIT, "hit")
 	var hp0 := e.stats.hp
@@ -3710,13 +3711,15 @@ func holy_block(amount: int, e: Enemy) -> int:
 ## The paladin's auras: the one he last chose ("" none yet), on for good: through death (its buff
 ## is put back) and saves (Game, main). Only one at a time: any other ability marked "aura" ends
 ## (a new aura needs only that mark, its AURAS entry and its place in the ability match).
-## Devotion Aura: 15% less damage taken. Retribution Aura: RETRIBUTION of the damage his blows
-## deal once more as Holy damage, and a direct hit taken strikes the attacker (its "power").
+## Devotion Aura: 15% less damage taken. Retribution Aura: RETRIBUTION of the Physical damage his
+## blows deal (auto-attack, Righteous Strike, Judgment Hammer's weight) once more as Holy damage,
+## and a direct hit taken is answered with RETALIATION of an auto-attack, as Holy damage.
 ## Vigor Aura: 30% faster (on top of Pursuit of Justice), sprinting at VIGOR_STAMINA of the stamina.
 const AURAS := {"devotion": {"dmg_taken": 0.85}, "retribution_aura": {}, "vigor_aura": {"speed": 1.3}}
 const VIGOR_STAMINA := 0.3           ## the share of the sprint stamina used under Vigor Aura
 const AURA_TIME := 1.0e7
 const RETRIBUTION := 0.1
+const RETALIATION := 0.2             ## a hit taken is answered with this share of an auto-attack, as Holy damage
 var aura := ""
 
 
@@ -3731,10 +3734,12 @@ func _keep_aura() -> void:
 
 func _retribution_hit(e: Enemy, dealt: int) -> void:
 	var was_auto := stats.auto_hit
-	stats.auto_hit = false                    # (a yellow number of its own, like the Holy Seal's)
+	stats.auto_hit = false                    # (yellow, not white)
 	var n := maxi(1, roundi(dealt * RETRIBUTION * Rules.element_mult("Holy", e.stats.types)))
 	var hp0 := e.stats.hp
+	e.stats.text_group = "retribution"         # (its hits added up in one number: "54 (3)")
 	e.stats.take_damage(n, false, stats)
+	e.stats.text_group = ""
 	_crusade(hp0 - e.stats.hp)
 	stats.auto_hit = was_auto
 	if OS.get_cmdline_user_args().has("--dmg-log"):
@@ -3748,10 +3753,13 @@ func _retribution_struck(amount: int, source: Combatant) -> void:
 		return
 	var was_auto := stats.auto_hit
 	stats.auto_hit = false
-	var back := int(stats.roll_spell(source, float(ability_by_id("retribution_aura").power), "Holy").amount)
+	var swing := stats.roll_damage(source, Rules.swing_power(stats.swing_time), false, RETALIATION)
+	var back := maxi(1, roundi(swing.amount * stats.buff_mult("melee") * Rules.element_mult("Holy", source.types)))
 	SpellFx.impact((source.body as Enemy).aim_point(), "Holy", 0.5)
 	var hp0 := source.hp
+	source.text_group = "retribution"
 	source.reflect(back, stats)
+	source.text_group = ""
 	_crusade(hp0 - source.hp)
 	stats.auto_hit = was_auto
 	if OS.get_cmdline_user_args().has("--dmg-log"):

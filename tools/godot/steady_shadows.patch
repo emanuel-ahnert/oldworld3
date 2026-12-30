@@ -1,0 +1,16 @@
+diff --git i/servers/rendering/renderer_scene_cull.cpp w/servers/rendering/renderer_scene_cull.cpp
+index 26a7879..65e0992 100644
+--- i/servers/rendering/renderer_scene_cull.cpp
++++ w/servers/rendering/renderer_scene_cull.cpp
+@@ -2292,6 +2292,11 @@ void RendererSceneCull::_light_instance_setup_directional_shadow(int p_shadow_in
+ 			}
+ 
+ 			radius *= texture_size / (texture_size - 2.0); //add a texel by each side
++			// Oldworld3: always the same to the last bit. Taken from world positions it varies by their
++			// rounding as the camera moves; the grid the shadow is snapped to below is counted from the
++			// world's origin in steps of it, so thousands of metres out every shadow's edge jumped by a
++			// texel at each move.
++			radius = Math::ceil(radius * 8.0) / 8.0;
+ 
+ 			z_min_cam = z_vec.dot(center) - radius;
+ 

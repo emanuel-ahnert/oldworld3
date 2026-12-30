@@ -80,6 +80,8 @@ func setup(p_kind: String, level: int, pos: Vector3, champion_name := "", p_modi
 	kind = p_kind
 	rank = p_rank
 	data = EnemyData.get_kind(kind)
+	if look_n == 0 and data.get("mh_look") is Array:
+		look_n = posmod(hash(Vector2i(roundi(pos.x * 10.0), roundi(pos.z * 10.0))), (data.mh_look as Array).size())     # (its spot decides: the same one looks the same again)
 	home = pos
 	champion = champion_name
 	modifier = p_modifier
@@ -167,6 +169,7 @@ func prepare() -> void:
 	col.position.y = cap.height / 2
 	add_child(col)
 	floor_max_angle = deg_to_rad(50)
+	safe_margin = World.BODY_MARGIN
 	_model = Node3D.new()
 	add_child(_model)
 	var m: String = data.model
@@ -2864,7 +2867,10 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 		# Thorns: 6% of melee damage goes back to the attacker.
 		source.reflect(maxi(1, amount * 6 / 100), stats)
 	_flinch = 1.0
-	World.float_text(text_point(), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
+	if stats.text_group != "":
+		World.group_text(text_point(), amount, stats.text_group, Color(1, 0.86, 0.15), 48, self)
+	else:
+		World.float_text(text_point(), str(amount), Color(1, 1, 1) if stats.last_hit_auto else Color(1, 0.86, 0.15), 70 if crit else 48, self, crit)     # (a crit: bigger and sticky, no "!")
 	if state == State.IDLE:
 		engage()
 	if humanoid and randf() < 0.35:
@@ -3671,8 +3677,8 @@ func _wander_spot() -> Vector3:
 		var clear := true
 		for k in range(1, steps + 1):
 			var q := a.lerp(b, float(k) / steps)
-			if dg.sdf(Vector2(q.x, q.z)) > -1.0:
-				clear = false
+			if dg.sdf(Vector2(q.x, q.z)) > -1.0 or (rank != "boss" and dg.in_lair(Vector2(q.x, q.z))):
+				clear = false                       # (the boss's chamber is his: only patrols pass through)
 				break
 		if clear:
 			return to

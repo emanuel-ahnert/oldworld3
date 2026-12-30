@@ -6,6 +6,8 @@
 
 - **Godot 4.7.2** (stable, official build), on the PATH as `godot`. Chosen because it brings
   terrain collision, shadows, animation blending, physics, navigation, LOD and a UI system.
+  The Linux release runs on our own build of it (`tools/build_template.sh`) with `tools/godot/*.patch`:
+  shadow edges that keep still far from the world's origin.
 - **Typed GDScript.** No extra toolchain, the best documentation, runs headless without setup.
   If generation or simulation code becomes too slow, only that part moves to C# or a
   GDExtension.

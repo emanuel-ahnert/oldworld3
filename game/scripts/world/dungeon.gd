@@ -2235,13 +2235,25 @@ func _prop(name: String, pos: Vector3, size: float, yaw: float, nature := false,
 ## the hub, all of champion strength, levels 5d..5d+1; a named boss in each boss chamber (5d+2) with his chest
 ## behind him, locked until he dies. Bosses killed this round stay dead (Quests.lairs).
 const GROUP_GAP := 14.0           ## m at least between two groups' spots (Enemy.SOCIAL pulls within 10)
+const LAIR_CLEAR := 3.0           ## m round a boss chamber where no group stands (patrols may walk in, _patrol_out)
 const ENTRY_QUIET := 30.0         ## m round the way in where only the hub's group stands (or walks)
 
 
-func _build_monsters() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([seed_of(zone, index, round), "monsters"])
-	var info: Dictionary = KINDS[kind]
+## Whether q (the dungeon's plane) lies in a boss chamber, or within `m` m of it.
+func in_lair(q: Vector2, m := 0.0) -> bool:
+	for c: Dictionary in plan.bosses:
+		var d: Vector2 = q - (c.c as Vector2)
+		if c.has("half"):
+			var dir: Vector2 = c.dir
+			if absf(d.dot(dir)) < float(c.half.y) + m and absf(d.cross(dir)) < float(c.half.x) + m:
+				return true
+		elif d.length() < float(c.r) + m:
+			return true
+	return false
+
+
+## Where the groups stand: [[spot, the way on along its tunnel]...], the hub's first.
+func group_spots(rng: RandomNumberGenerator) -> Array:
 	var spots: Array = [[plan.caves[0].c + Vector2(rng.randf_range(-2, 2), rng.randf_range(-3.5, -2)), Vector2(0, 1)]]
 	if plan.has("mob_spots"):
 		spots = plan.mob_spots.duplicate()
@@ -2249,9 +2261,16 @@ func _build_monsters() -> void:
 		var pts: Array = _densify(plan.tunnels[ti].pts)
 		var at := rng.randf_range(9.0, 11.0)          # (nearer, they joined the hub's fight)
 		while at < pts.size() - 3:
+			var end := in_lair(pts[int(at)], LAIR_CLEAR)
+			while at > 1.0 and in_lair(pts[int(at)], LAIR_CLEAR):
+				at -= 1.0                        # (back out of the boss's chamber: he is alone in it)
 			var q: Vector2 = pts[int(at)]
 			var ahead: Vector2 = (pts[mini(int(at) + 1, pts.size() - 1)] - q).normalized()
 			spots.append([q, ahead])
+			if end:
+				if OS.get_cmdline_user_args().has("--dungeon"):
+					print("LAIR: a group moved out of a boss chamber")      # test (--dungeon)
+				break
 			at += rng.randf_range(10.0, 13.0)
 	# The dead-end grottos: a group in each (keeping what it found there).
 	for c in plan.get("sides", []):
@@ -2259,6 +2278,7 @@ func _build_monsters() -> void:
 			spots.append([c.c, -(c.dir as Vector2)])
 	if plan.has("library"):
 		spots.append([plan.library.c, -(plan.library.dir as Vector2)])      # (guarding the books)
+	spots = spots.slice(0, 1) + spots.slice(1).filter(func(sp): return not in_lair(sp[0], LAIR_CLEAR))
 	# Room between the groups: none within GROUP_GAP of another in the open (where tunnels leave
 	# a cave their first spots came close, and a pull brought 4-5 at once), so a pull brings one
 	# group; behind a wall (the maze's next corridor) they don't hear it (Enemy._social_peers).
@@ -2274,12 +2294,21 @@ func _build_monsters() -> void:
 	for si in kept.size():
 		if si == 0 or (kept[si][0] as Vector2).distance_to(way_in) >= ENTRY_QUIET:
 			spots.append(kept[si])
+	return spots
+
+
+func _build_monsters() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_of(zone, index, round), "monsters"])
+	var info: Dictionary = KINDS[kind]
+	var spots := group_spots(rng)
 	if OS.get_cmdline_user_args().has("--dungeon"):
 		var close := INF
 		for a in spots.size():
 			for b in range(a + 1, spots.size()):
 				if _open2(spots[a][0], spots[b][0]):
 					close = minf(close, (spots[a][0] as Vector2).distance_to(spots[b][0]))
+		print("LAIRS: %d groups in or by a boss chamber" % spots.filter(func(sp): return in_lair(sp[0], LAIR_CLEAR - 0.01)).size())
 		print("GROUPS %d, closest in the open %.1f m" % [spots.size(), close])      # test (--dungeon)
 	if OS.get_cmdline_user_args().has("--dungeon-bosses"):
 		spots.clear()                    # test: only the bosses

@@ -182,6 +182,8 @@ extends Node3D
 ##                     (frame 100), then by the merchant (frame 200); "FIGUREQ" the quests and bags
 ##                     (--figure-calm: the camp's people stunned; --figure-full: the bags full first;
 ##                     --figure-close: 2 m off, the camera close)
+##   --rock-test       test (with --pos): the hero pressed against the nearest boulders and trunks from every side,
+##                     how often he then can't move at all ("ROCK"; World.BODY_MARGIN)
 ##   --stance-test     test (warrior): auto-attack on at a monster 15-35 m off, all stunned (no fight)
 ##                     (frame 60); "STANCE" the two-handed hold at frame 200 (0: carried in one hand)
 ##   --loot-log N      test: N different items looted at frame 30 (the loot window), and money
@@ -190,6 +192,7 @@ extends Node3D
 ##   --title-test N    test: at frame N the zone across the nearest border starts building, and
 ##                     as soon as its terrain is going in (--title-step S: after S build steps)
 ##                     the game goes back to the title screen; "TITLE-TEST alive" 2 s later
+##   --shadow-steps "BIAS,NORMAL_BIAS,BLUR,SPLITS,DIST,QUALITY;..." test (with --burst): the sun's shadow settings, another every 3 pictures
 ##   --eyes "EX,EY,EZ,LX,LY,LZ;..." test (with --burst): picture i from world point E looking at L
 ##   --river-info      test: the hero's zone's river, its last 22 points (level, width, ground),
 ##                     and the lakes within 200 m (--ground-map: the ground round its end, cm over
@@ -629,8 +632,6 @@ func _ready() -> void:
 		player.visible = false
 	if args.has("heads"):
 		_heads()
-	if args.has("heads-goblin"):
-		_heads_goblin()
 	if args.has("class-heads"):
 		_class_heads()
 	player.message.connect(hud.show_message)
@@ -959,28 +960,6 @@ func _heads_series(classes: PackedStringArray) -> void:
 				get_viewport().get_texture().get_image().save_png("%s/%s_%s_%s.png" % [args["heads-series"], c, dist, turn])
 		h.queue_free()
 	get_tree().quit()
-
-
-## Test: a goblin from the front, the side and behind (its build, head and ears).
-func _heads_goblin() -> void:
-	var d: Dictionary = EnemyData.get_kind("goblin")
-	for i in 3:
-		var h := Humanoid.new()
-		add_child(h)
-		var cfg := {"pick": [1, 1, 1, 1, 1], "outfit": "res://assets/characters/goblin/goblin"}
-		for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint"]:
-			if d.has(k):
-				cfg[k] = d[k]
-		if d.has("head_tint"):
-			cfg.pick = [0, 1, 1, 1, 1]
-		cfg.weapon = "res://assets/weapons/%s.glb" % d.get("weapon", "club")
-		h.build(cfg)
-		h.scale = Vector3.ONE * float(d.get("scale", 1.0)) * (d.get("build", Vector3.ONE) as Vector3)
-		var p := player.global_position + Vector3((i - 1) * 0.9, 0, 1.6)
-		# Raised to the camera's height (--heads-goblin-lift m): the faces at eye level.
-		h.global_position = Vector3(p.x, World.height_at(p.x, p.z) + float(args.get("heads-goblin-lift", 0.0)), p.z)
-		h.rotation.y = [0.0, PI / 2, PI][i]
-	player.visible = false
 
 
 ## The ground's normal at x, z from height differences (tests).
@@ -2123,6 +2102,34 @@ func _on_road() -> void:
 	player.cam_yaw = atan2(-way.x, -way.y)
 
 
+## Test (--retri-test --dmg-log): which attacks Retribution Aura adds to, with the Holy Seal up as well.
+func _retri_test() -> void:
+	var p := player
+	if _frame == 60:
+		_shield_test()
+		_st_foe.stats.max_hp = 1000000
+		_st_foe.stats.hp = 1000000
+		p.stats.add_buff("holy_seal", 600.0, {})
+		p.aura = "retribution_aura"
+		p.stats.buffs.erase("devotion")
+		return
+	_st_foe.stats.stun_until = Combatant.now() + 600.0
+	_st_foe.global_position = p.global_position - p.global_transform.basis.z * 1.5
+	p.set_target(_st_foe)
+	p.stats.mana = p.stats.max_mana
+	p.gcd_until = 0.0
+	p.cooldowns.clear()
+	var id := String({100: "righteous_strike", 130: "exorcism", 280: "judgment_hammer"}.get(_frame, ""))
+	print("RETRI f%d %s; buffs %s" % [_frame, id if id != "" else ("white swing" if _frame == 70 else "end"), p.stats.buffs.keys()])
+	if _frame == 70:
+		p.stats.auto_hit = true
+		p._melee_land(_st_foe, 25.0, "attack", 1.0, true, 0.0, "Physical", Callable())
+		p.stats.auto_hit = false
+	elif id != "":
+		p.loadout[0] = id
+		p.use_ability(1)
+
+
 ## Test (--tree-look): the nearest beech, linden, birch and oak, seen from the sunny side.
 var _tree_at := {}
 var _tree_cam: Camera3D
@@ -3204,6 +3211,18 @@ func _process(_dt: float) -> void:
 	if args.has("nbias-steps") and _frame >= 100:      # (test: the sun's normal bias, another every 20 frames)
 		var nb: PackedStringArray = String(args["nbias-steps"]).split(",")
 		_sun.shadow_normal_bias = float(nb[clampi((_frame - 100) / 20, 0, nb.size() - 1)])
+	if args.has("shadow-steps") and args.has("burst"):
+		# (test, with --burst: the sun's "bias,normal bias,blur,splits,distance,quality", another every 3 pictures)
+		var sv: PackedStringArray = String(args["shadow-steps"]).split(";")
+		var sk := int(args.get("burst-step", 3))
+		var si := (_frame - int(args.get("frame", 120)) + int(args.burst) * sk + sk - 1) / sk / 3
+		var sw := String(sv[clampi(si, 0, sv.size() - 1)]).split(",")
+		_sun.shadow_bias = float(sw[0])
+		_sun.shadow_normal_bias = float(sw[1])
+		_sun.shadow_blur = float(sw[2])
+		_sun.directional_shadow_mode = {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}[int(sw[3])]
+		_sun.directional_shadow_max_distance = float(sw[4])
+		RenderingServer.directional_soft_shadow_filter_set_quality(int(sw[5]) as RenderingServer.ShadowQuality)
 	if args.has("side-test") and player:
 		_side_test(String(args["side-test"]))
 	if args.has("stance-test") and player and _frame in [60, 200]:
@@ -4067,6 +4086,8 @@ func _process(_dt: float) -> void:
 				var walk := not sp.intersect_ray(PhysicsRayQueryParameters3D.create(a3, b3, player.collision_mask)).is_empty()
 				print("GRAVE at %s: sight across it %s, blocks walking %s" % [c.snapped(Vector3.ONE * 0.1), "clear" if sight else "blocked", walk])
 				return
+	if args.has("rock-test") and player and _frame == 200:
+		_rock_test()
 	if args.has("patrol-log") and player and _frame < 5:
 		player.stealthed = true                           # test: unnoticed, the patrols go on
 	if args.has("patrol-log") and player and World.dungeon and _frame % 120 == 0:
@@ -4744,6 +4765,8 @@ func _process(_dt: float) -> void:
 		_slope_cam.look_at_from_position(l + _slope_side * 3.2 + Vector3(0, 1.1, 0), l + Vector3(0, 0.3, 0))
 		if _frame == int(args.get("frame", 120)) - 1:
 			_slope_report()
+	if args.has("retri-test") and player and _frame in [60, 70, 100, 130, 280, 400]:
+		_retri_test()
 	if args.has("tree-look") and player and _frame >= 60:
 		# (one view per --burst picture: the four kinds whole, then their trunks close by)
 		_tree_look(clampi((_frame - int(args.get("frame", 120)) + int(args.get("burst", 0)) * int(args.get("burst-step", 3)) + 4) / int(args.get("burst-step", 3)), 0, 7))
@@ -5551,16 +5574,20 @@ func _slope_test() -> void:
 		for z in zones.zones.values():
 			if z.scatter == null or z.cell != here:
 				continue
-			for cs in z.scatter.find_children("*", "CollisionShape3D", true, false):
-				if not (cs.shape is CylinderShape3D) or (cs.shape as CylinderShape3D).height > 3.5:
+			var cyls := []
+			for body: StaticBody3D in z.scatter.find_children("TreeCollision*", "StaticBody3D", true, false):
+				for o in body.get_shape_owners():
+					cyls.append([body.shape_owner_get_shape(o, 0), (body.global_transform * body.shape_owner_get_transform(o)).origin])
+			for cs: Array in cyls:
+				if not (cs[0] is CylinderShape3D) or (cs[0] as CylinderShape3D).height > 3.5:
 					continue                       # (tree trunks are 4 m tall)
-				var p: Vector3 = cs.global_position
+				var p: Vector3 = cs[1]
 				if Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length() > 220.0:
 					continue                       # (in the zone that is loaded round him)
 				var g := Vector2(World.height_at(p.x + 1.0, p.z) - World.height_at(p.x - 1.0, p.z), World.height_at(p.x, p.z + 1.0) - World.height_at(p.x, p.z - 1.0)) / 2.0
 				var ang := rad_to_deg(atan(g.length()))
 				if ang > 20.0:
-					spots.append([p, -g.normalized(), (cs.shape as CylinderShape3D).radius, ang])
+					spots.append([p, -g.normalized(), (cs[0] as CylinderShape3D).radius, ang])
 		spots.sort_custom(func(a, b): return a[3] > b[3])
 		_sl = {"spots": spots.slice(0, int(args["slope-test"]) if str(args["slope-test"]).is_valid_int() else 12), "k": -1, "t": 0.0, "phase": 0, "trapped": 0, "deep_n": 0}
 		print("SLOPE %d boulders on slopes, steepest %s" % [spots.size(), spots.slice(0, 5).map(func(x): return snappedf(x[3], 1))])
@@ -6163,3 +6190,52 @@ func _shimmer_test() -> void:
 
 
 var _shimmer_size := Vector2i.ONE
+
+
+## Test (--rock-test): the hero pressed against the nearest boulders and trunks from every side, where he
+## stands (--pos): how often he can't move any way at all any more (hung on it).
+func _rock_test() -> void:
+	player.set_physics_process(false)
+	var shapes: Array = []
+	for b: StaticBody3D in get_tree().root.find_children("TreeCollision*", "StaticBody3D", true, false):
+		for o in b.get_shape_owners():
+			var at: Vector3 = (b.global_transform * b.shape_owner_get_transform(o)).origin
+			if Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length() < 60.0:
+				shapes.append([at, b.shape_owner_get_shape(o, 0), b])
+	shapes.sort_custom(func(a, b): return (a[0] as Vector3).distance_to(player.global_position) < (b[0] as Vector3).distance_to(player.global_position))
+	print("ROCK %d shapes; margin %s" % [shapes.size(), player.safe_margin])
+	for mg: float in [0.001, World.BODY_MARGIN]:
+		player.safe_margin = mg
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3
+		var boxed := 0
+		var held := 0
+		var n := 0
+		var shown := 0
+		for s: Array in shapes.slice(0, 12):
+			var cy := s[1] as CylinderShape3D
+			for k in 60:
+				var a := rng.randf() * TAU
+				var d := Vector3(cos(a), 0, sin(a))
+				var p: Vector3 = s[0] + d * (cy.radius + 0.35 + rng.randf_range(-0.004, 0.02))
+				p.y = World.height_at(p.x, p.z) + rng.randf_range(0.1, 0.9)
+				player.global_position = p
+				player.velocity = Vector3.ZERO
+				for f in 12:
+					var w := (-d).rotated(Vector3.UP, sin(k * 1.7) * 1.2) * 6.0
+					player.velocity = Vector3(w.x, -3.0, w.z)
+					player.move_and_slide()
+				var was := player.global_position
+				player.velocity = d * 6.0
+				player.move_and_slide()
+				n += 1
+				if player.global_position.distance_to(was) < 0.01:
+					held += 1
+				player.global_position = was
+				if player._boxed_in():
+					boxed += 1
+					if shown < 2:
+						shown += 1
+						print("  boxed: %.6v against r %.5f h %.5f at %.6v, body %.4v" % [was, cy.radius, cy.height, s[0], (s[2] as Node3D).global_position])
+		print("ROCK margin %.3f: of %d, away refused %d, boxed in %d" % [mg, n, held, boxed])
+	get_tree().quit()

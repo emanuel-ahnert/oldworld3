@@ -7,7 +7,7 @@ How the things in the game are made today:
 
 | What | How | Where |
 |---|---|---|
-| Heroes, townsfolk, guards, pirates, vampires, children | A MakeHuman body on our skeleton; clothes, armor and hair are meshes grown off that body | `mh_*.py`, section 6.9 |
+| Heroes, townsfolk, guards, pirates, vampires, children, goblins, ice trolls, yetis | A MakeHuman body on our skeleton; clothes, armor and hair are meshes grown off that body | `mh_*.py`, section 6.9 |
 | Other humanoid enemies | One generated base body; each kind's outfit is a texture baked onto it, with rigid pieces on bones | sections 1–3 |
 | Creatures | Generated, then rigged by geometry | section 4 |
 | Weapons, buildings, shrines, ships, wagons | Built from shapes by Blender scripts | sections 6.4, 6.5 |
@@ -359,3 +359,12 @@ outside the gen3d container; `/data/audio/DOC.md` there).
 - Pieces with a script of their own: hair and beards (`mh_hair.py`), faces (`mh_face.py`), the Embroidered
   Robe (`mh_robe.py`), the shaman's gear (`mh_tribal.py`, `mh_headdress.py`), the rogue's cowl
   (`mh_cowl.py`), the druid's antlers (`mh_antlers.py`).
+- **Creatures (2026-12-30): goblins, ice trolls, yetis.** `tools/build_creatures_mh.sh [goblin troll yeti]`
+  (`GEAR_ONLY=1` with `CREATURE_WORK=dir`: only the gear). `mh_kinds.py` holds each kind's macro body, its
+  targets (weights past 1 go further than MakeHuman's sliders), its bones' lengths and girths, its stoop and
+  closed fingers (posed before the body is baked, so our clips keep them), a sculpt on top (nose, brow,
+  muzzle, long ears) and a painted skin. `mh_creature_gear.py` grows teeth, claws, hides, fur, wraps, ice and
+  the king's cape off that body; a piece's name says its material (`horn_`, `hide_`, `fur_`, `ice_`, `rag_`,
+  `cloth.gdshaderinc`). Looks and colours: `EnemyData` `mh_look` (a list: they take turns by where the monster
+  stands). The fist's middle, printed by the build, goes into `Humanoid.CREATURE_GRIP`.
+  `tools/foe_look.sh out.png goblin:1,yeti front,back,face [run]` pictures them without the world.

@@ -31,12 +31,18 @@ const KINDS := {
 	"goblin": {
 		"name": "Goblin", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 180, "attack": 9, "defense": 8,
 		"behavior": "normal", "speed": 7.0, "swing": 2.0, "reach": 1.2, "radius": 0.35,
-		"model": "humanoid:goblin", "scale": 0.7, "build": Vector3(1.4, 1.0, 1.3), "group": Vector2i(2, 3),
-		# Stubby: short legs, a big head; ragged clothes with the green skin showing through.
-		"legs": 0.7, "head_size": 1.3, "head_egg": 1.0, "ears": 0.24, "tatter": 0.5, "skin": Color(0.3, 0.44, 0.17),
-		# The base face in the skin's green (the outfit's baked face was smeared), black hair; fur
-		# hides instead of clothes, bare green hands.
-		"head_tint": Color(0.44, 0.7, 0.3), "fur": 1.0, "fur_color": Color(0.48, 0.34, 0.2), "skin_hands": true,
+		"model": "humanoid:goblin", "scale": 0.72, "group": Vector2i(2, 3),
+		# Bodies of their own on MakeHuman's (tools/pipeline/mh_kinds.py), their looks taking turns:
+		# hides and wraps, some with a pelt over the shoulder, some with the black crest.
+		"mh_look": [
+			{"mh": "goblin", "mh_eyes": Color(0.95, 0.72, 0.1), "mh_white": Color(0.93, 0.84, 0.42), "dress": {"horn_teeth": Color(0.82, 0.74, 0.54), "horn_claws": Color(0.30, 0.25, 0.18), "hair_crest": Color(0.05, 0.045, 0.04),
+				"hide_loin": Color(0.36, 0.24, 0.13), "belt_rope": Color(0.42, 0.33, 0.2), "hide_vest": Color(0.30, 0.20, 0.11), "fur_vest": Color(0.34, 0.24, 0.14),
+				"wrap_arms": Color(0.50, 0.42, 0.29), "wrap_legs": Color(0.46, 0.38, 0.26)}},
+			{"mh": "goblin", "mh_eyes": Color(0.95, 0.72, 0.1), "mh_white": Color(0.93, 0.84, 0.42), "mh_skin": Color(0.62, 0.62, 0.26), "mh_pale": 0.5, "dress": {"horn_teeth": Color(0.82, 0.74, 0.54), "horn_claws": Color(0.30, 0.25, 0.18),
+				"hide_loin": Color(0.27, 0.19, 0.12), "belt_rope": Color(0.24, 0.17, 0.1), "horn_necklace": Color(0.80, 0.74, 0.60), "wrap_arms": Color(0.36, 0.25, 0.15)}},
+			{"mh": "goblin", "mh_eyes": Color(0.95, 0.72, 0.1), "mh_white": Color(0.93, 0.84, 0.42), "mh_skin": Color(0.42, 0.62, 0.30), "mh_pale": 0.5, "dress": {"horn_teeth": Color(0.82, 0.74, 0.54), "horn_claws": Color(0.30, 0.25, 0.18), "hair_crest": Color(0.20, 0.07, 0.03),
+				"hide_loin": Color(0.42, 0.31, 0.19), "belt_rope": Color(0.3, 0.2, 0.12), "wrap_legs": Color(0.40, 0.31, 0.2), "hide_vest": Color(0.38, 0.29, 0.18)}},
+		],
 		"abilities": ["sling_stone"], "weapon": "club",
 	},
 	# The Goblin Lair's own (design/dungeons.md): a big axe goblin and a hexer throwing dark
@@ -44,17 +50,19 @@ const KINDS := {
 	"goblin_brute": {
 		"name": "Goblin Brute", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 230, "attack": 11, "defense": 10,
 		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 1.4, "radius": 0.42,
-		"model": "humanoid:goblin", "scale": 0.86, "build": Vector3(1.5, 1.0, 1.4), "group": Vector2i(1, 2),
-		"legs": 0.72, "head_size": 1.25, "head_egg": 1.0, "ears": 0.22, "tatter": 0.6, "skin": Color(0.26, 0.38, 0.15),
-		"head_tint": Color(0.38, 0.6, 0.26), "fur": 1.0, "fur_color": Color(0.3, 0.22, 0.14), "skin_hands": true,
+		"model": "humanoid:goblin", "scale": 0.86, "build": Vector3(1.22, 1.0, 1.2), "group": Vector2i(1, 2),
+		"mh_look": {"mh": "goblin", "mh_eyes": Color(0.95, 0.72, 0.1), "mh_white": Color(0.93, 0.84, 0.42), "mh_skin": Color(0.42, 0.52, 0.22), "mh_pale": 0.6, "dress": {"horn_teeth": Color(0.82, 0.74, 0.54), "horn_claws": Color(0.30, 0.25, 0.18), "hair_crest": Color(0.04, 0.04, 0.04),
+			"hide_loin": Color(0.24, 0.16, 0.1), "belt_rope": Color(0.2, 0.13, 0.08), "wrap_arms": Color(0.26, 0.17, 0.1), "wrap_legs": Color(0.3, 0.22, 0.14),
+			"plate_pads": Color(0.34, 0.31, 0.28), "horn_spikes": Color(0.80, 0.73, 0.56)}},
 		"abilities": ["berserk"], "weapon": "axe",
 	},
 	"goblin_hexer": {
 		"name": "Goblin Hexer", "types": ["Dark"], "resistance": 10, "tier": "trash", "hp": 150, "attack": 6, "magic": 11, "defense": 7,
 		"behavior": "normal", "speed": 6.8, "swing": 2.4, "reach": 1.2, "radius": 0.35, "ranged": 13.0, "element": "Dark",
-		"model": "humanoid:goblin", "scale": 0.66, "build": Vector3(1.3, 1.0, 1.25), "group": Vector2i(1, 1),
-		"legs": 0.7, "head_size": 1.35, "head_egg": 1.1, "ears": 0.27, "tatter": 0.7, "skin": Color(0.32, 0.42, 0.24),
-		"head_tint": Color(0.5, 0.66, 0.4), "fur": 1.0, "fur_color": Color(0.22, 0.2, 0.24), "skin_hands": true,
+		"model": "humanoid:goblin", "scale": 0.68, "build": Vector3(0.94, 1.0, 0.94), "group": Vector2i(1, 1),
+		"mh_look": {"mh": "goblin", "mh_eyes": Color(0.75, 0.25, 0.95), "mh_white": Color(0.85, 0.75, 0.9), "mh_skin": Color(0.58, 0.64, 0.46), "mh_pale": 0.7, "dress": {"horn_teeth": Color(0.82, 0.74, 0.54), "horn_claws": Color(0.30, 0.25, 0.18),
+			"rag_hood": Color(0.17, 0.12, 0.2), "hide_loin": Color(0.2, 0.15, 0.2), "belt_rope": Color(0.4, 0.32, 0.2), "horn_necklace": Color(0.84, 0.79, 0.66),
+			"wrap_arms": Color(0.24, 0.18, 0.27), "wrap_legs": Color(0.24, 0.18, 0.27)}},
 		"abilities": ["dark_pact"], "weapon": "staff",
 	},
 	"bear": {
@@ -95,7 +103,9 @@ const NORTH := {
 		"name": "Ice Troll", "types": ["Physical", "Ice"], "resistance": 6, "tier": "trash", "hp": 300, "attack": 12, "defense": 13,
 		"behavior": "normal", "speed": 4.5, "swing": 2.8, "reach": 1.8, "radius": 0.6,
 		"model": "humanoid:troll", "scale": 1.35, "group": Vector2i(1, 2), "abilities": ["troll_smash"], "weapon": "club",
-		"tint": Color(0.6, 0.75, 0.95),
+		"mh_look": {"mh": "troll", "mh_eyes": Color(0.55, 0.85, 1.0), "mh_white": Color(0.80, 0.84, 0.80), "dress": {"horn_tusks": Color(0.86, 0.80, 0.64), "horn_claws": Color(0.22, 0.21, 0.22),
+			"hair_mane": Color(0.56, 0.62, 0.68), "hair_beard": Color(0.60, 0.65, 0.70), "hide_loin": Color(0.30, 0.24, 0.19), "fur_loin": Color(0.36, 0.31, 0.27),
+			"belt_hide": Color(0.22, 0.15, 0.1), "fur_pelt": Color(0.40, 0.36, 0.33), "wrap_arms": Color(0.30, 0.22, 0.15), "ice_spikes": Color(0.72, 0.88, 1.0)}},
 	},
 	"berserker": {
 		"name": "Berserker", "types": ["Physical", "Ice"], "resistance": 8, "tier": "elite", "hp": 360, "attack": 15, "defense": 8,
@@ -377,12 +387,13 @@ const UNDEAD := {
 
 # The Frozen Halls' and the Sunken Palace's own (design/dungeons.md).
 const HALLS := {
-	# A shaggy white snow beast, bigger than a man, a yeti's head worn over the body's.
+	# A shaggy white snow beast, bigger than a man (tools/pipeline/mh_kinds.py).
 	"yeti": {
 		"name": "Yeti", "types": ["Physical", "Ice"], "resistance": 8, "tier": "trash", "hp": 300, "attack": 12, "defense": 11,
 		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 1.5, "radius": 0.5, "dodge": 0.0,
-		"model": "humanoid:yeti", "scale": 1.2, "build": Vector3(1.2, 1.0, 1.15), "group": Vector2i(1, 2),
-		"head_model": ["res://assets/characters/yeti/yeti_head.glb", Vector3(0, 0.06, 0.03), Vector3.ZERO, 0.42],
+		"model": "humanoid:yeti", "scale": 1.25, "group": Vector2i(1, 2),
+		"mh_look": {"mh": "yeti", "mh_eyes": Color(0.35, 0.75, 1.0), "mh_white": Color(0.62, 0.62, 0.62), "dress": {"horn_teeth": Color(0.88, 0.84, 0.72), "horn_claws": Color(0.13, 0.13, 0.15),
+			"fur_coat": Color(0.62, 0.65, 0.69), "fur_beard": Color(0.68, 0.71, 0.75)}},
 		"abilities": ["berserk"],
 	},
 	# The Frozen Halls' bosses: a giant in bearskin and iron on his ice throne; icicles fall where
@@ -502,12 +513,13 @@ const KINGS := {
 	"goblin_king": {
 		"name": "Goblin King", "types": ["Physical", "Dark"], "resistance": 12, "tier": "elite", "hp": 500, "attack": 16, "defense": 13,
 		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 1.6, "radius": 0.55, "dodge": 0.0,
-		"model": "humanoid:goblin", "scale": 1.08, "build": Vector3(1.6, 1.0, 1.45), "group": Vector2i(1, 1),
-		"legs": 0.72, "head_size": 1.3, "head_egg": 1.0, "ears": 0.24, "tatter": 0.5, "skin": Color(0.24, 0.36, 0.13),
-		"head_tint": Color(0.36, 0.58, 0.24), "fur": 1.0, "fur_color": Color(0.42, 0.12, 0.1), "skin_hands": true,
+		"model": "humanoid:goblin", "scale": 1.08, "build": Vector3(1.28, 1.0, 1.28), "group": Vector2i(1, 1),
+		"mh_look": {"mh": "goblin", "mh_eyes": Color(0.95, 0.72, 0.1), "mh_white": Color(0.93, 0.84, 0.42), "mh_skin": Color(0.44, 0.56, 0.20), "mh_pale": 0.5, "dress": {"horn_teeth": Color(0.82, 0.74, 0.54), "horn_claws": Color(0.30, 0.25, 0.18),
+			"rag_cloak": Color(0.40, 0.045, 0.04), "fur_collar": Color(0.52, 0.47, 0.40), "hide_loin": Color(0.30, 0.20, 0.12), "belt_rope": Color(0.22, 0.14, 0.08),
+			"wrap_arms": Color(0.24, 0.15, 0.09), "wrap_legs": Color(0.28, 0.19, 0.12)}},
 		"weapon": "axe", "abilities": ["summon", "berserk", "thunder_clap"],
 		"summon": {"kind": "goblin", "name": "Call the Horde", "color": Color(0.85, 0.7, 0.35), "rise": false},
-		"crown": {"metal": Color(0.62, 0.45, 0.22), "rough": 0.6, "gem": Color(0.3, 0.9, 0.2), "points": 5, "r": 0.15, "h": 0.05, "spike": 0.08},
+		"crown": {"metal": Color(0.62, 0.45, 0.22), "rough": 0.6, "gem": Color(0.3, 0.9, 0.2), "points": 5, "r": 0.134, "h": 0.045, "spike": 0.075, "tilt": 2.0, "at": Vector3(0, 0.136, 0.018)},
 	},
 	# The Mausoleum's: the vampires' king, taller than his lords, in black and gold under a
 	# crimson mantle, a dark gold crown set with rubies; his Blood Moon drains whoever stands in

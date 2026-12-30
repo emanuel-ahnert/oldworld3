@@ -7,6 +7,7 @@ shader_type spatial;
 // `void_eyes`: entirely black, still wet (the warlock). `hidden`: not drawn (stealth, set_fade).
 
 uniform vec3 iris : source_color = vec3(0.3, 0.42, 0.52);
+uniform vec3 white = vec3(0.86, 0.83, 0.79);
 uniform bool void_eyes = false;
 uniform bool hidden = false;
 
@@ -38,7 +39,7 @@ void fragment() {
 	} else {
 		// The white: ivory, a touch pink and darker out toward the lids, fine red veins
 		// creeping in from the edges.
-		vec3 sclera = vec3(0.86, 0.83, 0.79);
+		vec3 sclera = white;
 		sclera *= 1.0 - 0.35 * smoothstep(0.24, 0.46, r);
 		sclera = mix(sclera, sclera * vec3(1.0, 0.82, 0.8), smoothstep(0.28, 0.45, r) * 0.6);
 		float vein = 1.0 - abs(vnoise(vec2(a * 9.0, r * 7.0)) * 2.0 - 1.0);

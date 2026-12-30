@@ -4,7 +4,8 @@
 // how open the spot is (ambient occlusion against the body), COLOR.a = the
 // angle round the torso (0.5 the front middle). Hair brings its own (kind 2 below).
 // kind 0 cloth, 1 leather, 2 hair, 3 mail, 4 plate, 5 scale, 6 feathers, 7 beadwork, 8 buckskin
-// (and its fringe), 9 a breastplate of bone pipes, 10 the Embroidered Robe (tools/pipeline/mh_robe.py).
+// (and its fringe), 9 a breastplate of bone pipes, 10 the Embroidered Robe (tools/pipeline/mh_robe.py),
+// 11 horn (fangs, claws, bones), 12 a raw hide, 13 ice, 14 rags (the creatures': mh_creature_gear.py).
 // (Hull pieces, boots, gauntlets and plate, have no UVs: their pattern stays plain.)
 // Bumps without tangents (some shells have none): the normal is tilted by the height's screen
 // derivatives (Mikkelsen's bump mapping).
@@ -312,6 +313,52 @@ void fragment() {
 			METALLIC = 0.6 * brass;
 			SPECULAR = 0.3;
 		}
+	} else if (kind == 11) {
+		// Horn and tooth: stained dark at the root (UV.y 0), polished pale at the tip, faint rings and
+		// streaks along it.
+		float v = UV.y;
+		float streak = vnoise(vec2(UV.x * 14.0, v * 3.0), 14.0);
+		float ringy = vnoise(vec2(v * 26.0, 3.0), 1e6);
+		c = mix(c * vec3(0.42, 0.33, 0.24), c, smoothstep(0.05, 0.55, v + 0.18 * (streak - 0.5)));
+		c *= 0.86 + 0.16 * streak + 0.10 * ringy * (1.0 - v);
+		ROUGHNESS = 0.42;
+		SPECULAR = 0.4;
+	} else if (kind == 13) {
+		// Ice: clear blue at the root, white at the tip, wet, a little light of its own.
+		float v = UV.y;
+		float crack = smoothstep(0.62, 0.8, vnoise(vec2(UV.x * 9.0, v * 7.0), 9.0));
+		c = mix(c * vec3(0.42, 0.66, 0.86), vec3(0.90, 0.96, 1.0), clamp(v * 0.8 + 0.5 * crack, 0.0, 1.0));
+		float rim = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 2.0);
+		c = mix(c, vec3(0.95, 0.99, 1.0), 0.5 * rim);
+		EMISSION = c * (0.05 + 0.12 * rim);
+		ROUGHNESS = 0.08;
+		SPECULAR = 0.7;
+	} else if (kind == 12 || kind == 14) {
+		// A raw hide: dull, uneven, darker creases, its edge torn (COLOR.r runs out there), a
+		// lighter cut rim; rags (14): the same torn cloth, woven, frayed.
+		vec2 q = UV * (kind == 12 ? 90.0 : 130.0);
+		float torn = 0.65 * vnoise(q, 1e6) + 0.35 * vnoise(q * 2.7 + 5.0, 1e6);
+		float left = edge - 0.42 * torn;
+		if (left < 0.02) {
+			discard;
+		}
+		float cloud = fbm(UV * 9.0 + 1.7, 1e6);
+		float crease = fbm(UV * vec2(22.0, 34.0), 1e6);
+		vec2 gp = UV * 260.0;
+		float grain = mix(0.5, fbm(gp, 1e6), keep(gp));
+		c *= 0.62 + 0.62 * cloud;
+		c *= 1.0 - 0.30 * smoothstep(0.5, 0.75, crease);
+		c *= 0.86 + 0.26 * grain;
+		if (kind == 12) {
+			c = mix(c * 1.35 + 0.02, c, smoothstep(0.03, 0.10, left));
+		} else {
+			vec2 wv = UV * 420.0;
+			c *= 1.0 + 0.10 * sin(wv.x * 6.2831) * sin(wv.y * 6.2831) * keep(wv);
+			c *= mix(0.6, 1.0, smoothstep(0.02, 0.16, left));
+		}
+		ROUGHNESS = 0.92;
+		SPECULAR = 0.15;
+		NORMAL = bump(n, VERTEX, crease * 0.8 + grain * 0.12, 0.06);
 	} else if (kind == 1) {
 		// Leather: tanned hide, not a smooth skin: a pebbled grain, darker creases, lighter worn
 		// patches, panels with stitched seams, darker at the edges; matte.
