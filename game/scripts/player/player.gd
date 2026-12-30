@@ -129,8 +129,8 @@ const ARCANE_POWER := 20.0
 ## it begins, never on its ticks.
 const CLEARCAST_CHANCE := 0.1
 const CLEARCAST_TIME := 15.0
-## Evocation: EVOCATION of the max mana back over its 8 ticks, tick k weighted k (slow at first,
-## more with every second it is held). Blastwave: Fire to every enemy within BLASTWAVE_RADIUS.
+## Evocation: EVOCATION of the max mana back over its 8 ticks, the same with each.
+## Blastwave: Fire to every enemy within BLASTWAVE_RADIUS.
 const EVOCATION := 0.8
 const BLASTWAVE_RADIUS := 7.0
 ## Polymorph: the target a sheep for POLYMORPH_TIME s (any damage breaks it; Enemy.polymorph).
@@ -909,9 +909,10 @@ func _level_passives() -> void:
 	stats.poison_resist = has_passive("Poison Resistance")
 	stats.deep_wounds = has_passive("Deep Wounds")
 	stats.master_of_arms = has_passive("Master of Arms")
-	stats.damage_bonus = 1.1 if has_passive("Arcane Domination") else 1.0      # mage passive (level 14)
+	stats.damage_bonus = (1.1 if has_passive("Arcane Domination") else 1.0) \
+			* (1.15 if has_passive("Student of the Arcane") else 1.0)      # mage passive (level 14) and perk (level 2)
 	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
-	var mm := 1.5 if has_passive("Student of the Arcane") else 1.0      # mage perk: 50% more mana
+	var mm := 1.5 if has_passive("Student of the Arcane") else 1.0      # mage perk: 50% more mana (and 15% more damage, above)
 	# (shaman and paladin perks: half his Attack as Magic too)
 	var mental := 0.5 if has_passive("Mental Strength") or has_passive("Holy Strength") else 0.0
 	if mm != stats.mana_mult or mental != stats.attack_to_magic:
@@ -2441,7 +2442,7 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("arcane_power", -2.0)
 			SpellFx.ArcanePower.start(self, stats)
 		"mana_shield":
-			stats.add_buff("mana_shield", 20.0, {})
+			stats.add_buff("mana_shield", Combatant.MANA_SHIELD_TIME, {})
 			SpellFx.WardBubble.start_mana(self, stats)
 			Audio.sfx("magic")
 		"ignite":
@@ -2878,11 +2879,10 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			if OS.get_cmdline_user_args().has("--dmg-log"):
 				print("RAINDANCE tick at %.1f: hp %d / %d, mana %d / %d" % [Combatant.now(), stats.hp, stats.max_hp, roundi(stats.mana), roundi(stats.max_mana)])      # test
 		"evocation":
-			# Tick k of 8 gives k/36 of EVOCATION (36 = 1+2+...+8): little at first, most at the end.
 			casting.n = int(casting.get("n", 0)) + 1
 			var n: int = casting.n
 			var ticks := int(float(a.channel) / float(a.tick))
-			var add := stats.max_mana * EVOCATION * float(n) / float(ticks * (ticks + 1) / 2)
+			var add := stats.max_mana * EVOCATION / float(ticks)
 			stats.mana = minf(stats.max_mana, stats.mana + add)
 			if OS.get_cmdline_user_args().has("--dmg-log"):
 				print("EVOCATION tick %d: +%d mana, now %d / %d" % [n, roundi(add), roundi(stats.mana), roundi(stats.max_mana)])      # test
@@ -3040,7 +3040,8 @@ func _apocalypse_process(t: float) -> void:
 
 
 ## Arcane Domination (mage, level 14), besides its +10% damage and Arcane Power's +5 s a kill:
-## once a second in a fight, a DOMINATION_CHANCE of a bolt of arcane lightning leaping from the
+## once a second in a fight, a DOMINATION_CHANCE (while Arcane Power is on: certain, one
+## every second) of a bolt of arcane lightning leaping from the
 ## mage into an enemy fighting him within DOMINATION_RANGE m (one of them at random, in sight;
 ## never a sheep): DOMINATION_POWER Arcane, free (no mana, no cast, no global cooldown).
 const DOMINATION_CHANCE := 0.1
@@ -3053,7 +3054,7 @@ func _domination_process(t: float) -> void:
 	if t < _domination_next or not has_passive("Arcane Domination") or stats.dead:
 		return
 	_domination_next = t + 1.0
-	if not _fight_on() or randf() >= DOMINATION_CHANCE:
+	if not _fight_on() or (not stats.has_buff("arcane_power") and randf() >= DOMINATION_CHANCE):
 		return
 	var near: Array[Enemy] = []
 	for e: Enemy in World.enemies:
@@ -3073,7 +3074,7 @@ func _domination_process(t: float) -> void:
 	SpellFx.arcane_strike(from, to)
 	Audio.sfx("arcane_zap", -8.0, randf_range(0.95, 1.08))
 	if OS.get_cmdline_user_args().has("--dmg-log"):
-		print("DOMINATION bolt at %s, %.1f m, frame %d" % [e.data.name, from.distance_to(to), Engine.get_process_frames()])      # test
+		print("DOMINATION bolt at %s, %.1f m, frame %d, t=%.1f, Arcane Power %s" % [e.data.name, from.distance_to(to), Engine.get_process_frames(), t, stats.has_buff("arcane_power")])      # test
 	_spell_hit(e, DOMINATION_POWER, "Arcane", false, 1.0, false)
 	e.engage()
 
@@ -3320,7 +3321,8 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
 	_sudden_death(e)
 	_blade_flurry(e, power, extra)
-	_enchant_hit(e, "off" if anim == "offhand" else "main")      # that hand's weapon's enchantment
+	if not _fury_blow:                    # (Windfury's extra attack sets off nothing: no enchantment, orb or Windfury)
+		_enchant_hit(e, "off" if anim == "offhand" else "main")      # that hand's weapon's enchantment
 	if stats.has_buff("holy_seal"):
 		_cast_enchant(e, MELEE_PROC)      # the seal's Holy hit sets off a caster enchantment, as often as a blow a melee one
 	if power >= 40.0:
@@ -3330,12 +3332,12 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	stats.rage = minf(100.0, stats.rage + (crit_rage if r.crit else 8.0) * (1.0 if power < 40.0 else 0.0))
 	if on_hit.is_valid() and not e.stats.dead:
 		on_hit.call(e)
-	if stats.has_buff("lightning_shield") and not e.stats.dead and randf() < LIGHTNING_PROC:
+	if stats.has_buff("lightning_shield") and not _fury_blow and not e.stats.dead and randf() < LIGHTNING_PROC:
 		_lightning_orb(e, "melee hit")
 	if stats.has_buff("windfury_weapon") and not _fury_blow and randf() < WINDFURY_CHANCE:
 		# (its own extra attack never brings another)
 		get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(_windfury.bind(anim == "offhand"))
-	if cls == "shaman":
+	if cls == "shaman" and not _fury_blow:
 		_storm_passives(anim == "offhand")
 	if stats.auto_hit and has_passive("Judgment of Justice") and randf() < JUSTICE_CHANCE:
 		_hammer_ready("swing")
@@ -3354,8 +3356,8 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 ## lightning orb, and one comes by itself every THUNDER_TICK s; with the Lightning Shield up
 ## THUNDER_BOLT sends a bolt from it, no orb spent, at a random enemy within THUNDER_REACH m.
 ## Stormbringer (16): STORM_FURY sends a Windfury attack at a random enemy in melee reach
-## (Windfury Weapon on; its own attacks bring none), and every kill sends one for sure, whatever
-## is on his weapons (on_kill; a kill by it sends the next).
+## (Windfury Weapon on), and every kill sends one for sure, whatever is on his weapons (on_kill).
+## A Windfury attack sets off none of this, nor does a kill by it.
 const THUNDER_ORB := 0.3
 const THUNDER_TICK := 5.0
 const THUNDER_BOLT := 0.2
@@ -3374,7 +3376,7 @@ func _storm_passives(off: bool) -> void:
 				_lightning_orb(foe, "Lord of Thunder", false)
 	if not has_passive("Stormbringer"):
 		return
-	if stats.has_buff("windfury_weapon") and not _fury_blow and randf() < STORM_FURY:
+	if stats.has_buff("windfury_weapon") and randf() < STORM_FURY:
 		_storm_fury(off)
 
 
@@ -3957,7 +3959,7 @@ const SUFFERING_BELOW := 0.3          ## of the target's health: under it Suffer
 ## cast of Mind Pain; not its ticks, nor the ones Dark Domain gives) adds a stack that raises the Dark
 ## damage the enemy takes, and renews the time of them all.
 const ROT_TAKEN := 0.03
-const ROT_STACKS := 5
+const ROT_STACKS := 15
 const ROT_TIME := 15.0
 
 
@@ -4432,13 +4434,15 @@ func _on_damaged(amount: int, crit: bool, source: Combatant) -> void:
 	# Second Wind (level 8): 30% (crits always) to heal 4% max HP every 3 s for 9 s.
 	if has_passive("Second Wind") and (crit or randf() < 0.3):
 		stats.add_dot("second_wind", 9.0, 0.03, stats, true)
-	# Dazed: a direct hit from behind by an enemy, 30%: half speed for 4 s (like WoW's daze). An
+	# Dazed: a melee blow from behind by an enemy, 30%: half speed for 4 s (like WoW's daze; no
+	# spell, arrow or shot does it: Combatant.melee_hit). An
 	# enemy below the hero's level dazes less often: 10% less of that chance a level (none at 10).
 	# Never while Whirlwinding (spinning, there is no behind).
 	var below := maxi(0, stats.level - source.level) if source else 0
-	if stats.has_buff("aspect_cheetah") and not stats.ticking and amount > 0 and source and source.body is Enemy:
-		stats.slow(DAZE_TIME, 0.5, "Dazed")       # Aspect of the Cheetah: any direct hit dazes
-	elif not stats.ticking and not whirling and source and source.body is Enemy and randf() < 0.3 * maxf(0.0, 1.0 - 0.1 * below):
+	var blow := not stats.ticking and source != null and source.melee_hit and source.body is Enemy
+	if stats.has_buff("aspect_cheetah") and blow and amount > 0:
+		stats.slow(DAZE_TIME, 0.5, "Dazed")       # Aspect of the Cheetah: every melee blow dazes
+	elif blow and not whirling and randf() < 0.3 * maxf(0.0, 1.0 - 0.1 * below):
 		var from := source.body.global_position - global_position
 		if from.dot(-global_transform.basis.z) < 0.0:
 			stats.slow(DAZE_TIME, 0.5, "Dazed")
@@ -4982,7 +4986,7 @@ func on_kill(e: Enemy) -> void:
 		_hammer_ready("kill")                              # paladin (level 8): a kill, Judgment Hammer ready again
 	if has_passive("Commanding Presence"):
 		_presence_strike(e, EXTRA_DELAY * 1.7, "kill")     # paladin (level 6): a kill, a Righteous Strike at another enemy
-	if has_passive("Stormbringer"):
+	if has_passive("Stormbringer") and not _fury_blow:
 		_storm_fury(false)                                 # shaman (level 16): a kill, Windfury at another enemy
 	if has_passive("Thrill of the Hunt"):
 		var back := roundi(stats.max_mana * 0.15)          # hunter (level 5): every kill, 15% of max mana

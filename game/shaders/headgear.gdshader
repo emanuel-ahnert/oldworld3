@@ -52,7 +52,7 @@ void fragment() {
 	} else if (kind == 1) {
 		// Mail: rows of rings, every other row shifted half a ring; a leather band at the edges.
 		vec2 g = m / vec2(0.0045, 0.0036);
-		float k = keep(g);
+		float k = keep(g * 1.6);
 		g.x += 0.5 * mod(floor(g.y), 2.0);
 		vec2 f = fract(g) - 0.5;
 		float r = length(f * vec2(1.0, 1.25));

@@ -150,6 +150,8 @@ extends Node3D
 ##   --shade-test [fall]   test (a priest): Shadow Form's black through the close camera's fade, or a real fall ("SHADE")
 ##   --suffer-test [look]  test (a priest, level 10 or more): Suffering's damage, cost and cooldown ("SUFFER"; look: cast at frame 100 only, for pictures)
 ##   --rot-test        test (a priest, level 12 or more): Mind Rot's stacks and what they add ("ROT")
+##   --daze-test       test: which hits from behind daze the hero, without and with Aspect of the Cheetah ("DAZE")
+##   --cast-death KIND test: three of KIND killed at frame 60 on, in the middle of a cast, lie as the dead do ("CASTDEATH")
 ##   --command-test    test (a priest, level 20): Dark Command ("COMMAND")
 ##   --overload-test   test (a shaman, level 16): Elemental Focus and Elemental Overload ("OVERLOAD")
 ##   --storm-test      test (a shaman, level 16): Lord of Thunder and Stormbringer over 500 blows, the shields ("STORM")
@@ -196,6 +198,10 @@ extends Node3D
 ##                     as soon as its terrain is going in (--title-step S: after S build steps)
 ##                     the game goes back to the title screen; "TITLE-TEST alive" 2 s later
 ##   --shadow-steps "BIAS,NORMAL_BIAS,BLUR,SPLITS,DIST,QUALITY;..." test (with --burst): the sun's shadow settings, another every 3 pictures
+##   --aa NAME         test: msaa2, msaa4, msaa8, smaa, taa, fsr2 or ss2 (twice the resolution each way) in place of FXAA alone
+##   --aa-test DIR    test (with --eyes): each of them in turn, 8 pictures a view in DIR with the camera moved by
+##                     less than a pixel, and what a frame costs the GPU ("AA")
+##                     (--aa-list NAME,...; --aa-from-hero: the views from the hero's feet, in his axes)
 ##   --eyes "EX,EY,EZ,LX,LY,LZ;..." test (with --burst): picture i from world point E looking at L
 ##   --river-info      test: the hero's zone's river, its last 22 points (level, width, ground),
 ##                     and the lakes within 200 m (--ground-map: the ground round its end, cm over
@@ -1705,6 +1711,10 @@ func _storm_test() -> void:
 	var p := player
 	var state := func() -> String:
 		return "shields %s, orbs %s" % [p.stats.buffs.keys().filter(func(k): return k.ends_with("_shield")), p.stats.buffs.get("lightning_shield", {}).get("charges", 0)]
+	var wait := func(sec: float) -> void:            # (by the orbs' clock, not the frames')
+		var t0 := Combatant.now()
+		while Combatant.now() < t0 + sec:
+			await get_tree().process_frame
 	if _frame == 60:
 		for e in World.enemies:
 			e.stats.stun_until = Combatant.now() + 600.0
@@ -1730,7 +1740,23 @@ func _storm_test() -> void:
 		p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
 		p._enchant_weapons("windfury_weapon")
 		print("STORM passives %s, %s" % [p.passive_loadout, state.call()])
-	elif _frame == 90:
+	elif _frame == 65:
+		# Windfury's own blows set off nothing: no weapon enchantment (venom), no orb made or spent, no more Windfury.
+		p.equipped.main["enchant"] = "poison"
+		p._raise_shield("lightning_shield", {})
+		p.stats.buffs.lightning_shield.charges = 2
+		var was: String = state.call()
+		var made: Array = p.passive_loadout.duplicate()
+		p.passive_loadout.assign(["Stormbringer", "Lord of Thunder"])
+		p._fury_blow = true
+		for i in 500:
+			p._melee_land(_ct_foes[0], 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
+		p._fury_blow = false
+		p.passive_loadout.assign(made)
+		print("STORM 500 Windfury blows: %s, before %s; venom %s; the foe 8 m off lost %d" % [state.call(), was, _ct_foes[0].stats.dots.has("venom"), _ct_foes[2].stats.max_hp - _ct_foes[2].stats.hp])
+	elif _frame == 160:
+		print("STORM 95 frames on: the second foe in reach lost %d (Windfury from Windfury)" % (_ct_foes[1].stats.max_hp - _ct_foes[1].stats.hp))
+		p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
 		# The bolts (only they reach the foe 8 m off) are Lord of Thunder's, not Stormbringer's.
 		var both: Array = p.passive_loadout.duplicate()
 		p._make_orb()
@@ -1743,8 +1769,8 @@ func _storm_test() -> void:
 		p.passive_loadout.assign(both)
 		for i in 500:
 			p._melee_land(_ct_foes[0], 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
-		print("STORM 500 blows on the first: %s" % state.call())
-	elif _frame == 150:
+		print("STORM 500 blows on the first: %s; venom %s" % [state.call(), _ct_foes[0].stats.dots.has("venom")])
+	elif _frame == 220:
 		print("STORM hp lost, by foe (melee, melee, 8 m, 14 m): %s; aimed at the first still: %s" % [_ct_foes.map(func(e): return e.stats.max_hp - e.stats.hp), p.target == _ct_foes[0]])
 		p.stats.buffs.erase("lightning_shield")
 		p._make_orb()
@@ -1756,26 +1782,28 @@ func _storm_test() -> void:
 		print("STORM water cast over it: %s" % state.call())
 		for i in 3:
 			p._make_orb()
-	elif _frame == 240:
+	elif _frame == 310:
 		print("STORM look: %s, orbs shown %d" % [state.call(), p.get_node("LightningShieldFx")._orbs.size()])
 		# From none, with no blow struck: one every 5 s, no fourth; one spent comes back after 5 s.
 		p.stats.buffs.erase("lightning_shield")
 		p._raise_shield("water_shield", {"spell": Player.WATER_SPELL})
 		print("STORM none left at %.1f: %s" % [Combatant.now(), state.call()])
-		await get_tree().create_timer(18.0, false).timeout
+		await wait.call(18.0)
 		print("STORM 18 s on: %s" % state.call())
 		p._lightning_orb(_ct_foes[0], "test")
 		print("STORM one spent at %.1f: %s" % [Combatant.now(), state.call()])
-		await get_tree().create_timer(6.0, false).timeout
+		await wait.call(6.0)
 		print("STORM 6 s on: %s, orbs shown %d" % [state.call(), p.get_node("LightningShieldFx")._orbs.size()])
-		# No Windfury Weapon: the one 8 m off killed, Windfury fells one beside him, that kill the other.
+		# No Windfury Weapon: the one 8 m off killed, Windfury fells one beside him; that kill brings no other (--dmg-log: one "WINDFURY"; a fire totem may fell the other).
+		p.passive_loadout.assign(["Stormbringer"])           # (Elemental Overload and the orbs kill too)
+		p.stats.buffs.erase("lightning_shield")
 		p.stats.buffs.erase("windfury_weapon")
 		p.auto_attacking = false
 		_ct_foes[0].stats.hp = 1
 		_ct_foes[1].stats.hp = 1
 		_ct_foes[2].stats.take_damage(200000000, false, p.stats)
 		print("STORM kill: dead %s" % [_ct_foes.map(func(e): return e.stats.dead)])
-		await get_tree().create_timer(4.0, false).timeout
+		await wait.call(4.0)
 		print("STORM 4 s after the kill: dead %s" % [_ct_foes.map(func(e): return not is_instance_valid(e) or e.stats.dead)])
 
 
@@ -1958,7 +1986,7 @@ func _rot_test() -> void:
 	var holy0: float = holy.call()
 	p._spell_hit(e, 10.0, "Holy", false)
 	print("ROT passive %s; after a Holy hit: %s" % [p.has_passive("Mind Rot"), e.stats.buffs.has("mind_rot")])
-	for i in 7:
+	for i in 17:
 		p._spell_hit(e, 10.0, "Dark", false)
 		print("ROT hit %d: %d stacks, Dark x%.3f (measured), %.1f s left" % [i + 1, e.stats.buffs.mind_rot.charges, float(mean.call()) / dark0, float(e.stats.buffs.mind_rot.until) - Combatant.now()])
 	print("ROT Holy x%.3f; aura %s" % [float(holy.call()) / holy0, e.stats.auras().filter(func(x): return x.id == "mind_rot")])
@@ -1980,6 +2008,125 @@ func _rot_test() -> void:
 		await get_tree().process_frame
 	print("ROT after 15.8 s: %s" % ["still there" if e.stats.buffs.has("mind_rot") else "gone"])
 	get_tree().quit()
+
+
+## Test (--aa): another anti-aliasing than the game's own.
+func _anti_alias(how: String) -> void:
+	var v := get_viewport()
+	v.msaa_3d = {"msaa2": Viewport.MSAA_2X, "msaa4": Viewport.MSAA_4X, "msaa8": Viewport.MSAA_8X}.get(how, Viewport.MSAA_DISABLED)
+	v.screen_space_aa = {"smaa": Viewport.SCREEN_SPACE_AA_SMAA, "off": Viewport.SCREEN_SPACE_AA_DISABLED}.get(how, Viewport.SCREEN_SPACE_AA_FXAA)
+	v.use_taa = how == "taa"
+	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if how == "fsr2" else Viewport.SCALING_3D_MODE_BILINEAR
+	v.scaling_3d_scale = 2.0 if how == "ss2" else 1.0
+
+
+## Test (--aa-test): see the switch above.
+func _aa_test() -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	var old := get_viewport().get_camera_3d()
+	cam.fov = old.fov
+	cam.near = old.near
+	cam.far = old.far
+	cam.current = true
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	for tree: AnimationTree in get_tree().root.find_children("*", "AnimationTree", true, false):
+		tree.active = false              # (everybody still: what changes is flicker)
+	var views := String(args.eyes).split(";")
+	for how in String(args.get("aa-list", "fxaa,off,smaa,msaa2,msaa4,taa,fsr2,ss2")).split(","):
+		_anti_alias(how)
+		for vi in views.size():
+			var c := views[vi].split_floats(",")
+			var eye := Vector3(c[0], c[1], c[2])
+			var to := Vector3(c[3], c[4], c[5])
+			if args.has("aa-from-hero"):         # (the view in the hero's own axes, from his feet)
+				eye = player.global_transform * eye
+				to = player.global_transform * to
+			cam.look_at_from_position(eye, to)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 4
+			var px := eye.distance_to(to) * 0.00033           # (under half a pixel there)
+			for i in 10:
+				await get_tree().process_frame
+			var ms := 0.0
+			for i in 20:
+				await get_tree().process_frame
+				ms += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			print("AA %s, view %d: %.1f ms a frame on the GPU, %d MB of video memory" % [how, vi, ms / 20.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576])
+			for k in 8:
+				cam.global_position = eye + cam.global_basis * Vector3(rng.randf_range(-px, px), rng.randf_range(-px, px), 0)
+				for i in 4:
+					await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().get_region(Rect2i(600, 280, 720, 520)).save_png("%s/aa_%s_v%d_%d.png" % [args["aa-test"], how, vi, k])
+	get_tree().quit()
+
+
+## Test (--daze-test): see the switch above.
+func _daze_test() -> void:
+	var p := player
+	var e := Enemy.new()
+	var at := p.global_position + p.global_transform.basis.z * 2.0
+	e.setup("bandit", p.stats.level, at)
+	e.no_respawn = true
+	e.prepare()
+	p.get_parent().add_child(e)
+	e.global_position = at
+	e.stats.stun(600.0)
+	p.stats.max_hp = 100000000
+	var hits := {
+		"melee": func(): e._hit_player(10.0, "Bite"),
+		"shot (physical, not melee)": func(): e._hit_player(10.0, "pistol_shot", false),
+		"spell": func(): p.stats.take_damage(10, false, e.stats),
+		"ground effect": func(): p.stats.take_periodic(10, false, e.stats)}
+	for cheetah in [false, true]:
+		if cheetah:
+			p.stats.add_buff("aspect_cheetah", 600.0, {})
+		for what in hits:
+			var n := 0
+			for i in 500:
+				p.stats.hp = p.stats.max_hp
+				p.stats.slow_until = 0.0
+				hits[what].call()
+				if p.stats.slow_name == "Dazed" and Combatant.now() < p.stats.slow_until:
+					n += 1
+			print("DAZE %s%s: %d of 500" % [what, ", Cheetah" if cheetah else "", n])
+	get_tree().quit()
+
+
+## Test (--cast-death): see the switch above.
+func _cast_death() -> void:
+	var foes: Array[Enemy] = []
+	for i in 3:
+		var e := Enemy.new()
+		var b := player.global_transform.basis
+		var at := player.global_position - b.z * 5.0 + b.x * (i - 1) * 2.2
+		e.setup(String(args["cast-death"]), player.stats.level, at)
+		e.no_respawn = true
+		e.prepare()
+		player.get_parent().add_child(e)
+		e.global_position = at
+		World.enemies.push_front(e)
+		foes.append(e)
+	var wait := func(s: float) -> void:
+		var t0 := Combatant.now()
+		while Combatant.now() < t0 + s:
+			await get_tree().process_frame
+	await wait.call(0.5)
+	for e in foes:
+		e.engage()
+		e._begin_cast("bolt", 5.0, 5.0)
+	await wait.call(0.6)
+	for e in foes:
+		print("CASTDEATH %s casting %s, pose %.2f" % [e.kind, not e._cast.is_empty(), e.humanoid.anim._cast])
+		e.stats.take_damage(10000000, false, player.stats)
+	await wait.call(4.0)
+	for e in foes:
+		var p := e.humanoid.bone_global("Head")
+		var h := e.humanoid.bone_global("Hips")
+		print("CASTDEATH dead %s: head %.2f m, hips %.2f m over the ground, body sunk %.2f m, pose %.2f" % [e.stats.dead,
+			p.y - World.height_at(p.x, p.z), h.y - World.height_at(h.x, h.z), -e._model.position.y, e.humanoid.anim._cast])
 
 
 ## Test (--command-test): see the switch above.
@@ -2828,6 +2975,7 @@ func _setup_quality() -> void:
 	vp.scaling_3d_scale = scale
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.anisotropic_filtering_level = int(GameMenu.QUALITY[String(args.get("quality", GameMenu.load_quality()))].get("aniso", 2)) as Viewport.AnisotropicFiltering
+	vp.msaa_3d = GameMenu.EDGES[GameMenu.load_edges(GameMenu.quality)]
 	if args.has("bench") or args.has("shot"):
 		# Hidden test windows get no frame callbacks; without vsync they run at full speed.
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -3992,6 +4140,12 @@ func _process(_dt: float) -> void:
 				["gear/leather_head", hide.darkened(0.45)], ["gear/mail_head", rings], ["gear/plate_head", steel]]
 			for k in sets.size():
 				sets[k][heads[k][0]] = heads[k][1]
+		if args.has("lineup-mail"):
+			# Test: all in mail from head to foot: steel, bright, blackened, russet.
+			sets = []
+			for col: Color in [rings, Color(0.62, 0.62, 0.6), Color(0.13, 0.13, 0.14), Color(0.3, 0.17, 0.1)]:
+				sets.append({"gear/mail_chest": col, "gear/mail_legs": col, "gear/mail_hands": col, "gear/mail_head": col,
+					"gear/mail_feet": Color(0.3, 0.2, 0.12), "gear/belt_outer": belt})
 		if args.has("lineup-looks"):
 			# Test: five heroes in random found armour (cuts, dyes, patterns: Items.make), cloth,
 			# leather, mail, plate and one more; --lineup-looks SEED.
@@ -4091,6 +4245,10 @@ func _process(_dt: float) -> void:
 		_effects_off(String(args.off).split(","))
 	if args.has("scale3d") and _frame == 5:
 		get_viewport().scaling_3d_scale = float(args.scale3d)    # test: 3D resolution scale
+	if args.has("aa") and _frame == 5:
+		_anti_alias(String(args.aa))
+	if args.has("aa-test") and player and _frame == 90:
+		_aa_test()
 	if args.has("lod") and _frame == 5:
 		get_viewport().mesh_lod_threshold = float(args.lod)      # test: coarser LODs (default 1)
 	if args.has("perf") and _frame == int(args.perf):
@@ -4752,11 +4910,15 @@ func _process(_dt: float) -> void:
 		_suffer_test()
 	if args.has("rot-test") and player and _frame == 60:
 		_rot_test()
+	if args.has("daze-test") and player and _frame == 60:
+		_daze_test()
+	if args.has("cast-death") and player and _frame == 60:
+		_cast_death()
 	if args.has("command-test") and player and _frame == 60:
 		_command_test()
 	if args.has("overload-test") and player and _frame in [60, 90]:
 		_overload_test()
-	if args.has("storm-test") and player and _frame in [60, 90, 150, 240, 300]:
+	if args.has("storm-test") and player and _frame in [60, 65, 160, 220, 310]:
 		_storm_test()
 	if args.has("shimmer-test") and player and _frame == 90:
 		_shimmer_test()
@@ -4976,7 +5138,7 @@ func _process(_dt: float) -> void:
 					var tdir: Vector3 = player.target.global_position - player.global_position
 					player.rotation.y = atan2(-tdir.x, -tdir.z)   # test: turn to the target first
 				player.use_ability(1)
-				print("CAST %s at f%d: '%s' energy %d gcd %.2f" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0])), player.stats.energy, player.gcd_until - Combatant.now()], " spell x%.2f mana %d, his buffs %s, orbs %s" % [player.stats.buff_mult("spell"), player.stats.mana, player.stats.buffs.keys(), player.find_children("*ShieldFx*", "", false, false).map(func(o): return String(o.name))])
+				print("CAST %s at f%d: '%s' energy %d gcd %.2f" % [at[0], _frame, player.ability_problem(player.ability_by_id(at[0])), player.stats.energy, player.gcd_until - Combatant.now()], " damage x%.3f spell x%.2f mana %d, his buffs %s, orbs %s" % [player.stats.buff_mult("damage"), player.stats.buff_mult("spell"), player.stats.mana, player.stats.buffs.keys(), player.find_children("*ShieldFx*", "", false, false).map(func(o): return String(o.name))])
 				if player.target:
 					var ts: Combatant = player.target.stats
 					print("CAST target %s: slow %s x%.2f for %.1f s, buffs %s" % [player.target.name, ts.slow_name, ts.slow_factor, ts.slow_until - Combatant.now(), ts.buffs.keys()])

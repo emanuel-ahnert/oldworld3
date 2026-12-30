@@ -11,7 +11,10 @@ signal healed(amount: int)
 signal dot_ended(id: String, source: Combatant)    ## a damage over time ran out (not cleansed, not on death)
 
 const TICK := 3.0                     ## damage/heal over time tick (s)
-const MANA_SHIELD_PERIODIC := 0.5     ## periodic damage Mana Shield takes off before its soak
+const MANA_SHIELD_TIME := 60.0
+const MANA_SHIELD_SOAK := 0.6         ## the share of the damage Mana Shield absorbs
+const MANA_SHIELD_HIT := 10.0         ## damage absorbed for 1 mana
+const MANA_SHIELD_PERIODIC := 20.0    ## the same for periodic damage
 const COMBAT_LINGER := 5.0            ## in combat for this long after the last hit
 
 var display_name := ""
@@ -30,7 +33,7 @@ var mana := 0.0
 var max_mana := 0.0
 var mana_mult := 1.0                 ## the max mana times this (Student of the Arcane: 1.5)
 var attack_to_magic := 0.0           ## this share of the Attack counts as Magic too (Mental Strength: 0.5)
-var damage_bonus := 1.0              ## all damage dealt times this, for good (Arcane Domination: 1.1)
+var damage_bonus := 1.0              ## all damage dealt times this, for good (Arcane Domination: 1.1, Student of the Arcane: 1.15)
 var crit_bonus := 0.0                ## + crit chance on every hit (Lone Wolf: 0.15 without a beast)
 var crit_dmg := 1.0                  ## crits deal this much more (set round a ranged roll: Master Marksman)
 var taken_mult := 1.0                ## all damage taken times this (Beast Master's beast: 0.7)
@@ -464,6 +467,8 @@ func roll_spell(target: Combatant, power: float, element: String, mult := 1.0, m
 ## True while this combatant lands an auto-attack (a swing, an Auto Shot): its damage numbers
 ## are white; everything else (abilities, their damage over time) shows yellow, WoW style.
 var auto_hit := false
+## True while an enemy lands a melee blow (a swing, a bite, a charge): only those daze the hero.
+var melee_hit := false
 ## Whether the last hit taken was an auto-attack (read by the damage number).
 var last_hit_auto := false
 
@@ -473,7 +478,7 @@ var hp_before_hit := 0
 
 
 ## A tick of a ground effect or a breath (Death and Decay and its kin, a ring of fire, a dragon's
-## breath): damage like a hit's, but periodic, like a damage over time's (Mana Shield halves both).
+## breath): damage like a hit's, but periodic, like a damage over time's (Mana Shield pays half as much for both).
 func take_periodic(amount: int, crit: bool, source: Combatant) -> void:
 	periodic_hit = true
 	take_damage(amount, crit, source)
@@ -531,14 +536,11 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 				World.float_text(World.text_point(body), "Absorbed", Color(0.9, 0.9, 1.0), 32, body)
 			return
 	if has_buff("mana_shield") and uses_mana:
-		# Mana Shield: periodic damage (a damage over time's tick, a ground effect's) halved first,
-		# free (MANA_SHIELD_PERIODIC); then half of the damage is soaked; its share of max health,
-		# halved, is the share of max mana it costs (100 damage: 50 to health; 50 soaked = 5% of
-		# 1000 health costs 2.5% of the mana). (1 mana per point emptied the smaller pool at once.)
-		if ticking or periodic_hit:
-			amount = maxi(1, roundi(amount * (1.0 - MANA_SHIELD_PERIODIC)))
-		var soak := amount / 2
-		var cost := 0.5 * float(soak) / float(max_hp) * max_mana
+		# Mana Shield: MANA_SHIELD_SOAK of the damage is absorbed, 1 mana for every MANA_SHIELD_HIT
+		# absorbed; of periodic damage (a damage over time's tick, a ground effect's) for every
+		# MANA_SHIELD_PERIODIC. With too little mana left it absorbs what that pays for, and ends.
+		var soak := roundi(amount * MANA_SHIELD_SOAK)
+		var cost := soak / (MANA_SHIELD_PERIODIC if ticking or periodic_hit else MANA_SHIELD_HIT)
 		if cost > mana:
 			soak = int(soak * mana / cost) if cost > 0.0 else 0
 			cost = mana

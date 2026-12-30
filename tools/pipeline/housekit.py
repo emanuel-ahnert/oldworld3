@@ -246,8 +246,9 @@ class Kit:
                 low = [vs[j] for j in range(seg + 1)]
                 self.poly(low, [tuple(range(seg + 1))[::-1]], "tile", tuple(c * (0.32 if k == 0 else 0.6) for c in col))
 
-    def ridge(self, a, b, r=0.15, lift=0.03):
-        """Half-round tiles end to end along a ridge or hip, from its low end a."""
+    def ridge(self, a, b, r=0.15, lift=0.03, slope=0.0):
+        """Half-round tiles end to end along a ridge or hip, from its low end a.  slope: a
+        steep roof's: their sides reach down onto it (standing over it, they let the sky through)."""
         a, b = V(a), V(b)
         ln = (b - a).length
         m = max(1, round(ln / 0.45))
@@ -263,8 +264,12 @@ class Kit:
                 for j in range(seg + 1):
                     t = math.pi * (j / seg) * 1.16 - 0.08 * math.pi
                     vs.append(p + side * rr * math.cos(t) + up * (rr * 0.85 * math.sin(t) + l + lift))
-            self.poly(vs, [(j + 1, j, seg + 1 + j, seg + 2 + j)[::-1] for j in range(seg)], "tile", (s, s, s), [[(j * 0.07, 0), (j * 0.07 + 0.07, 0), (j * 0.07 + 0.07, 0.35), (j * 0.07, 0.35)]] * seg, smooth=True)
-            self.poly(vs[:seg + 1], [tuple(range(seg + 1))[::-1]], "tile", (s * 0.6,) * 3)
+                if slope:
+                    n = seg + 1
+                    vs[-n:] = [p + side * rr * 1.15 - up * rr * 1.15 * slope] + vs[-n:] + [p - side * rr * 1.15 - up * rr * 1.15 * slope]
+            n = len(vs) // 2
+            self.poly(vs, [(j + 1, j, n + j, n + 1 + j)[::-1] for j in range(n - 1)], "tile", (s, s, s), [[(j * 0.07, 0), (j * 0.07 + 0.07, 0), (j * 0.07 + 0.07, 0.35), (j * 0.07, 0.35)] for j in range(n - 1)], smooth=True)
+            self.poly(vs[:n], [tuple(range(n))[::-1]], "tile", (s * 0.6,) * 3)
 
     def hip(self, x0, y0, x1, y1, z, slope, over=0.45, cornice="stone"):
         """A hipped roof on walls that end at z; returns the ridge's height."""
@@ -819,7 +824,7 @@ class Kit:
             sl = max(0.3, slope - (4 * flare / run if flare else 0) * -1)
             if cap == "tile":
                 for p, q in zip(pts, pts[1:]):
-                    self.ridge(p, q, 0.16, 0.02)
+                    self.ridge(p, q, 0.16, 0.02, sl)
             elif cap in ("board", "slate"):
                 k = "timber" if cap == "board" else "slate"
                 a = math.atan(sl)

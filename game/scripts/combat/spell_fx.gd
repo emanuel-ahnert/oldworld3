@@ -1429,7 +1429,7 @@ class Evocation extends Node3D:
 		_light.omni_range = 3.0
 		_light.position.y = 1.2
 		add_child(_light)
-		# Over the 8 s: more motes, a brighter rune and light (as each tick gives more).
+		# Over the 8 s: more motes, a brighter rune and light.
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_rune.material_override, "shader_parameter/strength", 1.0, 8.0).from(0.3)
 		tw.tween_property(_motes, "amount_ratio", 1.0, 8.0)

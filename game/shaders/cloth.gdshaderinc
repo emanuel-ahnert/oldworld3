@@ -44,6 +44,8 @@ float keep(vec2 p) {
 // Textures of fine patterns are read a little blurrier than the renderer would: below full
 // resolution it picks sharper mipmaps (for the upscaling), which flicker on these.
 const float SOFTER = 0.7;
+const float MAIL_SOFTER = 1.0;          // (its gradients below: twice the pixel's)
+const float MAIL_MEAN = 0.34;           // (mail_tex over all)
 
 void vertex() {
 	if (kind == 9) {
@@ -97,6 +99,17 @@ vec3 bump(vec3 n, vec3 pos, float h, float k) {
 	return normalize(abs(det) * n - k * grad);
 }
 
+// The same with the height one pixel to the right and one down given: dFdx and dFdy are one value for
+// two by two pixels, and a fine relief jumped as those blocks moved over it.
+vec3 bump_to(vec3 n, vec3 pos, float h, float hx, float hy, float k) {
+	vec3 dpdx = dFdx(pos);
+	vec3 dpdy = dFdy(pos);
+	vec3 r1 = cross(dpdy, n);
+	float det = dot(dpdx, r1);
+	vec3 grad = sign(det) * ((hx - h) * r1 + (hy - h) * cross(n, dpdx));
+	return normalize(abs(det) * n - k * grad);
+}
+
 void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	float edge = COLOR.r;
@@ -129,14 +142,27 @@ void fragment() {
 		// Mail: rows of rings, each row offset by half a ring; dark between them (mail_tex, its
 		// mipmaps average the rings further off).
 		vec2 rp = UV * vec2(170.0, 250.0);
-		float r = texture(mail_tex, rp / 4.0, SOFTER).r;
+		// With the distance (the size of a pixel there, in m) the rings blend into their mean and lose
+		// their relief, and what shines gets duller: at a few metres they flickered on arms and legs.
+		// Evenly over the whole body: by the rings' own size, which differs from spot to spot, they
+		// stayed in patches.
+		float pixel = -VERTEX.z * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
+		float near = 1.0 - smoothstep(0.0022, 0.0055, pixel);
+		float r = mix(MAIL_MEAN, texture(mail_tex, rp / 4.0, MAIL_SOFTER).r, 0.1 + 0.9 * near);
 		c *= 0.28 + 0.9 * r;
 		float mdark = 1.0 - smoothstep(0.12, 0.4, dot(tint.rgb, vec3(0.3, 0.5, 0.2)));
 		c *= mix(vec3(1.0), vec3(1.12, 1.04, 0.86), mdark);
 		METALLIC = mix(0.45, 0.12, mdark);          // (dark rings dull: they mirrored the sky blue)
 		SPECULAR = mix(0.5, 0.22, mdark);
-		ROUGHNESS = 0.55 + 0.3 * mdark;
-		NORMAL = bump(n, VERTEX, r, 0.12 * keep(rp * 1.6));     // (the relief only while a ring has several pixels: it glittered)
+		ROUGHNESS = 0.55 + 0.3 * mdark + 0.12 * (1.0 - near) * (1.0 - mdark);
+		if (near > 0.0) {
+			vec2 gx = dFdx(rp), gy = dFdy(rp);
+			float h0 = textureGrad(mail_tex, rp / 4.0, gx * 0.5, gy * 0.5).r;
+			NORMAL = bump_to(n, VERTEX, h0, textureGrad(mail_tex, (rp + gx) / 4.0, gx * 0.5, gy * 0.5).r,
+				textureGrad(mail_tex, (rp + gy) / 4.0, gx * 0.5, gy * 0.5).r, 0.12 * near * keep(rp));
+		} else {
+			NORMAL = n;
+		}
 	} else if (kind == 4) {
 		// Plate: steel with a rolled rim along every edge and a groove inside it; on the skirt
 		// (lames) overlapping bands, from the rest height (COLOR.b).

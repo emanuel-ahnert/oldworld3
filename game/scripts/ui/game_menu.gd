@@ -12,12 +12,14 @@ const QUALITY := {
 		"view": 100.0, "far": 180.0, "aniso": 0},
 	"Medium": {"scale": 0.75, "shadow": 45.0, "clutter": [20.0, 0.55], "view": 160.0, "far": 1400.0, "aniso": 1,
 		"ssao": true, "grass": 18.0},
-	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 1400.0, "aniso": 2, "splits": 4,
+	"High": {"scale": 1.0, "shadow": 70.0, "clutter": [36.0, 1.3], "view": 160.0, "far": 1400.0, "aniso": 2, "splits": 4, "edges": "4x",
 		"ssao": true, "grass": 26.0, "trees": 1.0},
 }
 ## aniso: anisotropic texture filtering (Viewport.anisotropic_filtering_level: 0 off, 1 2x, 2 4x),
 ## sharp ground at shallow angles; on an integrated GPU it cost a quarter of the frame.
 ## splits: the shadow map's zones, the near ones finer (shadow_zones).
+## edges: multisampling (EDGES) until one is chosen in the options. FXAA alone, always on, works on the
+## finished picture: roof tiles and palisades some way off, finer than a pixel, flickered.
 ## clutter: radius m, density. view: m to the last trees, rocks and bushes; far: m to the end of
 ## the world drawn: past the mountains on the far side of a zone (at 600 m they were cut off; Low: thick fog hides where it ends, World.set_view). ssao: contact shade.
 ## trees: relief on the bark and sun through the leaves (shaders/bark, shaders/leaf).
@@ -27,7 +29,7 @@ const GILT := Color(0.95, 0.8, 0.45)
 const INK := Color(0.95, 0.92, 0.86)
 const FADED := Color(0.72, 0.68, 0.6)
 const MAIN_ITEMS := ["Resume", "Options", "Save and back to the title", "Save and quit"]
-const OPTION_ITEMS := ["Quality", "Day and night", "Weather", "Sound effects", "Music", "Back"]
+const OPTION_ITEMS := ["Quality", "Smooth edges", "Day and night", "Weather", "Sound effects", "Music", "Back"]
 const VOLUME_STEP := 10           ## % per Left/Right
 
 var player: Player
@@ -87,6 +89,18 @@ static func load_quality() -> String:
 	return default_quality()
 
 
+## Multisampling's levels ("Smooth edges" in the options), for the 3D picture.
+const EDGES := {"off": Viewport.MSAA_DISABLED, "2x": Viewport.MSAA_2X, "4x": Viewport.MSAA_4X}
+
+
+## The chosen one, else the quality's own.
+static func load_edges(p_quality: String) -> String:
+	var own := String((QUALITY.get(p_quality, QUALITY.Medium) as Dictionary).get("edges", "off"))
+	var cfg := ConfigFile.new()
+	var v := String(cfg.get_value("video", "edges", own)) if cfg.load(SETTINGS) == OK else own
+	return v if EDGES.has(v) else own
+
+
 static func load_daynight() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:
@@ -138,6 +152,7 @@ static func apply_quality(name: String, viewport: Viewport, p_sun: DirectionalLi
 	viewport.scaling_3d_scale = q.scale
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q.scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.anisotropic_filtering_level = int(q.get("aniso", 2)) as Viewport.AnisotropicFiltering
+	viewport.msaa_3d = EDGES[load_edges(name)]
 	if p_sun:
 		p_sun.directional_shadow_max_distance = q.shadow
 		p_sun.shadow_enabled = q.get("shadows", true)
@@ -223,6 +238,8 @@ func _value(item: String) -> String:
 	match item:
 		"Quality":
 			return "<  %s  >" % load_quality()
+		"Smooth edges":
+			return "<  %s  >" % load_edges(load_quality())
 		"Day and night":
 			return "<  %s  >" % ("on" if load_daynight() else "off (morning)")
 		"Weather":
@@ -371,6 +388,8 @@ func _change(step: int) -> void:
 	match _items()[_cursor]:
 		"Quality":
 			_cycle_quality(step)
+		"Smooth edges":
+			_cycle_edges(step)
 		"Day and night":
 			_toggle_daynight()
 		"Weather":
@@ -408,6 +427,8 @@ func _select() -> void:
 			close()
 		"Quality":
 			_cycle_quality(1)
+		"Smooth edges":
+			_cycle_edges(1)
 		"Day and night":
 			_toggle_daynight()
 		"Weather":
@@ -435,6 +456,15 @@ func _cycle_quality(step := 1) -> void:
 	apply_quality(next, get_viewport(), sun)
 	if daynight:
 		daynight.apply()          # the fog for the new view range at once
+
+
+func _cycle_edges(step := 1) -> void:
+	var names := EDGES.keys()
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("video", "edges", names[(names.find(load_edges(load_quality())) + step + names.size()) % names.size()])
+	cfg.save(SETTINGS)
+	get_viewport().msaa_3d = EDGES[load_edges(load_quality())]
 
 
 func _toggle_weather() -> void:

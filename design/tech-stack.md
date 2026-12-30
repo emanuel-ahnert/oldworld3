@@ -104,14 +104,20 @@ go to a temp file that is renamed over the old one, so a crash can't corrupt a s
 The laptop is limited by pixels (fill rate), not by geometry or shadows. Quality levels
 (`GameMenu.QUALITY`, chosen in the options; a release starts on High, a run from the source on Low):
 
-| Quality | Render scale | Sun shadows | Contact shade (SSAO) | Vegetation seen to |
-|---------|---:|---|---|---:|
-| Low | 0.6 | none (blobs under the figures) | no | 100 m |
-| Medium | 0.75 | to 45 m, 2 zones | yes | 160 m |
-| High | 1.0 | to 70 m, 4 zones, soft edges | yes | 160 m |
+| Quality | Render scale | Smooth edges (MSAA) | Sun shadows | Contact shade (SSAO) | Vegetation seen to |
+|---------|---:|---|---|---|---:|
+| Low | 0.6 | off | none (blobs under the figures) | no | 100 m |
+| Medium | 0.75 | off | to 45 m, 2 zones | yes | 160 m |
+| High | 1.0 | 4x | to 70 m, 4 zones, soft edges | yes | 160 m |
 
 The zones are the shadow map's (`GameMenu.shadow_zones`): with two, everything from 7 m off lies in cells of
 8 cm, and the edges jump in stairs whenever the sun moves on (every 1.2 s); four cost 22.4 to 21.6 FPS.
+
+"Smooth edges" in the options (off, 2x, 4x) overrides the quality's. FXAA is always on, but it only sees the finished
+picture: details finer than a pixel (roof tiles, palisades some way off) flicker with every step. Measured with
+`--aa-test` on a tiled roof 45 m off, the camera moved by less than a pixel, as the share of its pixels that jump and
+the GPU's time for a frame on the Vega 8: FXAA alone 22.8% (52.6 ms), MSAA 2x 10.2% (67.3), 4x 6.0% (82.4), TAA 1.8%
+(83.5; not used: it smears what moves), FSR 2 7.2% (80.4).
 
 Below 1.0 the picture is scaled up with FSR. `--scale`, `--shadow-dist` and `--view` override single
 values. Measure with `tools/bench.sh 12` (hidden window, vsync off, the hero runs through the start area).

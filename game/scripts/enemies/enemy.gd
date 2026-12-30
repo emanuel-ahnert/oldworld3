@@ -1994,7 +1994,9 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					_cooldowns[a] = t + 8.0
 					var r := stats.roll_damage_elem(World.player.stats, 50.0, "Holy")
 					r.amount = World.player.holy_block(r.amount, self)
+					stats.melee_hit = true
 					World.player.stats.take_damage(r.amount, r.crit, stats)
+					stats.melee_hit = false
 					if humanoid:
 						humanoid.anim.play_shot("strike")
 			"sandstorm":
@@ -2801,7 +2803,9 @@ func _hit_player(power: float, label: String, melee := true) -> void:
 		World.float_text(p.global_position + Vector3(0, 2.3, 0), "Crushing", Color(1.0, 0.45, 0.3), 30, p)
 	if melee:
 		r.amount = p.holy_block(r.amount, self)      # (the paladin's Holy Shield)
+	stats.melee_hit = melee
 	p.stats.take_damage(r.amount, r.crit, stats)
+	stats.melee_hit = false
 	Audio.hit(hit_sound(), r.crit, -3.0, p.surface())
 
 
@@ -3749,6 +3753,10 @@ func _dead_process(t: float) -> void:
 		_model.rotation.z = side * (PI / 2 * f * f - bounce)
 		_model.rotation.x = -0.35 * sin(r * PI)
 		_model.position.y = 0.1 * sin(r * PI) + 0.15 * f * f + bounce * 0.15
+	if humanoid:
+		# Killed in the middle of a cast: its pose fades out over the fall (it stayed for good, and
+		# the corpse stood casting, sunk to the waist by _settle_corpse).
+		humanoid.anim.set_cast(false, get_process_delta_time())
 	if humanoid and since > 1.4 and since < 3.5:          # (the fall is over by about 1.2 s)
 		_settle_corpse()
 	elif _canim and since > 1.2 and since < 3.5:
