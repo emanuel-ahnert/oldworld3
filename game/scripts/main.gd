@@ -149,6 +149,8 @@ extends Node3D
 ##   --birds-log       test: the birds about, every 60 frames ("BIRDS here")
 ##   --shade-test [fall]   test (a priest): Shadow Form's black through the close camera's fade, or a real fall ("SHADE")
 ##   --suffer-test [look]  test (a priest, level 10 or more): Suffering's damage, cost and cooldown ("SUFFER"; look: cast at frame 100 only, for pictures)
+##   --reflect-test    test (a paladin, --dmg-log): 100 hits taken under Retribution Aura, Holy Shield and a reflecting ward,
+##                     then 100 blows with Holy Seal, for each orb's enchantment ("REFLECT", "PROC")
 ##   --resist-test     test (a priest, level 12 or more): what enemies' types do to his Dark spells, in and out of Shadow Form ("RESIST")
 ##   --dark-ward [look] test (the same): Ward of Darkness ("DARKWARD"; look: cast at frame 160, hit at --ward-hit F, for pictures)
 ##   --rot-test        test (a priest, level 12 or more): Mind Rot's stacks and what they add ("ROT")
@@ -2059,6 +2061,37 @@ func _resist_test() -> void:
 			e.stats.resistance = Rules.grow(r, e.stats.level)
 			by.append("%d: %.0f" % [r, float(mean.call("mind_blast"))])
 		print("RESIST Shadow Form %s, Mind Blast by Resistance: %s" % [form, ", ".join(by)])
+	get_tree().quit()
+
+
+## Test (--reflect-test, a paladin, with --dmg-log): see the switch above.
+func _reflect_test() -> void:
+	var p := player
+	var s := p.stats
+	var e := _dummy()
+	e.global_position = p.global_position - p.global_transform.basis.z * 2.0
+	s.max_hp = 100000000
+	p.equipped["off"] = {"kind": "shield", "name": "Test shield", "ilvl": 1}
+	for en: String in Items.ENCHANTS:
+		p.equipped.main["enchant"] = en
+		p.equipped.main["enchant_lvl"] = 10
+		for part in ["struck", "blows"]:
+			s.buffs.clear()
+			s.add_buff("retribution_aura", 600.0, {})
+			s.add_buff("holy_shield" if part == "struck" else "holy_seal", 600.0, {})
+			print("REFLECT %s %s" % [en, part])
+			var had := e.stats.hp
+			for i in 100:
+				s.hp = s.max_hp
+				if part == "struck":
+					s.absorb = 20
+					s.absorb_reflect = 1.0
+					s.take_damage(p.holy_block(100, e), false, e.stats)
+				else:
+					p._melee_land(e, 25.0, "attack1", 1.0, true, 0.0, "Physical", Callable())
+			print("REFLECT end, %d dealt" % (had - e.stats.hp))
+			e.stats.dots.clear()
+			e.stats.hp = e.stats.max_hp
 	get_tree().quit()
 
 
@@ -5211,6 +5244,8 @@ func _process(_dt: float) -> void:
 		_resist_test()
 	if args.has("dark-ward") and player and _frame == 60:
 		_dark_ward_test()
+	if args.has("reflect-test") and player and _frame == 60:
+		_reflect_test()
 	if args.has("rot-test") and player and _frame == 60:
 		_rot_test()
 	if args.has("daze-test") and player and _frame == 60:

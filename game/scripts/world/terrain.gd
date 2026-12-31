@@ -981,13 +981,15 @@ func _build_material() -> void:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
 	var g: Dictionary = zone.info.ground if zone else {"grass": "res://assets/terrain/grass.png", "dirt": "res://assets/terrain/dirt.png", "rock": "res://assets/terrain/rock.png"}
-	for k in ["grass", "dirt", "rock"]:
+	for k in ["grass", "dirt"]:
 		var path: String = g[k] if ResourceLoader.exists(g[k]) else "res://assets/terrain/%s.png" % k
 		material.set_shader_parameter(k + "_tex", load(path))
 		if k == "grass":
 			material.set_shader_parameter("grass_tex_plain", load(path))
 	material.set_shader_parameter("snow", float(zone.info.get("snow", 0.0)) if zone else 0.0)
 	var top: String = g.get("rock_top", g.rock)
+	material.set_shader_parameter("rock_arr", _rock_textures())
+	material.set_shader_parameter("rock_kind", rock_kind(g.rock))
 	material.set_shader_parameter("rock_top_tex", load(top if ResourceLoader.exists(top) else g.rock))
 	material.set_shader_parameter("noise_tex", _noise())
 	material.set_shader_parameter("bump_tex", bump_texture())
@@ -1041,7 +1043,7 @@ func _build_material() -> void:
 			var sc: Color = g2.get("shore_tint", Color(0.98, 0.9, 0.74))
 			shores.append(Vector4(sc.r, sc.g, sc.b, float(g2.get("shore_base", 0.6))))
 			var paved_: bool = info.get("road_stones", false)
-			cliffs.append(-1.0 if g2.rock == zone.info.ground.rock else float(LAND_TEX.find(g2.rock)))
+			cliffs.append(-1.0 if g2.rock == zone.info.ground.rock else rock_kind(g2.rock))
 			var same: bool = g2.dirt == zone.info.ground.dirt and paved_ == bool(zone.info.get("road_stones", false))
 			lands.append(Vector4(float(LAND_TEX.find(g2.get("sand", LAND_TEX[4]))), float(g2.get("shore_detail", 0.45)),
 				-2.0 if same else (-1.0 if paved_ else float(maxi(LAND_TEX.find(g2.dirt), 0))), 2.6 if g2.dirt == LAND_TEX[0] else 1.6))
@@ -1072,28 +1074,47 @@ func _build_material() -> void:
 ## The roads', shores' and rocks' textures of every land in one array (shaders/terrain: land_tex), for the
 ## other land's road and shore behind a border.
 const LAND_TEX := ["res://assets/terrain/road_dirt.png", "res://assets/terrain/med_path.png", "res://assets/terrain/unholy_path.png",
-	"res://assets/terrain/undead_path.png", "res://assets/terrain/sand.png", "res://assets/terrain/dirt.png",
-	"res://assets/terrain/cliff.png", "res://assets/terrain/desertrock.png"]
+	"res://assets/terrain/undead_path.png", "res://assets/terrain/sand.png", "res://assets/terrain/dirt.png"]
 static var _land_tex: Texture2DArray
+## The mountains' rock (tools/textures/rock_faces.py): ledges and massive rock, grey, then the deserts' red.
+const ROCK_TEX := ["res://assets/terrain/rock_ledges.png", "res://assets/terrain/rock_massive.png",
+	"res://assets/terrain/desert_ledges.png", "res://assets/terrain/desert_massive.png"]
+static var _rock_tex: Texture2DArray
+
+
+## A land's rock (its ground.rock): the first of its two layers in rock_arr.
+static func rock_kind(rock: String) -> float:
+	return 2.0 if rock.ends_with("desertrock.png") else 0.0
+
+
+static func _rock_textures() -> Texture2DArray:
+	if _rock_tex == null:
+		_rock_tex = _texture_array(ROCK_TEX)
+	return _rock_tex
 
 
 static func _land_textures() -> Texture2DArray:
 	if _land_tex == null:
-		var imgs: Array[Image] = []
-		for path: String in LAND_TEX:
-			var im: Image = (load(path) as Texture2D).get_image()
-			if im == null:
-				return null                       # (headless)
-			if im.is_compressed():
-				im.decompress()
-			im.convert(Image.FORMAT_RGBA8)
-			if im.get_width() != 1024 or im.get_height() != 1024:
-				im.resize(1024, 1024)
-			im.generate_mipmaps()
-			imgs.append(im)
-		_land_tex = Texture2DArray.new()
-		_land_tex.create_from_images(imgs)
+		_land_tex = _texture_array(LAND_TEX)
 	return _land_tex
+
+
+static func _texture_array(paths: Array) -> Texture2DArray:
+	var imgs: Array[Image] = []
+	for path: String in paths:
+		var im: Image = (load(path) as Texture2D).get_image()
+		if im == null:
+			return null                       # (headless)
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		if im.get_width() != 1024 or im.get_height() != 1024:
+			im.resize(1024, 1024)
+		im.generate_mipmaps()
+		imgs.append(im)
+	var arr := Texture2DArray.new()
+	arr.create_from_images(imgs)
+	return arr
 
 
 ## m from the edge between this land's ground and the other's behind the nearest border, + on this

@@ -3265,20 +3265,20 @@ func _melee_hit(power: float, anim: String, extra: float, no_miss := false, extr
 			stats.auto_hit = false)
 
 
-## Sudden Death (warrior, level 12), on every hit that lands: 10% of the time a blow of 10% of
-## the target's max health on top (30% on a common one); and a target that was already below 20% of its health when
+## Sudden Death (warrior, level 12), on every hit that lands: 10% of the time (30% on a common one) a blow of 10%
+## of the target's max health on top; and a target that was already below 20% of its health when
 ## the hit landed (a champion or boss: 10%) dies at once. (Judged by its health after the hit, a big blow from 35% down
 ## to 15% finished it too: a one-shot from well above 20%.)
 func _sudden_death(e: Enemy) -> void:
 	if not has_passive("Sudden Death") or e.stats.dead:
 		return
-	# Against the common ones (no champion, no dungeon champion or boss) 30% of the hits, for 30%
-	# of their health; else 10% for 10%. Champions and bosses die at once only below 10% (from
+	# Against the common ones (no champion, no dungeon champion or boss) 30% of the hits,
+	# else 10%, for 10% of their health. Champions and bosses die at once only below 10% (from
 	# 28% one proc and the next swing finished a boss).
 	var trash := e.rank == "" and e.champion == ""
 	var low := e.stats.hp_before_hit < e.stats.max_hp * (0.2 if trash else 0.1)
 	if randf() < (0.3 if trash else 0.1):
-		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * (0.3 if trash else 0.1))), false, stats)
+		e.stats.take_damage(maxi(1, roundi(e.stats.max_hp * 0.1)), false, stats)
 	if not e.stats.dead and low:
 		e.stats.take_damage(e.stats.hp, false, stats)
 		World.float_text(World.text_point(e), "Sudden Death", Color(1.0, 0.3, 0.2), 40, e)
@@ -3359,10 +3359,8 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 	Audio.hit(weapon_sound(), r.crit, 0.0, e.surface())
 	_sudden_death(e)
 	_blade_flurry(e, power, extra)
-	if not _fury_blow:                    # (Windfury's extra attack sets off nothing: no enchantment, orb or Windfury)
+	if not _fury_blow:                    # (Windfury's extra attack sets off nothing: no enchantment, orb or Windfury; nor does the Holy Seal's part or a reflect)
 		_enchant_hit(e, "off" if anim == "offhand" else "main")      # that hand's weapon's enchantment
-	if stats.has_buff("holy_seal"):
-		_cast_enchant(e, MELEE_PROC)      # the seal's Holy hit sets off a caster enchantment, as often as a blow a melee one
 	if power >= 40.0:
 		Audio.sfx("slash", -6.0)          # strong blows: the blade's swish over the impact
 	# Rage: 8 a hit, 16 a crit (32 with Rampage); none from the big rage-spending blows.
@@ -6012,8 +6010,8 @@ func _enchant_hit(e: Enemy, slot := "main") -> void:
 
 
 ## Whether a spell can set off a caster enchantment: every caster's, and the paladin's two real
-## spells at a target (Judgment Hammer lands as a blow: melee enchantments). Holy Seal's hits do
-## too, at MELEE_PROC (_melee_land).
+## spells at a target (Judgment Hammer lands as a blow: melee enchantments). Holy Seal's hits
+## and whatever is thrown back at an attacker (Retribution Aura, Holy Shield, thorns, wards) set off none.
 func _procs_cast(a: Dictionary) -> bool:
 	return cls in CASTERS or a.id in ["exorcism", "absolution"]
 
@@ -6021,13 +6019,13 @@ func _procs_cast(a: Dictionary) -> bool:
 ## A caster enchantment (Items.ENCHANTS "cast") on a spell cast at a target: CAST_PROC of the time
 ## a lightning strike from the weapon (storm), Ignite (ember), Vampiric Touch (shadow) or an
 ## icicle (frost), in fixed amounts by the enchantment's level like the melee ones.
-func _cast_enchant(e: Enemy, chance := CAST_PROC) -> void:
+func _cast_enchant(e: Enemy) -> void:
 	_flametongue(e)
 	var main: Dictionary = equipped.get("main", {})
 	var en := String(main.get("enchant", ""))
 	if en == "" or not Items.ENCHANTS.get(en, {}).get("cast", false) or e == null or e.stats.dead:
 		return
-	if randf() >= chance:
+	if randf() >= CAST_PROC:
 		return
 	var n := Items.enchant_amount(en, Items.enchant_level(main))
 	if OS.get_cmdline_user_args().has("--dmg-log"):

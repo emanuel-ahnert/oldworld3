@@ -8,12 +8,13 @@ shader_type spatial;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_tex_plain : source_color, filter_linear_mipmap, repeat_enable;   // the same texture, cheaper filtering (the second, blended read)
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;      // cliff faces
+// Cliff faces (Terrain._rock_textures): ledges and massive rock, grey (0, 1) and the deserts' red (2, 3).
+uniform sampler2DArray rock_arr : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float rock_kind = 0.0;      // this land's first layer in it
 uniform sampler2D rock_top_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // rock seen from above
 uniform float grass_tile = 2.2;   // meters per texture repeat (the grass textures hold 2x2 copies: small blades)
 uniform float dirt_tile = 1.6;
 uniform float road_relief = 0.0;   // m from alpha 0 to 1 where dirt_tex holds its height there (road_dirt.png); 0: it doesn't
-uniform float rock_tile = 12.0;
 uniform vec3 road_tint = vec3(0.66, 0.56, 0.44);           // per zone: roads and plaza (North: grey)
 uniform float road_sat = 0.5;                              // how much of the dirt texture's color stays
 // Roads paved with stones (the deserts: zone info "road_stones"): drawn here instead of the
@@ -78,7 +79,7 @@ uniform vec4 near_moss[4];
 uniform vec4 near_road[4];          // its road_tint and road_sat
 uniform vec4 near_shore[4];         // its shore's tint and base
 uniform vec4 near_land[4];          // its shore's layer in land_tex and detail; its road's layer (-1: paved, -2: as here), m a tile
-uniform float near_cliff[4];         // its rock's layer in land_tex (-1: the same rock as here)
+uniform float near_cliff[4];         // its rock's first layer in rock_arr (-1: the same rock as here)
 uniform sampler2DArray land_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 wpos;
@@ -235,10 +236,9 @@ vec3 hex_sample(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
 	return hex_sample4(tex, uv, dx, dy).rgb;
 }
 
-// A cliff face (uv in tiles) without a grid of repeats: hex cells about 0.85 of a tile across,
-// each with its own offset, some mirrored, tilted only a little (the rock's layers stay
-// level). The high straight walls of the zone crossings showed the same ledges row on row.
-vec3 rock_face(vec2 uv, vec2 dx, vec2 dy) {
+// A cliff face (uv in tiles) without a grid of repeats: hex cells, each with its own piece of the
+// texture, some mirrored, tilted by up to `tilt` either way (ledges only a little: they stay level).
+vec3 rock_face(float layer, vec2 uv, vec2 dx, vec2 dy, float tilt) {
 	vec2 st = uv / 0.85 * 3.4641;
 	vec2 skew = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
 	vec2 base = floor(skew);
@@ -255,36 +255,86 @@ vec3 rock_face(vec2 uv, vec2 dx, vec2 dy) {
 	float wsum = 0.0;
 	vec2 vs[3] = vec2[3](v1, v2, v3);
 	for (int i = 0; i < 3; i++) {
+		float k = pow(w[i], 5.0);
+		if (k < 0.004) {
+			continue;
+		}
 		vec2 h = hex_hash(vs[i] + 71.0);
-		float a = (h.x - 0.5) * 0.25;                       // (±7°)
+		float a = (h.x - 0.5) * 2.0 * tilt;
 		float flip = h.y < 0.5 ? -1.0 : 1.0;                // mirrored left to right
 		mat2 m = mat2(vec2(cos(a) * flip, sin(a) * flip), vec2(-sin(a), cos(a)));
-		vec2 ouv = m * uv + h * 13.0;
-		vec3 s = textureGrad(rock_tex, ouv, m * dx, m * dy).rgb;
-		// (a little brighter or darker each, so the cells read as separate stretches of rock)
-		s *= 0.88 + 0.24 * fract(h.x * 5.31 + h.y * 2.7);
-		float k = pow(w[i], 5.0);
-		c += s * k;
+		c += textureGrad(rock_arr, vec3(m * uv + h * 13.0, layer), m * dx, m * dy).rgb * k;
 		wsum += k;
 	}
 	return c / max(wsum, 1e-5);
 }
 
-// hex: the cliff faces in hex cells (rock_face); the broad layer (tiles of 56 m) reads plainly.
-vec3 rock_triplanar_t(vec3 p, vec3 n, float tile, vec3 dx, vec3 dy, bool hex) {
-	vec3 w = pow(abs(n), vec3(4.0));
-	w /= (w.x + w.y + w.z);
+// One upright side of a mountain. at: m along it and down; p: the place in the world; kind: the
+// land's first layer in rock_arr; px: m a pixel spans.
+// Rock is no pile of equal ledges: it lies in beds 5 to 30 m thick, tilted and buckled, each with a
+// shade and a coarseness of its own; most are massive (broken blocks, long upright fissures), only
+// some split into ledges, and only for a stretch. Far off, where the texture melts into an even
+// tone, broad shapes (two more reads, turned, of sizes that never fall in step) carry the face.
+vec3 rock_side(float kind, vec2 at, vec3 p, vec2 dx, vec2 dy, float px) {
+	vec2 q = p.xz;
+	float lift = (wv_noise(q / 71.0) - 0.5) * 34.0 + (wv_noise(q / 23.0 + 5.0) - 0.5) * 9.0 + dot(q, vec2(0.11, -0.07));
+	float t = (p.y + lift) / 15.0;
+	t += 0.3 * sin(t * 1.7 + 0.8) + 0.16 * sin(t * 4.3);        // (thick beds and thin ones)
+	float id = floor(t);
+	float in_bed = fract(t);
+	vec2 h = hex_hash(vec2(id, 17.0));
+	vec2 h2 = hex_hash(vec2(id, 53.0));
+	// Where it splits into ledges: some beds, for some 40 m.
+	float where = wv_noise(vec2(at.x / 41.0 + h.x * 90.0, id * 3.7));
+	float ledgy = smoothstep(0.62, 0.72, where * 0.75 + h.y * 0.5 + (wv_noise(at / 5.0) - 0.5) * 0.16);
+	vec3 mean = textureLod(rock_arr, vec3(0.5, 0.5, kind), 10.0).rgb;
 	vec3 c = vec3(0.0);
-	if (w.x > 0.02) {
-		c += (hex ? rock_face(vec2(p.z, -p.y) / tile, vec2(dx.z, -dx.y) / tile, vec2(dy.z, -dy.y) / tile) : textureGrad(rock_tex, vec2(p.z, -p.y) / tile, vec2(dx.z, -dx.y) / tile, vec2(dy.z, -dy.y) / tile).rgb) * w.x;
+	if (ledgy < 0.99) {
+		float tile = mix(20.0, 38.0, h2.x);
+		c += rock_face(kind + 1.0, at / tile + h * 7.0, dx / tile, dy / tile, kind > 1.0 ? 0.3 : 1.2) * (1.0 - ledgy);
 	}
-	if (w.y > 0.02) {
-		c += textureGrad(rock_top_tex, p.xz / tile, dx.xz / tile, dy.xz / tile).rgb * w.y;
+	if (ledgy > 0.01) {
+		float tile = mix(9.0, 21.0, h2.y);
+		c += rock_face(kind, at / tile + h * 7.0, dx / tile, dy / tile, 0.13) * ledgy;
 	}
-	if (w.z > 0.02) {
-		c += (hex ? rock_face(vec2(p.x, -p.y) / tile, vec2(dx.x, -dx.y) / tile, vec2(dy.x, -dy.y) / tile) : textureGrad(rock_tex, vec2(p.x, -p.y) / tile, vec2(dx.x, -dx.y) / tile, vec2(dy.x, -dy.y) / tile).rgb) * w.z;
+	// The broad shapes.
+	const mat2 T1 = mat2(vec2(0.921, 0.389), vec2(-0.389, 0.921));
+	const mat2 T2 = mat2(vec2(0.766, -0.643), vec2(0.643, 0.766));
+	vec3 b1 = textureGrad(rock_arr, vec3(T1 * at / 67.0, kind + 1.0), T1 * dx / 67.0, T1 * dy / 67.0).rgb / mean;
+	vec3 b2 = textureGrad(rock_arr, vec3(T2 * at / 173.0, kind + 1.0), T2 * dx / 173.0, T2 * dy / 173.0).rgb / mean;
+	float far = smoothstep(0.03, 0.3, px);
+	c = mix(c, c * b1, mix(0.45, 0.85, far)) * mix(vec3(1.0), b2, mix(0.3, 0.6, far));
+	// Each bed's shade, and the dark joint under it.
+	float bold = 0.35 + 0.65 * wv_noise(q / 53.0 + 31.0);        // (in places the beds hardly show)
+	c *= mix(vec3(1.0), mix(vec3(0.74, 0.77, 0.82), vec3(1.24, 1.17, 1.06), h.x), bold);
+	float joint = 1.0 - smoothstep(0.0, 0.05 + px * 0.06, min(in_bed, 1.0 - in_bed));
+	c *= 1.0 - 0.4 * joint * bold;
+	// Upright fissures, winding a little, tens of metres high.
+	float wind = (wv_noise(vec2(at.x / 13.0, at.y / 17.0)) - 0.5) * 7.0;
+	float fis = 1.0 - abs(2.0 * wv_noise(vec2((at.x + wind) / 8.5, at.y / 60.0 + h.y * 0.4)) - 1.0);
+	float open = smoothstep(0.45, 0.65, wv_noise(at / vec2(29.0, 37.0) + 3.0));
+	c *= 1.0 - 0.5 * smoothstep(0.88, 1.0, fis) * open * (1.0 - 0.7 * ledgy);
+	return c;
+}
+
+// The rock of a mountain at p (n its facing).
+vec3 mountain_rock(float kind, vec3 p, vec3 n, vec3 dx, vec3 dy) {
+	vec3 w = pow(abs(n), vec3(7.0));
+	w /= (w.x + w.y + w.z);
+	w *= step(0.03, w);
+	float px = sqrt(length(dx) * length(dy));
+	vec3 c = vec3(0.0);
+	if (w.x > 0.0) {
+		c += rock_side(kind, vec2(p.z, -p.y), p, vec2(dx.z, -dx.y), vec2(dy.z, -dy.y), px) * w.x;
 	}
-	return c / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 0.001);
+	if (w.z > 0.0) {
+		c += rock_side(kind, vec2(p.x + 400.0, -p.y), p, vec2(dx.x, -dx.y), vec2(dy.x, -dy.y), px) * w.z;
+	}
+	if (w.y > 0.0) {
+		c += (kind == rock_kind ? hex_sample(rock_top_tex, p.xz / 12.0, dx.xz / 12.0, dy.xz / 12.0)
+			: hex_layer(rock_arr, kind + 1.0, p.xz / 16.0, dx.xz / 16.0, dy.xz / 16.0).rgb) * 0.8 * w.y;
+	}
+	return c / (w.x + w.y + w.z);
 }
 
 // A land's ground texture with its broad shades (big: the texture blurred over 97 m).
@@ -297,15 +347,6 @@ vec3 ground_look(vec3 g, float big, float sn, vec4 tint) {
 
 vec4 near_ground(sampler2D tex, vec2 uv, float tile, vec2 dx, vec2 dy) {
 	return vec4(hex_sample(tex, uv / tile, dx / tile, dy / tile), textureLod(tex, uv / 97.0, 5.0).g);
-}
-
-// The other land's rock behind a border, plain (two scales, as the own).
-vec3 cliff_layer(vec3 p, vec3 n, float tile, vec3 dx, vec3 dy, float layer) {
-	vec3 w = pow(abs(n), vec3(4.0));
-	w /= (w.x + w.y + w.z);
-	return textureGrad(land_tex, vec3(vec2(p.z, -p.y) / tile, layer), vec2(dx.z, -dx.y) / tile, vec2(dy.z, -dy.y) / tile).rgb * w.x
-		+ textureGrad(land_tex, vec3(p.xz / tile, layer), dx.xz / tile, dy.xz / tile).rgb * w.y
-		+ textureGrad(land_tex, vec3(vec2(p.x, -p.y) / tile, layer), vec2(dx.x, -dx.y) / tile, vec2(dy.x, -dy.y) / tile).rgb * w.z;
 }
 
 // A paved road here (stones about `size` m across in ground of colour g): its colour, the stones' own
@@ -536,15 +577,10 @@ void fragment() {
 	float slope = 1.0 - rnorm.y;
 	float rock_w = smoothstep(0.16, 0.30, slope) * rock_k;
 	if (rock_w > 0.001) {
-		// Mountains: the rock at two scales (faces don't repeat every few meters), warm and cool
-		// tints over the range, darker strata bands.
-		vec3 rk = rock_triplanar_t(wpos, rnorm, rock_tile, dpx, dpy, true);
-		vec3 rk_big = rock_triplanar_t(wpos, rnorm, rock_tile * 4.7, dpx, dpy, false);
-		rk = mix(rk, rk * rk_big * 2.0, 0.5);
+		// Mountains (mountain_rock), warm and cool tints over the range.
+		vec3 rk = mountain_rock(rock_kind, wpos, rnorm, dpx, dpy);
 		float n_rock = large.w;
 		rk *= mix(vec3(0.86, 0.9, 1.0), vec3(1.1, 1.0, 0.86), n_rock);
-		float band = sin(wpos.y * 0.21 + n_rock * 4.0);                     // broad layers, soft
-		rk *= 0.94 + 0.06 * smoothstep(-0.3, 0.5, band);
 		// Streaks running down the faces (water and weathering), across the layers.
 		float streak = texture(noise_tex, vec2((wpos.x + wpos.z) * 0.035, wpos.y * 0.004)).r;
 		rk *= 0.8 + 0.35 * streak;
@@ -558,8 +594,7 @@ void fragment() {
 			float take = smoothstep(-0.16, 0.16, into - (flip ? 1.0 - m : m)) * smoothstep(0.0, 0.05, into);
 			take = max(take, smoothstep(0.95, 1.0, into));
 			if (take > 0.0) {
-				vec3 ro = cliff_layer(wpos, rnorm, rock_tile, dpx, dpy, near_cliff[ns]);
-				ro = mix(ro, ro * cliff_layer(wpos, rnorm, rock_tile * 4.7, dpx, dpy, near_cliff[ns]) * 2.0, 0.5);
+				vec3 ro = mountain_rock(near_cliff[ns], wpos, rnorm, dpx, dpy);
 				ro *= mix(vec3(0.86, 0.9, 1.0), vec3(1.1, 1.0, 0.86), n_rock) * (0.8 + 0.35 * streak) * near_rock[ns];
 				rk = mix(rk, ro, take);
 			}
@@ -574,7 +609,7 @@ void fragment() {
 	if (ash_w > 0.001) {
 		float n_ash = large.z;
 		vec3 ash = mix(vec3(0.12, 0.11, 0.1), vec3(0.19, 0.17, 0.15), n_ash) * (0.85 + 0.3 * n_mid);
-		vec3 basalt = rock_triplanar_t(wpos, wnorm, rock_tile, dpx, dpy, false) * vec3(0.32, 0.3, 0.3);
+		vec3 basalt = mountain_rock(0.0, wpos, wnorm, dpx, dpy) * vec3(0.32, 0.3, 0.3);
 		ash = mix(ash, basalt, smoothstep(0.1, 0.3, slope));
 		float streak = smoothstep(0.62, 0.8, large.w) * smoothstep(0.08, 0.2, slope);
 		ash = mix(ash, vec3(0.32, 0.15, 0.08), streak * 0.6);

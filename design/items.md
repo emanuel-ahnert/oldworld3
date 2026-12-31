@@ -162,8 +162,8 @@ Orbs that enchant a weapon (`Items.ENCHANTS`, `Player.use_orb`, `_enchant_hit`; 
 
 Melee orbs work on melee and bow hits (50% each). **Caster orbs** work when a caster (Mage,
 Priest, Warlock, Shaman, Druid) casts a spell at a target (30%: `Player._cast_enchant`), or a
-Paladin Exorcism or Absolution (`_procs_cast`; Judgment Hammer lands as a blow: melee orbs), and at 20% with every hit
-of his Holy Seal (`_melee_land`); the
+Paladin Exorcism or Absolution (`_procs_cast`; Judgment Hammer lands as a blow: melee orbs). His Holy Seal's hits and
+damage thrown back at an attacker (Retribution Aura, Holy Shield, thorns, wards) set off no orb; the
 tooltips say which ("Melee:" / "Spells:"):
 
 | Orb | On a spell cast at a target | Look on the weapon |
