@@ -73,6 +73,33 @@ static func add_box_collision(n: Node3D, shrink := 0.8, layer := 1) -> void:
 	body.scale = Vector3.ONE / n.scale.x
 
 
+## One solid for things standing close together (a camp's two crates): the hull round all of them. (With a box
+## each, the hero walked into the narrow gap between and hung there, wedged.) `ns` have the same parent.
+static func add_joint_collision(ns: Array[Node3D], shrink := 0.8) -> void:
+	if ns.is_empty():
+		return
+	var pts := PackedVector3Array()
+	for n in ns:
+		var aabb := _aabb(n)
+		var c := aabb.get_center()
+		var half := aabb.size * 0.5 * Vector3(shrink, 1.0, shrink)
+		for k in 8:
+			pts.append(n.transform * (c + half * Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1)))
+	var mid := Vector3.ZERO
+	for q in pts:
+		mid += q / pts.size()
+	for i in pts.size():
+		pts[i] -= mid
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var hull := ConvexPolygonShape3D.new()
+	hull.points = pts
+	cs.shape = hull
+	body.add_child(cs)
+	body.position = mid
+	ns[0].get_parent().add_child(body)
+
+
 ## Collision the shape of the model itself (its convex hull): for the pyramids, whose sloping
 ## sides a box inside the footprint left open at the foot (the hero walked in and saw inside).
 ## (Built on the zone builder's thread, outside the scene tree: no global transforms there, the

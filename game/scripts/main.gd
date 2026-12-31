@@ -149,6 +149,8 @@ extends Node3D
 ##   --birds-log       test: the birds about, every 60 frames ("BIRDS here")
 ##   --shade-test [fall]   test (a priest): Shadow Form's black through the close camera's fade, or a real fall ("SHADE")
 ##   --suffer-test [look]  test (a priest, level 10 or more): Suffering's damage, cost and cooldown ("SUFFER"; look: cast at frame 100 only, for pictures)
+##   --resist-test     test (a priest, level 12 or more): what enemies' types do to his Dark spells, in and out of Shadow Form ("RESIST")
+##   --dark-ward [look] test (the same): Ward of Darkness ("DARKWARD"; look: cast at frame 160, hit at --ward-hit F, for pictures)
 ##   --rot-test        test (a priest, level 12 or more): Mind Rot's stacks and what they add ("ROT")
 ##   --daze-test       test: which hits from behind daze the hero, without and with Aspect of the Cheetah ("DAZE")
 ##   --buff-left ID@S@F,... test: from frame F on the hero's buff ID has S seconds left
@@ -167,6 +169,7 @@ extends Node3D
 ##   --aura ID         test (a paladin): that aura on, his speed and stamina every 30 frames ("SEAL aura")
 ##   --on-road         test: the hero on the straightest stretch of road near, looking along it ("ROAD")
 ##   --far M           test: how far the world is drawn, instead of the quality setting's
+##   --crate-test      test (with --pos X,Z by a camp): can the hero get out from every spot round its crates ("CRATES")
 ##   --slope-look      test: a dying soldier, a chest, a crate and a targeted bandit on the steepest hillside near
 ##   --text-test       test: bursts of combat text over three spots before the hero and over him; how much of it
 ##                     lies on other text ("TEXT", every 60 frames)
@@ -1992,6 +1995,151 @@ func _suffer_test() -> void:
 	get_tree().quit()
 
 
+## A bandit standing still 7 m before the hero, stunned, with a great deal of health (tests).
+func _dummy() -> Enemy:
+	var p := player
+	var e := Enemy.new()
+	var at := p.global_position - p.global_transform.basis.z * 7.0
+	at.y = World.height_at(at.x, at.z)
+	e.setup("bandit", p.stats.level, at)
+	e.no_respawn = true
+	e.prepare()
+	p.get_parent().add_child(e)
+	e.global_position = at
+	e.stats.max_hp = 100000000
+	e.stats.hp = e.stats.max_hp
+	World.enemies.push_front(e)
+	e.stats.stun(600.0)
+	p.set_target(e)
+	return e
+
+
+## Test (--resist-test): see the switch above.
+func _resist_test() -> void:
+	var p := player
+	p.set_passive_loadout(["", "", ""])
+	var e := _dummy()
+	p.stats.crit_chance = -5.0                               # (none: the means settle sooner)
+	var ab := {}
+	for id in ["mind_blast", "suffering", "mind_flay", "mind_pain"]:
+		ab[id] = p.ability_by_id(id)
+	var mean := func(id: String) -> float:
+		var sum := 0
+		p.stats.rng.seed = 7
+		for i in 50:
+			e.stats.hp = e.stats.max_hp
+			e.stats.dots.clear()
+			if id == "mind_flay":
+				p.casting = {"a": ab[id], "target": e, "channel": true}
+				p._channel_tick(ab[id], e.global_position)
+				p.casting = {}
+			else:
+				p._execute(ab[id])
+			sum += int(e.stats.dots.mind_pain.amount) if id == "mind_pain" else e.stats.max_hp - e.stats.hp
+		return sum / 50.0
+	for form in [false, true]:
+		if form:
+			p.shadowform_on()
+		var plain := {}
+		e.stats.types = ["Physical"]
+		for id in ab:
+			plain[id] = mean.call(id)
+		for types: Array in [["Physical", "Dark"], ["Dark"], ["Dark", "Fire"], ["Dark", "Holy"], ["Physical", "Holy"]]:
+			e.stats.types = types
+			var out := []
+			for id in ab:
+				out.append("%s x%.2f" % [id, float(mean.call(id)) / float(plain[id])])
+			print("RESIST Shadow Form %s, %s: %s" % [form, types, ", ".join(out)])
+	e.stats.types = ["Physical"]
+	for form in [true, false]:
+		if not form:
+			p.stats.buffs.erase("shadowform")
+		var by := []
+		for r: float in [5.0, 8.0, 14.0, 16.0]:                # (a pig's, an ordinary one's, a boss's, a dragon's)
+			e.stats.resistance = Rules.grow(r, e.stats.level)
+			by.append("%d: %.0f" % [r, float(mean.call("mind_blast"))])
+		print("RESIST Shadow Form %s, Mind Blast by Resistance: %s" % [form, ", ".join(by)])
+	get_tree().quit()
+
+
+## Test (--dark-ward): see the switch above.
+func _dark_ward_test() -> void:
+	var p := player
+	p.set_passive_loadout(["", "", ""])
+	var e := _dummy()
+	var s := p.stats
+	var ward := p.ability_by_id("ward_of_darkness")
+	var light := p.ability_by_id("ward_of_light")
+	if str(args["dark-ward"]) == "look":
+		p.shadowform_on()
+		while _frame < 160:
+			await get_tree().process_frame
+		s.mana = s.max_mana
+		p.loadout[0] = "ward_of_darkness"
+		p.use_ability(1)
+		while _frame < int(args.get("ward-hit", "100000")):
+			await get_tree().process_frame
+		s.take_damage(maxi(1, s.absorb / 3), false, e.stats)
+		return
+	var use := func(id: String) -> void:
+		p.loadout[0] = id
+		p.gcd_until = 0.0
+		s.mana = s.max_mana
+		p.use_ability(1)
+	print("DARKWARD without the form: '%s'" % p.ability_problem(ward))
+	use.call("ward_of_light")
+	var much := s.absorb
+	s.absorb = 0
+	p.cooldowns.clear()
+	p.shadowform_on()
+	s.max_hp = 1000000
+	s.hp = 500000
+	use.call("ward_of_darkness")
+	var left := func(a: Dictionary) -> float: return maxf(0.0, float(p.cooldowns.get(a.id, 0.0)) - Combatant.now())
+	print("DARKWARD up: absorbs %d (Ward of Light %d), mana -%d, cooldowns %.0f and %.0f s, form %s, damage taken x%.3f" % [s.absorb, much, s.max_mana - s.mana, left.call(ward), left.call(light), s.has_buff("shadowform"), s.buff_mult("dmg_taken")])
+	var hp := e.stats.hp
+	var own := s.hp
+	var had := s.absorb
+	s.take_damage(100, false, e.stats)
+	print("DARKWARD a blow of 100: soaked %d, dealt back %d, he heals %d" % [had - s.absorb, hp - e.stats.hp, s.hp - own])
+	hp = e.stats.hp
+	had = s.absorb
+	s.ticking = true
+	s.take_damage(100, false, e.stats)
+	s.ticking = false
+	print("DARKWARD a tick of 100: soaked %d, dealt back %d" % [had - s.absorb, hp - e.stats.hp])
+	e.stats.add_buff("mind_rot", 15.0, {"dark_taken": 1.3, "charges": 10, "debuff": true})
+	hp = e.stats.hp
+	had = s.absorb
+	s.take_damage(100, false, e.stats)
+	print("DARKWARD with 10 Mind Rot on it: soaked %d, dealt back %d" % [had - s.absorb, hp - e.stats.hp])
+	e.stats.buffs.erase("mind_rot")
+	had = s.absorb
+	hp = e.stats.hp
+	own = s.hp
+	s.take_damage(had * 3, false, e.stats)
+	print("DARKWARD broken by %d: %d were left, dealt back %d, lost %d health; buff %s, damage taken x%.3f" % [had * 3, had, hp - e.stats.hp, own - s.hp, s.has_buff("ward_of_darkness"), s.buff_mult("dmg_taken")])
+	p.cooldowns.clear()
+	use.call("ward_of_darkness")
+	use.call("shadowform")
+	print("DARKWARD the form left: absorbs %d, reflects %.0f%%, buffs %s" % [s.absorb, s.absorb_reflect * 100.0, s.buffs.keys()])
+	p.cooldowns.clear()
+	p.shadowform_on()
+	use.call("ward_of_darkness")
+	p.cooldowns.clear()
+	use.call("ward_of_light")
+	print("DARKWARD Ward of Light over it: absorbs %d, reflects %.0f%%, buffs %s" % [s.absorb, s.absorb_reflect * 100.0, s.buffs.keys()])
+	p.shadowform_on()
+	p.cooldowns.clear()
+	use.call("ward_of_darkness")
+	await get_tree().create_timer(0.5, false).timeout
+	print("DARKWARD effect there %s" % p.has_node("DarkWardFx"))
+	use.call("shadowform")
+	await get_tree().create_timer(2.5, false).timeout
+	print("DARKWARD effect gone %s" % (not p.has_node("DarkWardFx")))
+	get_tree().quit()
+
+
 ## Test (--rot-test): see the switch above.
 func _rot_test() -> void:
 	var p := player
@@ -2022,7 +2170,7 @@ func _rot_test() -> void:
 	var holy0: float = holy.call()
 	p._spell_hit(e, 10.0, "Holy", false)
 	print("ROT passive %s; after a Holy hit: %s" % [p.has_passive("Mind Rot"), e.stats.buffs.has("mind_rot")])
-	for i in 17:
+	for i in 101:
 		p._spell_hit(e, 10.0, "Dark", false)
 		print("ROT hit %d: %d stacks, Dark x%.3f (measured), %.1f s left" % [i + 1, e.stats.buffs.mind_rot.charges, float(mean.call()) / dark0, float(e.stats.buffs.mind_rot.until) - Combatant.now()])
 	print("ROT Holy x%.3f; aura %s" % [float(holy.call()) / holy0, e.stats.auras().filter(func(x): return x.id == "mind_rot")])
@@ -3267,7 +3415,88 @@ func _around_test() -> void:
 	_around.met = {}
 
 
+var _crates := {}
+
+## Test (--crate-test, with --pos X,Z by a camp): the hero set in every free spot (24 cm apart) round the
+## crates there, on the ground and let fall from 1 m, walks up to 1.1 s in each of 8 directions.
+## CRATES lines: where none of them took him 0.8 m away, and what he touched. Fast headless.
+func _crate_test() -> void:
+	const STEPS := 66
+	if _crates.is_empty():
+		var c := player.global_position
+		var at: Array[Vector3] = []
+		for e in World.enemies:
+			e.process_mode = Node.PROCESS_MODE_DISABLED
+		var boxes := find_children("*", "Node3D", true, false).filter(func(n: Node3D) -> bool:
+			return n.scene_file_path.ends_with("crate.glb") and n.global_position.distance_to(c) < 25.0)
+		var sq := PhysicsShapeQueryParameters3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.3
+		cap.height = 1.6
+		sq.shape = cap
+		sq.exclude = [player.get_rid()]
+		var seen := {}
+		for b: Node3D in boxes:
+			print("CRATES one at %s" % b.global_position)
+			for x in range(-5, 6):
+				for z in range(-5, 6):
+					var q := Vector2i(roundi(b.global_position.x / 0.24) + x, roundi(b.global_position.z / 0.24) + z)
+					for up: float in [0.05, 1.0]:
+						if seen.has([q, up]):
+							continue
+						seen[[q, up]] = true
+						var p := Vector3(q.x * 0.24, 0, q.y * 0.24)
+						p.y = World.height_at(p.x, p.z) + up
+						sq.transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 1.1, 0))
+						if player.get_world_3d().direct_space_state.intersect_shape(sq, 1).is_empty():
+							at.append(p)
+		_crates = {"at": at, "k": 0, "dir": -1, "left": 0, "bad": 0, "n0": player.unsunk}
+		print("CRATES %d of them, %d spots" % [boxes.size(), at.size()])
+	if _crates.k >= _crates.at.size():
+		print("CRATES done: held in %d of %d, freed %d times" % [_crates.bad, _crates.at.size(), player.unsunk - int(_crates.n0)])
+		args.erase("crate-test")
+		player.auto_forward = false
+		return
+	var from: Vector3 = _crates.at[_crates.k]
+	if _crates.dir < 0:
+		# (first let him come to rest there)
+		if _crates.left == 0:
+			player.global_position = from
+			player.velocity = Vector3.ZERO
+			player.auto_forward = false
+			_crates.left = 20
+			return
+		_crates.left -= 1
+		if _crates.left == 0:
+			_crates.dir = 0
+			_crates.rest = player.global_position
+		return
+	if _crates.left == 0:
+		if _crates.dir == 8:
+			_crates.bad += 1
+			var met := {}
+			for i in player.get_slide_collision_count():
+				met["%s %s" % [player.get_slide_collision(i).get_collider().name, player.get_slide_collision(i).get_normal().snapped(Vector3.ONE * 0.01)]] = true
+			print("CRATES held: set at %s, rests at %s, now %s, floor %s, boxed in %s, met %s" % [from, _crates.rest, player.global_position, player.is_on_floor(), player._boxed_in(), met.keys()])
+			_crates.k += 1
+			_crates.dir = -1
+			return
+		player.rotation.y = TAU * _crates.dir / 8.0
+		player.auto_forward = true
+		_crates.dir += 1
+		_crates.left = STEPS
+		return
+	_crates.left -= 1
+	var rest: Vector3 = _crates.rest
+	if Vector2(player.global_position.x - rest.x, player.global_position.z - rest.z).length() > 0.8:
+		_crates.k += 1
+		_crates.dir = -1
+		_crates.left = 0
+
+
 func _physics_process(_dt: float) -> void:
+	if args.has("crate-test") and player and _frame > 60:
+		_crate_test()
 	if args.has("around-test") and player and _frame > 60:
 		_around_test()
 
@@ -4978,6 +5207,10 @@ func _process(_dt: float) -> void:
 		print("SHADE frame %d: %s" % [_frame, seen])
 	if args.has("suffer-test") and player and _frame == 60:
 		_suffer_test()
+	if args.has("resist-test") and player and _frame == 60:
+		_resist_test()
+	if args.has("dark-ward") and player and _frame == 60:
+		_dark_ward_test()
 	if args.has("rot-test") and player and _frame == 60:
 		_rot_test()
 	if args.has("daze-test") and player and _frame == 60:

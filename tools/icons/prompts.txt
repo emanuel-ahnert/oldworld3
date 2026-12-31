@@ -45,6 +45,7 @@ smite | a single bolt of holy golden light striking down from a bright cloud, go
 mend | two glowing hands of light closing a wound with golden sparkles, warm cream-gold background
 holy_burst | a radiant burst of white and gold holy light, bright gold background
 ward_of_light | a glowing golden shield made of light, pale gold background
+ward_of_darkness | a black shield made of swirling dark smoke with a glowing violet rim and violet cracks, dark flames curling round it, deep purple background
 renewal | a golden leaf sprouting with a soft glow of renewing light, light green-gold background
 mind_pain | a grinning blood-red skull glowing with pain, bright yellow background
 # --- Paladin

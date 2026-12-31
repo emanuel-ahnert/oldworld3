@@ -132,6 +132,7 @@ func _ready() -> void:
 	_loose(parts.wreckage, Vector2(2.2, 7.8), 0.2)
 	_loose((parts.wreckage as MeshInstance3D).duplicate(), Vector2(8.5, 11.0), 2.5)
 	model.queue_free()
+	var crates: Array[Node3D] = []
 	for pr: Array in [["campfire", FIRE, 1.2], ["tent", FIRE + Vector2(5.2, 2.6), 3.2], ["tent", FIRE + Vector2(-5.0, 2.8), 3.2],
 			["crate", FIRE + Vector2(-2.8, -2.6), 0.8], ["crate", FIRE + Vector2(-3.5, -1.8), 0.7]]:
 		var path := "res://assets/props/%s.glb" % pr[0]
@@ -143,10 +144,12 @@ func _ready() -> void:
 		var to_fire := to_local2(FIRE) - to_local2(at)
 		if pr[0] == "crate":
 			Placement.lay_on_ground(n, zone.terrain, to_local2(at), float(pr[2]), rng.randf() * TAU)
+			crates.append(n)
 		else:
 			Placement.put_on_ground(n, zone.terrain, to_local2(at), float(pr[2]), atan2(to_fire.x, to_fire.z) if pr[0] == "tent" else rng.randf() * TAU)
-		if pr[0] != "campfire":
+		if pr[0] == "tent":
 			Placement.add_box_collision(n)
+	(func() -> void: Placement.add_joint_collision(crates)).call_deferred()
 
 
 ## A place beside it (x along it to its bow, y m to its torn side), zone-local, on the ground.

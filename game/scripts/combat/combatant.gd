@@ -457,10 +457,12 @@ func roll_spell(target: Combatant, power: float, element: String, mult := 1.0, m
 	var crit := rng.randf() < _crit_vs(target) + more_crit + (0.25 if element == "Dark" and has_buff("shadowform") else 0.0)     # Shadow Form (Player.SHADOWFORM_CRIT)
 	var aff := 1.5 if element in affinities else 1.0
 	var em := Rules.element_mult(element, target.types)
-	if element == "Dark" and has_buff("shadowform"):
-		em = maxf(em, 1.0)           # Shadow Form: no resisting its shadow (undead, demons...)
+	var res := target.resistance
+	if element == "Dark" and has_buff("shadowform"):               # Shadow Form: no resisting its shadow,
+		em = Rules.element_mult(element, target.types, true)           # not by element (undead, demons...)
+		res = minf(res, Rules.grow(Rules.PLAIN_RESISTANCE, target.level))    # nor with more Resistance than an ordinary monster's
 	var other: float = buff_mult("damage") * buff_mult("spell") * em * (buff_mult("dark") * target.buff_mult("dark_taken") if element == "Dark" else 1.0) * mult * spell_mult      # (dark_taken: the priest's Mind Rot)
-	var amount := Rules.damage(level, power, magic * buff_mult("magic"), target.resistance, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
+	var amount := Rules.damage(level, power, magic * buff_mult("magic"), res, aff, Rules.CRIT_ABILITY if crit else 1.0, other, rng)
 	return {"amount": amount, "crit": crit, "mult": em}
 
 
@@ -524,13 +526,20 @@ func take_damage(amount: int, crit: bool, source: Combatant) -> void:
 		var soaked := mini(absorb, amount)
 		absorb -= soaked
 		amount -= soaked
-		if absorb_reflect > 0.0 and not reflected and source and source != self and not source.dead and not ticking:
-			# Reflective Shield (priest): a share of the blow goes back to who struck it.
-			var back := roundi(soaked * absorb_reflect)
+		var dark := has_buff("ward_of_darkness")
+		if dark and absorb <= 0:
+			buffs.erase("ward_of_darkness")          # (used up: its guard ends with it)
+		if absorb_reflect > 0.0 and not reflected and source and source != self and not source.dead and (dark or not ticking):
+			# Reflective Shield (priest): a share of the blow goes back to who struck it. Ward of Darkness: all
+			# of it, damage over time too, as Dark damage: more with Mind Rot, and it heals him in Shadow Form.
+			var back := roundi(soaked * absorb_reflect * (source.buff_mult("dark_taken") if dark else 1.0))
 			if back > 0:
+				var had := source.hp
 				source.reflect(back, self)
+				if dark and body is Player:
+					body._shadow_heal(had - maxi(source.hp, 0))
 				if source.body:
-					SpellFx.light_rays(source.body.aim_point() if source.body.has_method("aim_point") else source.body.global_position + Vector3(0, 1.2, 0), 0.6)
+					SpellFx.light_rays(source.body.aim_point() if source.body.has_method("aim_point") else source.body.global_position + Vector3(0, 1.2, 0), 0.6, SpellFx.SHADOW if dark else Color(1.0, 0.82, 0.35))
 		if amount <= 0:
 			if body:
 				World.float_text(World.text_point(body), "Absorbed", Color(0.9, 0.9, 1.0), 32, body)

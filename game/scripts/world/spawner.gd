@@ -704,6 +704,7 @@ func _camp(center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, tent: 
 		props.append(["tent", Vector3(4.5, 0, -2.0), 3.2])
 		props.append(["crate", Vector3(-3.0, 0, 2.5), 0.8])
 		props.append(["crate", Vector3(-3.6, 0, 1.6), 0.7])
+	var crates: Array[Node3D] = []
 	for pr in props:
 		var path := "res://assets/props/%s.glb" % pr[0]
 		if not ResourceLoader.exists(path):
@@ -716,7 +717,9 @@ func _camp(center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, tent: 
 			yaw = atan2(-pr[1].x, -pr[1].z)     # (its opening, the model's +Z, toward the fire)
 		if pr[0] == "crate":
 			Placement.lay_on_ground(n, terrain, p, float(pr[2]), yaw)
+			crates.append(n)
 		else:
 			Placement.put_on_ground(n, terrain, p, float(pr[2]), yaw)
-		if pr[0] != "campfire":
+		if pr[0] == "tent":
 			Placement.add_box_collision(n)
+	Placement.add_joint_collision(crates)

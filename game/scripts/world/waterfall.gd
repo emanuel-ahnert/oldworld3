@@ -43,7 +43,7 @@ static func _stream(at: Callable, side: int, bd: ZoneBorder, own: float) -> Mesh
 			var v := own * (HALF_W + 1.4) * k
 			st.set_uv(Vector2(1.1, 0.5 + 0.5 * k))
 			st.set_uv2(along * 5.0)
-			st.set_custom(0, Color(u, v, 1.0, 0.0))
+			st.set_custom(0, Color(u, v, 0.0, 0.0))
 			st.set_normal(Vector3.UP)
 			st.add_vertex(at.call(u, v, Terrain.falls_level(bd, u)))
 		if i > 0:

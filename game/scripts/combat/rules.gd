@@ -34,6 +34,11 @@ static func damage_cut(level: int, bare: float, def: float) -> float:
 	return 1.0 - with_gear / without
 
 
+## The Resistance of an ordinary monster at level 1: what the tooltips' estimates reckon with, and the
+## most that counts against the Dark of a priest in Shadow Form (Combatant.roll_spell).
+const PLAIN_RESISTANCE := 8.0
+
+
 ## The range of damage() without a crit (its random 85–100%), for the tooltips' estimates.
 static func damage_range(level: int, power: float, atk: float, def: float, affinity: float, other: float) -> Vector2i:
 	var base := grow((2.4 * power * atk / maxf(def, 1.0)) / 50.0 + 2.0, level, true)
@@ -122,9 +127,11 @@ const CHART := {
 }
 
 
-static func element_mult(element: String, types: Array) -> float:
+## `unresisted`: none of its types lowers it (a Dark and Holy one's Dark took from what its Holy adds).
+static func element_mult(element: String, types: Array, unresisted := false) -> float:
 	var m := 1.0
 	var row: Dictionary = CHART.get(element, {})
 	for t in types:
-		m *= float(row.get(t, 1.0))
+		var k := float(row.get(t, 1.0))
+		m *= maxf(k, 1.0) if unresisted else k
 	return m

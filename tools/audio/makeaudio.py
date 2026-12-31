@@ -1541,6 +1541,25 @@ def sfx():
     rumble = fft_filter(noise(dur, r), low=140) * np.exp(-t / 0.45) * (1 + 0.5 * np.sin(2 * np.pi * 11 * t))
     S["suffering"] = reverb(mix((0, thump(130, 34, 0.7, 0.2) * 1.2), (0, air * 0.9), (0.02, moan * 0.2), (0, rumble * 1.1)), 1.7, 0.3, seed=79)
 
+    # Ward of Darkness (priest): shadow drawn in from all round, a hollow breath that swells, shuts with
+    # a deep soft blow, and hangs there as a low dark chord of voices, wavering, that sinks away.
+    r = np.random.default_rng(1212)
+    d_in = 0.24
+    n = int(d_in * SR)
+    draw = sweep_filter(noise(d_in, r), np.geomspace(260, 2600, n // 1024 + 1)) * np.linspace(0, 1, n) ** 1.4
+    draw[-400:] *= np.linspace(1, 0, 400)
+    dur = 1.9
+    n = int(dur * SR)
+    t = t_of(dur)[:n]
+    choir = np.zeros(n)
+    for k, note in enumerate((38, 45, 45.12, 50, 53, 53.1, 56)):                 # (D, A, D, F and a sour A flat)
+        x = phase(hz(note) * (1 + 0.006 * np.sin(2 * np.pi * (3.1 + 0.37 * k) * t + k)) * 2 ** (-0.8 / 12 * t / dur), n) / (2 * np.pi)
+        choir += (2 * (x % 1) - 1) * (0.9 if k < 3 else 0.55)
+    choir = fft_filter(choir, low=900, high=300) * 1.4 + fft_filter(choir, low=240) * 0.6
+    choir *= np.clip(t / 0.12, 0, 1) * np.clip((dur - t) / 1.5, 0, 1) ** 1.6 * (1 + 0.22 * np.sin(2 * np.pi * 5.2 * t))
+    whirl = sweep_filter(noise(dur, r), (520 * (1 + 0.55 * np.sin(2 * np.pi * 2.1 * t)) * np.exp(-t / 1.6))[::1024]) * np.exp(-t / 0.6)
+    S["ward_of_darkness"] = reverb(mix((0, draw * 1.5), (0.2, thump(105, 38, 0.7, 0.2) * 1.0), (0.18, choir * 0.24), (0.2, whirl * 0.9)), 1.9, 0.34, seed=85)
+
     # Counterspell: a spell's rising hum sucked in and cut off dead; it breaks like thin glass, the
     # splinters tinkling downward, and its voice drops away, wobbling, into a muffled hush.
     r = np.random.default_rng(1818)

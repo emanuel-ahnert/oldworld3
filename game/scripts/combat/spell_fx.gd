@@ -867,6 +867,105 @@ class Suffering extends Node3D:
 				g.material_overlay = null
 
 
+## Ward of Darkness (priest, in Shadow Form): Suffering's darkness round himself, a little larger, for as
+## long as the ward holds (shaders/ward_of_darkness): it closes over him, then thins out to smoke with
+## violet veins winding round him, seen through in the middle. Its light goes down with the shield, flares
+## with every hit it soaks; used up it bursts, given up (Shadow Form left) it drifts apart.
+class DarkWard extends Node3D:
+	const VIOLET := Color(0.5, 0.15, 1.0)
+	const SIZE := Vector2(1.2, 2.75)       ## its radius and height, m
+	const CLOSED := 0.75                   ## s it stays closed all over when it goes up
+	var stats: Combatant
+	var _mat := ShaderMaterial.new()
+	var _shell := MeshInstance3D.new()
+	var _light := OmniLight3D.new()
+	var _smoke: Array[GPUParticles3D] = []
+	var _full := 1.0
+	var _last := 0
+	var _flash := 0.0
+	var _t := 0.0
+	var _over := -1.0                      ## s since it ended
+	var _burst := false
+
+	static func start(body: Node3D, p_stats: Combatant) -> DarkWard:
+		var old := body.get_node_or_null("DarkWardFx")
+		if old:
+			old.name = "DarkWardOld"
+			old.queue_free()
+		var fx := DarkWard.new()
+		fx.name = "DarkWardFx"
+		fx.stats = p_stats
+		body.add_child(fx)
+		return fx
+
+	func _ready() -> void:
+		_full = maxf(1.0, float(stats.absorb))
+		_last = stats.absorb
+		_mat.shader = preload("res://shaders/ward_of_darkness.gdshader")
+		var cap := CapsuleMesh.new()
+		cap.radius = SIZE.x
+		cap.height = SIZE.y
+		_mat.set_shader_parameter("half_high", SIZE.y * 0.5)
+		_shell.mesh = cap
+		_shell.material_override = _mat
+		_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shell.position.y = 1.02
+		add_child(_shell)
+		# (flames mixed, not added: dark; the motes glow)
+		var flames := SealGlow._ring(SpellFx.particles(44, 0.8, 0.3, Color(0.2, 0.04, 0.45, 0.8), Color(0.03, 0.0, 0.08), false, 8.0,
+			Vector2(0.8, 1.7), Vector3(0, 0.5, 0)), SIZE.x * 0.95, SIZE.x * 0.75, 0.2)
+		(flames.draw_pass_1 as QuadMesh).size = Vector2(0.2, 0.45)
+		flames.position.y = 0.15
+		var motes := SealGlow._ring(SpellFx.particles(26, 1.3, 0.06, Color(0.75, 0.4, 1.0, 1.0), VIOLET, true, 25.0,
+			Vector2(0.3, 1.1), Vector3(0, 0.4, 0)), SIZE.x, SIZE.x * 0.8, 1.6)
+		motes.position.y = 0.9
+		_smoke = [flames, motes]
+		for p in _smoke:
+			add_child(p)
+		_light.light_color = VIOLET
+		_light.omni_range = 4.5
+		_light.position.y = 1.1
+		add_child(_light)
+		_process(0.0)
+
+	func _process(dt: float) -> void:
+		_t += dt
+		if _over < 0.0:
+			if stats == null or stats.dead or not stats.has_buff("ward_of_darkness") or stats.absorb <= 0:
+				_burst = stats != null and not stats.dead and stats.has_buff("shadowform")       # (used up, not given up)
+				_over = 0.0
+				for p in _smoke:
+					p.emitting = false
+				if _burst:
+					var sp := SpellFx.particles(46, 0.8, 0.08, Color(0.8, 0.5, 1.0, 1.0), VIOLET, true, 180.0, Vector2(2.0, 3.8), Vector3.ZERO, SIZE.x * 0.8)
+					sp.position.y = 1.0
+					sp.one_shot = true
+					sp.explosiveness = 0.95
+					add_child(sp)
+			else:
+				if stats.absorb < _last:
+					_flash = 1.0
+				_last = stats.absorb
+		else:
+			_over += dt
+			if _over > 1.4:
+				queue_free()
+				return
+		_flash = maxf(0.0, _flash - dt * 3.5)
+		var shut := 1.0 - pow(1.0 - minf(_t / 0.18, 1.0), 2.0)
+		var gone := clampf(_over / (0.3 if _burst else 0.7), 0.0, 1.0)
+		var left := clampf(float(stats.absorb) / _full, 0.0, 1.0) if stats else 0.0
+		_mat.set_shader_parameter("amount", shut * (1.0 - gone))
+		_mat.set_shader_parameter("dense", 1.0 - smoothstep(CLOSED * 0.55, CLOSED * 1.5, _t))
+		_mat.set_shader_parameter("strength", left)
+		_mat.set_shader_parameter("flash", 1.0 if _burst else _flash)
+		_mat.set_shader_parameter("turn", _t * 1.1 + 1.6 * (1.0 - exp(-_t * 2.0)))       # (faster as it closes)
+		var wide := lerpf(1.6, 1.0, shut) * (1.0 + 0.015 * sin(_t * 3.0)) + gone * (0.35 if _burst else 0.12)
+		_shell.scale = Vector3(wide, lerpf(1.12, 1.0, shut) + gone * 0.1, wide)
+		_shell.visible = gone < 1.0
+		_light.light_energy = (0.5 + 0.4 * left + 1.6 * _flash) * shut * (1.0 - gone)
+
+
 ## Counterspell: a blue magic circle closes on the target's chest, facing the camera, and bursts like
 ## glass with the spell in it (shaders/counterspell.gdshader): splinters, sparks, a flash.
 class Counterspell extends Node3D:

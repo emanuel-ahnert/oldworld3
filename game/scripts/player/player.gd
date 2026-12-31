@@ -170,6 +170,7 @@ const ABILITIES_PRIEST := [
 	{"id": "mend", "name": "Mend", "key": 9, "level": 1, "mana": 30, "cd": 0.0, "cast": 2.0, "heal_power": 95.0, "self": true},
 	{"id": "holy_burst", "name": "Holy Burst", "key": 4, "level": 2, "mana": 30, "cd": 10.0, "cast": 0.0, "power": 45.0, "element": "Holy", "self": true},
 	{"id": "ward_of_light", "name": "Ward of Light", "key": 7, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0, "heal_power": 95.0, "self": true},
+	{"id": "ward_of_darkness", "name": "Ward of Darkness", "key": 13, "level": 12, "mana": 60, "full_mana": true, "cd": 30.0, "cast": 0.0, "heal_power": 95.0, "element": "Dark", "self": true},
 	{"id": "renewal", "name": "Renewal", "key": 8, "level": 4, "mana": 25, "cd": 0.0, "cast": 0.0, "heal_power": 15.0, "self": true},
 	{"id": "mind_blast", "name": "Mind Blast", "key": 1, "level": 2, "mana": 25, "cd": 15.0, "cast": 1.5, "power": 135.0, "element": "Dark", "range": 30.0},
 	{"id": "mind_flay", "name": "Mind Flay", "key": 2, "level": 6, "mana": 20, "cd": 0.0, "channel": 6.0, "tick": 1.0, "power": 47.0, "element": "Dark", "glow": "Dark", "range": 30.0},
@@ -1516,6 +1517,8 @@ func ability_problem(a: Dictionary, ignore_gcd := false) -> String:
 		return "No combo points"
 	if a.id == "evocation" and stats.mana >= stats.max_mana:
 		return "Mana is full"
+	if a.id == "ward_of_darkness" and not stats.has_buff("shadowform"):
+		return "Only in Shadow Form"
 	if a.id == "rain_dance":
 		if stats.in_combat():
 			return "Not while in combat"
@@ -1609,6 +1612,7 @@ func cast_time(a: Dictionary) -> float:
 
 
 ## The shaman's shocks share their cooldown: any of them used, none is ready until it is over.
+const WARDS := ["ward_of_light", "ward_of_darkness"]       ## (one cooldown for both)
 const SHOCKS := ["flame_shock", "stone_shock", "frost_shock"]
 const SHOCK_BURN_TICKS := 5          ## Flame Shock: every 3 s for 15 s
 var _shock_len := 0.0                ## how long the running one is
@@ -1692,7 +1696,7 @@ func use_ability(key: int) -> void:
 	if starts_auto and not stealthed:
 		auto_attacking = true
 	if a.id == "shadowform" and stats.has_buff("shadowform"):
-		stats.buffs.erase("shadowform")          # pressed again: back out of it (free; SpellFx.ShadowForm fades)
+		_leave_shadowform()                      # pressed again: back out of it (free; SpellFx.ShadowForm fades)
 		return
 	if a.id == "aspect_cheetah" and stats.has_buff("aspect_cheetah"):
 		stats.buffs.erase("aspect_cheetah")      # pressed again: off
@@ -1738,7 +1742,7 @@ func use_ability(key: int) -> void:
 	if stats.has_buff("shadowform") and a.id != "shadowform" and a.get("element", "") != "Dark":
 		# A Holy spell, heal or ward in Shadow Form: the light drives the shadow out (the form
 		# ends, free, as when pressed again) and the spell goes on.
-		stats.buffs.erase("shadowform")
+		_leave_shadowform()
 	if a.id != "stealth":
 		break_camp()                      # (going into stealth at the fire keeps the rest)
 	if starts_auto and stealthed:
@@ -1819,7 +1823,7 @@ func energy_cost(a: Dictionary) -> float:
 func mana_cost(a: Dictionary) -> float:
 	if stats.has_buff("clearcasting"):
 		return 0.0
-	if stats.has_buff("shadowform") and a.get("element", "") == "Dark":
+	if stats.has_buff("shadowform") and a.get("element", "") == "Dark" and not a.get("full_mana", false):
 		return roundf(_base_mana(a) * 0.5)          # Shadow Form: shadow spells at half the mana
 	return _base_mana(a)
 
@@ -1859,6 +1863,9 @@ func _spend_and_cooldown(a: Dictionary, t: float) -> void:
 				_shock_len = cooldown_of(a)
 				for id: String in SHOCKS:
 					cooldowns[id] = t + _shock_len
+			if a.id in WARDS:
+				for id: String in WARDS:
+					cooldowns[id] = t + cooldown_of(a)
 	# The global cooldown follows instant abilities only: a spell with a cast time is free to
 	# chain into the next one the moment it goes off (its cast already took longer).
 	if not a.id in OFF_GCD and cast_time(a) <= 0.0:
@@ -2146,6 +2153,15 @@ func _execute(a: Dictionary) -> void:
 				if not e.stats.dead and e.global_position.distance_to(global_position) < 8.0 and in_sight(global_position, e):
 					_spell_hit(e, float(a.power), "Holy")
 					e.engage()
+		"ward_of_darkness":
+			# Ward of Darkness (priest, level 12): as much as Ward of Light; while it holds he takes 10% less, and
+			# all it soaks goes back as Dark damage (Combatant.take_damage). It ends with Shadow Form.
+			model.anim.play_shot("release")
+			stats.absorb = stats.scaled(float(a.heal_power))
+			stats.absorb_reflect = 1.0
+			stats.add_buff("ward_of_darkness", SHADOWFORM_TIME, {"dmg_taken": 1.0 - DARK_WARD_GUARD})
+			SpellFx.DarkWard.start(self, stats)
+			Audio.sfx("ward_of_darkness")
 		"ward_of_light":
 			stats.absorb = stats.scaled(float(a.heal_power))
 			stats.absorb_reflect = 0.25 if has_passive("Reflective Shield") else 0.0
@@ -3964,6 +3980,18 @@ const CHEETAH_SPEED := 1.4            ## Aspect of the Cheetah: movement speed
 const CHEETAH_STAMINA := 0.1          ## and the sprint stamina it costs
 
 
+const DARK_WARD_GUARD := 0.1          ## less damage taken while Ward of Darkness holds
+
+
+## Out of Shadow Form: his Ward of Darkness goes with it.
+func _leave_shadowform() -> void:
+	stats.buffs.erase("shadowform")
+	if stats.has_buff("ward_of_darkness"):
+		stats.buffs.erase("ward_of_darkness")
+		stats.absorb = 0
+		stats.absorb_reflect = 0.0
+
+
 ## Into Shadow Form (cast, or a save made in it: Game, main): its buff, the light's shields off,
 ## the darkness over him.
 func shadowform_on() -> void:
@@ -3986,7 +4014,7 @@ const SUFFERING_BELOW := 0.3          ## of the target's health: under it Suffer
 ## cast of Mind Pain; not its ticks, nor the ones Dark Domain gives) adds a stack that raises the Dark
 ## damage the enemy takes, and renews the time of them all.
 const ROT_TAKEN := 0.03
-const ROT_STACKS := 15
+const ROT_STACKS := 99
 const ROT_TIME := 15.0
 
 
@@ -7029,6 +7057,11 @@ func _step_up(dt: float) -> void:
 ## (_held_in_ground: not even a step up allowed) he is lifted a hair.
 const SUNK := 0.1
 const UNSINK_TIME := 0.35
+const HANG_TIME := 0.7
+var _hang := 0.0                      ## s he has hung off the floor in one place, wanting to move
+var _hang_at := Vector3.INF
+var _hung_at := Vector3.INF           ## where he hung last, and when
+var _hung_t := -100.0
 var _stalled := 0.0
 var _good_pos := Vector3.INF          ## the last spot he stood on cleanly, moving
 var unsunk := 0                       ## times it happened (the tests)
@@ -7055,6 +7088,31 @@ func _unsink(before: Vector3, want: float, dt: float) -> void:
 	if _stall_total > STALL_LOG and Combatant.now() - _stall_logged > 10.0:
 		_stall_logged = Combatant.now()
 		_stuck_log("STALLED %.1f s (guard did not act)" % _stall_total, under, ground, Vector3.INF)
+	# Hanging: held off the floor between two things (a camp's crates), trembling there: each step
+	# moved him a little, so it never counted as a stall.
+	if want < 0.5 or global_position.distance_to(_hang_at) > 0.15 or flying() or swimming or stats.stunned():
+		_hang = 0.0
+		_hang_at = global_position
+	elif not is_on_floor():
+		_hang += dt
+	if _hang > HANG_TIME and _blocked_ways() < 2:
+		_hang = 0.0                  # (only leaning on something: he can step back)
+	if _hang > HANG_TIME:
+		_hang = 0.0
+		_hang_at = Vector3.INF
+		unsunk += 1
+		var off := _good_pos.distance_to(global_position) if _good_pos != Vector3.INF else INF
+		var again := Combatant.now() - _hung_t < 10.0 and _hung_at.distance_to(global_position) < 1.0
+		_hung_t = Combatant.now()
+		_hung_at = global_position
+		# (again at the same place: well away from it, or he went right back in)
+		var back := _good_pos + Vector3(0, 0.05, 0) if off > 0.4 and off < 6.0 and not again else _free_spot(global_position, 1.2 if again else 0.8)
+		_stuck_log("FREED (hanging)", under, ground, back)
+		global_position = back
+		velocity = Vector3.ZERO
+		_stalled = 0.0
+		_stall_total = 0.0
+		return
 	if _stalled < UNSINK_TIME:
 		return
 	_stalled = 0.0
@@ -7085,19 +7143,21 @@ func _unsink(before: Vector3, want: float, dt: float) -> void:
 
 ## The nearest place he can move from: a few centimetres off what he touches (one box touched at
 ## just its margin refused him every way), else on the ground round him, further and further out.
-## `else_`: when there is none.
-func _free_spot(else_: Vector3) -> Vector3:
+## `else_`: when there is none. `least`: at least so many m away.
+func _free_spot(else_: Vector3, least := 0.0) -> Vector3:
 	var was := global_transform
 	var tries: Array[Vector3] = []
 	var away := Vector3.ZERO
 	for i in get_slide_collision_count():
 		away += get_slide_collision(i).get_normal()
 	away.y = 0.0
-	if away.length() > 0.01:
+	if away.length() > 0.01 and least <= 0.0:
 		for k: float in [0.05, 0.15, 0.3]:
 			tries.append(was.origin + away.normalized() * k + Vector3(0, 0.03, 0))
 	var on := -global_basis.z                    # (the way he faces first: on through a gap rather than back)
 	for r: float in [0.15, 0.4, 0.8, 1.2, 1.8, 2.5, 3.5]:
+		if r < least:
+			continue
 		for k in 12:
 			var q := was.origin + on.rotated(Vector3.UP, TAU * ((k + 1) / 2) / 12.0 * (1 if k % 2 else -1)) * r
 			tries.append(Vector3(q.x, World.height_at(q.x, q.z) + 0.1, q.z))
@@ -7260,11 +7320,17 @@ func _lift_free(under: float, ground: float) -> void:
 
 
 func _boxed_in() -> bool:
+	return _blocked_ways() == 4
+
+
+## In how many of the four directions a step of 0.3 m runs into something.
+func _blocked_ways() -> int:
 	var from := global_transform.translated(Vector3(0, 0.05, 0))
+	var n := 0
 	for d: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
-		if not test_move(from, d * 0.3):
-			return false
-	return true
+		if test_move(from, d * 0.3):
+			n += 1
+	return n
 
 
 ## Flying over a lake or a river, he keeps to the water's surface (the wings bear him HOVER over

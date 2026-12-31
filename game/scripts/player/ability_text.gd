@@ -64,14 +64,15 @@ const TEXT := {
 	"priest:Mind Blast": "Cast 1.5 s, 30 m: destroys the target's mind with a blast of dark power, Dark damage (power 135{spell:135:Dark:0.975}), and it is stunned for 2 s",
 	"priest:Suffering": "Instant, 30 m: darkness engulfs the target, Dark damage at once (power 100{spell:100:Dark}), doubled if it is below 30% health. Every enemy you kill makes Suffering ready again",
 	"priest:Mind Flay": "Channelled 6 s, 30 m: shadow tears at the target's mind, Dark damage every second (power 47{spell:47:Dark:0.975} a tick, 6 ticks), and it moves 70% slower while it lasts. Moving ends it",
-	"priest:Shadow Form": "Instant, 1.5 s cooldown: you take on a form of darkness until you press it again: +10% Dark damage dealt, 15% less damage taken, 25% of the Dark damage you deal heals you, shadow spells cost half the mana and crit 25% more often, and nothing resists your shadow. Entering it ends your Ward of Light and Renewal. Leaving it costs nothing",
+	"priest:Shadow Form": "Instant, 1.5 s cooldown: you take on a form of darkness until you press it again: +10% Dark damage dealt, 15% less damage taken, 25% of the Dark damage you deal heals you, shadow spells cost half the mana and crit 25% more often, and nothing resists your shadow: neither its element nor a high Resistance lowers it. Entering it ends your Ward of Light and Renewal. Leaving it costs nothing",
 	"priest:Mend": "Cast 2 s: heals {heal:95} health",
 	"priest:Dark Command": "Instant, 30 m, 10 s cooldown: commands an enemy to attack a random enemy within 10 m of it, or one under your Mind Control, for up to 20 s. Every second it may break free: not in the first 5 s, then with a 10% chance, 20% from 8 s, 30% from 12 s and 50% from 15 s on. What it kills counts as your kill. Bosses are immune",
 	"priest:Mind Control": "1.5 s cast, 30 s cooldown: an ordinary or elite enemy (no champion or boss) fights for you until the fight ends, with 50% more damage and attack speed: it attacks your target, or else the nearest enemy fighting you, and follows you when there is none. Your own attacks can't hurt it, and its kills count as yours. You can control several at once. When the fight is over it goes back home",
 	"priest:Mind Pain": "Instant, 30 m: Dark damage every 3 s for 24 s (power 43{spell:43:Dark:1.3} a tick)",
 	"priest:Renewal": "Instant: heals {heal:15} health every 3 s for 24 s ({heal:120} in all)",
 	"priest:Smite": "Cast 1.8 s, 30 m, no mana: strikes the target with holy light at once, golden rays bursting out of it (power 45{spell:45:Holy})",
-	"priest:Ward of Light": "Instant, 30 s cooldown: a bubble of light round you that soaks up the next {heal:95} damage",
+	"priest:Ward of Darkness": "Instant, only in Shadow Form, 30 s cooldown shared with Ward of Light: darkness closes round you and soaks up the next {heal:95} damage. All the damage it absorbs is dealt back to the attacker as Dark damage, and you take 10% less damage while it holds. Always costs its full mana. Leaving Shadow Form ends it",
+	"priest:Ward of Light": "Instant, 30 s cooldown: a bubble of light round you that soaks up the next {heal:95} damage. Shares its cooldown with Ward of Darkness",
 	"rogue:Cheap Shot": "A low blow (power 10{phys:10}) that stuns the target for 3 s. Gives a combo point",
 	"rogue:Gut Slash": "A deep slash, Physical damage (power 60{phys:60}). Gives a combo point",
 	"rogue:Knife Throw": "A thrown knife, 5–25 m: Physical damage (power 45{phys:45}). Gives a combo point",
@@ -162,7 +163,7 @@ const PASSIVES := {
 		[5, "Holy Fire", "Your Holy spells set what they hit burning: another 50% of their damage over the next 6 s (a tick every 3 s). Every hit adds a burn of its own: the earlier ones run on unchanged."],
 		[6, "Inner Fire", "Entering combat, a holy fire blesses you: +10% damage dealt and 10% less damage taken, for the next 20 hits you take or until the fight ends."],
 		[10, "Mass Psychosis", "Every enemy you kill makes Mind Control ready again, and Mind Control is an instant cast. An enemy dying under your Dark Command makes Dark Command ready again. Mind Blast also hits every enemy within 5 m of its target."],
-		[12, "Mind Rot", "Your Shadow attacks rot the mind of what they hit: Mind Blast, Suffering, every hit of Mind Flay and every cast of Mind Pain make the enemy take 3% more Shadow damage for 15 s, up to 15 times (45%)."],
+		[12, "Mind Rot", "Your Shadow attacks rot the mind of what they hit: Mind Blast, Suffering, every hit of Mind Flay and every cast of Mind Pain make the enemy take 3% more Shadow damage for 15 s, up to 99 times (297%)."],
 		[14, "Dark Domain", "In Shadow Form, every enemy within 15 m of you that is in combat with you is afflicted with Mind Pain. When your Mind Pain runs out on an enemy still fighting you, it is afflicted again. Every enemy you kill makes Mind Blast ready again. Enemies within 15 m of you take 15% more damage."]],
 	"shaman": [[9, "Elemental Focus", "Your shocks have +15% critical strike chance, and your offensive spells with a cast time +25%. Every critical strike with them restores 10% of your max mana."],
 		[12, "Lord of Thunder", "Creates a Lightning Shield orb every 5 seconds, and your melee hits have a 30% chance to create one too (up to 3), even while another shield is active. While Lightning Shield is active, your melee hits also have a 20% chance to release a Chain Lightning at a random enemy within 10 m, without using up an orb."],
@@ -225,6 +226,7 @@ const EFFECTS := {
 	"poison": ["Poison", "Takes damage every 3 s."],
 	"bear_trap": ["Bear Trap", "Caught in steel jaws: can't move, bleeding every 3 s."],
 	"holy_fire": ["Holy Fire", "Burning in holy fire: every stack ticks on its own clock every 3 s."],
+	"ward_of_darkness": ["Ward of Darkness", "Darkness soaks up damage and deals it back to the attacker: 10% less damage taken while it holds."],
 	"mind_rot": ["Mind Rot", "Its mind is rotting: takes 3% more Shadow damage for every stack."],
 	"dark_command": ["Dark Command", "Under a priest's command: attacks others near it instead of him. The longer it lasts, the likelier it breaks free."],
 	"mind_control": ["Mind Control", "Under a priest's control: fights on his side until the fight ends, with 50% more damage and attack speed."],
@@ -313,7 +315,7 @@ static func fill(text: String) -> String:
 static func estimate(st: Combatant, spell: bool, power: float, element: String, mult := 1.0) -> Vector2i:
 	var aff := 1.5 if element in st.affinities else 1.0
 	if spell:
-		return Rules.damage_range(st.level, power, st.magic * st.buff_mult("magic"), Rules.grow(8.0, st.level), aff, st.buff_mult("damage") * st.buff_mult("spell") * mult)
+		return Rules.damage_range(st.level, power, st.magic * st.buff_mult("magic"), Rules.grow(Rules.PLAIN_RESISTANCE, st.level), aff, st.buff_mult("damage") * st.buff_mult("spell") * mult)
 	var lvl := 1 if st.weapon_damage >= 0.0 else st.level
 	if element == "Physical":
 		aff = st.affinity

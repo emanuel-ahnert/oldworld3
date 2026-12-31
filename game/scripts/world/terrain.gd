@@ -2133,7 +2133,7 @@ func _build_rivers() -> void:
 					"pos": Vector3(e.x, lerpf(levels[bj], levels[bj + 1], bt), e.y),
 					"uv": Vector2(lerpf(white[bj], white[bj + 1], bt), clampf(0.5 + 0.5 * across / wfull, 0.0, 1.0)),
 					"flow": fl,
-					"rc": Color(lerpf(alongs[bj], alongs[bj + 1], bt), across, 1.0, 0.0)})
+					"rc": Color(lerpf(alongs[bj], alongs[bj + 1], bt), across, 0.0, 0.0)})
 		for i in pts.size() - 1:
 			var v0: Dictionary = verts[i * 2]
 			var v1: Dictionary = verts[i * 2 + 1]
@@ -2595,6 +2595,12 @@ func border_current(x: float, z: float, speed: float) -> Vector2:
 	return sum
 
 
+## m from a border lake's shore (negative in it), zone-local.
+func _off_lake(l: Dictionary, p: Vector2) -> float:
+	var v: Vector2 = p - l.center
+	return v.length() - float(l.radius) * ZoneBorder.lake_shape(l, v)
+
+
 ## Their water, this zone's half of it, cut off at the line (the neighbour's goes on from there).
 func _build_border_water() -> void:
 	const COLS := 12
@@ -2616,12 +2622,18 @@ func _build_border_water() -> void:
 			var s := -HALF + a * STEP
 			var ok := bd.wid[a] > 0.0
 			var onto := 1.0                       # (its pace, dying away in the lake)
+			var calm := 0.0                       # (0..1: as still as the lake's own water, wholly before it ends)
+			var lake := {}
 			for l in corner_lakes:
 				var p := line + (Vector2(0, s) if side < 2 else Vector2(s, 0))
-				var d := p.distance_to(l.center) - float(l.radius)
-				if d < -26.0 and int(l.side) == side:
+				if int(l.side) != side:
+					continue
+				lake = l
+				var d := _off_lake(l, p)
+				if d < -36.0:
 					ok = false
-				onto = minf(onto, smoothstep(-26.0, 25.0, d))
+				onto = minf(onto, smoothstep(-36.0, 20.0, d))
+				calm = smoothstep(4.0, -31.0, d)
 			if ok and not _seas.is_empty():
 				var p := line + (Vector2(0, s) if side < 2 else Vector2(s, 0))
 				if _coast_sd(p + _crag_origin).x < -26.0:
@@ -2637,7 +2649,9 @@ func _build_border_water() -> void:
 				var off := (Vector2(t - bd.cen[a], 0) if side < 2 else Vector2(0, t - bd.cen[a])).dot(left)
 				st.set_uv(Vector2((bd.white[a] + 0.12) * onto, clampf(0.5 + 0.5 * off / w, 0.0, 1.0)))
 				st.set_uv2(along * (3.2 + 0.9 * bd.white[a]) * lerpf(0.3, 1.0, onto))
-				st.set_custom(0, Color(s * bd.down, off, 1.0, 0.0))
+				# (in the lake its sides are the lake's water too: both the lake's own waves and no
+				# foam there, or the strip's outline showed as straight lines across the water)
+				st.set_custom(0, Color(s * bd.down, off, 0.0 if lake.is_empty() else smoothstep(3.0, -5.0, _off_lake(lake, q)), calm))
 				st.set_normal(Vector3.UP)
 				st.add_vertex(Vector3(q.x, bd.lev[a], q.y))
 			rows += 1
@@ -2683,7 +2697,8 @@ func _build_border_water() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(c.x, ZoneBorder.LAKE_LEVEL - 0.01, c.y)
 		mi.name = "CornerLake"
-		_set_murk(mi, mi.position)
+		var cr := _crossing(l.side)
+		_set_murk(mi, Vector3(cr.x, 0, cr.y))        # (its river's)
 		mi.material_override = water_material("lake")
 		add_child(mi)
 

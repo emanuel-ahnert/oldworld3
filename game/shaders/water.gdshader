@@ -72,7 +72,7 @@ varying float cold;
 varying float murk;
 varying vec2 slope;        // the big waves' rise per m along x and z
 varying vec2 lake_rel;     // lakes: m from the lake's centre
-varying vec3 rc;           // rivers: m along it, m across it, its flecks (0 where it ends in a lake)
+varying vec4 rc;           // rivers: m along it, m across it; the borders' 1 in their lake, 1 where their water is its (Terrain._build_border_water)
 varying vec2 dbg_chunk;
 varying vec2 shore_at;     // the sea: m of water at rest, m from the shore (the breakers' foam, per pixel)
 
@@ -114,7 +114,7 @@ void vertex() {
 	shore_at = vec2(0.0, -1e4);
 	cold = 0.0;
 	murk = 0.0;
-	rc = river ? CUSTOM0.xyz : vec3(0.0, 0.0, 1.0);
+	rc = river ? CUSTOM0 : vec4(0.0);
 	lake_rel = VERTEX.xz;
 	dbg_chunk = vec2(0.0);
 	if (lapping) {
@@ -219,6 +219,14 @@ void fragment() {
 	if (river) {
 		n = river_waves(rc.xy, sp, ft);
 		carry = 1.0 - pow(abs(UV.y * 2.0 - 1.0), 3.0);
+		// In its lake it turns into the lake's water, towards its end and its sides: there the two
+		// come out the same (its strip's outline was straight lines across the lake).
+		float still = max(rc.w, rc.z * smoothstep(0.35, 0.92, abs(UV.y * 2.0 - 1.0)));
+		if (still > 0.0) {
+			n = normalize(mix(n, waves(uv, vec2(0.0)), still));
+			carry *= 1.0 - still;
+			ww *= 1.0 - still;
+		}
 	} else {
 		n = waves(uv, flow);
 		ww = 0.0;
@@ -261,7 +269,9 @@ void fragment() {
 	float thick0 = max(behind - surf, 0.0);
 	// What is seen through it, shifted by the waves (more where it's deeper); not what stands in
 	// front of the water (then straight through).
-	vec2 ruv = SCREEN_UV + n.xy * refract * clamp(thick0 * 0.5, 0.0, 1.0);
+	// (less by the screen's edges: past them there is nothing to see, a pale fringe ran down them)
+	vec2 rim = min(SCREEN_UV, 1.0 - SCREEN_UV);
+	vec2 ruv = SCREEN_UV + n.xy * refract * clamp(thick0 * 0.5, 0.0, 1.0) * smoothstep(0.0, refract * 1.5, min(rim.x, rim.y));
 	float behind_r = scene_depth(ruv, INV_PROJECTION_MATRIX);
 	if (behind_r < surf) {
 		ruv = SCREEN_UV;
