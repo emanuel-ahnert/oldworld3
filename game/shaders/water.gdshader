@@ -339,7 +339,9 @@ void fragment() {
 		vec2 wuv = lc / wave_scale * 2.5;
 		float s = mix(texture(wave_normal, wuv - vec2(sp * 0.6 * p0, 0.0)).r,
 			texture(wave_normal, wuv - vec2(sp * 0.6 * fract(p0 + 0.5), 0.0) + 0.29).r, abs(p0 - 0.5) * 2.0);
-		foam = max(foam, smoothstep(0.45, 0.75, s + n.y * 0.3) * ww * wa * 0.85);      // (less towards the banks)
+		// (over 1: rapids, broken white most of the way across)
+		float wild = clamp(ww - 1.0, 0.0, 1.0);
+		foam = max(foam, smoothstep(0.45 - 0.13 * wild, 0.75 - 0.18 * wild, s + n.y * 0.3) * min(ww, 1.0) * wa * 0.85);      // (less towards the banks)
 	}
 	foam = clamp(foam, 0.0, 1.0);
 

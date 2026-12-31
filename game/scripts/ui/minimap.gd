@@ -107,6 +107,20 @@ func _draw_map() -> void:
 			for q in rv.pts:
 				wp.append(_w(o + q))
 			v.draw_polyline(wp, Color(0.75, 0.85, 0.95) if t.frozen else Color(0.25, 0.45, 0.7), maxf(2.0, float(rv.width) * 2.0 * k))
+		for side in 4:
+			var bd := t.borders[side]
+			if bd == null or bd.kind != ZoneBorder.Kind.RIVER:
+				continue
+			var bp := PackedVector2Array()
+			for a in range(0, Terrain.N, 6):
+				var s := -Terrain.HALF + a * Terrain.STEP
+				var p := t.border_point(side, s, bd.cen[a])
+				if bd.wid[a] > 0.0 and (t.sea_distance(p.x, p.y) > 0.0):
+					bp.append(_w(o + p))
+			if bp.size() > 1:
+				v.draw_polyline(bp, Color(0.22, 0.42, 0.68), maxf(3.0, 26.0 * k))
+		for l in t.corner_lakes:
+			v.draw_circle(_w(o + l.center), float(l.radius) * k, Color(0.22, 0.42, 0.68))
 		for l in t.lakes:
 			v.draw_circle(_w(o + l.center), float(l.radius) * k, Color(0.75, 0.85, 0.95) if t.frozen else Color(0.25, 0.45, 0.7))
 		for road in t.roads:

@@ -42,7 +42,12 @@ var material: ShaderMaterial
 var zone: Zone
 var frozen := false
 
-const CROSS_H := 1.0                 ## terrain height at every crossing (same on both sides)
+## The land borders, one per side (+x, -x, +z, -z; null: the sea) and the corners' lakes (zone-local:
+## {center, radius, ph}), shared with the zones round it (ZoneBorder).
+var borders: Array[ZoneBorder] = [null, null, null, null]
+var corner_lakes: Array[Dictionary] = []
+var _bwd := PackedFloat32Array()     ## per sample: m from the borders' water (- in it; INF: none near; empty: none at all)
+var _bwl := PackedFloat32Array()     ## per sample: that water's level
 
 
 ## Generates the zone's terrain. Hills come from world-space noise (continuous across zones);
@@ -120,6 +125,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 	_mtn.resize(N * N)
 	_mtn.fill(0.0)
 	var center_h := hills.get_noise_2d(origin.x, origin.y) * 8.0
+	var near_road := _road_field()
 	for j in N:
 		for i in N:
 			var x := -SIZE / 2 + i * STEP
@@ -131,7 +137,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 			# Flat settlement area in the middle.
 			h = lerpf(center_h, h, smoothstep(PLAZA_RADIUS + 8.0, PLAZA_RADIUS + 45.0, d))
 			# Roads: pull the terrain toward a smoothed height and paint dirt.
-			var rd := _road_distance(Vector2(x, z))
+			var rd := near_road[j * N + i]
 			var road := 1.0 - smoothstep(ROAD_WIDTH * 0.5, ROAD_WIDTH * 0.5 + 1.5, rd)
 			h = lerpf(h, h * 0.85 + center_h * 0.15, road * 0.5)
 			# Border rim: cliffs and hills toward the zone edge, with a gap where a road leads
@@ -144,22 +150,61 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 			if not volcano.is_empty():
 				# Nor round the volcano and its lava lake (beyond its foot).
 				intr *= smoothstep(float(volcano.radius) * 1.15, float(volcano.radius) * 1.7, Vector2(x, z).distance_to(volcano.center))
-			var edge0 := _edge(x, z)                       # the border's own line (the steep top; not on a coast)
-			var edge := edge0 + intr                       # pushed in by the spurs (the slopes)
+			# (none right by a border: the spurs are each zone's own, the ground there both zones')
+			intr *= smoothstep(0.0, 110.0, HALF - maxf(absf(x), absf(z)))
 			var r := ridge.get_noise_2d(x + origin.x, z + origin.y) * 0.5 + 0.5      # 0..1, sharp crests
 			# A mountain range, not a wall: slopes rising over 230 m with their own lumps and
 			# spurs, the high range over the last 170 m up to the border, peaks and saddles of
 			# very different heights along it. Slopes stay climbable: the border's invisible wall
 			# (_build_border) closes the zone.
 			var r2 := foot.get_noise_2d(x + origin.x, z + origin.y) * 0.5 + 0.5
-			var rim := pow(smoothstep(HALF - 230.0, HALF, edge), 1.6) * (14.0 + pow(r2, 1.4) * 40.0)
-			rim += pow(smoothstep(HALF - 170.0, HALF, edge0), 1.9) * (22.0 + pow(r, 1.8) * 70.0)   # the high range at the border
+			# Each side by how much of a range its border is there (ZoneBorder.mtn).
+			var slopes := 0.0
+			var tops := 0.0
+			var gap := Vector2(5.0, 16.0)                  # m from the road: its floor .. the full slope
+			# (m from the road; on the line itself from the crossing: behind it the two zones' roads
+			# bend each its own way, and a gate's or pass's wide gap didn't meet)
+			var gd := rd
+			for side in 4:
+				var bd := borders[side]
+				if bd == null:
+					continue
+				var e := x if side == 0 else (-x if side == 1 else (z if side == 2 else -z))
+				if e > HALF - 24.0:
+					var off := minf(absf((z if side < 2 else x) - bd.cross), ROAD_FIELD)
+					gd = lerpf(off, minf(gd, ROAD_FIELD), smoothstep(0.0, 24.0, HALF - e))
+				if e + intr <= HALF - 230.0:
+					continue
+				var along := j if side < 2 else i
+				slopes = maxf(slopes, bd.mtn[along] * pow(smoothstep(HALF - 230.0, HALF, e + intr), 1.6))
+				tops = maxf(tops, bd.mtn[along] * pow(smoothstep(HALF - 170.0, HALF, e), 1.9))
+				if bd.kind == ZoneBorder.Kind.MOUNTAIN:
+					# (a gorge between cliffs, a pass over an open saddle, a gate across a vale)
+					var near := 1.0 - smoothstep(60.0, 170.0, Vector2(x, z).distance_to(_crossing(side)))
+					gap = gap.lerp({"pass": Vector2(6.0, 60.0), "gate": Vector2(9.0, 70.0), "arch": Vector2(5.5, 17.0)}.get(bd.style, Vector2(4.0, 10.0)), near)
+			var rim := slopes * (14.0 + pow(r2, 1.4) * 40.0)
+			rim += tops * (22.0 + pow(r, 1.8) * 70.0)   # the high range at the border
 			rim += _crags(x, z, rim)
-			h += rim * smoothstep(5.0, 16.0, rd)
-			_mtn[j * N + i] = rim * smoothstep(5.0, 16.0, rd)
-			for c in crossings:
-				var w := (1.0 - smoothstep(0.0, 70.0, Vector2(x, z).distance_to(c))) * (1.0 - smoothstep(4.0, 18.0, rd))
-				h = lerpf(h, CROSS_H, w)
+			h += rim * smoothstep(gap.x, gap.y, gd)
+			_mtn[j * N + i] = rim * smoothstep(gap.x, gap.y, gd)
+			for side in 4:
+				var bd := borders[side]
+				if bd == null:
+					continue
+				var cd := Vector2(x, z).distance_to(_crossing(side))
+				if cd > 170.0:
+					continue
+				var w := 0.0
+				if bd.kind != ZoneBorder.Kind.MOUNTAIN:
+					w = 1.0 - smoothstep(12.0, 150.0, cd)              # (open land: all round it)
+				elif bd.style == "pass":
+					w = (1.0 - smoothstep(0.0, 170.0, cd)) * (1.0 - smoothstep(6.0, 45.0, gd))
+				elif bd.style == "gate":
+					w = (1.0 - smoothstep(0.0, 90.0, cd)) * (1.0 - smoothstep(10.0, 45.0, gd))
+				else:
+					w = (1.0 - smoothstep(0.0, 70.0, cd)) * (1.0 - smoothstep(4.0, 18.0, gd))
+				h = lerpf(h, bd.cross_h, w)
+			h = _border_valley(x, z, i, j, h)
 			heights[j * N + i] = h
 			dirt[j * N + i] = maxf(road, 1.0 - smoothstep(10.0, 15.0, d))
 			road_in[j * N + i] = clampf(maxf(ROAD_WIDTH * 0.5 + 0.75 - rd, 12.5 - d), -ROAD_IN_MAX, ROAD_IN_MAX)
@@ -171,6 +216,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 	if OS.get_cmdline_user_args().has("--feature-log") and not volcano.is_empty():
 		var vc: Vector2 = volcano.center
 		print("VOLCANO h center %.1f  r/2 %.1f  rim %.1f  outside %.1f floor %s" % [height_at(vc.x, vc.y), height_at(vc.x + volcano.radius * 0.5, vc.y), height_at(vc.x + volcano.crater * 1.3, vc.y), height_at(vc.x + volcano.radius * 1.1, vc.y), volcano.get("floor")])
+	_carve_border_water()
 	_carve_lakes(rng)
 	_river_levees()
 	_plan_bridges()
@@ -186,8 +232,10 @@ func build() -> void:
 	Zone.breathe()
 	_build_sea()
 	_build_rivers()
+	_build_border_water()
 	_build_volcano()
 	_build_bridges()
+	BorderWorks.build(self)
 	_build_collision()
 
 
@@ -195,19 +243,30 @@ func build() -> void:
 ## continues on the other side (crossings from hash(seed, zoneA, zoneB)).
 func _make_crossings(cell: Vector2i, world_seed: int) -> void:
 	crossings.clear()
-	var half := SIZE / 2
-	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+	corner_lakes.clear()
+	for side in 4:
+		borders[side] = null
+		var d: Vector2i = SIDES[side]
 		if ZoneTypes.is_ocean(cell + d, world_seed):
 			continue                              # (a coast: no pass, no road)
-		var a: Vector2i = cell
-		var b: Vector2i = cell + d
-		var lo: Vector2i = a if (a.x < b.x or (a.x == b.x and a.y < b.y)) else b
-		var hi: Vector2i = b if lo == a else a
-		var off := float(absi(hash([world_seed, lo.x, lo.y, hi.x, hi.y])) % int(HALF)) - HALF / 2.0
-		if d.x != 0:
-			crossings.append(Vector2(half * d.x, off))
-		else:
-			crossings.append(Vector2(off, half * d.y))
+		borders[side] = ZoneBorder.between(cell, cell + d, world_seed)
+		crossings.append(_crossing(side))
+	for d: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO]:
+		if ZoneBorder.corner(cell + d, world_seed) == "lake":
+			var l := ZoneBorder.corner_lake(cell + d, world_seed)
+			l["center"] = Vector2(d.x * 2 + 1, d.y * 2 + 1) * HALF
+			corner_lakes.append(l)
+
+
+const SIDES: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+
+## Where the road leads through on a side (zone-local).
+func _crossing(side: int) -> Vector2:
+	var d := SIDES[side]
+	return Vector2(HALF * d.x, borders[side].cross) if d.x != 0 else Vector2(borders[side].cross, HALF * d.y)
+
+
 ## Two or three shallow lakes on flat ground, away from the settlement, roads and the edge
 ## (design/world.md, section 2). The hero can wade through them (at most about 1.2 m deep).
 func _carve_lakes(rng: RandomNumberGenerator) -> void:
@@ -220,6 +279,8 @@ func _carve_lakes(rng: RandomNumberGenerator) -> void:
 		var c := Vector2(rng.randf_range(-HALF + 66, HALF - 66), rng.randf_range(-HALF + 66, HALF - 66))
 		var r := rng.randf_range(16.0, 28.0)
 		if c.length() < 90.0 or _road_distance(c) < r * 1.5 + 6.0:
+			continue
+		if border_water(c.x, c.y) < r * 1.6 + 30.0 or in_belt(c.x, c.y, r * 1.5):
 			continue
 		if river_distance(c.x, c.y) < r * 1.6 + 16.0 or _in_volcano(c, r + 20.0) or sea_distance(c.x, c.y) < r * 1.6 + 40.0:
 			continue
@@ -397,7 +458,7 @@ func _shape(l: Dictionary, v: Vector2) -> float:
 
 
 func is_water(x: float, z: float) -> bool:
-	if river_distance(x, z) < 0.0 or in_sea(x, z):
+	if border_water(x, z) < 0.0 or river_distance(x, z) < 0.0 or in_sea(x, z):
 		return true
 	for l in lakes:
 		if Vector2(x, z).distance_to(l.center) < float(l.radius) * 1.1:
@@ -409,6 +470,11 @@ func is_water(x: float, z: float) -> bool:
 ## lake's water lies above the ground. In frozen lands the lakes and rivers are ice, the sea
 ## isn't (it was taken for ice too: the hero walked out along its bed under the water).
 func water_level(x: float, z: float) -> float:
+	# (the borders' rivers and lakes run too deep and fast to freeze)
+	if border_water(x, z) < 3.0:
+		var bl := _bwl[_sample(x, z)]
+		if bl > height_at(x, z):
+			return bl
 	var rl := NAN if frozen else river_level(x, z)
 	if not is_nan(rl):
 		return rl
@@ -424,7 +490,7 @@ func water_level(x: float, z: float) -> float:
 
 ## Distance from a point to the nearest lake's shore (negative inside a lake).
 func lake_distance(x: float, z: float) -> float:
-	var best := minf(river_distance(x, z), sea_distance(x, z))
+	var best := minf(border_water(x, z), minf(river_distance(x, z), sea_distance(x, z)))
 	for l in lakes:
 		var v := Vector2(x, z) - Vector2(l.center)
 		best = minf(best, v.length() - float(l.radius) * _shape(l, v))
@@ -639,7 +705,12 @@ func _make_roads(rng: RandomNumberGenerator) -> void:
 		# the crossing; straight out of the crossing for its last 20 m.
 		var dir := _road_exit(cr.normalized())
 		var inward := Vector2(-signf(cr.x), 0) if absf(cr.x) >= SIZE / 2 - 0.1 else Vector2(0, -signf(cr.y))
-		var pts := PackedVector2Array([dir * (PLAZA_RADIUS + 10.0), cr + inward * 20.0])
+		# (over a border's river: straight over its bridge)
+		var straight := 20.0
+		for side in 4:
+			if borders[side] and borders[side].kind == ZoneBorder.Kind.RIVER and _crossing(side).is_equal_approx(cr):
+				straight = 52.0
+		var pts := PackedVector2Array([dir * (PLAZA_RADIUS + 10.0), cr + inward * straight])
 		for _pass in 4:
 			var next := PackedVector2Array()
 			for k in pts.size() - 1:
@@ -766,6 +837,32 @@ func _grade_roads() -> void:
 				if by < 0.0:                                                 # (never down to the sea)
 					by = minf(0.0, maxf(by, SEA_LEVEL + 1.2 - heights[k]))
 			heights[k] += by
+
+
+## Per sample the distance to the nearest road, INF further than ROAD_FIELD m from any (what the ground
+## does by a road ends before that). Each stretch visits only the samples near it: every sample
+## measured against every stretch was the most of a zone's making.
+const ROAD_FIELD := 72.0
+func _road_field() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(N * N)
+	out.fill(INF)
+	for pts in roads:
+		for q in pts.size() - 1:
+			var a := pts[q]
+			var ab := pts[q + 1] - a
+			var len2 := ab.length_squared()
+			var lo := a.min(pts[q + 1]) - Vector2(ROAD_FIELD, ROAD_FIELD)
+			var hi := a.max(pts[q + 1]) + Vector2(ROAD_FIELD, ROAD_FIELD)
+			var i0 := clampi(floori((lo.x + HALF) / STEP), 0, N - 1)
+			var i1 := clampi(ceili((hi.x + HALF) / STEP), 0, N - 1)
+			for j in range(clampi(floori((lo.y + HALF) / STEP), 0, N - 1), clampi(ceili((hi.y + HALF) / STEP), 0, N - 1) + 1):
+				for i in range(i0, i1 + 1):
+					var p := Vector2(-HALF + i * STEP, -HALF + j * STEP)
+					var d := p.distance_to(a + ab * clampf((p - a).dot(ab) / len2, 0.0, 1.0))
+					if d < out[j * N + i] and d < ROAD_FIELD:
+						out[j * N + i] = d
+	return out
 
 
 func _road_distance(p: Vector2) -> float:
@@ -905,6 +1002,61 @@ func _build_material() -> void:
 		material.set_shader_parameter("grass_tint", zone.info.grass_tint)
 	if zone and float(zone.info.get("snow", 0.0)) > 0.5:
 		material.set_shader_parameter("grass_tile", 7.0)   # snow drifts are large
+	if zone and zone.type != "ocean":
+		# The lands behind the borders (seam).
+		var tints := PackedVector4Array()
+		var looks := PackedVector4Array()
+		var rocks := PackedVector3Array()
+		var mosses := PackedVector4Array()
+		var ways := PackedVector4Array()
+		for side in 4:
+			var info: Dictionary = zone.info
+			if borders[side]:
+				info = ZoneTypes.TYPES[borders[side].lands[1 if side == 0 or side == 2 else 0]]
+			var path: String = info.ground.grass
+			material.set_shader_parameter("near%d_tex" % side, load(path if ResourceLoader.exists(path) else "res://assets/terrain/grass.png"))
+			var gt: Color = info.get("grass_tint", Color(1, 1, 1, 0))
+			var rk: Color = info.get("rock_tint", Color.WHITE)
+			var mo: Color = info.get("rock_moss", Color(0, 0, 0, 0))
+			var sn := float(info.get("snow", 0.0))
+			tints.append(Vector4(gt.r, gt.g, gt.b, gt.a))
+			looks.append(Vector4(sn, float(info.get("bare", 0.5)), 7.0 if sn > 0.5 else 2.2, float(info.get("snow_line", 1000.0))))
+			rk = rk.srgb_to_linear()                    # (rock_tint is a source_color, these are not)
+			rocks.append(Vector3(rk.r, rk.g, rk.b))
+			mosses.append(Vector4(mo.r, mo.g, mo.b, mo.a))
+			var rt: Color = info.get("road_tint", Color(0.66, 0.56, 0.44, 0.5))
+			ways.append(Vector4(rt.r, rt.g, rt.b, rt.a if info.ground.dirt == zone.info.ground.dirt else -1.0))
+		material.set_shader_parameter("near_tint", tints)
+		material.set_shader_parameter("near_look", looks)
+		material.set_shader_parameter("near_rock", rocks)
+		material.set_shader_parameter("near_moss", mosses)
+		material.set_shader_parameter("near_road", ways)
+
+
+## m from the edge between this land's ground and the other's behind the nearest border, + on this
+## one's (INF: the same land, or none near). The edge winds round the border's line in tongues and
+## patches, wide in a forest; the same noise the other way round on the other side: both zones agree.
+const SEAM := 50.0
+var _seam_n: FastNoiseLite
+func seam(x: float, z: float) -> float:
+	var in_ := HALF - maxf(absf(x), absf(z))
+	if in_ > SEAM or zone == null:
+		return INF
+	var side := (0 if x > 0.0 else 1) if absf(x) > absf(z) else (2 if z > 0.0 else 3)
+	var bd := borders[side]
+	if bd == null or bd.lands[0] == bd.lands[1]:
+		return INF
+	if _seam_n == null:
+		_seam_n = FastNoiseLite.new()
+		_seam_n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_seam_n.seed = 77
+		_seam_n.frequency = 1.0 / 42.0
+		_seam_n.fractal_octaves = 3
+		_seam_n.fractal_gain = 0.6
+	var s := z if side < 2 else x
+	var wide := lerpf(9.0, 30.0, clampf(bd.wood[ZoneBorder.at(s)] / 30.0, 0.0, 1.0)) * smoothstep(0.0, 50.0, HALF - absf(s))
+	var n := _seam_n.get_noise_2d(x + zone.position.x, z + zone.position.z) * wide
+	return in_ + (-n if side == 0 or side == 2 else n)
 
 
 ## Per sample, the level of the lake or river beside it (or -1e4): its banks come out wet just
@@ -914,6 +1066,9 @@ func _inland_levels() -> PackedFloat32Array:
 	lv.resize(N * N)
 	lv.fill(-1e4)
 	if frozen:
+		for k in _bwd.size():
+			if _bwd[k] < 9.0:
+				lv[k] = _bwl[k] - maxf(_bwd[k] - 4.0, 0.0) * 0.6
 		return lv
 	# (fading out short of where the river's and the lakes' samples end: flat ground about the
 	# water's level beside them came out wet to that edge, a staircase along the grid)
@@ -922,6 +1077,9 @@ func _inland_levels() -> PackedFloat32Array:
 		var q := (_rdist[k] + wl) / maxf(wl, 0.1)
 		if _rdist[k] < 900.0 and q < 1.9:
 			lv[k] = _rlevel[k] - maxf(q - 1.4, 0.0) * 3.0
+	for k in _bwd.size():
+		if _bwd[k] < 9.0:
+			lv[k] = _bwl[k] - maxf(_bwd[k] - 4.0, 0.0) * 0.6
 	for l in lakes:
 		var c: Vector2 = l.center
 		var r := float(l.radius) * 1.6
@@ -966,7 +1124,7 @@ func _build_meshes() -> void:
 					var x := -SIZE / 2 + i * STEP
 					var z := -SIZE / 2 + j * STEP
 					st.set_color(Color(dirt[j * N + i], shore[j * N + i], _ash(x, z), _lush(i, j)))
-					st.set_uv(Vector2(road_in[j * N + i] + ROAD_IN_BASE, 0.0))
+					st.set_uv(Vector2(road_in[j * N + i] + ROAD_IN_BASE, clampf(seam(x, z), -14.0, 14.0) + 20.0))
 					st.set_uv2(Vector2(_coast[j * N + i] if has_coast else 1e4, inland[j * N + i]))
 					st.set_normal(normal_at(x, z))
 					st.add_vertex(Vector3(x, heights[j * N + i], z))
@@ -987,49 +1145,56 @@ func _build_meshes() -> void:
 			add_child(mi)
 
 
-## The zone's border: an invisible wall along each side (the mountains can be climbed up to it),
-## open for BORDER_GAP m round each crossing where the road leads through.
+## The zone's border: along each side an invisible wall for the monsters (FOE_LAYER: they keep to
+## their zone), open for BORDER_GAP m round each crossing where the road leads through. The hero is
+## stopped only by what stands there: the same wall up in a mountain range, a dense forest's
+## thickets (solid WOOD_WALL m deep). A river he may swim, if he can.
 const BORDER_GAP := 14.0
 const BORDER_LAYER := 16
+const FOE_LAYER := 64
+const WOOD_WALL := 4.5
+const WOOD_GAP := 6.0                ## m each side of the road left open between the thickets
 ## Things that stop walking but not sight (gravestones, iron fences): the hero and monsters
 ## collide with it, line of sight (collision layer 1) passes over and through.
 const LOW_LAYER := 32
 
 
-func _build_border(body: StaticBody3D) -> void:
+func _build_border(hero: StaticBody3D, foes: StaticBody3D) -> void:
 	for side in 4:
-		# The side's line: points along it from -HALF to HALF, gaps round its crossings.
-		var cuts: Array[float] = []
-		for c in crossings:
-			var on := (side == 0 and c.x >= HALF - 0.1) or (side == 1 and c.x <= -HALF + 0.1) or (side == 2 and c.y >= HALF - 0.1) or (side == 3 and c.y <= -HALF + 0.1)
-			if on:
-				cuts.append(c.y if side < 2 else c.x)
-		cuts.sort()
-		var start := -HALF
-		var pieces: Array[Vector2] = []
-		for cv in cuts:
-			pieces.append(Vector2(start, cv - BORDER_GAP))
-			start = cv + BORDER_GAP
-		pieces.append(Vector2(start, HALF))
-		for pc in pieces:
-			if pc.y - pc.x < 0.5:
-				continue
-			var mid := (pc.x + pc.y) * 0.5
+		var bd := borders[side]
+		var out := Vector2(SIDES[side])
+		var put := func(body: StaticBody3D, from: float, to: float, deep: float) -> void:
+			if to - from < 0.5:
+				return
 			var cs := CollisionShape3D.new()
 			var box := BoxShape3D.new()
-			box.size = Vector3(pc.y - pc.x, 400.0, 1.0) if side >= 2 else Vector3(1.0, 400.0, pc.y - pc.x)
+			box.size = Vector3(deep, 400.0, to - from) if side < 2 else Vector3(to - from, 400.0, deep)
 			cs.shape = box
-			var e := HALF - 0.5
-			match side:
-				0:
-					cs.position = Vector3(e, 100.0, mid)
-				1:
-					cs.position = Vector3(-e, 100.0, mid)
-				2:
-					cs.position = Vector3(mid, 100.0, e)
-				3:
-					cs.position = Vector3(mid, 100.0, -e)
+			var c := out * (HALF - deep * 0.5) + Vector2(absf(out.y), absf(out.x)) * (from + to) * 0.5
+			cs.position = Vector3(c.x, 100.0, c.y)
 			body.add_child(cs)
+		if bd == null:
+			put.call(hero, -HALF, HALF, 1.0)
+			put.call(foes, -HALF, HALF, 1.0)
+			continue
+		put.call(foes, -HALF, bd.cross - BORDER_GAP, 1.0)
+		put.call(foes, bd.cross + BORDER_GAP, HALF, 1.0)
+		# Runs of samples with the same thing in the way: 1 mountains, 2 thickets.
+		var was := 0
+		var from := 0
+		for i in N + 1:
+			var what := 0
+			if i < N:
+				var s := -HALF + i * STEP
+				if bd.wood[i] > 12.0:
+					what = 2 if absf(s - bd.cross) >= WOOD_GAP else 0
+				elif bd.mtn[i] > 0.35:
+					what = 1 if absf(s - bd.cross) >= BORDER_GAP else 0
+			if what != was or i == N:
+				if was > 0:
+					put.call(hero, -HALF + from * STEP, -HALF + mini(i, N - 1) * STEP, WOOD_WALL if was == 2 else 1.0)
+				from = i
+				was = what
 
 
 func _build_collision() -> void:
@@ -1065,8 +1230,13 @@ func _build_collision() -> void:
 	wall.name = "BorderWall"
 	wall.collision_layer = BORDER_LAYER
 	wall.collision_mask = 0
-	_build_border(wall)
+	var foes := StaticBody3D.new()
+	foes.name = "FoeWall"
+	foes.collision_layer = FOE_LAYER
+	foes.collision_mask = 0
+	_build_border(wall, foes)
 	add_child(wall)
+	add_child(foes)
 
 
 # --- the zone's landscape ----------------------------------------------------------------
@@ -1183,6 +1353,8 @@ func _plan_river(rng: RandomNumberGenerator) -> void:
 	for tries in 40:
 		var sa: int = lands[rng.randi() % lands.size()]
 		var a := _side_point(sa, rng.randf_range(-HALF * 0.7, HALF * 0.7), 70.0)
+		if borders[sa] and borders[sa].mtn[ZoneBorder.at(a.y if sa < 2 else a.x)] < 0.6:
+			continue                           # (no mountains there to come from)
 		if not _seas.is_empty() and _coast_sd(a + _crag_origin).x < 160.0:
 			continue                           # (its spring in the mountains, not by the sea)
 		var b: Vector2
@@ -1370,6 +1542,8 @@ func mountain(x: float, z: float) -> float:
 		return 100.0
 	if _mtn.is_empty():
 		return 0.0
+	if border_water(x, z) < 14.0 or in_belt(x, z, 4.0):
+		return 100.0                  # (nor by the borders' rivers, nor in their dense forests)
 	return _mtn[_sample(x, z)]
 
 
@@ -1393,6 +1567,8 @@ func minimap_texture() -> ImageTexture:
 				img.set_pixel(i, j, Color(0.2, 0.4, 0.66, 0.95))           # the sea
 			else:
 				img.set_pixel(i, j, Color(rock.r, rock.g, rock.b, 0.15 + a * 0.4) if m > 2.0 else Color(0, 0, 0, 0))
+				if in_belt(-HALF + i * 8.0, -HALF + j * 8.0):
+					img.set_pixel(i, j, Color(0.08, 0.16, 0.07, 0.6))          # the dense forest
 	_map_tex = ImageTexture.create_from_image(img)
 	return _map_tex
 
@@ -1452,6 +1628,17 @@ func _apply_features() -> void:
 			var pass_ := smoothstep(6.0, 26.0, _road_distance(p))     # the roads go over passes
 			if not _coast.is_empty():
 				pass_ *= smoothstep(20.0, 140.0, _coast[k])          # (a headland: down to the shore)
+			# (down again towards a border that is no mountain range, and none of it on the line itself:
+			# the zone behind it knows nothing of this one's ridges)
+			ends *= smoothstep(0.0, 45.0, HALF - maxf(absf(p.x), absf(p.y)))
+			for side in 4:
+				if borders[side] == null:
+					continue
+				var in_ := HALF - (p.x * SIDES[side].x + p.y * SIDES[side].y)
+				if in_ < 230.0:
+					ends *= lerpf(smoothstep(90.0, 230.0, in_), 1.0, smoothstep(0.1, 0.6, borders[side].mtn[ZoneBorder.at(p.y if side < 2 else p.x)]))
+			if ends <= 0.0:
+				return
 			var add := prof * hgt * (0.55 + 0.6 * c) * ends
 			heights[k] += (add + _crags(p.x, p.y, add)) * pass_
 			_mtn[k] += (add + _crags(p.x, p.y, add)) * pass_)
@@ -2096,6 +2283,251 @@ func _build_lava(m: ShaderMaterial) -> void:
 		add_child(glow)
 
 
+# --- The borders' rivers, lakes and forests (ZoneBorder; design/world.md, 2.2) ---------------------
+
+## (s, t) of a zone-local point at a side's border (ZoneBorder).
+func _border_st(side: int, x: float, z: float) -> Vector2:
+	var d := SIDES[side]
+	return Vector2(z, x - HALF * d.x) if side < 2 else Vector2(x, z - HALF * d.y)
+
+
+## Zone-local, the point at (s, t) of a side's border.
+func border_point(side: int, s: float, t: float) -> Vector2:
+	var d := SIDES[side]
+	return Vector2(HALF * d.x + t, s) if side < 2 else Vector2(s, HALF * d.y + t)
+
+
+## m from the nearest border river's or corner lake's bank (negative in it), INF away from any.
+func border_water(x: float, z: float) -> float:
+	return _bwd[_sample(x, z)] if not _bwd.is_empty() else INF
+
+
+## How far into a border's dense forest a point lies (0 outside .. 1 at the line).
+func belt(x: float, z: float) -> float:
+	var best := 0.0
+	for side in 4:
+		if borders[side] and borders[side].kind == ZoneBorder.Kind.FOREST:
+			var st := _border_st(side, x, z)
+			var deep := borders[side].wood[ZoneBorder.at(st.x)]
+			if deep > 1.0:
+				best = maxf(best, 1.0 - absf(st.y) / deep)
+	return best
+
+
+## On the open saddle of a pass, or before a gate (ZoneBorder.style): no forest there.
+func on_pass(x: float, z: float) -> bool:
+	for side in 4:
+		if borders[side] and borders[side].style in ["pass", "gate"] and _crossing(side).distance_to(Vector2(x, z)) < 85.0:
+			return true
+	return false
+
+
+func in_belt(x: float, z: float, margin := 0.0) -> bool:
+	if maxf(absf(x), absf(z)) < HALF - 64.0 - margin:
+		return false
+	for side in 4:
+		if borders[side] and borders[side].kind == ZoneBorder.Kind.FOREST:
+			var st := _border_st(side, x, z)
+			var deep := borders[side].wood[ZoneBorder.at(st.x)]
+			if deep > 1.0 and absf(st.y) < deep + margin:
+				return true
+	return false
+
+
+## The land by a border's river or a corner lake brought down (or up) to its valley: its floor 3 m
+## over the water, back to the land's own height VALLEY m from the bank. Before the roads are graded.
+func _border_valley(x: float, z: float, i: int, j: int, h: float) -> float:
+	const REACH := ZoneBorder.VALLEY + 45.0
+	if maxf(absf(x), absf(z)) < HALF - REACH - 60.0:
+		return h
+	for side in 4:
+		var bd := borders[side]
+		if bd == null or bd.kind != ZoneBorder.Kind.RIVER:
+			continue
+		var st := _border_st(side, x, z)
+		var a := j if side < 2 else i
+		if absf(st.y) > REACH or bd.wid[a] <= 0.0:
+			continue
+		var d := absf(st.y - bd.cen[a]) - bd.wid[a]
+		var floor_ := bd.lev[a] + 3.0 + maxf(d, 0.0) * 0.02
+		floor_ = lerpf(bd.cross_h, floor_, smoothstep(30.0, 110.0, st.distance_to(Vector2(bd.cross, 0.0))))
+		h = lerpf(h, floor_, bd.run[a] * (1.0 - smoothstep(14.0, ZoneBorder.VALLEY, d)) * (1.0 - 0.8 * minf(bd.mtn[a], 1.0)))
+	for l in corner_lakes:
+		var v := Vector2(x, z) - Vector2(l.center)
+		var d := v.length() - float(l.radius) * ZoneBorder.lake_shape(l, v)
+		if d < ZoneBorder.VALLEY:
+			h = lerpf(h, ZoneBorder.LAKE_LEVEL + 3.0 + maxf(d, 0.0) * 0.02, 1.0 - smoothstep(14.0, ZoneBorder.VALLEY, d))
+	return h
+
+
+## The beds of the borders' rivers and lakes dug (after all else has shaped the land), their banks,
+## and how far every sample near lies from their water (_bwd, _bwl).
+func _carve_border_water() -> void:
+	_bwd = PackedFloat32Array()
+	_bwl = PackedFloat32Array()
+	if corner_lakes.is_empty() and not borders.any(func(b): return b != null and b.kind == ZoneBorder.Kind.RIVER):
+		return
+	_bwd.resize(N * N)
+	_bwd.fill(INF)
+	_bwl.resize(N * N)
+	for side in 4:
+		var bd := borders[side]
+		if bd == null or bd.kind != ZoneBorder.Kind.RIVER:
+			continue
+		for a in N:
+			if bd.wid[a] <= 0.0 or bd.run[a] <= 0.0:
+				continue
+			for m in int(110.0 / STEP):
+				# (from the line inwards)
+				var i := a
+				var j := a
+				match side:
+					0: i = N - 1 - m
+					1: i = m
+					2: j = N - 1 - m
+					3: j = m
+				var t := m * STEP * (-1.0 if side == 0 or side == 2 else 1.0)
+				var rag := bd.ragged(_crag_origin.x - HALF + i * STEP, _crag_origin.y - HALF + j * STEP, -HALF + a * STEP)
+				_bank_sample(j * N + i, absf(t - bd.cen[a]) - bd.wid[a] + rag * minf(bd.wid[a] / 13.0, 1.0), bd.wid[a], bd.lev[a], ZoneBorder.RIVER_DEPTH * smoothstep(1.0, 9.0, bd.wid[a]) + 0.4, bd.mtn[a], bd.run[a])
+	for l in corner_lakes:
+		var c: Vector2 = l.center
+		var r := float(l.radius) * 1.2 + 90.0
+		_each_sample(c - Vector2(r, r), c + Vector2(r, r), func(k: int, p: Vector2):
+			var v := p - c
+			var rr := float(l.radius) * ZoneBorder.lake_shape(l, v)
+			_bank_sample(k, v.length() - rr, rr, ZoneBorder.LAKE_LEVEL, ZoneBorder.LAKE_DEPTH, 0.0, 1.0))
+
+
+## One sample `d` m from the bank of water `w` m to its middle.
+func _bank_sample(k: int, d: float, w: float, level: float, depth: float, cliff: float, amount: float) -> void:
+	if d > 80.0:
+		return
+	var out := 1.0
+	if not _coast.is_empty():
+		out = smoothstep(-34.0, -4.0, _coast[k])         # (its bed runs out into the sea's)
+	if d < _bwd[k] and out > 0.3:
+		_bwd[k] = d
+		_bwl[k] = level
+	var h := heights[k]
+	if d < 0.0:
+		var q := 1.0 + d / w
+		h = minf(h, level - 0.15 - depth * (1.0 - q * q))
+	else:
+		# Its banks: never steeper than a hero can climb out by, in the mountains a ravine.
+		h = minf(h, level - 0.15 + minf(d, ZoneBorder.BANK_W) * ZoneBorder.BANK + maxf(d - ZoneBorder.BANK_W, 0.0) * lerpf(0.5, 1.5, clampf(cliff, 0.0, 1.0)))
+		if d < 14.0 and (_coast.is_empty() or _coast[k] > 25.0):
+			h = maxf(h, lerpf(level - 0.15 + minf(d * ZoneBorder.BANK, 0.9), h, smoothstep(5.0, 14.0, d)))
+	heights[k] = lerpf(heights[k], h, amount * out)
+	shore[k] = maxf(shore[k], (1.0 - smoothstep(2.5, 5.5, d)) * amount)
+	if d < 4.0:
+		_mtn[k] = 0.0
+
+
+## The current at a zone-local point in a border's river (m/s; ZoneBorder.current).
+func border_current(x: float, z: float, speed: float) -> Vector2:
+	if border_water(x, z) >= 0.0:
+		return Vector2.ZERO
+	var sum := Vector2.ZERO
+	for side in 4:
+		if borders[side] and borders[side].kind == ZoneBorder.Kind.RIVER:
+			var st := _border_st(side, x, z)
+			if absf(st.y) < 60.0:
+				var c := borders[side].current(st.x, st.y, speed)
+				sum += Vector2(c.y, c.x) if side < 2 else c
+	return sum
+
+
+## Their water, this zone's half of it, cut off at the line (the neighbour's goes on from there).
+func _build_border_water() -> void:
+	const COLS := 12
+	const OVER := 5.5                 # m on over the banks (they hide its edge)
+	for side in 4:
+		var bd := borders[side]
+		if bd == null or bd.kind != ZoneBorder.Kind.RIVER:
+			continue
+		var own := bd.side_of(zone.cell if zone else bd.lo)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		var along := Vector2(0, bd.down) if side < 2 else Vector2(bd.down, 0)
+		var left := Vector2(-along.y, along.x)
+		var line := HALF * Vector2(SIDES[side])
+		var rows := 0                             # (of this unbroken stretch)
+		var total := 0
+		for a in range(0, N, 2):
+			var s := -HALF + a * STEP
+			var ok := bd.wid[a] > 0.0
+			var onto := 1.0                       # (its pace, dying away in the lake)
+			for l in corner_lakes:
+				var p := line + (Vector2(0, s) if side < 2 else Vector2(s, 0))
+				var d := p.distance_to(l.center) - float(l.radius)
+				if d < -26.0:
+					ok = false
+				onto = minf(onto, smoothstep(-26.0, 25.0, d))
+			if ok and not _seas.is_empty():
+				var p := line + (Vector2(0, s) if side < 2 else Vector2(s, 0))
+				if _coast_sd(p + _crag_origin).x < -26.0:
+					ok = false
+			if not ok:
+				rows = 0
+				continue
+			var w := bd.wid[a] + OVER
+			for c in COLS + 1:
+				var t := bd.cen[a] + w * (c * 2.0 / COLS - 1.0)
+				t = minf(t, 0.0) if own < 0.0 else maxf(t, 0.0)
+				var q := line + (Vector2(t, s) if side < 2 else Vector2(s, t))
+				var off := (Vector2(t - bd.cen[a], 0) if side < 2 else Vector2(0, t - bd.cen[a])).dot(left)
+				st.set_uv(Vector2((bd.white[a] + 0.12) * onto, clampf(0.5 + 0.5 * off / w, 0.0, 1.0)))
+				st.set_uv2(along * (3.2 + 0.9 * bd.white[a]) * lerpf(0.3, 1.0, onto))
+				st.set_custom(0, Color(s * bd.down, off, 1.0, 0.0))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(q.x, bd.lev[a], q.y))
+			rows += 1
+			total += 1
+			if rows > 1:
+				var v := (total - 1) * (COLS + 1)
+				for c in COLS:
+					for q: int in [v + c, v + c + 1, v + c - COLS - 1, v + c + 1, v + c - COLS, v + c - COLS - 1]:
+						st.add_index(q)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		if mi.mesh.get_surface_count() == 0:
+			mi.free()
+			continue
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.name = "BorderRiver%d" % side
+		var cr := _crossing(side)
+		_set_murk(mi, Vector3(cr.x, 0, cr.y))
+		mi.material_override = water_material("river")
+		add_child(mi)
+	for l in corner_lakes:
+		var c: Vector2 = l.center
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var a0 := Vector2(-signf(c.x), -signf(c.y)).angle() - PI / 4.0
+		const RINGS := 6
+		const TURNS := 24
+		for k in RINGS + 1:
+			for m in TURNS + 1:
+				var dir := Vector2.from_angle(a0 + PI / 2.0 * m / TURNS)
+				var p := dir * (float(l.radius) * ZoneBorder.lake_shape(l, dir) + OVER) * k / RINGS
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(p.x, 0.0, p.y))
+		for k in RINGS:
+			for m in TURNS:
+				var v := k * (TURNS + 1) + m
+				for q: int in [v, v + 1, v + TURNS + 1, v + 1, v + TURNS + 2, v + TURNS + 1]:
+					st.add_index(q)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(c.x, ZoneBorder.LAKE_LEVEL - 0.01, c.y)
+		mi.name = "CornerLake"
+		_set_murk(mi, mi.position)
+		mi.material_override = water_material("lake")
+		add_child(mi)
+
+
 # --- The sea (design/world.md, 2.1) ------------------------------------------------------------
 # An ocean zone (ZoneTypes.is_ocean) is open water. A zone beside one (or with one at a corner)
 # has a coast toward it: no border mountains or pass on that side, the land coming down to a
@@ -2192,21 +2624,6 @@ func _coast_sd(pw: Vector2) -> Vector2:
 	if best < INF:
 		best += _wiggle.get_noise_2d(pw.x, pw.y) * 14.0
 	return Vector2(best, dmin)
-
-
-## The border's own line for the rim (Terrain.compute): the nearest land border (a coast has no
-## mountains); 0 when there is none (a sea zone).
-func _edge(x: float, z: float) -> float:
-	var e := 0.0
-	if _land_sides[0]:
-		e = maxf(e, x)
-	if _land_sides[1]:
-		e = maxf(e, -x)
-	if _land_sides[2]:
-		e = maxf(e, z)
-	if _land_sides[3]:
-		e = maxf(e, -z)
-	return e
 
 
 func _sea_floor(pw: Vector2) -> float:

@@ -29,7 +29,7 @@
 - Every reward brings an item, so only as many quests are handed in as the bags have room for; the
   rest stay finished (a message says how many places to clear) and are handed in as soon as room
   is made while still at the inn. Nothing is lost.
-- Quest level = the zone's lowest enemy level + 2 + round. Elites: 3–5 kills, others 6–10.
+- Quest level = the zone's lowest enemy level + 2 + round. Elites: 3–5 kills, others 6–10, bears 4 (`Quests.FEW`).
 - Saved with the hero (`quests`: active quests and rounds per zone).
 - **Outgrown zones** (`ZoneTypes.outgrown`): a hero 8 or more levels above a zone's normal
   monsters (level ≥ 5d + 8, d the zone's difficulty) gets 1% of the XP there (kills, its lair,

@@ -15,8 +15,8 @@
   their sides, so a diagonal is two steps); enemy levels at difficulty d are 5d−4 to 5d.
 - **Zone size:** a cell is **1344 × 1344 m** (`Terrain.SIZE`, a whole number of 64 m
   chunks): a good 3 minutes to cross at 7 m/s. Six groups per kind of enemy the zone lists.
-- **Borders:** zones are separated by steep mountains and connected by one crossing per border, where a road
-  leads through a gap (none to the sea).
+- **Borders:** each border between two land zones is a mountain range, a river or a dense forest (section 2.2),
+  with one road across it (none to the sea).
 
 ## 2. Terrain
 
@@ -27,7 +27,7 @@
   - flattened areas for the settlement, roads and camps
   - gentle roads (`Terrain._grade_roads`): along a road the ground climbs about 10% at most; hills
     and cliff tops in its way are lowered, dips partly filled, fading out to the sides
-  - steep rims at the zone border (cliffs / mountains) where there is no crossing
+  - at the zone border mountains, a river's valley or a dense forest (section 2.2)
 - **Water:** a river or lakes where the terrain is carved below the water level.
   In the Desert and the Ancient Desert the lakes are oases (date palms; in the Ancient Desert
   broad palms, zone info "palm"): palms grow only within 25 m of
@@ -121,7 +121,7 @@
   a swing every 100–150 m; not at its ends, not near the settlement or a road). Its width
   varies along it (±30%, slow noise, `wids`) and its banks are ragged (bank noise, up to 28%
   wider; `_rwl`). Where it crosses a road it bends to cross nearly square
-  (`_square_crossings`). Its water starts where its course levels out: the steep drop from the
+  (`_square_crossings`). (A zone's own river; those on the borders: 2.2.) Its water starts where its course levels out: the steep drop from the
   border's mountains is a dry ravine (water there was a tilted sheet). Steep stretches get
   white water and flow faster. A river ends where it first comes to the sea (it wound on over
   the bay). **In frozen lands** it is ice to walk on (`_river_ice`): its bed flat 5 cm under it
@@ -139,6 +139,38 @@
   wade the ford under it.
 - Tests: `--feature river` (every zone has a river), `--feature-log` (rivers, bridges). Seed 1
   (test runs): ocean at (-2,-2)/(-2,-3) and (-3,0)/(-3,1); harbour town (-2,0).
+
+### 2.2 Borders between zones
+
+Worked out from the world's seed and the two cells alone (`world/zone_border.gd`), so both zones agree;
+each builds its own half up to the line. Check: `--border-check R` (the ground of both must meet).
+
+- **Corners** (where four zones meet) come first: a massif (48%), a lake (36%), woods (the rest; never
+  beside a desert), or the sea. What a border is fades into its corners over the last ~330 m.
+- **Rivers** need somewhere to come from and to run to: from a massif into a lake or the sea, or out of a
+  lake into the sea (then 80%). About 27 m wide, 3 m deep, in a valley of its own, with rapids and
+  rocks. The current carries a swimmer off at ~5 m/s and pushes him back from mid-stream: he can get
+  across, landing far downstream, or blink part of the way (Blink goes over water at its surface). They
+  never freeze. Between two different lands the river hides the seam.
+- **Dense forests** (not in the deserts): 30–60 m deep on each side, thicker towards the line, where
+  thickets as high as two men close it (`Scatter._dense_forest`, `THICKET` per land; solid
+  `Terrain.WOOD_WALL` m deep).
+- **Mountains**: everything else, of varying height; an unseen wall along the line up in them.
+- **The road's way through** (`ZoneBorder.style`, built by `world/border_works.gd`): over a river a
+  timber or stone bridge; between a forest's trees past two standing stones; in mountains a narrow
+  gorge, a pass over a saddle 13–18 m up, a ruined gate with its wall up the slopes, or a natural
+  rock arch.
+- **The ruined gate** is laid stone by stone (`world/masonry.gd`): two round towers broken off at
+  different heights, a gatehouse wall over a ring of arch stones, walls up the slopes with breaches,
+  fallen stones at the foot. Both halves draw the same random numbers and meet on the line. Its stone and
+  the stone bridges' walls: `assets/stone` (`tools/textures/stone.py`).
+- **Between two lands** the ground changes in ragged tongues and patches, up to ~25 m to either side in a
+  forest, less elsewhere (`Terrain.seam`, shaders/terrain: `near_*`): each zone paints the other's
+  ground on its own side with the same noise, so both agree. The dense forests mix both lands' trees and
+  thickets the same way.
+- The hero may cross wherever he can get through. Monsters keep to their zone (`Terrain.FOE_LAYER`: a
+  wall along every border, open at the road).
+- Tests: `--at-border STYLE[,DIST[,ASIDE[,LAND]]]`, `--border-tour NAME`, `--border KIND` (forces it).
 
 ## 3. The Grassland, and what every land has
 
@@ -272,7 +304,7 @@ old mines, pirate ships and dungeons; each in its place below, in quests.md or i
 
 - **Crossings:** one per border, placed along the border from `hash(seed, zone A, zone B)`, so
   both zones agree. Every crossing has a road to the settlement; the rim is lowered along roads,
-  and near a crossing both zones meet at the same height (`Terrain.CROSS_H`).
+  and near a crossing both zones meet at the same height (`ZoneBorder.cross_h`).
 - **Hills** come from world-space noise (continuous across zones); lakes and roads per zone.
 - **Loading:** a neighbor zone is built on a worker thread when the hero comes within 500 m of
   its border (`LOAD_DIST`), then attached; one more than 800 m away is unloaded.

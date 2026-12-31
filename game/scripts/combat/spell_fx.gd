@@ -2342,8 +2342,6 @@ class WardBubble extends Node3D:
 	var _flash := 0.0
 	var _ending := false
 	var _grown := false
-	const MANA_FADE := 20.0
-	var _shown := 1.0                        ## how much of it shows (Mana Shield running out)
 
 	static func start(body: Node3D, p_stats: Combatant) -> WardBubble:
 		var old := body.get_node_or_null("WardBubbleFx")
@@ -2454,10 +2452,7 @@ class WardBubble extends Node3D:
 				_end(stats != null and not stats.dead and stats.mana < 1.0)     # (the mana gone: it bursts)
 				return
 			_flash = maxf(0.0, _flash - dt * 5.0)
-			# Its last MANA_FADE s it grows fainter and fainter (a hit soaked still lights it up).
-			_shown = clampf((float(stats.buffs.mana_shield.until) - Combatant.now()) / MANA_FADE, 0.08, 1.0)
-			_mat.set_shader_parameter("fade", _shown)
-			_mat.set_shader_parameter("flash", _flash / _shown)
+			_mat.set_shader_parameter("flash", _flash)
 			_mat.set_shader_parameter("strength", clampf(stats.mana / maxf(1.0, stats.max_mana), 0.0, 1.0))
 			if _grown:
 				_mesh.scale = shape * (1.0 + sin(Time.get_ticks_msec() * 0.003) * 0.015)
@@ -2495,7 +2490,7 @@ class WardBubble extends Node3D:
 			sp.one_shot = true
 			sp.explosiveness = 0.95
 			add_child(sp)
-		tw.tween_method(func(f: float): _mat.set_shader_parameter("fade", f), 1.0 if burst else _shown, 0.0, 0.25 if burst else 0.6)
+		tw.tween_method(func(f: float): _mat.set_shader_parameter("fade", f), 1.0, 0.0, 0.25 if burst else 0.6)
 		tw.chain().tween_interval(1.0)
 		tw.chain().tween_callback(queue_free)
 

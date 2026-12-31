@@ -18,7 +18,7 @@ const RADII := [0.3, 0.45, 0.65, 0.9, 1.3]        ## body sizes the grids are ma
 const MAX_GRIDS := 10
 const LOW := 0.35                    ## m over the ground: lower than this doesn't block (a step)
 const HIGH := 2.2                    ## m: higher than this doesn't either (a roof, a branch)
-const MASK := 1 | Terrain.BORDER_LAYER | Terrain.LOW_LAYER
+const MASK := 1 | Terrain.BORDER_LAYER | Terrain.FOE_LAYER | Terrain.LOW_LAYER
 const PER_FRAME := 3                 ## searches a physics frame, all enemies together
 
 static var _grids := {}              ## Vector3i(snap x, snap z, radius index) -> Dictionary

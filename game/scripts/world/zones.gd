@@ -301,7 +301,7 @@ func water_current(x: float, z: float, speed: float) -> Vector2:
 		return Vector2.ZERO
 	var lx := x - zn.position.x
 	var lz := z - zn.position.z
-	return zn.terrain.river_current(lx, lz) * 0.55 + zn.terrain.sea_pull(lx, lz) * speed
+	return zn.terrain.river_current(lx, lz) * 0.55 + zn.terrain.sea_pull(lx, lz) * speed + zn.terrain.border_current(lx, lz, speed)
 
 
 func past_sea_wall(x: float, z: float) -> bool:

@@ -25,10 +25,14 @@ static func _mat(kind: String) -> StandardMaterial3D:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.roughness = 0.9
 		if kind == "stone":
-			m.albedo_texture = load("res://assets/terrain/med_path.png")   # (light dressed stone; the cliff rock came out near black)
+			# Coursed wall stone (tools/textures/stone.py): 9 courses of about 0.35 m.
+			m.albedo_texture = load("res://assets/stone/masonry.png")
+			m.normal_enabled = true
+			m.normal_texture = load("res://assets/stone/masonry_n.png")
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = true
-			m.uv1_scale = Vector3(0.35, 0.35, 0.35)
+			m.uv1_triplanar_sharpness = 8.0
+			m.uv1_scale = Vector3(0.32, 0.32, 0.32)
 		elif kind == "wood":
 			# Old weathered boards (generated, tools/pipeline/seamless.py), tinted by the vertex
 			# colours; mapped on the mesh's own axes (a boat bobs: on the world's the grain swam).
@@ -48,8 +52,15 @@ static func _mat(kind: String) -> StandardMaterial3D:
 ## A quad a-b-c-d (in order round it), its normal facing `out` (cull is off: only the light's side).
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, out := Vector3.ZERO) -> void:
 	var n := (b - a).cross(d - a).normalized()
-	if out != Vector3.ZERO and n.dot(out) < 0.0:
-		n = -n
+	if out != Vector3.ZERO:
+		if n.dot(out) < 0.0:
+			n = -n
+		else:
+			# (wound to face `out`: seen from behind the engine turns the normal round, and a bridge's
+			# deck came out dark; and its collision is one-sided)
+			var swap := b
+			b = d
+			d = swap
 	var g := Vector3.ZERO
 	var t := Vector3.ZERO
 	if _grain != Vector3.ZERO:

@@ -11,7 +11,7 @@ signal healed(amount: int)
 signal dot_ended(id: String, source: Combatant)    ## a damage over time ran out (not cleansed, not on death)
 
 const TICK := 3.0                     ## damage/heal over time tick (s)
-const MANA_SHIELD_TIME := 60.0
+const MANA_SHIELD_TIME := 1.0e7       ## (a switch: on until pressed again or the mana is gone)
 const MANA_SHIELD_SOAK := 0.6         ## the share of the damage Mana Shield absorbs
 const MANA_SHIELD_HIT := 10.0         ## damage absorbed for 1 mana
 const MANA_SHIELD_PERIODIC := 20.0    ## the same for periodic damage
@@ -33,7 +33,7 @@ var mana := 0.0
 var max_mana := 0.0
 var mana_mult := 1.0                 ## the max mana times this (Master of the Arcane: 1.5)
 var attack_to_magic := 0.0           ## this share of the Attack counts as Magic too (Mental Strength: 0.5)
-var damage_bonus := 1.0              ## all damage dealt times this, for good (Arcane Domination: 1.1, Master of the Arcane: 1.3)
+var damage_bonus := 1.0              ## all damage dealt times this, for good (Arcane Domination: 1.1, Master of the Arcane: 1.15)
 var crit_bonus := 0.0                ## + crit chance on every hit (Lone Wolf: 0.15 without a beast)
 var crit_dmg := 1.0                  ## crits deal this much more (set round a ranged roll: Master Marksman)
 var taken_mult := 1.0                ## all damage taken times this (Beast Master's beast: 0.7)

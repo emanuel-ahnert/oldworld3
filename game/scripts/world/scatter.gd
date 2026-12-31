@@ -162,7 +162,10 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 			var d := Vector2(px, pz).length()
 			if d < Terrain.PLAZA_RADIUS + 18.0 or Palisade.on_wall(px, pz):
 				continue
-			if terrain.road_distance(px, pz) < Terrain.ROAD_WIDTH + 2.0:
+			var belt := terrain.belt(px, pz)              # (a border's dense forest: _dense_forest)
+			if belt > 0.0 or terrain.road_distance(px, pz) < Terrain.ROAD_WIDTH + 2.0:
+				continue
+			if BorderWorks.stands_at(terrain, px, pz):
 				continue
 			if (terrain.lake_distance(px, pz) < 4.0 and not terrain.on_island(px, pz)) or terrain.barren(px, pz):
 				continue
@@ -184,7 +187,8 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 				continue
 			var edge := maxf(absf(px), absf(pz))
 			var f := forest.get_noise_2d(px, pz) * 0.5 + 0.5
-			f = maxf(f, smoothstep(Terrain.HALF - 51.0, Terrain.HALF - 21.0, edge))   # forest band toward the border
+			if terrain.border_water(px, pz) > 60.0 and not terrain.on_pass(px, pz):         # forest band toward the border (not all along its rivers, nor on a pass: the view over both lands)
+				f = maxf(f, smoothstep(Terrain.HALF - 51.0, Terrain.HALF - 21.0, edge))
 			var r := rng.randf()
 			var kind := ""
 			if f > forest_min and r < (f - forest_min) * 1.6 * density:
@@ -230,6 +234,129 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 		z += step
 	if oasis:
 		_oases(terrain, rng, placed)
+	_dense_forest(terrain, info, avoid + clearings, seed)
+	_rapids(terrain)
+
+
+## What closes the borders' dense forests (ZoneBorder) between the trees at the line, per land: [kind, height
+## (m)], as shares of all of it; and what grows under the trees before that.
+const THICKET := {
+	"grassland": {"bush": Vector2(2.3, 3.6)},
+	"north": {"pine2": Vector2(3.2, 6.0)},
+	"mediterranean": {"bush": Vector2(2.2, 3.4), "olive": Vector2(3.4, 4.6)},
+	"unholy": {"bigthicket": Vector2(2.4, 3.6), "gloomshrub": Vector2(2.8, 4.2), "thornbush": Vector2(2.4, 3.6)},
+	"undead": {"sickshrub": Vector2(2.8, 4.2), "thornbush": Vector2(2.6, 3.8), "sickbush": Vector2(2.2, 3.2)},
+}
+
+
+## A border's dense forest: trees closer and closer towards the line, undergrowth between them, and
+## along the line itself thickets as high as two men, shoulder to shoulder (Terrain.WOOD_WALL: solid).
+## The trees come right up to the road and meet over it.
+func _dense_forest(terrain: Terrain, info: Dictionary, avoid: Array[Vector3], seed: int) -> void:
+	var land := terrain.zone.type if terrain.zone else "grassland"
+	if not THICKET.has(land):
+		return
+	var thick: Dictionary = THICKET[land]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed + 12
+	for side in 4:
+		var bd := terrain.borders[side]
+		if bd == null or bd.kind != ZoneBorder.Kind.FOREST:
+			continue
+		# The other land's trees and thickets stand among this one's, more of them towards the line.
+		var there: String = bd.lands[1 if side == 0 or side == 2 else 0]
+		var thick2: Dictionary = THICKET.get(there, thick)
+		var trees2: Dictionary = ZoneTypes.TYPES[there].get("trees", TREES)
+		var foreign := func(p: Vector2, t: float) -> bool:
+			return there != land and rng.randf() < (0.85 if terrain.seam(p.x, p.y) < 0.0 else 0.42 * (1.0 - smoothstep(2.0, 34.0, t)))
+		var out := Vector2(Terrain.SIDES[side])
+		var along := Vector2(absf(out.y), absf(out.x))
+		var put := func(kind: String, p: Vector2, hgt: float, solid: bool) -> void:
+			if maxf(absf(p.x), absf(p.y)) > Terrain.HALF - 0.3:
+				return
+			if terrain.lake_distance(p.x, p.y) < 2.5 or terrain.beach_at(p.x, p.y) > 0.0:
+				return
+			for q in avoid:
+				if absf(p.x - q.x) < 9.0 and absf(p.y - q.z) < 9.0:
+					return
+			var spec: Dictionary = KINDS[kind]
+			var ground := terrain.height_at(p.x, p.y)
+			var drop := minf(_drop(terrain, p.x, p.y, ground, float(BASE.get(kind, 0.15)) * hgt), 1.2)
+			var at := Vector3(p.x, ground - float(spec.sink) - drop, p.y)
+			var wide := rng.randf_range(0.95, 1.3) if not solid else 1.0
+			var key := Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK))
+			if not _placed[kind].has(key):
+				_placed[kind][key] = []
+			_placed[kind][key].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(wide, 1.0, wide)), at), hgt])
+			if solid and float(spec.trunk) > 0.0:
+				_trunks.append([at, hgt, float(spec.trunk)])
+		var s := -Terrain.HALF + 2.0
+		while s < Terrain.HALF - 2.0:
+			var deep := bd.wood[ZoneBorder.at(s)]
+			if deep < 6.0:
+				s += 2.0
+				continue
+			# The thickets on the line: two rows, one behind the other.
+			for row in 2:
+				var p := out * (Terrain.HALF - 1.0 - row * 2.1 - rng.randf_range(0.0, 0.8)) + along * (s + rng.randf_range(-0.5, 0.5))
+				if deep > 12.0 and terrain.road_distance(p.x, p.y) > Terrain.WOOD_GAP - 0.4:
+					var of := thick2 if foreign.call(p, 0.0) else thick
+					var kind: String = of.keys()[rng.randi() % of.size()]
+					var h: Vector2 = of[kind]
+					put.call(kind, p, rng.randf_range(h.x, h.y), false)
+			s += 2.0
+		# The forest before them.
+		s = -Terrain.HALF + 2.0
+		while s < Terrain.HALF - 2.0:
+			var deep := bd.wood[ZoneBorder.at(s)]
+			var t := 2.0
+			while t < deep:
+				var p := out * (Terrain.HALF - t - rng.randf_range(-1.3, 1.3)) + along * (s + rng.randf_range(-1.3, 1.3))
+				var near := 1.0 - t / deep
+				var alien: bool = foreign.call(p, t)
+				t += 3.6
+				var r := rng.randf()
+				var rd := terrain.road_distance(p.x, p.y)
+				if r < 0.2 + 0.4 * near:
+					if rd > 4.4:
+						var kind := _pick_tree(rng.randf(), trees2 if alien else _trees)
+						var h: Vector2 = KINDS[kind].h
+						put.call(kind, p, rng.randf_range(lerpf(h.x, h.y, 0.3), h.y * 1.1), true)
+				elif r < 0.3 + 0.55 * near and rd > 5.0:
+					var of := thick2 if alien else thick
+					var kind: String = of.keys()[rng.randi() % of.size()]
+					var h: Vector2 = of[kind]
+					put.call(kind, p, rng.randf_range(h.x, h.y) * lerpf(0.4, 0.75, near), false)
+			s += 3.6
+
+
+## The rocks the borders' rivers break on at their rapids (each zone those in its own half).
+func _rapids(terrain: Terrain) -> void:
+	for side in 4:
+		var bd := terrain.borders[side]
+		if bd == null or bd.kind != ZoneBorder.Kind.RIVER or terrain.zone == null:
+			continue
+		var own := bd.side_of(terrain.zone.cell)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = bd.rseed + 9
+		for at_s in bd.rapids:
+			for k in 9:
+				var s := at_s + rng.randf_range(-15.0, 11.0) * bd.down
+				var x := rng.randf_range(-0.85, 0.85)
+				var over := rng.randf_range(0.3, 1.3)
+				var turn := rng.randf() * TAU
+				var a := ZoneBorder.at(s)
+				var t := bd.cen[a] + x * bd.wid[a]
+				if bd.wid[a] < 5.0 or signf(t) != own or absf(t) < 1.0 or absf(s) > Terrain.HALF - 4.0:
+					continue
+				var p := Vector2(Terrain.SIDES[side]) * (Terrain.HALF - absf(t)) + (Vector2(0, s) if side < 2 else Vector2(s, 0))
+				var ground := terrain.height_at(p.x, p.y)
+				if ground > bd.lev[a] or not terrain._coast.is_empty() and terrain.sea_distance(p.x, p.y) < 20.0:
+					continue
+				var key := Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK))
+				if not _placed["boulder"].has(key):
+					_placed["boulder"][key] = []
+				_placed["boulder"][key].append([Transform3D(Basis(Vector3.UP, turn), Vector3(p.x, ground - 0.5, p.y)), bd.lev[a] + over - ground + 0.5])
 
 
 ## The trunks', boulders' and canopies' colliders: shapes on static bodies, one per COLLIDER_CELL
@@ -597,9 +724,9 @@ func _pick_other(not_kind: String, r: float) -> String:
 	return not_kind
 
 
-func _pick_tree(r: float) -> String:
-	for kind in _trees:
-		if r < float(_trees[kind]):
+func _pick_tree(r: float, from := _trees) -> String:
+	for kind in from:
+		if r < float(from[kind]):
 			return kind
-		r -= float(_trees[kind])
-	return _trees.keys()[0]
+		r -= float(from[kind])
+	return from.keys()[0]

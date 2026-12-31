@@ -77,7 +77,7 @@ static func spot(terrain: Terrain, type: String, seed: int, taken: Array) -> Dic
 				sand += terrain.beach_at(q.x, q.y)
 			if not ok or sand < 4.0:
 				continue
-			if terrain.road_distance(at.x, at.y) < 25.0 or terrain.river_distance(at.x, at.y) < 26.0 \
+			if terrain.road_distance(at.x, at.y) < 25.0 or minf(terrain.river_distance(at.x, at.y), terrain.border_water(at.x, at.y)) < 26.0 \
 					or terrain.lakes.any(func(l: Dictionary) -> bool: return at.distance_to(l.center) < float(l.radius) + 30.0):
 				continue
 			if not terrain.harbor.is_empty() and Geometry2D.get_closest_point_to_segment(at, terrain.harbor.root, terrain.harbor.tip).distance_to(at) < 70.0:

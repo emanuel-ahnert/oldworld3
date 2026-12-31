@@ -300,6 +300,12 @@ func _ready() -> void:
 	Game.seed = seed
 	_setup_environment()
 	_setup_quality()
+	if args.has("border"):
+		ZoneBorder.force = str(args.border)             # test: every border that can be is this (river|forest|gorge|pass|gate|arch)
+	if args.has("border-check"):
+		_border_check(int(str(args["border-check"])) if str(args["border-check"]).is_valid_int() else 1, seed)
+		get_tree().quit()
+		return
 	var audio := Audio.new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -331,6 +337,7 @@ func _ready() -> void:
 		var hc: PackedStringArray = String(args.home).split(",")
 		Game.home = Vector2i(int(hc[0]), int(hc[1]))
 	ZoneTypes.home = Game.home
+	var border_face := NAN
 	# Where the hero starts: in front of the start zone's inn, a saved position, or a test spot.
 	var start := Vector3(Game.home.x * Terrain.SIZE, 0, Game.home.y * Terrain.SIZE - 16)
 	if args.has("zone"):
@@ -360,6 +367,29 @@ func _ready() -> void:
 					break
 			if found:
 				break
+	if args.has("at-border"):
+		# Test: --at-border STYLE[,DIST[,ASIDE[,LAND]]]: DIST m (60) short of the nearest crossing of
+		# that style (ZoneBorder.style), ASIDE m along the border from it, looking at the border.
+		var want: PackedStringArray = str(args["at-border"]).split(",")
+		var found := false
+		for r in 13:
+			for c: Vector2i in ZoneTypes._ring(r):
+				for d: Vector2i in Terrain.SIDES:
+					var cell: Vector2i = ZoneTypes.home + c
+					if found or ZoneTypes.is_ocean(cell, seed) or ZoneTypes.is_ocean(cell + d, seed) \
+							or (want.size() > 3 and ZoneTypes.type_at(cell, seed) != want[3]):
+						continue
+					var bd := ZoneBorder.between(cell, cell + d, seed)
+					if bd.style != want[0]:
+						continue
+					found = true
+					var in_ := float(want[1]) if want.size() > 1 else 60.0
+					var aside := bd.cross + (float(want[2]) if want.size() > 2 else 0.0)
+					var at := Vector2(cell) * Terrain.SIZE + Vector2(d) * (Terrain.HALF - in_) + Vector2(absi(d.y), absi(d.x)) * aside
+					start = Vector3(at.x, 0, at.y)
+					border_face = atan2(-d.x, -d.y)
+					_border_at = [cell, d, bd]
+					print("AT-BORDER %s %s-%s %s, corners %s, crossing at %.0f, %s" % [bd.style, cell, cell + d, bd.lands, bd.ends, bd.cross, start.snapped(Vector3.ONE)])
 	if args.has("harbor"):
 		# Test: the nearest harbour town (its pier, Terrain._plan_harbor; on it, below).
 		var found := false
@@ -386,7 +416,7 @@ func _ready() -> void:
 		var q: Vector2 = l.center + Vector2(float(l.radius) + 8.0, 0)
 		start = Vector3(q.x + first.position.x, 0, q.y + first.position.z)
 
-	var face := PI
+	var face := PI if is_nan(border_face) else border_face
 	if (args.has("river") or args.has("river-mouth")) and not first.terrain.rivers.is_empty():
 		# Test: on a river's bank halfway along it, looking across and downstream (--river-mouth:
 		# a little before its end, where it runs into its lake or the sea).
@@ -1796,7 +1826,7 @@ func _storm_test() -> void:
 		print("STORM one spent at %.1f: %s" % [Combatant.now(), state.call()])
 		await wait.call(6.0)
 		print("STORM 6 s on: %s, orbs shown %d" % [state.call(), p.get_node("LightningShieldFx")._orbs.size()])
-		# No Windfury Weapon: the one 8 m off killed, Windfury fells one beside him; that kill brings no other (--dmg-log: one "WINDFURY"; a fire totem may fell the other).
+		# No Windfury Weapon: the one 8 m off killed, Windfury fells one beside him, that kill the other (--dmg-log: two "WINDFURY").
 		p.passive_loadout.assign(["Stormbringer"])           # (Elemental Overload and the orbs kill too)
 		p.stats.buffs.erase("lightning_shield")
 		p.stats.buffs.erase("windfury_weapon")
@@ -4819,11 +4849,11 @@ func _process(_dt: float) -> void:
 		var away := player.global_position - player.target.global_position
 		player.rotation.y = atan2(-away.x, -away.z)       # test: the back to the target (units face -Z)
 		print("BACK TURNED, facing the target: %s" % player._facing_target(90.0))
-	if args.has("swim-log") and player and _frame % 60 == 0:
+	if args.has("swim-log") and player and _frame % 60 == 0 and World.zones.zone_at(player.global_position):
 		# test: how far out he is and the water's drag on him (the sea's pull, a river's flow)
 		var zn: Zone = World.zones.zone_at(player.global_position)
 		var lp := player.global_position - zn.position
-		print("SWIM f%d %s y %.2f water %.2f ground %.2f swimming %s out %.1f river %s drag %s" % [_frame, zn.cell, player.global_position.y,
+		print("SWIM f%d %s at %s y %.2f water %.2f ground %.2f swimming %s out %.1f river %s drag %s" % [_frame, zn.cell, Vector2(player.global_position.x, player.global_position.z).snapped(Vector2.ONE), player.global_position.y,
 			World.zones.water_level(player.global_position.x, player.global_position.z), World.zones.height_at(player.global_position.x, player.global_position.z),
 			player.swimming, -zn.terrain.sea_distance(lp.x, lp.z),
 			zn.terrain.river_current(lp.x, lp.z), World.zones.water_current(player.global_position.x, player.global_position.z, 2.0)])
@@ -4950,6 +4980,20 @@ func _process(_dt: float) -> void:
 		_daze_test()
 	if args.has("fire-kill-test") and player and _frame == 60:
 		_fire_kill_test()
+	# Test: --mana-shield-test (mage, level 3+): Mana Shield on, a hit, off, on again; the bears' hunt.
+	if args.has("mana-shield-test") and player and _frame in [60, 90, 120, 1500]:
+		var st := player.stats
+		if _frame == 90:
+			st.take_damage(40, false, null)
+		else:
+			player.use_ability(12)
+		print("MSHIELD f%d ('%s') on %s, bubble %s, mana %.0f, hp %d, aura %s" % [_frame, player.ability_problem(player.ability_by_id("mana_shield")), st.has_buff("mana_shield"), player.get_node_or_null("ManaShieldFx") != null, st.mana, st.hp, st.auras().filter(func(x): return x.id == "mana_shield")])
+		if _frame == 60:
+			var q := Quests.new()
+			q._post(zones.current if zones.get("current") else zones.zone_at(player.global_position), ["bear", "wolf"])
+			print("HUNTS %s" % [q.active.map(func(x): return [x.kind, x.need])])
+			q.load_save({"active": [{"zone": "0,0", "kind": "bear", "need": 9, "have": 6, "level": 3}, {"zone": "0,0", "kind": "bear", "need": 9, "have": 2, "level": 3}]})
+			print("HUNTS from a save %s" % [q.active.map(func(x): return [x.kind, x.have, x.need])])
 	if args.has("cast-death") and player and _frame == 60:
 		_cast_death()
 	if args.has("command-test") and player and _frame == 60:
@@ -5787,6 +5831,10 @@ func _process(_dt: float) -> void:
 		print("trace f%d pos %s vel %s floor %s" % [_frame, player.global_position.snapped(Vector3(0.1, 0.1, 0.1)), player.velocity.snapped(Vector3(0.1, 0.1, 0.1)), player.is_on_floor()])
 	# Test: --tour X,Z;X,Z;... puts the hero at each point in turn, 150 frames apart (with --perf:
 	# zones loading and unloading, enemies coming near and going far behind).
+	if args.has("both-zones") and player and _frame == 5 and not _border_at.is_empty():
+		zones.ensure(_border_at[0] + _border_at[1])        # test: the zone behind the border right away
+	if args.has("border-tour") and player and _frame == 20 and not _border_at.is_empty():
+		_border_tour(str(args["border-tour"]))
 	if args.has("tour") and player and _frame >= _tour_next:
 		var pts: PackedStringArray = String(args.tour).split(";")
 		if _tour_i < pts.size():
@@ -6611,3 +6659,101 @@ func _rock_test() -> void:
 						print("  boxed: %.6v against r %.5f h %.5f at %.6v, body %.4v" % [was, cy.radius, cy.height, s[0], (s[2] as Node3D).global_position])
 		print("ROCK margin %.3f: of %d, away refused %d, boxed in %d" % [mg, n, held, boxed])
 	get_tree().quit()
+
+
+var _border_at := []                 ## (test, --at-border) [cell, way out of it, ZoneBorder]
+
+
+## Test (--border-tour NAME, with --at-border): both zones built, then pictures NAME_0.png.. of the
+## crossing: from the road before it, close by, from the side, along the border, from high up,
+## back from the other zone, and where the border starts and ends.
+func _border_tour(out: String) -> void:
+	var cell: Vector2i = _border_at[0]
+	var d: Vector2i = _border_at[1]
+	var bd: ZoneBorder = _border_at[2]
+	zones.ensure(cell)
+	zones.ensure(cell + d)
+	zones.streaming = false
+	var o := Vector3(cell.x + d.x * 0.5, 0, cell.y + d.y * 0.5) * Terrain.SIZE
+	var u := Vector3(absi(d.y), 0, absi(d.x))
+	var n := -Vector3(d.x, 0, d.y)
+	o += u * bd.cross
+	var cam := Camera3D.new()
+	cam.fov = 65.0
+	cam.far = 4000.0
+	add_child(cam)
+	# [where: aside, m inwards, m over the ground; what it looks at: aside, inwards, height]
+	var views := [[2.0, 48.0, 3.0, 0.0, 0.0, 4.0], [1.0, 20.0, 2.2, 0.0, 0.0, 3.5], [34.0, 34.0, 7.0, 0.0, 0.0, 2.0], [70.0, 22.0, 3.0, 130.0, 0.0, 1.0],
+		[-90.0, 110.0, 75.0, 20.0, 0.0, 0.0], [-3.0, -46.0, 3.0, 0.0, 0.0, 4.0],
+		[-Terrain.HALF - bd.cross + 190.0, 90.0, 45.0, -Terrain.HALF - bd.cross, 0.0, 0.0], [Terrain.HALF - bd.cross - 190.0, 90.0, 45.0, Terrain.HALF - bd.cross, 0.0, 0.0]]
+	for i in views.size():
+		var v: Array = views[i]
+		var at := o + u * float(v[0]) + n * float(v[1])
+		var to := o + u * float(v[3]) + n * float(v[4])
+		player.global_position = Vector3(at.x, World.height_at(at.x, at.z) + 0.3, at.z)
+		player.model.visible = false
+		cam.global_position = Vector3(at.x, World.height_at(at.x, at.z) + float(v[2]), at.z)
+		cam.look_at(Vector3(to.x, (World.height_at(to.x, to.z) if absf(float(v[3])) > 1.0 else bd.cross_h) + float(v[5]), to.z))
+		cam.make_current()
+		for k in 25:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [out, i])
+	print("BORDER-TOUR done")
+	get_tree().quit()
+
+
+## Test (--border-check R): every border within R zones of the middle: what it is, and the ground of
+## the two zones beside each compared along the line (they must meet), and their water's level.
+func _border_check(r: int, seed: int) -> void:
+	var counts := {}
+	for x in range(-12, 13):
+		for y in range(-12, 13):
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var c := Vector2i(x, y)
+				if not ZoneTypes.is_ocean(c, seed) and not ZoneTypes.is_ocean(c + d, seed):
+					var st := ZoneBorder.between(c, c + d, seed).style
+					counts[st] = int(counts.get(st, 0)) + 1
+	print("BORDERS in 25 x 25 zones: %s" % counts)
+	var terrains := {}
+	var get_t := func(c: Vector2i) -> Terrain:
+		if not terrains.has(c):
+			var z := Zone.new()
+			z.cell = c
+			z.type = ZoneTypes.type_at(c, seed)
+			z.info = ZoneTypes.TYPES[z.type]
+			z.position = Vector3(c.x * Terrain.SIZE, 0, c.y * Terrain.SIZE)
+			var t := Terrain.new()
+			z.terrain = t
+			z.add_child(t)
+			var us := Time.get_ticks_usec()
+			t.compute(hash([seed, c.x, c.y]), z, seed)
+			print("zone %s %s: %.1f s" % [c, z.type, (Time.get_ticks_usec() - us) / 1e6])
+			terrains[c] = t
+		return terrains[c]
+	for x in range(-r, r + 1):
+		for y in range(-r, r + 1):
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var c := Vector2i(x, y)
+				if maxi(x + d.x, y + d.y) > r or ZoneTypes.is_ocean(c, seed) or ZoneTypes.is_ocean(c + d, seed):
+					continue
+				var a: Terrain = get_t.call(c)
+				var b: Terrain = get_t.call(c + d)
+				var bd := ZoneBorder.between(c, c + d, seed)
+				var worst := 0.0
+				var at := 0.0
+				var off := 0
+				var wet := 0
+				for i in Terrain.N:
+					var ka := i * Terrain.N + Terrain.N - 1 if d.x == 1 else (Terrain.N - 1) * Terrain.N + i
+					var kb := i * Terrain.N if d.x == 1 else i
+					var df := absf(a.heights[ka] - b.heights[kb])
+					off += int(df > 0.1)
+					if df > worst:
+						worst = df
+						at = -Terrain.HALF + i * Terrain.STEP
+					if not a._bwd.is_empty() and not b._bwd.is_empty() and minf(a._bwd[ka], b._bwd[kb]) < 0.0 and absf(a._bwl[ka] - b._bwl[kb]) > 0.02:
+						wet += 1
+				print("BORDER %s-%s %s %s corners %s: off by up to %.2f m at %.0f, %d of %d samples over 0.1; water unlike at %d" % [c, c + d, bd.lands, bd.style, bd.ends, worst, at, off, Terrain.N, wet])
+	for t: Terrain in terrains.values():
+		t.zone.free()

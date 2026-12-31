@@ -373,6 +373,9 @@ static func is_hunt(q: Dictionary) -> bool:
 	return not (q.has("champion") or q.has("lair") or q.has("farm") or q.has("book") or q.has("figure") or q.has("lamp") or q.has("find"))
 
 
+const FEW := {"bear": 4}            ## hunts for fewer than the usual number (they are rare, deep in the woods)
+
+
 ## New hunts on the board, for `kinds` (town_plan).
 func _post(z: Zone, kinds: Array) -> void:
 	var key := key_of(z.cell)
@@ -389,7 +392,7 @@ func _post(z: Zone, kinds: Array) -> void:
 		active.append({
 			"zone": key, "zone_name": z.zone_name, "kind": k,
 			"title": TITLES[rng.randi() % TITLES.size()] % plural,
-			"need": rng.randi_range(3, 5) if elite else rng.randi_range(6, 10),
+			"need": int(FEW.get(k, rng.randi_range(3, 5) if elite else rng.randi_range(6, 10))),
 			"have": 0, "level": lo + 2 + round, "round": round, "plural": plural,
 		})
 
@@ -628,6 +631,10 @@ func to_save() -> Dictionary:
 func load_save(d: Dictionary) -> void:
 	var a = d.get("active", [])
 	active = a if a is Array else []
+	for q: Dictionary in active:
+		if is_hunt(q) and int(q.need) > int(FEW.get(q.kind, 1000)):      # (taken when it still asked for more)
+			q.need = int(FEW[q.kind])
+			q.have = mini(int(q.have), int(q.need))
 	var r = d.get("rounds", {})
 	rounds = r if r is Dictionary else {}
 	var c = d.get("champions", {})

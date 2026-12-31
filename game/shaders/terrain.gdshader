@@ -65,7 +65,21 @@ uniform float shore_detail = 0.45;
 uniform vec3 shore_tint = vec3(0.98, 0.9, 0.74);
 uniform sampler2D soil_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;  // plain soil, all zones          // 1 in snow zones: the "grass" texture is snow, keep it bright
 
+// Another land behind a border (Terrain.seam): its ground reaches over the line in tongues and
+// patches, and this one's over there; both zones work out the same edge. Per side (+x, -x, +z, -z).
+uniform sampler2D near0_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D near1_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D near2_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D near3_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 near_tint[4];          // (its grass_tint)
+uniform vec4 near_look[4];          // its snow, bare, grass_tile, snow_line
+uniform vec3 near_rock[4];          // its rock_tint
+uniform vec4 near_moss[4];
+uniform vec4 near_road[4];          // its road_tint and road_sat; a < 0: roads of another kind
+
 varying vec3 wpos;
+varying float seam;         // m from that edge (+ this land, - the other's), +20; 0 or over 33.9: none near
+varying vec2 lpos;
 varying vec3 wnorm;
 varying float road_in;      // m inside (+) or outside (-) the road's edge (Terrain.road_in), +10; under 1: only COLOR.r
 varying float dirt_v;
@@ -91,6 +105,8 @@ void vertex() {
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	dirt_v = COLOR.r;
 	road_in = UV.x;
+	seam = UV.y;
+	lpos = VERTEX.xz;
 	shore_w = COLOR.g;
 	ash_w = COLOR.b;
 	lush_w = COLOR.a;
@@ -236,6 +252,18 @@ vec3 rock_triplanar_t(vec3 p, vec3 n, float tile, vec3 dx, vec3 dy, bool hex) {
 	return c / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 0.001);
 }
 
+// A land's ground texture with its broad shades (big: the texture blurred over 97 m).
+vec3 ground_look(vec3 g, float big, float sn, vec4 tint) {
+	// Large-scale tint variation so meadows are not one flat green.
+	g *= mix(0.82, 1.08, big);
+	g = mix(mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, 0.82) * 0.88, g * 1.02, sn);   // grass: a bit less saturated
+	return mix(g, vec3(dot(g, vec3(0.3, 0.59, 0.11))) * tint.rgb * 2.0, tint.a);
+}
+
+vec4 near_ground(sampler2D tex, vec2 uv, float tile, vec2 dx, vec2 dy) {
+	return vec4(hex_sample(tex, uv / tile, dx / tile, dy / tile), textureLod(tex, uv / 97.0, 5.0).g);
+}
+
 void fragment() {
 	// Texture reads are the main cost on integrated graphics (the terrain was half of the frame):
 	// rock and dirt are only sampled where they show (branches are coherent: whole screen areas
@@ -250,15 +278,50 @@ void fragment() {
 	// The grass without a visible repeat: stochastic hex tiling (hex_sample).
 	vec3 g = hex_sample(grass_tex, uv / grass_tile, dpx.xz / grass_tile, dpy.xz / grass_tile);
 	float g_rel = dot(g, vec3(0.3, 0.59, 0.11)) / max(large.x * 0.75, 0.02);    // (blade tips over 1, gaps under)
-	// Large-scale tint variation so meadows are not one flat green.
-	g *= mix(0.82, 1.08, large.x);
-	g = mix(mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, 0.82) * 0.88, g * 1.02, snow);   // grass: a bit less saturated
-	g = mix(g, vec3(dot(g, vec3(0.3, 0.59, 0.11))) * grass_tint.rgb * 2.0, grass_tint.a);
+	g = ground_look(g, large.x, snow, grass_tint);
+	float sn = snow;
+	float bare_k = bare;
+	float grassy = snow > 0.99 ? 0.0 : 1.0;      // off on snow and sand
+	vec4 tint = grass_tint;
+	vec3 rock_t = rock_tint;
+	vec4 moss_t = rock_moss;
+	float snow_at = snow_line;
+	vec4 road_t = vec4(road_tint, road_sat);
+	if (seam > 0.0 && seam < 33.9) {
+		int s = abs(lpos.x) > abs(lpos.y) ? (lpos.x > 0.0 ? 0 : 1) : (lpos.y > 0.0 ? 2 : 3);
+		float e = (wv_noise(uv / 3.3 + 5.1) - 0.5) * 3.4 + (wv_noise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv / 1.1) - 0.5) * 1.7
+			+ (wv_noise(uv / 0.31) - 0.5) * 0.7;
+		e = seam - 20.0 + (s == 0 || s == 2 ? -e : e);
+		float other = 1.0 - smoothstep(-0.55, 0.55, e);
+		float far_off = 1.0 - smoothstep(-10.0, 10.0, e);       // (the rock's colour: slowly)
+		vec4 look = near_look[s];
+		if (other > 0.0) {
+			vec4 o;
+			if (s == 0) {
+				o = near_ground(near0_tex, uv, look.z, dpx.xz, dpy.xz);
+			} else if (s == 1) {
+				o = near_ground(near1_tex, uv, look.z, dpx.xz, dpy.xz);
+			} else if (s == 2) {
+				o = near_ground(near2_tex, uv, look.z, dpx.xz, dpy.xz);
+			} else {
+				o = near_ground(near3_tex, uv, look.z, dpx.xz, dpy.xz);
+			}
+			g_rel = mix(g_rel, dot(o.rgb, vec3(0.3, 0.59, 0.11)) / max(o.a * 0.75, 0.02), other);
+			g = mix(g, ground_look(o.rgb, o.a, look.x, near_tint[s]), other);
+			sn = mix(sn, look.x, other);
+			bare_k = mix(bare_k, look.y, other);
+			grassy = mix(grassy, look.x > 0.99 ? 0.0 : 1.0, other);
+			tint = mix(tint, near_tint[s], other);
+		}
+		rock_t = mix(rock_t, near_rock[s], far_off);
+		road_t = mix(road_t, near_road[s], near_road[s].a < 0.0 ? 0.0 : 1.0 - smoothstep(-7.0, 7.0, e));
+		moss_t = mix(moss_t, near_moss[s], far_off);
+		snow_at = mix(min(snow_at, 200.0), min(look.w, 200.0), far_off);
+	}
 	float n_big = large.z;                                        // patches, tens of meters
 	vec2 nm = texture(noise_tex, uv / 5.3 + vec2(0.31, 0.77)).rg;
 	float n_mid = nm.r;                                          // their ragged edges
 	float n_fine = nm.g;                                         // grit speckles (0.9 m)
-	float grassy = snow > 0.99 ? 0.0 : 1.0;      // off on snow and sand
 	// The meadow over the land (shaders/meadow, as the blades on it): drier on the ridges, the
 	// slopes facing the sun and in patches, lusher in the hollows and by the water, clover.
 	float in_h = wpos.y - wet_at.y;
@@ -268,8 +331,8 @@ void fragment() {
 	g = mix(g, gm, grassy);
 	// Bare soil: patches with ragged edges, and grit showing between the blades.
 	float patch_raw = n_big * 0.75 + n_mid * 0.35;
-	float patch = smoothstep(0.68, 0.86, patch_raw) * 0.9 * bare;
-	float grit = smoothstep(0.6, 0.85, n_fine) * 0.5 * bare;
+	float patch = smoothstep(0.68, 0.86, patch_raw) * 0.9 * bare_k;
+	float grit = smoothstep(0.6, 0.85, n_fine) * 0.5 * bare_k;
 	vec3 col = g;
 	float gl = dot(g, vec3(0.3, 0.59, 0.11));
 	float soil_w = 0.0;     // bare earth and roads (the wettest in rain)
@@ -280,7 +343,7 @@ void fragment() {
 		// so the grass thins out into them instead of a smudge.
 		vec3 d = hex_sample(soil_tex, uv / 1.9, dpx.xz / 1.9, dpy.xz / 1.9);
 		d = mix(vec3(dot(d, vec3(0.33))), d, 0.25) * vec3(0.5, 0.43, 0.35) * mix(0.8, 1.05, n_mid);
-		d = mix(d, d * grass_tint.rgb * 2.0, grass_tint.a) * (grass_tint.a > 0.0 ? 0.65 : 1.0);   // Unholy: dark olive soil
+		d = mix(d, d * tint.rgb * 2.0, tint.a) * (tint.a > 0.0 ? 0.65 : 1.0);   // Unholy: dark olive soil
 		float thin = smoothstep(0.1, 0.95, patch * 1.2 - (g_rel - 1.0) * 0.35);
 		col = mix(col, d, thin * grassy);
 		soil_w = thin * grassy;
@@ -289,7 +352,7 @@ void fragment() {
 		// Grit between the blades: the soil's colour from the grass texture's shading (no read
 		// of its own: it shows all over the meadows).
 		vec3 d = vec3(0.36) * (0.55 + 1.3 * gl) * vec3(0.55, 0.47, 0.38) * 1.25 * mix(0.75, 1.05, n_mid);
-		d = mix(d, d * grass_tint.rgb * 2.0, grass_tint.a) * (grass_tint.a > 0.0 ? 0.65 : 1.0);
+		d = mix(d, d * tint.rgb * 2.0, tint.a) * (tint.a > 0.0 ? 0.65 : 1.0);
 		col = mix(col, d, grit * grassy * (1.0 - patch));
 	}
 	// m inside the road's line (between vertices 2 m apart a fade of 1.5 m made teeth along slanting roads).
@@ -307,7 +370,7 @@ void fragment() {
 				+ (wv_noise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv / 2.3) - 0.5) * 1.5
 				+ (wv_noise(mat2(vec2(0.28, 0.96), vec2(-0.96, 0.28)) * uv / 0.83) - 0.5) * 1.1
 				+ (wv_noise(uv / 0.29) - 0.5) * 0.5
-				- clamp(g_rel - 1.0, -0.8, 0.8) * mix(0.35, 0.1, snow);
+				- clamp(g_rel - 1.0, -0.8, 0.8) * mix(0.35, 0.1, sn);
 			dw = smoothstep(-0.2, 0.2, e);
 		}
 		vec3 d;
@@ -343,7 +406,7 @@ void fragment() {
 			road_h = dh.a * road_relief;
 			road_k = dw * step(1e-5, road_relief);
 			// Pull the generated soil toward a muted earth brown, with large-scale variation.
-			d = mix(vec3(dot(d, vec3(0.33))), d, road_sat) * road_tint;
+			d = mix(vec3(dot(d, vec3(0.33))), d, road_t.a) * road_t.rgb;
 		}
 		d *= mix(0.85, 1.1, large.y);
 		stone_n *= dw;
@@ -386,10 +449,10 @@ void fragment() {
 		// Streaks running down the faces (water and weathering), across the layers.
 		float streak = texture(noise_tex, vec2((wpos.x + wpos.z) * 0.035, wpos.y * 0.004)).r;
 		rk *= 0.8 + 0.35 * streak;
-		rk *= rock_tint;
+		rk *= rock_t;
 		// Moss and grass in the ledges (rock facing up), patchy.
-		float moss = rock_moss.a * smoothstep(0.5, 0.8, wnorm.y) * smoothstep(0.3, 0.6, n_rock + n_mid * 0.5);
-		rk = mix(rk, rock_moss.rgb * (0.7 + 0.6 * dot(rk, vec3(0.333))), moss);
+		float moss = moss_t.a * smoothstep(0.5, 0.8, wnorm.y) * smoothstep(0.3, 0.6, n_rock + n_mid * 0.5);
+		rk = mix(rk, moss_t.rgb * (0.7 + 0.6 * dot(rk, vec3(0.333))), moss);
 		col = mix(col, rk, rock_w);
 	}
 	// A volcano: dark grey ash over everything, black rock on its steeper parts and rusty
@@ -404,8 +467,8 @@ void fragment() {
 		col = mix(col, ash, ash_w);
 	}
 	// Snow caps: above the zone's snow line, on the flatter parts.
-	if (wpos.y > snow_line - 12.0 && ash_w < 0.5) {
-		float sw = smoothstep(snow_line, snow_line + 10.0, wpos.y + (n_mid - 0.5) * 16.0) * smoothstep(0.45, 0.72, wnorm.y);
+	if (wpos.y > snow_at - 12.0 && ash_w < 0.5) {
+		float sw = smoothstep(snow_at, snow_at + 10.0, wpos.y + (n_mid - 0.5) * 16.0) * smoothstep(0.45, 0.72, wnorm.y);
 		col = mix(col, vec3(0.9, 0.92, 0.96), sw);
 	}
 	// Wet ground: darker where the water reaches, shining where it has just left. On the sea's
@@ -458,7 +521,7 @@ void fragment() {
 	// its form) and none under water's sheen or snow.
 	vec2 b1 = texture(bump_tex, uv / 7.0).rg * 2.0 - 1.0;
 	vec2 b2 = texture(bump_tex, uv / 2.3 + vec2(0.37, 0.61)).rg * 2.0 - 1.0;
-	vec2 bxy = (b1 * 0.45 + b2 * 0.22) * bump * (1.0 - 0.6 * rock_w) * (1.0 - snow * 0.8);
+	vec2 bxy = (b1 * 0.45 + b2 * 0.22) * bump * (1.0 - 0.6 * rock_w) * (1.0 - sn * 0.8);
 	// (the soaked ground's lumps softened: the water's film fills them)
 	bxy *= 1.0 - rain_gloss * 0.5;
 	if (ring_amt > 0.001) {

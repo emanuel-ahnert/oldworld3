@@ -109,7 +109,7 @@ const ABILITIES_MAGE := [
 	{"id": "fire_bolt", "name": "Fire Bolt", "key": 9, "level": 1, "mana": 0, "cd": 0.0, "cast": 1.6, "power": 40.0, "element": "Fire", "range": 30.0},
 	{"id": "ice_bolt", "name": "Ice Bolt", "key": 7, "level": 1, "mana": 24, "cd": 0.0, "cast": 2.0, "power": 65.0, "element": "Ice", "range": 30.0},
 	{"id": "frost_ring", "name": "Frost Ring", "key": 3, "level": 2, "mana": 30, "cd": 20.0, "cast": 0.0, "power": 22.0, "element": "Ice", "range": 0.0},
-	{"id": "mana_shield", "name": "Mana Shield", "key": 12, "level": 3, "mana": 30, "cd": 30.0, "cast": 0.0},
+	{"id": "mana_shield", "name": "Mana Shield", "key": 12, "level": 3, "mana": 30, "cd": 0.0, "cast": 0.0},
 	{"id": "ignite", "name": "Ignite", "key": 13, "level": 4, "mana": 24, "cd": 0.0, "cast": 0.0, "element": "Fire", "range": 30.0, "any_facing": true},
 	{"id": "blink", "name": "Blink", "key": 6, "level": 6, "mana": 15, "cd": 15.0, "cast": 0.0},
 	{"id": "fireball", "name": "Fireball", "key": 8, "level": 10, "mana": 25, "cd": 0.0, "cast": 2.0, "power": 80.0, "element": "Fire", "range": 30.0},
@@ -911,9 +911,9 @@ func _level_passives() -> void:
 	stats.deep_wounds = has_passive("Deep Wounds")
 	stats.master_of_arms = has_passive("Master of Arms")
 	stats.damage_bonus = (1.1 if has_passive("Arcane Domination") else 1.0) \
-			* (1.3 if has_passive("Master of the Arcane") else 1.0)      # mage passive (level 14) and perk (level 2)
+			* (1.15 if has_passive("Master of the Arcane") else 1.0)      # mage passive (level 14) and perk (level 2)
 	stats.calm_regen = 2.0 if has_passive("Calm Mind") else 1.0        # priest perk: out of combat, mana back twice as fast
-	var mm := 1.5 if has_passive("Master of the Arcane") else 1.0      # mage perk: 50% more mana (and 30% more damage, above)
+	var mm := 1.5 if has_passive("Master of the Arcane") else 1.0      # mage perk: 50% more mana (and 15% more damage, above)
 	# (shaman and paladin perks: half his Attack as Magic too)
 	var mental := 0.5 if has_passive("Mental Strength") or has_passive("Holy Strength") else 0.0
 	if mm != stats.mana_mult or mental != stats.attack_to_magic:
@@ -1696,6 +1696,9 @@ func use_ability(key: int) -> void:
 		return
 	if a.id == "aspect_cheetah" and stats.has_buff("aspect_cheetah"):
 		stats.buffs.erase("aspect_cheetah")      # pressed again: off
+		return
+	if a.id == "mana_shield" and stats.has_buff("mana_shield"):
+		stats.buffs.erase("mana_shield")         # pressed again: off (free, also in a cast; the bubble fades)
 		return
 	if a.id == "rain_dance" and casting.get("a", {}).get("id", "") == "rain_dance":
 		if Combatant.now() - float(casting.start) >= RAIN_LOCK:
@@ -2502,6 +2505,11 @@ func _blink_to(fwd: Vector3, reach: float) -> Vector3:
 	for k in range(1, steps + 1):
 		var p := start + fwd * (0.5 * k)
 		var h := World.height_at(p.x, p.z)
+		if dg == null and World.zones:
+			# (over water: at its surface, not down on the bed of a deep river behind its bank)
+			var wl: float = World.zones.water_level(p.x, p.z)
+			if not is_nan(wl):
+				h = maxf(h, wl - SWIM_DEPTH)
 		if h - prev_h > 0.9:
 			break                                   # a cliff (more than 0.9 m up in half a metre)
 		var chest := Vector3(p.x, h + 1.0, p.z)
@@ -3041,11 +3049,12 @@ func _apocalypse_process(t: float) -> void:
 
 
 ## Arcane Domination (mage, level 14), besides its +10% damage and Arcane Power's +5 s a kill:
-## once a second in a fight, a DOMINATION_CHANCE (while Arcane Power is on: certain, one
-## every second) of a bolt of arcane lightning leaping from the
+## once a second in a fight, a DOMINATION_CHANCE of a bolt of arcane lightning leaping from the
 ## mage into an enemy fighting him within DOMINATION_RANGE m (one of them at random, in sight;
-## never a sheep): DOMINATION_POWER Arcane, free (no mana, no cast, no global cooldown).
+## never a sheep): DOMINATION_POWER Arcane, free (no mana, no cast, no global cooldown). While
+## Arcane Power is on, DOMINATION_SURGE for each of them, every one rolled for by itself.
 const DOMINATION_CHANCE := 0.1
+const DOMINATION_SURGE := 0.4
 const DOMINATION_RANGE := 15.0
 const DOMINATION_POWER := 30.0
 var _domination_next := 0.0          ## when the next roll comes
@@ -3055,7 +3064,8 @@ func _domination_process(t: float) -> void:
 	if t < _domination_next or not has_passive("Arcane Domination") or stats.dead:
 		return
 	_domination_next = t + 1.0
-	if not _fight_on() or (not stats.has_buff("arcane_power") and randf() >= DOMINATION_CHANCE):
+	var surge := stats.has_buff("arcane_power")
+	if not _fight_on() or (not surge and randf() >= DOMINATION_CHANCE):
 		return
 	var near: Array[Enemy] = []
 	for e: Enemy in World.enemies:
@@ -3066,14 +3076,25 @@ func _domination_process(t: float) -> void:
 			near.append(e)
 	if near.is_empty():
 		return
-	var e: Enemy = near.pick_random()
+	var struck: Array[Enemy] = [near.pick_random()]
+	if surge:
+		struck.assign(near.filter(func(_e: Enemy) -> bool: return randf() < DOMINATION_SURGE))
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("DOMINATION roll: %d of %d struck, Arcane Power %s" % [struck.size(), near.size(), surge])      # test
+	if not struck.is_empty():
+		Audio.sfx("arcane_zap", -8.0, randf_range(0.95, 1.08))      # (one crack, however many bolts)
+	for e in struck:
+		if is_instance_valid(e) and not e.stats.dead:
+			_domination_bolt(e, t)
+
+
+func _domination_bolt(e: Enemy, t: float) -> void:
 	var to := e.aim_point()
 	var from := global_position + Vector3(0, 0.75 if stats.sitting else 1.3, 0)     # (his chest; seated in Evocation, lower)
 	var d := Vector3(to.x - from.x, 0, to.z - from.z)
 	if d.length() > 0.01:
 		from += d.normalized() * 0.35        # (off his body, where Arcane Power's arcs run)
 	SpellFx.arcane_strike(from, to)
-	Audio.sfx("arcane_zap", -8.0, randf_range(0.95, 1.08))
 	if OS.get_cmdline_user_args().has("--dmg-log"):
 		print("DOMINATION bolt at %s, %.1f m, frame %d, t=%.1f, Arcane Power %s" % [e.data.name, from.distance_to(to), Engine.get_process_frames(), t, stats.has_buff("arcane_power")])      # test
 	_spell_hit(e, DOMINATION_POWER, "Arcane", false, 1.0, false)
@@ -3339,7 +3360,7 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 		# (its own extra attack never brings another)
 		get_tree().create_timer(EXTRA_DELAY, false).timeout.connect(_windfury.bind(anim == "offhand"))
 	if cls == "shaman" and not _fury_blow:
-		_storm_passives(anim == "offhand")
+		_storm_passives(anim == "offhand", e)
 	if stats.auto_hit and has_passive("Judgment of Justice") and randf() < JUSTICE_CHANCE:
 		_hammer_ready("swing")
 	# (A paladin's only blows besides his auto-attacks: Righteous Strike, Commanding Presence's own
@@ -3355,10 +3376,10 @@ func _melee_land(e: Enemy, power: float, anim: String, extra: float, no_miss: bo
 
 ## The shaman's passives on every melee hit that lands. Lord of Thunder (12): THUNDER_ORB makes a
 ## lightning orb, and one comes by itself every THUNDER_TICK s; with the Lightning Shield up
-## THUNDER_BOLT sends a bolt from it, no orb spent, at a random enemy within THUNDER_REACH m.
-## Stormbringer (16): STORM_FURY sends a Windfury attack at a random enemy in melee reach
-## (Windfury Weapon on), and every kill sends one for sure, whatever is on his weapons (on_kill).
-## A Windfury attack sets off none of this, nor does a kill by it.
+## THUNDER_BOLT sends a Chain Lightning from it, no orb spent, at a random enemy within THUNDER_REACH m.
+## Stormbringer (16): STORM_FURY sends a Windfury attack at another random enemy in melee reach,
+## never the one struck (Windfury Weapon on), and every kill sends one for sure, whatever is on his weapons (on_kill).
+## A Windfury attack sets off none of this, but a kill by it brings the next.
 const THUNDER_ORB := 0.3
 const THUNDER_TICK := 5.0
 const THUNDER_BOLT := 0.2
@@ -3367,25 +3388,25 @@ var _thunder_at := 0.0
 const STORM_FURY := 0.3
 
 
-func _storm_passives(off: bool) -> void:
+func _storm_passives(off: bool, struck: Enemy) -> void:
 	if has_passive("Lord of Thunder"):
 		if randf() < THUNDER_ORB:
 			_make_orb()
 		if stats.has_buff("lightning_shield") and randf() < THUNDER_BOLT:
 			var foe := _random_foe(THUNDER_REACH)
 			if foe:
-				_lightning_orb(foe, "Lord of Thunder", false)
+				_thunder_chain(foe)
 	if not has_passive("Stormbringer"):
 		return
 	if stats.has_buff("windfury_weapon") and randf() < STORM_FURY:
-		_storm_fury(off)
+		_storm_fury(off, struck)
 
 
-## Stormbringer's Windfury attack at a random enemy in melee reach (a little after Windfury's own,
+## Stormbringer's Windfury attack at a random enemy in melee reach, not `but` (a little after Windfury's own,
 ## when both come at once).
-func _storm_fury(off: bool) -> void:
+func _storm_fury(off: bool, but: Enemy = null) -> void:
 	get_tree().create_timer(EXTRA_DELAY * 1.7, false).timeout.connect(func():
-		var foe := _random_foe(0.0)
+		var foe := _random_foe(0.0, global_position, but if is_instance_valid(but) else null)
 		if foe:
 			_windfury(off, foe))
 
@@ -3796,16 +3817,21 @@ func _spend_orb(id: String, toward: Vector3) -> Vector3:
 	return fx.spend(toward) if fx else global_position + Vector3(0, 1.1, 0)
 
 
-func _lightning_orb(e: Enemy, why: String, spend := true) -> void:
+## Lord of Thunder's Chain Lightning, from the Lightning Shield's orb nearest the enemy (it stays).
+func _thunder_chain(e: Enemy) -> void:
 	var auto := stats.auto_hit
 	stats.auto_hit = false                    # (a spell's damage number, not a swing's)
-	var from := global_position + Vector3(0, 1.3, 0)
-	if spend:
-		from = _spend_orb("lightning_shield", e.global_position)
-	else:
-		var fx := get_node_or_null(NodePath(SpellFx.ShieldOrbs.NAMES["lightning_shield"])) as SpellFx.ShieldOrbs
-		if fx:
-			from = fx.nearest(e.global_position)
+	var fx := get_node_or_null(NodePath(SpellFx.ShieldOrbs.NAMES["lightning_shield"])) as SpellFx.ShieldOrbs
+	if OS.get_cmdline_user_args().has("--dmg-log"):
+		print("THUNDER chain at foe %d" % World.enemies.find(e))      # test
+	_chain_lightning(e, fx.nearest(e.global_position) if fx else global_position + Vector3(0, 1.3, 0), true)
+	stats.auto_hit = auto
+
+
+func _lightning_orb(e: Enemy, why: String) -> void:
+	var auto := stats.auto_hit
+	stats.auto_hit = false                    # (a spell's damage number, not a swing's)
+	var from := _spend_orb("lightning_shield", e.global_position)
 	SpellFx.lightning_arc(from, e.aim_point())
 	Audio.sfx("arcane_zap", -5.0, randf_range(0.95, 1.1))
 	var hp0 := e.stats.hp
@@ -4987,7 +5013,7 @@ func on_kill(e: Enemy) -> void:
 		_hammer_ready("kill")                              # paladin (level 8): a kill, Judgment Hammer ready again
 	if has_passive("Commanding Presence"):
 		_presence_strike(e, EXTRA_DELAY * 1.7, "kill")     # paladin (level 6): a kill, a Righteous Strike at another enemy
-	if has_passive("Stormbringer") and not _fury_blow:
+	if has_passive("Stormbringer"):
 		_storm_fury(false)                                 # shaman (level 16): a kill, Windfury at another enemy
 	if has_passive("Thrill of the Hunt"):
 		var back := roundi(stats.max_mana * 0.15)          # hunter (level 5): every kill, 15% of max mana
