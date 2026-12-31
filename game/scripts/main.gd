@@ -1489,6 +1489,9 @@ func _setup_environment() -> void:
 	_env = env
 	var we := WorldEnvironment.new()
 	we.environment = env
+	var mend := SoundPixels.new()
+	we.compositor = Compositor.new()
+	we.compositor.compositor_effects = [mend]
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
@@ -1512,6 +1515,7 @@ func _setup_environment() -> void:
 	_daynight.name = "DayNight"
 	_daynight.sun = sun
 	_daynight.env = env
+	_daynight.mend = mend
 	_daynight.sky = _sky
 	_daynight.enabled = GameMenu.load_daynight()
 	add_child(_daynight)
@@ -5221,6 +5225,8 @@ func _process(_dt: float) -> void:
 				player.loadout[0] = at[0]
 				if args.has("rage"):
 					player.stats.rage = float(args.rage)     # test: rage for the cast
+				if at[0] == "evocation":
+					player.stats.mana = 0                    # (full, it would refuse)
 				if player.target:
 					var tdir: Vector3 = player.target.global_position - player.global_position
 					player.rotation.y = atan2(-tdir.x, -tdir.z)   # test: turn to the target first
@@ -5835,6 +5841,8 @@ func _process(_dt: float) -> void:
 		zones.ensure(_border_at[0] + _border_at[1])        # test: the zone behind the border right away
 	if args.has("border-tour") and player and _frame == 20 and not _border_at.is_empty():
 		_border_tour(str(args["border-tour"]))
+	if args.has("view-tour") and player and _frame == 20:
+		_view_tour(str(args["view-tour"]), str(args.get("views", "")))
 	if args.has("tour") and player and _frame >= _tour_next:
 		var pts: PackedStringArray = String(args.tour).split(";")
 		if _tour_i < pts.size():
@@ -6662,6 +6670,44 @@ func _rock_test() -> void:
 
 
 var _border_at := []                 ## (test, --at-border) [cell, way out of it, ZoneBorder]
+
+
+## Test (--view-tour NAME --views "X,Y,Z,TX,TY,TZ;..."): pictures NAME_0.png.. from each place (world;
+## Y m over the ground there) towards another, the zones round both built. "h:X,Z,X2,Z2":
+## the ground's heights from one place to the other instead, every 4 m.
+func _view_tour(out: String, list: String) -> void:
+	zones.streaming = false
+	var cam := Camera3D.new()
+	cam.fov = 65.0
+	cam.far = 4000.0
+	add_child(cam)
+	var no := 0
+	for v in list.split(";", false):
+		var line := v.begins_with("h:")
+		var f := v.trim_prefix("h:").split_floats(",")
+		var a := Vector2(f[0], f[1]) if line else Vector2(f[0], f[2])
+		var b := Vector2(f[2], f[3]) if line else Vector2(f[3], f[5])
+		for q in [a, b, a + Vector2(30, 0), a - Vector2(30, 0), a + Vector2(0, 30), a - Vector2(0, 30)]:
+			zones.ensure(Vector2i((q / Terrain.SIZE).round()))
+		if line:
+			var hs := []
+			for k in int(a.distance_to(b) / 4.0) + 1:
+				var q := a.move_toward(b, k * 4.0)
+				hs.append(snappedf(World.height_at(q.x, q.y), 0.1))
+			print("HEIGHTS %s: %s" % [v, hs])
+			continue
+		player.global_position = Vector3(a.x, World.height_at(a.x, a.y) + 0.3, a.y)
+		player.model.visible = false
+		cam.global_position = Vector3(a.x, World.height_at(a.x, a.y) + f[1], a.y)
+		cam.look_at(Vector3(b.x, World.height_at(b.x, b.y) + f[4], b.y))
+		cam.make_current()
+		for k in 40:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s_%d.png" % [out, no])
+		no += 1
+	print("VIEW-TOUR done")
+	get_tree().quit()
 
 
 ## Test (--border-tour NAME, with --at-border): both zones built, then pictures NAME_0.png.. of the

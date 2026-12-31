@@ -75,7 +75,11 @@ uniform vec4 near_tint[4];          // (its grass_tint)
 uniform vec4 near_look[4];          // its snow, bare, grass_tile, snow_line
 uniform vec3 near_rock[4];          // its rock_tint
 uniform vec4 near_moss[4];
-uniform vec4 near_road[4];          // its road_tint and road_sat; a < 0: roads of another kind
+uniform vec4 near_road[4];          // its road_tint and road_sat
+uniform vec4 near_shore[4];         // its shore's tint and base
+uniform vec4 near_land[4];          // its shore's layer in land_tex and detail; its road's layer (-1: paved, -2: as here), m a tile
+uniform float near_cliff[4];         // its rock's layer in land_tex (-1: the same rock as here)
+uniform sampler2DArray land_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 wpos;
 varying float seam;         // m from that edge (+ this land, - the other's), +20; 0 or over 33.9: none near
@@ -196,6 +200,37 @@ vec4 hex_sample4(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
 	return c / max(wsum, 1e-5);
 }
 
+// The same from one layer of an array.
+vec4 hex_layer(sampler2DArray tex, float layer, vec2 uv, vec2 dx, vec2 dy) {
+	vec2 st = uv / HEX_CELL * 3.4641;
+	vec2 skew = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+	vec2 base = floor(skew);
+	vec3 f = vec3(fract(skew), 0.0);
+	f.z = 1.0 - f.x - f.y;
+	vec3 w;
+	vec2 v1, v2, v3;
+	if (f.z > 0.0) {
+		w = vec3(f.z, f.y, f.x); v1 = base; v2 = base + vec2(0.0, 1.0); v3 = base + vec2(1.0, 0.0);
+	} else {
+		w = vec3(-f.z, 1.0 - f.y, 1.0 - f.x); v1 = base + vec2(1.0); v2 = base + vec2(1.0, 0.0); v3 = base + vec2(0.0, 1.0);
+	}
+	vec4 c = vec4(0.0);
+	float wsum = 0.0;
+	vec2 vs[3] = vec2[3](v1, v2, v3);
+	for (int i = 0; i < 3; i++) {
+		vec2 h = hex_hash(vs[i]);
+		float a = h.x * 6.2832;
+		mat2 rot = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
+		vec2 ouv = rot * uv + h * 17.0;
+		vec4 s = textureGrad(tex, vec3(ouv, layer), rot * dx, rot * dy);
+		// Sharper blending than linear keeps the texture's contrast where cells meet.
+		float k = pow(w[i], 5.0);
+		c += s * k;
+		wsum += k;
+	}
+	return c / max(wsum, 1e-5);
+}
+
 vec3 hex_sample(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
 	return hex_sample4(tex, uv, dx, dy).rgb;
 }
@@ -264,6 +299,43 @@ vec4 near_ground(sampler2D tex, vec2 uv, float tile, vec2 dx, vec2 dy) {
 	return vec4(hex_sample(tex, uv / tile, dx / tile, dy / tile), textureLod(tex, uv / 97.0, 5.0).g);
 }
 
+// The other land's rock behind a border, plain (two scales, as the own).
+vec3 cliff_layer(vec3 p, vec3 n, float tile, vec3 dx, vec3 dy, float layer) {
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= (w.x + w.y + w.z);
+	return textureGrad(land_tex, vec3(vec2(p.z, -p.y) / tile, layer), vec2(dx.z, -dx.y) / tile, vec2(dy.z, -dy.y) / tile).rgb * w.x
+		+ textureGrad(land_tex, vec3(p.xz / tile, layer), dx.xz / tile, dy.xz / tile).rgb * w.y
+		+ textureGrad(land_tex, vec3(vec2(p.x, -p.y) / tile, layer), vec2(dx.x, -dx.y) / tile, vec2(dy.x, -dy.y) / tile).rgb * w.z;
+}
+
+// A paved road here (stones about `size` m across in ground of colour g): its colour, the stones' own
+// number (0..1), their slope for the normal.
+vec3 paved(vec2 uv, float size, vec3 g, float n_fine, vec2 px, out float id, out vec2 lean) {
+	// Stones set in the sand: rounded, each its own shade, sand in the joints (the
+	// ground's own), their slopes lit by the sun; smoothed out with distance (where a
+	// pixel spans a good part of a stone, the average color, no shimmer).
+	vec2 sp = uv / size;
+	// (a pixel's footprint: the mean of its two axes; at the low angle the ground is seen
+	// at, the longer one runs away from the camera and grew fast, and the stones melted
+	// into a smear some 20 m ahead)
+	float foot = sqrt(px.x * px.y) / size;
+	float relief = 1.0 - smoothstep(0.2, 0.65, foot);
+	vec2 s0 = paving(sp);
+	float e = 0.03;
+	float sx = paving(sp + vec2(e, 0.0)).x;
+	float sz = paving(sp + vec2(0.0, e)).x;
+	float hgt = 0.07;                                         // m from the joints to a stone's top
+	lean = -vec2(sx - s0.x, sz - s0.x) / (e * size) * hgt * relief;
+	id = s0.y;
+	float tone = 0.78 + 0.4 * fract(s0.y * 13.7);
+	vec3 warm = mix(vec3(0.96, 0.98, 1.02), vec3(1.08, 0.97, 0.86), fract(s0.y * 5.3));
+	// Paler and greyer than the sand they lie in (its grain kept), each its own shade.
+	vec3 stone = mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, 0.55) * road_stone_color * tone * warm * (0.92 + 0.16 * n_fine);
+	stone *= 0.75 + 0.25 * s0.x;                               // (rounding down into the joints)
+	vec3 d = mix(g * 0.62, stone, smoothstep(0.02, 0.15, s0.x));
+	return mix(g * mix(0.62, 0.85, 0.8) * road_stone_color, d, relief);
+}
+
 void fragment() {
 	// Texture reads are the main cost on integrated graphics (the terrain was half of the frame):
 	// rock and dirt are only sampled where they show (branches are coherent: whole screen areas
@@ -287,15 +359,27 @@ void fragment() {
 	vec4 moss_t = rock_moss;
 	float snow_at = snow_line;
 	vec4 road_t = vec4(road_tint, road_sat);
+	vec3 g_own = g;               // this land's ground, and the other's
+	vec3 g_near = g;
+	int ns = -1;                  // the border whose other land shows here,
+	float shore_o = 0.0;          // how much of its shore,
+	float road_o = 0.0;           // and road (0 .. 1 far in it)
+	bool flip = false;            // (the same patches from both sides)
 	if (seam > 0.0 && seam < 33.9) {
 		int s = abs(lpos.x) > abs(lpos.y) ? (lpos.x > 0.0 ? 0 : 1) : (lpos.y > 0.0 ? 2 : 3);
 		float e = (wv_noise(uv / 3.3 + 5.1) - 0.5) * 3.4 + (wv_noise(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv / 1.1) - 0.5) * 1.7
 			+ (wv_noise(uv / 0.31) - 0.5) * 0.7;
-		e = seam - 20.0 + (s == 0 || s == 2 ? -e : e);
+		// (and patches of a few metres either way: a rag, not a line)
+		e += (wv_noise(uv / 9.1 + 17.3) - 0.5) * 11.0 + (wv_noise(uv / 4.3 + 3.9) - 0.5) * 4.0;
+		flip = s == 0 || s == 2;
+		ns = s;
+		e = seam - 20.0 + (flip ? -e : e);
+		shore_o = 1.0 - smoothstep(-2.6, 2.6, e);
+		road_o = 1.0 - smoothstep(-10.0, 10.0, seam - 20.0);
 		float other = 1.0 - smoothstep(-0.55, 0.55, e);
-		float far_off = 1.0 - smoothstep(-10.0, 10.0, e);       // (the rock's colour: slowly)
+		float far_off = 1.0 - smoothstep(-13.0, 13.0, seam - 20.0);       // (the rock's colour: slowly)
 		vec4 look = near_look[s];
-		if (other > 0.0) {
+		if (other > 0.0 || (near_land[s].z == -1.0 && road_o > 0.0 && road_in > 7.0)) {
 			vec4 o;
 			if (s == 0) {
 				o = near_ground(near0_tex, uv, look.z, dpx.xz, dpy.xz);
@@ -307,14 +391,17 @@ void fragment() {
 				o = near_ground(near3_tex, uv, look.z, dpx.xz, dpy.xz);
 			}
 			g_rel = mix(g_rel, dot(o.rgb, vec3(0.3, 0.59, 0.11)) / max(o.a * 0.75, 0.02), other);
-			g = mix(g, ground_look(o.rgb, o.a, look.x, near_tint[s]), other);
+			g_near = ground_look(o.rgb, o.a, look.x, near_tint[s]);
+			g = mix(g, g_near, other);
 			sn = mix(sn, look.x, other);
 			bare_k = mix(bare_k, look.y, other);
 			grassy = mix(grassy, look.x > 0.99 ? 0.0 : 1.0, other);
 			tint = mix(tint, near_tint[s], other);
 		}
-		rock_t = mix(rock_t, near_rock[s], far_off);
-		road_t = mix(road_t, near_road[s], near_road[s].a < 0.0 ? 0.0 : 1.0 - smoothstep(-7.0, 7.0, e));
+		if (near_cliff[s] < 0.0) {
+			rock_t = mix(rock_t, near_rock[s], far_off);
+		}
+		road_t = mix(road_t, near_road[s], near_land[s].z > -1.5 ? 0.0 : 1.0 - smoothstep(-7.0, 7.0, e));
 		moss_t = mix(moss_t, near_moss[s], far_off);
 		snow_at = mix(min(snow_at, 200.0), min(look.w, 200.0), far_off);
 	}
@@ -374,32 +461,10 @@ void fragment() {
 			dw = smoothstep(-0.2, 0.2, e);
 		}
 		vec3 d;
+		vec2 px = vec2(length(dpx.xz), length(dpy.xz));
+		float id = 0.0;
 		if (road_stones.x > 0.5) {
-			// Stones set in the sand: rounded, each its own shade, sand in the joints (the
-			// ground's own), their slopes lit by the sun; smoothed out with distance (where a
-			// pixel spans a good part of a stone, the average color, no shimmer).
-			vec2 sp = uv / road_stones.y;
-			// (a pixel's footprint: the mean of its two axes; at the low angle the ground is seen
-			// at, the longer one runs away from the camera and grew fast, and the stones melted
-			// into a smear some 20 m ahead)
-			float foot = sqrt(length(dpx.xz) * length(dpy.xz)) / road_stones.y;
-			float relief = 1.0 - smoothstep(0.2, 0.65, foot);
-			vec2 s0 = paving(sp);
-			float e = 0.03;
-			float sx = paving(sp + vec2(e, 0.0)).x;
-			float sz = paving(sp + vec2(0.0, e)).x;
-			float hgt = 0.07;                                         // m from the joints to a stone's top
-			stone_n = -vec2(sx - s0.x, sz - s0.x) / (e * road_stones.y) * hgt * relief;
-			float tone = 0.78 + 0.4 * fract(s0.y * 13.7);
-			vec3 warm = mix(vec3(0.96, 0.98, 1.02), vec3(1.08, 0.97, 0.86), fract(s0.y * 5.3));
-			// Paler and greyer than the sand they lie in (its grain kept), each its own shade.
-			vec3 stone = mix(vec3(dot(g, vec3(0.3, 0.59, 0.11))), g, 0.55) * road_stone_color * tone * warm * (0.92 + 0.16 * n_fine);
-			stone *= 0.75 + 0.25 * s0.x;                               // (rounding down into the joints)
-			vec3 joint = g * 0.62;
-			float on_stone = smoothstep(0.02, 0.15, s0.x);
-			d = mix(joint, stone, on_stone);
-			vec3 far = g * mix(0.62, 0.85, 0.8) * road_stone_color;
-			d = mix(far, d, relief);
+			d = paved(uv, road_stones.y, road_o > 0.0 ? g_own : g, n_fine, px, id, stone_n);
 		} else {
 			vec4 dh = hex_sample4(dirt_tex, uv / dirt_tile, dpx.xz / dirt_tile, dpy.xz / dirt_tile);
 			d = dh.rgb;
@@ -407,6 +472,34 @@ void fragment() {
 			road_k = dw * step(1e-5, road_relief);
 			// Pull the generated soil toward a muted earth brown, with large-scale variation.
 			d = mix(vec3(dot(d, vec3(0.33))), d, road_t.a) * road_t.rgb;
+		}
+		if (ns >= 0 && road_o > 0.0 && near_land[ns].z > -1.5) {
+			// Roads of two kinds meeting: the paving breaks up, stone by stone, into the other's
+			// dirt; two of earth or gravel run into each other in patches, stones and grit of one
+			// scattered over the other.
+			vec4 nl = near_land[ns];
+			vec3 d2;
+			float take;
+			if (nl.z < -0.5) {
+				vec2 lean;
+				d2 = paved(uv, 0.4, g_near, n_fine, px, id, lean);
+				float h = fract(id * 91.7);
+				take = step(1.0 - h, road_o);
+				stone_n = lean * take;
+			} else {
+				vec4 t2 = hex_layer(land_tex, nl.z, uv / nl.w, dpx.xz / nl.w, dpy.xz / nl.w);
+				d2 = mix(vec3(dot(t2.rgb, vec3(0.33))), t2.rgb, near_road[ns].a) * near_road[ns].rgb;
+				if (road_stones.x > 0.5) {
+					take = step(fract(id * 91.7), road_o);
+				} else {
+					float m = wv_noise(uv / 3.1 + 9.7) * 0.5 + wv_noise(uv / 0.9 + 2.3) * 0.3 + wv_noise(uv / 0.23) * 0.2;
+					m = clamp((m - 0.5) * 1.7 + 0.5, 0.0, 1.0);
+					take = smoothstep(-0.09, 0.09, road_o - (flip ? 1.0 - m : m));
+				}
+				stone_n *= 1.0 - take;
+			}
+			d = mix(d, d2, take);
+			road_k *= 1.0 - take;
 		}
 		d *= mix(0.85, 1.1, large.y);
 		stone_n *= dw;
@@ -427,6 +520,12 @@ void fragment() {
 		vec3 sand = hex_sample(sand_tex, uv / 1.5, dpx.xz / 1.5, dpy.xz / 1.5);
 		float sl = dot(sand, vec3(0.33));
 		sand = mix(vec3(shore_base), vec3(sl), shore_detail) * shore_tint;   // (its ripples, softened)
+		if (shore_o > 0.0) {
+			// (the other land's behind a border: one ran into the other at a hard line)
+			vec4 ss = near_shore[ns];
+			vec3 s2 = hex_layer(land_tex, near_land[ns].x, uv / 1.5, dpx.xz / 1.5, dpy.xz / 1.5).rgb;
+			sand = mix(sand, mix(vec3(ss.w), vec3(dot(s2, vec3(0.33))), near_land[ns].y) * ss.rgb, shore_o);
+		}
 		col = mix(col, sand, smoothstep(0.1, 0.6, shore_w));
 	}
 	// The triangle's own facing (its smooth normal, blended over 2 m, took the foot of a high
@@ -450,6 +549,21 @@ void fragment() {
 		float streak = texture(noise_tex, vec2((wpos.x + wpos.z) * 0.035, wpos.y * 0.004)).r;
 		rk *= 0.8 + 0.35 * streak;
 		rk *= rock_t;
+		if (ns >= 0 && near_cliff[ns] >= 0.0 && seam < 33.9) {
+			// Two kinds of rock: one runs into the other in blotches and along the layers, up the whole
+			// wall (they met at a straight line).
+			float m = wv_noise(vec2((wpos.x + wpos.z) / 11.0, wpos.y / 5.0)) * 0.6 + wv_noise(vec2((wpos.x - wpos.z) / 3.7, wpos.y / 1.6)) * 0.4;
+			float into = 1.0 - smoothstep(-13.0, 13.0, seam - 20.0);
+			m = clamp((m - 0.5) * 1.8 + 0.5, 0.0, 1.0);
+			float take = smoothstep(-0.16, 0.16, into - (flip ? 1.0 - m : m)) * smoothstep(0.0, 0.05, into);
+			take = max(take, smoothstep(0.95, 1.0, into));
+			if (take > 0.0) {
+				vec3 ro = cliff_layer(wpos, rnorm, rock_tile, dpx, dpy, near_cliff[ns]);
+				ro = mix(ro, ro * cliff_layer(wpos, rnorm, rock_tile * 4.7, dpx, dpy, near_cliff[ns]) * 2.0, 0.5);
+				ro *= mix(vec3(0.86, 0.9, 1.0), vec3(1.1, 1.0, 0.86), n_rock) * (0.8 + 0.35 * streak) * near_rock[ns];
+				rk = mix(rk, ro, take);
+			}
+		}
 		// Moss and grass in the ledges (rock facing up), patchy.
 		float moss = moss_t.a * smoothstep(0.5, 0.8, wnorm.y) * smoothstep(0.3, 0.6, n_rock + n_mid * 0.5);
 		rk = mix(rk, moss_t.rgb * (0.7 + 0.6 * dot(rk, vec3(0.333))), moss);
@@ -533,4 +647,12 @@ void fragment() {
 	// (a strong sheen mirrored the bright sky: wet sand came out paler than dry from above)
 	ROUGHNESS = mix(mix(mix(0.95, 0.7, wet), 0.45, gloss), 0.32, rain_gloss);
 	SPECULAR = mix(mix(0.2, 0.3, gloss), 0.3, rain_gloss);
+	// (a pixel at a far edge now and then came out broken (no number): one such in the deserts, whose
+	// bright sand glows, was a white ball on the screen, a few of them jumping about as the camera turned)
+	if (any(isnan(col)) || any(isinf(col)) || any(lessThan(col, vec3(0.0))) || any(greaterThan(col, vec3(20.0)))) {
+		ALBEDO = grass_tint.rgb * 0.4;
+	}
+	if (any(isnan(NORMAL)) || abs(length(NORMAL) - 1.0) > 0.01) {
+		NORMAL = vec3(0.0, 0.0, 1.0);
+	}
 }

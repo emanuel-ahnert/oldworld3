@@ -145,10 +145,14 @@
 Worked out from the world's seed and the two cells alone (`world/zone_border.gd`), so both zones agree;
 each builds its own half up to the line. Check: `--border-check R` (the ground of both must meet).
 
-- **Corners** (where four zones meet) come first: a massif (48%), a lake (36%), woods (the rest; never
-  beside a desert), or the sea. What a border is fades into its corners over the last ~330 m.
-- **Rivers** need somewhere to come from and to run to: from a massif into a lake or the sea, or out of a
-  lake into the sea (then 80%). About 27 m wide, 3 m deep, in a valley of its own, with rapids and
+- **Corners** (where four zones meet) are never walked: a massif behind a cliff, ~150 m round and 28 m up
+  (`Terrain.massif_in`, walls for hero and monsters), or the sea. So no more than two lands' ground is ever
+  underfoot in one place. What a border is fades into its corners over the last ~330 m.
+- **Rivers** spring from a massif or a lake and run into a lake or the sea (`ZoneBorder.source`). From a massif
+  they come as a **waterfall** of 27-34 m through a notch in its cliff into a wide pool with boulders
+  (`Waterfall`, shaders/waterfall; its own sound). A **lake** (50-60 m in radius) lies on the border 444 m
+  from its middle, just before the massif, half in each zone. The rivers
+  are about 27 m wide, 3 m deep, in a valley of their own, with rapids and
   rocks. The current carries a swimmer off at ~5 m/s and pushes him back from mid-stream: he can get
   across, landing far downstream, or blink part of the way (Blink goes over water at its surface). They
   never freeze. Between two different lands the river hides the seam.
@@ -164,10 +168,11 @@ each builds its own half up to the line. Check: `--border-check R` (the ground o
   different heights, a gatehouse wall over a ring of arch stones, walls up the slopes with breaches,
   fallen stones at the foot. Both halves draw the same random numbers and meet on the line. Its stone and
   the stone bridges' walls: `assets/stone` (`tools/textures/stone.py`).
-- **Between two lands** the ground changes in ragged tongues and patches, up to ~25 m to either side in a
-  forest, less elsewhere (`Terrain.seam`, shaders/terrain: `near_*`): each zone paints the other's
+- **Between two lands** the ground changes in ragged tongues and patches, up to ~44 m to either side (8 m
+  along rivers) (`Terrain.seam`, shaders/terrain: `near_*`): each zone paints the other's
   ground on its own side with the same noise, so both agree. The dense forests mix both lands' trees and
-  thickets the same way.
+  thickets the same way. Shore sand, the rock of the slopes and the **roads** blend too (`land_tex`: every
+  land's road, sand and rock): paving breaks up stone by stone, dirt roads change in patches.
 - The hero may cross wherever he can get through. Monsters keep to their zone (`Terrain.FOE_LAYER`: a
   wall along every border, open at the road).
 - Tests: `--at-border STYLE[,DIST[,ASIDE[,LAND]]]`, `--border-tour NAME`, `--border KIND` (forces it).
@@ -254,7 +259,7 @@ jaws that open like petals, living under the open sand.
 - **Seen:** every 3–6 min on the sand a ridge runs by at 35–55 m, or it leaps out of the dunes far
   off and dives again. Common monsters within 20 m of the ridge run from it.
 - **It hunts** a hero on deep sand (`deep_sand`: off the roads, shores, rock, steep slopes, towns, camps
-  and buildings) at most every 10–14 min, never one more than 4 levels below it, in a fight or
+  and buildings, 130 m from where a road leaves the zone, 20 m of open sand all round) at most every 10–14 min, never one more than 4 levels below it, in a fight or
   camping. Its **hunting ground** out in the sand, marked by a great beast's bones, is different: walking in
   (30 m) always brings it.
 - **The strike:** the ridge comes for him, the sand under him runs in (a circle of 3.7 m, 2 s), it bursts out
@@ -418,7 +423,7 @@ old mines, pirate ships and dungeons; each in its place below, in quests.md or i
   grit (zone key `bare`); **ground clutter** (`world/clutter.gd`) puts grass tufts, flowers and
   pebbles near the hero, more on High graphics quality.
 - **Farms** (`world/farm.gd`; grasslands 2 per zone, Mediterranean 2, North 1, Unholy 1):
-  150-330 m out, near a road, on open level ground. Two plowed fields in the middle, the
+  150-330 m out, near a road, on open level ground, turned so that nothing of it stands on the road. Two plowed fields in the middle, the
   farmhouse (a home of the land: `farmhouses`, never a crypt or a villa) at their head and the land's own barn (`barn/` in `TownHouse`) on their right, both doors
   toward the fields; on their left a fenced pig pen with 3-5 pigs. The pigs are monsters like
   wild boars (`pig`: defensive, one group per pen, keeping to it), each with its own name

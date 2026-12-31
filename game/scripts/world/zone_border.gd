@@ -7,12 +7,16 @@ extends RefCounted
 ##
 ## Along the border runs `s` (-HALF..HALF, the zones' shared coordinate: z on a border between
 ## east and west, x between north and south); across it `t`, m from the line (negative in the zone
-## with the lower cell, `lo`). At its ends lie the corners where four zones meet: a massif, a lake,
-## woods or the sea, the same for all four, so what the borders do there fits together.
+## with the lower cell, `lo`). At its ends lie the corners where four zones meet: a massif behind a
+## cliff nobody climbs (four lands on one screen look like a patchwork), or the sea.
 
 enum Kind { MOUNTAIN, RIVER, FOREST }
 
-const LAKE_LEVEL := -4.5             ## every corner lake's water
+const LAKE_LEVEL := -4.5             ## every border lake's water
+const LAKE_AT := 444.0               ## |s| of a lake's middle: before the massif, between two lands only
+const RING := 150.0                  ## m round a corner, about: the massif's cliff
+const CLIFF := 28.0                  ## m it rises
+const FALL := Vector2(27.0, 34.0)    ## m a river falls from it into its pool
 const LAKE_DEPTH := 3.2
 const RIVER_DEPTH := 3.0
 const BANK := 0.35                   ## the banks' rise per m, over BANK_W m
@@ -35,6 +39,10 @@ var cross_h := 1.0                   ## the ground there
 var ends: Array[String] = ["", ""]   ## the corners at s = -HALF and HALF
 var down := 1.0                      ## a river's way: 1 towards +s, -1 towards -s
 var rapids: Array[float] = []        ## s of each
+var falls := false                   ## the river comes down a waterfall from the massif (at falls_s)
+var falls_s := 0.0
+var lip := 0.0                       ## the level it falls from
+var lake_end := 0.0                  ## the end (s: -1, 1) where the river has a lake; 0: none
 var rseed := 0
 # Every STEP m along it (Terrain.N of them):
 var mtn := PackedFloat32Array()      ## how much mountain range (0..~1.15)
@@ -48,8 +56,14 @@ var white := PackedFloat32Array()    ## 0..2: rapids
 static var force := ""               ## test (--border river|forest|gorge|pass|gate|arch): every border that can be
 
 
-## The corner between the cells c, c + (1, 0), c + (0, 1) and c + (1, 1).
+## The corner between the cells c, c + (1, 0), c + (0, 1) and c + (1, 1): a massif or the sea.
 static func corner(c: Vector2i, seed: int) -> String:
+	return "sea" if source(c, seed) == "sea" else "mountain"
+
+
+## What a river would find there: a mountain to spring from, a lake (before the massif, on its own
+## border), nothing ("wood") or the sea.
+static func source(c: Vector2i, seed: int) -> String:
 	var dry := 0
 	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 		if ZoneTypes.is_ocean(c + d, seed):
@@ -62,10 +76,10 @@ static func corner(c: Vector2i, seed: int) -> String:
 	return "lake" if r < 0.84 or dry > 0 else "wood"
 
 
-## A corner lake's {radius, ph (its outline)}.
-static func corner_lake(c: Vector2i, seed: int) -> Dictionary:
-	var h := absi(hash([seed, c.x, c.y, "corner lake"]))
-	return {"radius": 74.0 + float(h % 24), "ph": Vector2(float(h / 24 % 628), float(h / 15072 % 628)) * 0.01}
+## The river's lake: {radius, ph (its outline)}; its middle lies on the line at s = lake_end * LAKE_AT.
+func lake() -> Dictionary:
+	var h := absi(hash([rseed, "lake"]))
+	return {"radius": 50.0 + float(h % 10), "ph": Vector2(float(h / 24 % 628), float(h / 15072 % 628)) * 0.01}
 
 
 static func lake_shape(l: Dictionary, v: Vector2) -> float:
@@ -86,15 +100,17 @@ func _plan(seed: int) -> void:
 	vertical = lo.x != hi.x
 	lands = [ZoneTypes.land_type_at(lo, seed), ZoneTypes.land_type_at(hi, seed)]
 	cross = float(absi(hash([seed, lo.x, lo.y, hi.x, hi.y])) % int(half)) - half / 2.0
-	ends = [corner(lo - (Vector2i(0, 1) if vertical else Vector2i(1, 0)), seed), corner(lo, seed)]
+	var c0 := lo - (Vector2i(0, 1) if vertical else Vector2i(1, 0))
+	ends = [corner(c0, seed), corner(lo, seed)]
+	var from_to := [source(c0, seed), source(lo, seed)]
 	rseed = hash([seed, lo.x, lo.y, hi.x, hi.y, "border"])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rseed
 	# A river needs somewhere to come from and to run to: from a massif into a lake or the sea, or
 	# out of a lake into the sea.
 	var fall := {"mountain": 2, "lake": 1, "sea": 0, "wood": -1}
-	var f0: int = fall[ends[0]]
-	var f1: int = fall[ends[1]]
+	var f0: int = fall[from_to[0]]
+	var f1: int = fall[from_to[1]]
 	var can_river := f0 >= 0 and f1 >= 0 and f0 != f1
 	var can_wood := not (lands[0] in DESERTS or lands[1] in DESERTS)
 	var r := rng.randf()
@@ -117,6 +133,11 @@ func _plan(seed: int) -> void:
 		var stone := lands[0] in Waterfront.STONE_LANDS or lands[1] in Waterfront.STONE_LANDS or rng.randf() < 0.4
 		style = "stone" if stone else "timber"
 		down = 1.0 if f0 > f1 else -1.0
+		falls = maxi(f0, f1) == 2
+		if f0 == 1:
+			lake_end = -1.0
+		elif f1 == 1:
+			lake_end = 1.0
 	elif kind == Kind.FOREST:
 		style = "wood"
 	elif style == "pass":
@@ -147,18 +168,22 @@ func _lay_out(rng: RandomNumberGenerator) -> void:
 	# The river's fall: rapids of a metre and more with calmer reaches between them. Under the
 	# bridge always at one level (its deck lies at the road's height).
 	var end_lev := Terrain.SEA_LEVEL if ends[1 if down > 0.0 else 0] == "sea" else LAKE_LEVEL
-	var from_lake := ends[0 if down > 0.0 else 1] == "lake"
+	var from_lake := lake_end == -down
+	# u = s * down + start: m down from its lake's middle or its waterfall's foot; `mouth`: s * down there
+	var start := LAKE_AT if from_lake else half - RING
+	var mouth := LAKE_AT if lake_end == down else half
+	falls_s = -down * start
 	var at_cross := -5.2 if from_lake else -2.0
 	var drops := []                        # [m downstream of the crossing, m of fall]
-	var up_len := half + cross * down      # (m of border above the crossing, and below it)
-	var dn_len := half - cross * down
+	var up_len := start + cross * down     # (m of river above the crossing, and below it)
+	var dn_len := mouth - cross * down
 	if from_lake:
-		drops.append([-lerpf(80.0, up_len - 190.0, rng.randf()), LAKE_LEVEL - at_cross])
+		drops.append([-lerpf(40.0, maxf(40.0, up_len - 90.0), rng.randf()), LAKE_LEVEL - at_cross])
 	else:
 		for k in 3:
-			drops.append([-lerpf(75.0, up_len - 170.0, (k + rng.randf_range(0.15, 0.85)) / 3.0), rng.randf_range(1.0, 1.4)])
+			drops.append([-lerpf(75.0, up_len - 62.0, (k + rng.randf_range(0.15, 0.85)) / 3.0), rng.randf_range(1.0, 1.4)])
 	for k in 2:
-		drops.append([lerpf(75.0, dn_len - 215.0, (k + rng.randf_range(0.1, 0.9)) / 2.0), (at_cross - end_lev) * 0.5])
+		drops.append([lerpf(40.0, maxf(40.0, dn_len - (90.0 if lake_end == down else 215.0)), (k + rng.randf_range(0.1, 0.9)) / 2.0), (at_cross - end_lev) * 0.5])
 	var top := at_cross
 	for d: Array in drops:
 		if d[0] < 0.0:
@@ -168,30 +193,38 @@ func _lay_out(rng: RandomNumberGenerator) -> void:
 	var sway := 26.0 if lands[0] == lands[1] else 9.0
 	for i in n:
 		var s := -half + i * Terrain.STEP
-		var w := lerpf(own, c0, smoothstep(MASSIF.x, MASSIF.y, -s))
-		w = lerpf(w, c1, smoothstep(MASSIF.x, MASSIF.y, s))
+		# (by a lake it begins further on)
+		var m0 := Vector2(440.0, 600.0) if lake_end < 0.0 else MASSIF
+		var m1 := Vector2(440.0, 600.0) if lake_end > 0.0 else MASSIF
+		var w := lerpf(own, c0, smoothstep(m0.x, m0.y, -s))
+		w = lerpf(w, c1, smoothstep(m1.x, m1.y, s))
 		mtn[i] = w
 		if kind == Kind.FOREST:
 			wood[i] = (44.0 + 16.0 * noise.get_noise_1d(s)) * (1.0 - smoothstep(0.25, 0.6, w))
 		if kind != Kind.RIVER:
 			continue
-		var from := s * down + half                        # m from the corner it comes from
-		var left := half - s * down                        # m to the one it runs to
-		var inner := smoothstep(0.0, 170.0, half - absf(s))
+		var u := s * down + start                          # m from where it begins
+		var left := mouth - s * down                       # m to where it ends
+		var inner := smoothstep(20.0, 170.0, u) * smoothstep(0.0, 170.0, left)
 		cen[i] = clampf(noise.get_noise_1d(s) * 2.2, -1.0, 1.0) * sway * inner * smoothstep(35.0, 140.0, absf(s - cross))
 		var ww := 13.5 + 4.0 * fine.get_noise_1d(s) * smoothstep(20.0, 60.0, absf(s - cross))
-		if not from_lake:
-			ww = lerpf(2.0, ww, smoothstep(95.0, 290.0, from))
-		wid[i] = ww if from_lake or from > 95.0 else 0.0
-		run[i] = smoothstep(0.0, 60.0, left) * (smoothstep(0.0, 60.0, from) if from_lake else smoothstep(85.0, 130.0, from))
+		var foam := 0.0
+		if falls:
+			# (the falls' pool, a narrower run out of it, then its full width)
+			ww = lerpf(lerpf(9.0, 16.0, smoothstep(0.0, 14.0, u)), lerpf(8.0, ww, smoothstep(60.0, 190.0, u)), smoothstep(24.0, 56.0, u))
+			foam = 1.75 * exp(-maxf(u - 3.0, 0.0) / 11.0)
+		var there := left >= 0.0 and u >= (-3.0 if falls else 0.0)
+		wid[i] = ww if there else 0.0
+		run[i] = (1.0 if falls else smoothstep(0.0, 60.0, u)) * smoothstep(0.0, 60.0, left) if there else 0.0
 		var l := top
 		var steep := 0.0
 		for d: Array in drops:
-			var u := (s - cross) * down - float(d[0])
-			l -= float(d[1]) * smoothstep(-6.0, 6.0, u)
-			steep = maxf(steep, exp(-pow((u - 2.0) / 9.0, 2.0)) * minf(1.0, float(d[1])) * 2.0)
+			var past := (s - cross) * down - float(d[0])
+			l -= float(d[1]) * smoothstep(-6.0, 6.0, past)
+			steep = maxf(steep, exp(-pow((past - 2.0) / 9.0, 2.0)) * minf(1.0, float(d[1])) * 2.0)
 		lev[i] = l
-		white[i] = steep
+		white[i] = maxf(steep, foam)
+	lip = top + lerpf(FALL.x, FALL.y, rng.randf())
 
 
 ## The sample along it nearest `s`.

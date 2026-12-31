@@ -1398,7 +1398,10 @@ class Evocation extends Node3D:
 	var _motes: GPUParticles3D
 	var _light: OmniLight3D
 	var _wind: WhirlFx
+	var _sound: AudioStreamPlayer
 	var _stopped := false
+	const SPIN := Vector2(3.4, 5.2)      ## turns a second of its wind, at first .. as it ends
+	var _pace := SPIN.x
 
 	static func start(body: Node3D) -> Evocation:
 		var ev := Evocation.new()
@@ -1418,7 +1421,7 @@ class Evocation extends Node3D:
 		_rune = SpellFx.rune(c, 1.4, 0.18, 0.5)
 		_rune.material_override.set_shader_parameter("strength", 0.0)
 		add_child(_rune)
-		_motes = SpellFx.particles(80, 1.7, 0.12, Color(0.6, 0.8, 1.0, 0.95), Color(0.3, 0.55, 1.0), true, 15.0, Vector2(1.1, 2.2), Vector3(0, 0.4, 0), 0.6)
+		_motes = SpellFx.particles(110, 1.0, 0.12, Color(0.6, 0.8, 1.0, 0.95), Color(0.3, 0.55, 1.0), true, 15.0, Vector2(2.2, 4.0), Vector3(0, 0.8, 0), 0.6)
 		(_motes.process_material as ParticleProcessMaterial).direction = Vector3.UP
 		_motes.position.y = 0.2
 		_motes.amount_ratio = 0.3
@@ -1429,6 +1432,13 @@ class Evocation extends Node3D:
 		_light.omni_range = 3.0
 		_light.position.y = 1.2
 		add_child(_light)
+		# The whole channel's whoosh, one long breath (tools/audio/makeaudio.py), cut short with it.
+		_sound = AudioStreamPlayer.new()
+		_sound.stream = load("res://assets/audio/sounds/evocation.wav")
+		_sound.bus = "SFX"
+		_sound.volume_db = -11.0
+		add_child(_sound)
+		_sound.play()
 		# Over the 8 s: more motes, a brighter rune and light.
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_rune.material_override, "shader_parameter/strength", 1.0, 8.0).from(0.3)
@@ -1437,7 +1447,8 @@ class Evocation extends Node3D:
 
 	func _process(dt: float) -> void:
 		if _wind:
-			_wind.turn -= dt * 1.8           # the wind circles round the mage (0.9 looked sluggish)
+			_pace = move_toward(_pace, SPIN.y, dt * (SPIN.y - SPIN.x) / 8.0)
+			_wind.turn -= dt * _pace         # the wind circles round the mage (1.8 all along looked slow)
 
 	func stop() -> void:
 		if _stopped:
@@ -1448,6 +1459,8 @@ class Evocation extends Node3D:
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_rune.material_override, "shader_parameter/strength", 0.0, 0.5)
 		tw.tween_property(_light, "light_energy", 0.0, 0.5)
+		if _sound.get_playback_position() < 7.9:          # (broken off; else it runs out by itself)
+			tw.tween_property(_sound, "volume_db", -60.0, 0.6).set_ease(Tween.EASE_IN)
 		tw.chain().tween_interval(1.6)
 		tw.chain().tween_callback(queue_free)
 

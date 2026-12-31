@@ -57,9 +57,29 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 				continue
 			if out.any(func(o): return Vector2(o.pos.x - x, o.pos.z - z).length() < 140.0):
 				continue
-			out.append({"pos": Vector3(x, terrain.height_at(x, z), z), "yaw": atan2(-x, -z)})
+			var yaw := _yaw_off_road(terrain, Vector3(x, 0, z), atan2(-x, -z))
+			if yaw == INF:
+				continue
+			out.append({"pos": Vector3(x, terrain.height_at(x, z), z), "yaw": yaw})
 			break
 	return out
+
+
+## Turned toward the settlement (`want`), or as little away from it as keeps all of it off the road: the
+## barn stands 21 m from the middle, one had its corner on the road. INF: not at all.
+static func _yaw_off_road(terrain: Terrain, at: Vector3, want: float) -> float:
+	var keep := [[BARN_AT, 12.0], [HOUSE_AT, 9.0], [PEN.get_center(), 8.0]]
+	for r: Rect2 in FIELDS:
+		for q: Vector2 in [r.position, r.end, Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y)]:
+			keep.append([q, 4.0])
+	for k in 13:
+		for sg: float in [1.0, -1.0]:
+			var b := Basis(Vector3.UP, want + sg * k * PI / 12.0)
+			if keep.all(func(e: Array) -> bool:
+					var p := at + b * Vector3(e[0].x, 0, e[0].y)
+					return terrain.road_distance(p.x, p.z) > float(e[1])):
+				return want + sg * k * PI / 12.0
+	return INF
 
 
 ## The middle of a farm's pig pen, zone-local (Spawner puts the pigs there).

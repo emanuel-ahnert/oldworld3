@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cxukf1mr8j4g8"
+path="res://.godot/imported/sound_pixels.glsl-c995841363a2dc71d1a234b14ab1712d.res"
+
+[deps]
+
+source_file="res://shaders/sound_pixels.glsl"
+dest_files=["res://.godot/imported/sound_pixels.glsl-c995841363a2dc71d1a234b14ab1712d.res"]
+
+[params]
+

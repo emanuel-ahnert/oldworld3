@@ -1559,6 +1559,43 @@ def sfx():
     S["counterspell"] = reverb(mix((0, hum * 0.3), (0, suck * 0.4), (0.2, snap * 0.9), (0.2, thump(210, 60, 0.3, 0.07) * 0.8),
                                    (0.205, fall * 0.42), (0.21, hush * 0.3), *glass), 1.1, 0.24, seed=81)
 
+    # Evocation (mage), all 8 s of its channel in one breath: a drawn-out whoosh of wind that swells
+    # and climbs as the mana comes in, sweeping round and round the mage (its pitch and loudness
+    # sway with each turn of the wind, quicker and quicker), a thin airy hiss over it and a soft low
+    # rush under it, and rushes off as the channel ends. (SpellFx.Evocation fades it out if that
+    # breaks early.)
+    r = np.random.default_rng(1907)
+    dur = 9.2
+    n = int(dur * SR)
+    t = t_of(dur)[:n]
+    turns = np.cumsum(np.interp(t, [0, 8], [0.75, 1.35])) / SR            # (turns of the wind so far)
+    sway = np.sin(2 * np.pi * turns) + 0.35 * np.sin(2 * np.pi * turns * 0.43 + 1.0)
+    rise = np.interp(t, [0, 1.2, 7.4, 8.1, 9.2], [260, 520, 1500, 1900, 350])
+    at = np.arange(0, n, 1024)
+    body = sweep_filter(noise(dur, r), (rise * (1 + 0.3 * sway))[at])
+    body = fft_filter(body, high=140)
+    hiss = fft_filter(sweep_filter(noise(dur, r), (rise * (3.2 + 0.9 * sway))[at]), high=1500)
+    low = fft_filter(noise(dur, r), low=240, high=60)
+    swell = np.interp(t, [0, 0.5, 2.0, 7.6, 8.1, 9.2], [0, 0.45, 0.6, 0.95, 1.0, 0]) ** 1.3
+    S["evocation"] = reverb((body * (1 + 0.38 * sway) + hiss * 0.3 * (1 + 0.5 * sway) + low * 0.35) * swell, 1.0, 0.18, seed=83)[:n]
+
+    # A waterfall (Waterfall: loops without a seam): the roar of the pool, the rush of the falling
+    # water over it, breathing a little, no pitch and no single splashes that would repeat.
+    r = np.random.default_rng(1911)
+    dur, over = 9.0, 1.5
+    n, m = int(dur * SR), int(over * SR)
+    x = r.uniform(-1, 1, n + m)
+    t = np.arange(n + m) / SR
+    roar = fft_filter(x, low=420, high=45) * 1.5
+    rush = fft_filter(r.uniform(-1, 1, n + m), low=2600, high=350)
+    spray = fft_filter(r.uniform(-1, 1, n + m), low=9000, high=2500)
+    slow = fft_filter(r.uniform(-1, 1, n + m), low=3.0)
+    slow /= np.abs(slow).max()
+    y = roar * (1 + 0.25 * slow) + rush * 0.75 * (1 + 0.3 * np.roll(slow, m // 2)) + spray * 0.22
+    k = np.linspace(0, 1, m)
+    y[:m] = y[:m] * np.sqrt(k) + y[n:] * np.sqrt(1 - k)          # (its end run into its start)
+    S["waterfall"] = y[:n]
+
     pairs = [(k, s) for k in ("sword", "axe", "mace", "club", "staff", "dagger", "arrow")
              for s in ("flesh", "metal", "bone", "chitin", "spirit")]
     pairs += [(k, s) for k in ("bite", "claw") for s in ("flesh", "metal")]

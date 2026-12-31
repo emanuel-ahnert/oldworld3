@@ -37,6 +37,7 @@ var heat := 0.0
 var storm := 0.0
 const STORM_FOG := Color(0.8, 0.64, 0.44)
 const STORM_DENSITY := 0.032
+var mend: SoundPixels            ## broken pixels mended before the glow (on with it)
 var _sat0 := -1.0
 var _con0 := -1.0
 var _base := {}                  ## what apply() set, before the storm (fog, sun, ambient)
@@ -235,6 +236,8 @@ func apply() -> void:
 	# Hard, dark shade under a burning sun: less fill, more contrast (brighter alone only bleached).
 	env.ambient_light_energy *= 1.0 - 0.3 * hd
 	env.glow_enabled = hd > 0.01
+	if mend and mend.enabled != env.glow_enabled:
+		mend.enabled = env.glow_enabled
 	env.glow_intensity = 0.7 * hd
 	env.glow_bloom = 0.06 * hd
 	env.glow_hdr_threshold = 0.95

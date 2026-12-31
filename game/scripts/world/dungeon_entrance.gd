@@ -252,13 +252,14 @@ func _palace_gate(terrain: Terrain, center: Vector3, yaw: float) -> void:
 		CryptDecor.box(stone, o, Vector3(s * 5.6, top - 3.3, mid), Vector3(0.8, 6.6, 8.0))
 	CryptDecor.box(stone, o, Vector3(0, top - 3.3, back), Vector3(12.0, 6.6, 0.8))
 	CryptDecor.box(stone, o, Vector3(0, top - 0.2, mid), Vector3(11.2, 0.4, 8.0))
-	# A band of blue tiles all round the top, stepped merlons over it.
+	# A band of blue tiles all round the top, stepped merlons over it. (It stands 8 cm over the walls: flush
+	# with them the two flickered through each other.)
 	var blue := Color(0.12, 0.3, 0.55)
 	var lime := Color(0.8, 0.72, 0.56)
-	CryptDecor.box(props, o, Vector3(0, top - 0.15, -0.6), Vector3(12.1, 0.3, 1.26), blue)
-	CryptDecor.box(props, o, Vector3(0, top - 0.15, back), Vector3(12.1, 0.3, 0.86), blue)
+	CryptDecor.box(props, o, Vector3(0, top - 0.11, -0.6), Vector3(12.12, 0.38, 1.32), blue)
+	CryptDecor.box(props, o, Vector3(0, top - 0.11, back), Vector3(12.12, 0.38, 0.92), blue)
 	for s in [-1.0, 1.0]:
-		CryptDecor.box(props, o, Vector3(s * 5.6, top - 0.15, mid), Vector3(0.86, 0.3, 8.06), blue)
+		CryptDecor.box(props, o, Vector3(s * 5.6, top - 0.115, mid), Vector3(0.92, 0.37, 7.9), blue)
 	var merlon := func(c: Vector3, along_x: bool) -> void:
 		var big := Vector3(0.7, 0.5, 1.0) if along_x else Vector3(0.7, 0.5, 0.7)
 		var cap := Vector3(0.36, 0.2, 0.8) if along_x else Vector3(0.36, 0.2, 0.36)

@@ -165,7 +165,7 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 			var belt := terrain.belt(px, pz)              # (a border's dense forest: _dense_forest)
 			if belt > 0.0 or terrain.road_distance(px, pz) < Terrain.ROAD_WIDTH + 2.0:
 				continue
-			if BorderWorks.stands_at(terrain, px, pz):
+			if BorderWorks.stands_at(terrain, px, pz) or terrain.in_notch(px, pz):
 				continue
 			if (terrain.lake_distance(px, pz) < 4.0 and not terrain.on_island(px, pz)) or terrain.barren(px, pz):
 				continue
@@ -339,12 +339,21 @@ func _rapids(terrain: Terrain) -> void:
 		var own := bd.side_of(terrain.zone.cell)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = bd.rseed + 9
-		for at_s in bd.rapids:
+		# (a waterfall's: round the foot of the cliff, either side of where it strikes)
+		var places: Array[float] = bd.rapids.duplicate()
+		if bd.falls:
+			places.append(bd.falls_s)
+		for at_s in places:
+			var pool := bd.falls and at_s == bd.falls_s
 			for k in 9:
 				var s := at_s + rng.randf_range(-15.0, 11.0) * bd.down
 				var x := rng.randf_range(-0.85, 0.85)
 				var over := rng.randf_range(0.3, 1.3)
 				var turn := rng.randf() * TAU
+				if pool:
+					s = at_s + rng.randf_range(1.0, 14.0) * bd.down
+					x = signf(x) * lerpf(0.62, 0.95, absf(x))
+					over += 0.5
 				var a := ZoneBorder.at(s)
 				var t := bd.cen[a] + x * bd.wid[a]
 				if bd.wid[a] < 5.0 or signf(t) != own or absf(t) < 1.0 or absf(s) > Terrain.HALF - 4.0:

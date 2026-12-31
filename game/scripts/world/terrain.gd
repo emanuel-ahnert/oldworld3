@@ -45,6 +45,9 @@ var frozen := false
 ## The land borders, one per side (+x, -x, +z, -z; null: the sea) and the corners' lakes (zone-local:
 ## {center, radius, ph}), shared with the zones round it (ZoneBorder).
 var borders: Array[ZoneBorder] = [null, null, null, null]
+var massifs: Array[Vector2] = []     ## the corners that are massifs, behind their cliff (massif_in)
+var _ring := {}                      ## samples behind it: how far up its face (0..1)
+var _ring_n: FastNoiseLite
 var corner_lakes: Array[Dictionary] = []
 var _bwd := PackedFloat32Array()     ## per sample: m from the borders' water (- in it; INF: none near; empty: none at all)
 var _bwl := PackedFloat32Array()     ## per sample: that water's level
@@ -205,6 +208,14 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 					w = (1.0 - smoothstep(0.0, 70.0, cd)) * (1.0 - smoothstep(4.0, 18.0, gd))
 				h = lerpf(h, bd.cross_h, w)
 			h = _border_valley(x, z, i, j, h)
+			if minf(absf(x), absf(z)) > HALF - ZoneBorder.RING - 30.0:
+				var up := smoothstep(0.0, 5.0, massif_in(x, z))
+				if up > 0.0:
+					# The corner's cliff, all round it.
+					_ring[j * N + i] = up
+					var step_ := ZoneBorder.CLIFF * (1.0 + 0.3 * _ring_n.get_noise_2d((x + origin.x) * 0.5, (z + origin.y) * 0.5)) * up
+					h += step_
+					_mtn[j * N + i] += step_
 			heights[j * N + i] = h
 			dirt[j * N + i] = maxf(road, 1.0 - smoothstep(10.0, 15.0, d))
 			road_in[j * N + i] = clampf(maxf(ROAD_WIDTH * 0.5 + 0.75 - rd, 12.5 - d), -ROAD_IN_MAX, ROAD_IN_MAX)
@@ -244,6 +255,12 @@ func build() -> void:
 func _make_crossings(cell: Vector2i, world_seed: int) -> void:
 	crossings.clear()
 	corner_lakes.clear()
+	massifs.clear()
+	_ring = {}
+	_ring_n = FastNoiseLite.new()
+	_ring_n.seed = world_seed + 31
+	_ring_n.frequency = 1.0 / 38.0
+	_ring_n.fractal_octaves = 3
 	for side in 4:
 		borders[side] = null
 		var d: Vector2i = SIDES[side]
@@ -252,9 +269,13 @@ func _make_crossings(cell: Vector2i, world_seed: int) -> void:
 		borders[side] = ZoneBorder.between(cell, cell + d, world_seed)
 		crossings.append(_crossing(side))
 	for d: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO]:
-		if ZoneBorder.corner(cell + d, world_seed) == "lake":
-			var l := ZoneBorder.corner_lake(cell + d, world_seed)
-			l["center"] = Vector2(d.x * 2 + 1, d.y * 2 + 1) * HALF
+		if ZoneBorder.corner(cell + d, world_seed) == "mountain":
+			massifs.append(Vector2(d.x * 2 + 1, d.y * 2 + 1) * HALF)
+	for side in 4:
+		if borders[side] and borders[side].kind == ZoneBorder.Kind.RIVER and borders[side].lake_end != 0.0:
+			var l := borders[side].lake()
+			l["center"] = border_point(side, borders[side].lake_end * ZoneBorder.LAKE_AT, 0.0)
+			l["side"] = side
 			corner_lakes.append(l)
 
 
@@ -1009,10 +1030,21 @@ func _build_material() -> void:
 		var rocks := PackedVector3Array()
 		var mosses := PackedVector4Array()
 		var ways := PackedVector4Array()
+		var shores := PackedVector4Array()
+		var lands := PackedVector4Array()
+		var cliffs := PackedFloat32Array()
 		for side in 4:
 			var info: Dictionary = zone.info
 			if borders[side]:
 				info = ZoneTypes.TYPES[borders[side].lands[1 if side == 0 or side == 2 else 0]]
+			var g2: Dictionary = info.ground
+			var sc: Color = g2.get("shore_tint", Color(0.98, 0.9, 0.74))
+			shores.append(Vector4(sc.r, sc.g, sc.b, float(g2.get("shore_base", 0.6))))
+			var paved_: bool = info.get("road_stones", false)
+			cliffs.append(-1.0 if g2.rock == zone.info.ground.rock else float(LAND_TEX.find(g2.rock)))
+			var same: bool = g2.dirt == zone.info.ground.dirt and paved_ == bool(zone.info.get("road_stones", false))
+			lands.append(Vector4(float(LAND_TEX.find(g2.get("sand", LAND_TEX[4]))), float(g2.get("shore_detail", 0.45)),
+				-2.0 if same else (-1.0 if paved_ else float(maxi(LAND_TEX.find(g2.dirt), 0))), 2.6 if g2.dirt == LAND_TEX[0] else 1.6))
 			var path: String = info.ground.grass
 			material.set_shader_parameter("near%d_tex" % side, load(path if ResourceLoader.exists(path) else "res://assets/terrain/grass.png"))
 			var gt: Color = info.get("grass_tint", Color(1, 1, 1, 0))
@@ -1025,18 +1057,49 @@ func _build_material() -> void:
 			rocks.append(Vector3(rk.r, rk.g, rk.b))
 			mosses.append(Vector4(mo.r, mo.g, mo.b, mo.a))
 			var rt: Color = info.get("road_tint", Color(0.66, 0.56, 0.44, 0.5))
-			ways.append(Vector4(rt.r, rt.g, rt.b, rt.a if info.ground.dirt == zone.info.ground.dirt else -1.0))
+			ways.append(Vector4(rt.r, rt.g, rt.b, rt.a))
 		material.set_shader_parameter("near_tint", tints)
 		material.set_shader_parameter("near_look", looks)
 		material.set_shader_parameter("near_rock", rocks)
 		material.set_shader_parameter("near_moss", mosses)
 		material.set_shader_parameter("near_road", ways)
+		material.set_shader_parameter("near_shore", shores)
+		material.set_shader_parameter("near_land", lands)
+		material.set_shader_parameter("near_cliff", cliffs)
+		material.set_shader_parameter("land_tex", _land_textures())
+
+
+## The roads', shores' and rocks' textures of every land in one array (shaders/terrain: land_tex), for the
+## other land's road and shore behind a border.
+const LAND_TEX := ["res://assets/terrain/road_dirt.png", "res://assets/terrain/med_path.png", "res://assets/terrain/unholy_path.png",
+	"res://assets/terrain/undead_path.png", "res://assets/terrain/sand.png", "res://assets/terrain/dirt.png",
+	"res://assets/terrain/cliff.png", "res://assets/terrain/desertrock.png"]
+static var _land_tex: Texture2DArray
+
+
+static func _land_textures() -> Texture2DArray:
+	if _land_tex == null:
+		var imgs: Array[Image] = []
+		for path: String in LAND_TEX:
+			var im: Image = (load(path) as Texture2D).get_image()
+			if im == null:
+				return null                       # (headless)
+			if im.is_compressed():
+				im.decompress()
+			im.convert(Image.FORMAT_RGBA8)
+			if im.get_width() != 1024 or im.get_height() != 1024:
+				im.resize(1024, 1024)
+			im.generate_mipmaps()
+			imgs.append(im)
+		_land_tex = Texture2DArray.new()
+		_land_tex.create_from_images(imgs)
+	return _land_tex
 
 
 ## m from the edge between this land's ground and the other's behind the nearest border, + on this
 ## one's (INF: the same land, or none near). The edge winds round the border's line in tongues and
 ## patches, wide in a forest; the same noise the other way round on the other side: both zones agree.
-const SEAM := 50.0
+const SEAM := 64.0
 var _seam_n: FastNoiseLite
 func seam(x: float, z: float) -> float:
 	var in_ := HALF - maxf(absf(x), absf(z))
@@ -1050,11 +1113,13 @@ func seam(x: float, z: float) -> float:
 		_seam_n = FastNoiseLite.new()
 		_seam_n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		_seam_n.seed = 77
-		_seam_n.frequency = 1.0 / 42.0
-		_seam_n.fractal_octaves = 3
+		_seam_n.frequency = 1.0 / 54.0
+		_seam_n.fractal_octaves = 4
 		_seam_n.fractal_gain = 0.6
 	var s := z if side < 2 else x
-	var wide := lerpf(9.0, 30.0, clampf(bd.wood[ZoneBorder.at(s)] / 30.0, 0.0, 1.0)) * smoothstep(0.0, 50.0, HALF - absf(s))
+	var a := ZoneBorder.at(s)
+	# (a river hides it: there it keeps to the water)
+	var wide := lerpf(lerpf(34.0, 44.0, clampf(bd.wood[a] / 30.0, 0.0, 1.0)), 8.0, clampf(bd.wid[a] / 8.0, 0.0, 1.0)) * smoothstep(0.0, 50.0, HALF - absf(s))
 	var n := _seam_n.get_noise_2d(x + zone.position.x, z + zone.position.z) * wide
 	return in_ + (-n if side == 0 or side == 2 else n)
 
@@ -1160,6 +1225,21 @@ const LOW_LAYER := 32
 
 
 func _build_border(hero: StaticBody3D, foes: StaticBody3D) -> void:
+	# Behind the corners' cliffs, all round (should anyone get up there).
+	for c in massifs:
+		const PARTS := 8
+		var r := ZoneBorder.RING - 16.0
+		var a0 := (-c).angle() - PI / 4.0
+		for k in PARTS:
+			for body: StaticBody3D in [hero, foes]:
+				var cs := CollisionShape3D.new()
+				var box := BoxShape3D.new()
+				box.size = Vector3(1.0, 400.0, r * PI / 2.0 / PARTS + 1.0)
+				cs.shape = box
+				var dir := Vector2.from_angle(a0 + PI / 2.0 * (k + 0.5) / PARTS)
+				cs.position = Vector3(c.x + dir.x * r, 100.0, c.y + dir.y * r)
+				cs.rotation.y = -dir.angle()
+				body.add_child(cs)
 	for side in 4:
 		var bd := borders[side]
 		var out := Vector2(SIDES[side])
@@ -1188,7 +1268,7 @@ func _build_border(hero: StaticBody3D, foes: StaticBody3D) -> void:
 				var s := -HALF + i * STEP
 				if bd.wood[i] > 12.0:
 					what = 2 if absf(s - bd.cross) >= WOOD_GAP else 0
-				elif bd.mtn[i] > 0.35:
+				elif bd.mtn[i] > 0.35 and bd.wid[i] <= 0.0:      # (a river: he may swim it)
 					what = 1 if absf(s - bd.cross) >= BORDER_GAP else 0
 			if what != was or i == N:
 				if was > 0:
@@ -1567,7 +1647,7 @@ func minimap_texture() -> ImageTexture:
 				img.set_pixel(i, j, Color(0.2, 0.4, 0.66, 0.95))           # the sea
 			else:
 				img.set_pixel(i, j, Color(rock.r, rock.g, rock.b, 0.15 + a * 0.4) if m > 2.0 else Color(0, 0, 0, 0))
-				if in_belt(-HALF + i * 8.0, -HALF + j * 8.0):
+				if belt(-HALF + i * 8.0, -HALF + j * 8.0) > 0.0:
 					img.set_pixel(i, j, Color(0.08, 0.16, 0.07, 0.6))          # the dense forest
 	_map_tex = ImageTexture.create_from_image(img)
 	return _map_tex
@@ -1707,8 +1787,16 @@ func _apply_features() -> void:
 		# The water falls along the river: the ground under it, never rising downstream.
 		var levels := PackedFloat32Array()
 		var lvl := INF
-		for p in pts:
+		for i in pts.size():
+			var p := pts[i]
 			lvl = minf(lvl, height_at(p.x, p.y) - 1.0)
+			# (nor over the ground beside it: along a mountain's foot it ran on a dam 15 m over the
+			# meadow, bits of its water sticking out through it)
+			var along := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
+			for x: float in [-2.2, -1.5, 1.5, 2.2]:
+				var q := p + along.orthogonal() * float(rv.wids[i]) * x
+				if maxf(absf(q.x), absf(q.y)) < HALF:
+					lvl = minf(lvl, height_at(q.x, q.y) - 0.4)
 			levels.append(lvl)
 		# Smoothed (no steps), still never rising.
 		for pass_i in 3:
@@ -2302,6 +2390,28 @@ func border_water(x: float, z: float) -> float:
 	return _bwd[_sample(x, z)] if not _bwd.is_empty() else INF
 
 
+## m behind the cliff round the nearest corner where four zones meet (negative outside it): nobody
+## gets in there, so no more than two lands meet anywhere. Its line wanders (world noise: all four alike).
+func massif_in(x: float, z: float) -> float:
+	var best := -INF
+	for c in massifs:
+		var d := Vector2(x, z).distance_to(c)
+		if d > ZoneBorder.RING + 40.0:
+			continue
+		var r := ZoneBorder.RING
+		var wob := 13.0 * _ring_n.get_noise_2d(x + _crag_origin.x, z + _crag_origin.y)
+		for side in 4:
+			var bd := borders[side]
+			if bd == null or not bd.falls or border_point(side, -bd.down * HALF, 0.0).distance_to(c) > 1.0:
+				continue
+			# (at a waterfall just where the river begins, its flanks standing forward)
+			var t := absf(_border_st(side, x, z).y)
+			wob *= smoothstep(8.0, 40.0, t)
+			r += 12.0 * smoothstep(5.0, 30.0, t) * (1.0 - smoothstep(40.0, 90.0, t))
+		best = maxf(best, r + wob - d)
+	return best
+
+
 ## How far into a border's dense forest a point lies (0 outside .. 1 at the line).
 func belt(x: float, z: float) -> float:
 	var best := 0.0
@@ -2325,6 +2435,8 @@ func on_pass(x: float, z: float) -> bool:
 func in_belt(x: float, z: float, margin := 0.0) -> bool:
 	if maxf(absf(x), absf(z)) < HALF - 64.0 - margin:
 		return false
+	if massif_in(x, z) > -margin:
+		return true
 	for side in 4:
 		if borders[side] and borders[side].kind == ZoneBorder.Kind.FOREST:
 			var st := _border_st(side, x, z)
@@ -2396,16 +2508,59 @@ func _carve_border_water() -> void:
 			var v := p - c
 			var rr := float(l.radius) * ZoneBorder.lake_shape(l, v)
 			_bank_sample(k, v.length() - rr, rr, ZoneBorder.LAKE_LEVEL, ZoneBorder.LAKE_DEPTH, 0.0, 1.0))
+	for side in 4:
+		if borders[side] and borders[side].falls:
+			_carve_falls(side, borders[side])
+
+
+## The notch a river falls from, high in its corner's cliff (ZoneBorder.lip), and the face under it.
+func _carve_falls(side: int, bd: ZoneBorder) -> void:
+	var pool := bd.lev[ZoneBorder.at(bd.falls_s)]
+	for a in int(66.0 / STEP):
+		var u := -a * STEP
+		for m in int(46.0 / STEP):
+			var p := border_point(side, bd.falls_s + u * bd.down, m * STEP * (-1.0 if side == 0 or side == 2 else 1.0))
+			var k := _sample(p.x, p.y)
+			var t := m * STEP
+			# (its bed climbs away from the lip, its walls steeper the higher; at its end the mountain)
+			var h := bd.lip - 0.7 + maxf(-u - 10.0, 0.0) * 0.12 + maxf(-u - 48.0, 0.0) * 4.0
+			var rough := _ring_n.get_noise_2d((p.x + _crag_origin.x) * 2.3, (p.y + _crag_origin.y) * 2.3)
+			var side_t := t + rough * 7.0 * smoothstep(4.5, 12.0, t)
+			h += maxf(side_t - 4.4, 0.0) * 0.7 + maxf(side_t - 9.0, 0.0) * 1.5 + maxf(side_t - 20.0, 0.0) * 1.2
+			h = lerpf(minf(pool - 2.0 + maxf(t - 10.0, 0.0) * 3.0, h), h, smoothstep(0.0, 4.5, -u))
+			heights[k] = minf(heights[k], h)
+
+
+## In the notch above a waterfall (nothing grows there).
+func in_notch(x: float, z: float) -> bool:
+	for side in 4:
+		var bd := borders[side]
+		if bd and bd.falls:
+			var st := _border_st(side, x, z)
+			var u := (st.x - bd.falls_s) * bd.down
+			if absf(st.y) < 14.0 and u > -62.0 and u < 3.0:
+				return true
+	return false
+
+
+## The stream above a waterfall: its level `u` m from the falls' foot (negative: up from it).
+static func falls_level(bd: ZoneBorder, u: float) -> float:
+	return bd.lip + maxf(-u - 10.0, 0.0) * 0.12
 
 
 ## One sample `d` m from the bank of water `w` m to its middle.
 func _bank_sample(k: int, d: float, w: float, level: float, depth: float, cliff: float, amount: float) -> void:
 	if d > 80.0:
 		return
+	var up: float = _ring.get(k, 0.0)                    # (not into a corner's cliff)
+	if up >= 1.0:
+		return
+	amount *= 1.0 - up
 	var out := 1.0
 	if not _coast.is_empty():
 		out = smoothstep(-34.0, -4.0, _coast[k])         # (its bed runs out into the sea's)
-	if d < _bwd[k] and out > 0.3:
+	var was := _bwd[k]
+	if d < was and out > 0.3 and up < 0.5:
 		_bwd[k] = d
 		_bwl[k] = level
 	var h := heights[k]
@@ -2415,8 +2570,11 @@ func _bank_sample(k: int, d: float, w: float, level: float, depth: float, cliff:
 	else:
 		# Its banks: never steeper than a hero can climb out by, in the mountains a ravine.
 		h = minf(h, level - 0.15 + minf(d, ZoneBorder.BANK_W) * ZoneBorder.BANK + maxf(d - ZoneBorder.BANK_W, 0.0) * lerpf(0.5, 1.5, clampf(cliff, 0.0, 1.0)))
-		if d < 14.0 and (_coast.is_empty() or _coast[k] > 25.0):
-			h = maxf(h, lerpf(level - 0.15 + minf(d * ZoneBorder.BANK, 0.9), h, smoothstep(5.0, 14.0, d)))
+		# (where a river runs into its lake neither raises its bank in the other's bed: a bar right
+		# across its mouth cut the river off from its lake)
+		if d < 14.0 and was > 0.0 and (_coast.is_empty() or _coast[k] > 25.0):
+			var lift := lerpf(level - 0.15 + minf(d * ZoneBorder.BANK, 0.9), h, smoothstep(5.0, 14.0, d))
+			h = maxf(h, minf(lift, level - 0.15 + maxf(was, 0.0) * ZoneBorder.BANK))
 	heights[k] = lerpf(heights[k], h, amount * out)
 	shore[k] = maxf(shore[k], (1.0 - smoothstep(2.5, 5.5, d)) * amount)
 	if d < 4.0:
@@ -2461,7 +2619,7 @@ func _build_border_water() -> void:
 			for l in corner_lakes:
 				var p := line + (Vector2(0, s) if side < 2 else Vector2(s, 0))
 				var d := p.distance_to(l.center) - float(l.radius)
-				if d < -26.0:
+				if d < -26.0 and int(l.side) == side:
 					ok = false
 				onto = minf(onto, smoothstep(-26.0, 25.0, d))
 			if ok and not _seas.is_empty():
@@ -2500,16 +2658,18 @@ func _build_border_water() -> void:
 		_set_murk(mi, Vector3(cr.x, 0, cr.y))
 		mi.material_override = water_material("river")
 		add_child(mi)
+		if bd.falls:
+			add_child(Waterfall.make(self, side, bd, own))
 	for l in corner_lakes:
 		var c: Vector2 = l.center
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var a0 := Vector2(-signf(c.x), -signf(c.y)).angle() - PI / 4.0
+		var a0 := (-Vector2(SIDES[l.side])).angle() - PI / 2.0
 		const RINGS := 6
-		const TURNS := 24
+		const TURNS := 48
 		for k in RINGS + 1:
 			for m in TURNS + 1:
-				var dir := Vector2.from_angle(a0 + PI / 2.0 * m / TURNS)
+				var dir := Vector2.from_angle(a0 + PI * m / TURNS)
 				var p := dir * (float(l.radius) * ZoneBorder.lake_shape(l, dir) + OVER) * k / RINGS
 				st.set_normal(Vector3.UP)
 				st.add_vertex(Vector3(p.x, 0.0, p.y))

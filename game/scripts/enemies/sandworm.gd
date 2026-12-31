@@ -29,6 +29,8 @@ const SLAM_LEN := 12.5
 const SLAM_HALF := 1.9
 const SPRAY_LEN := 17.0
 const SPRAY_HALF := 0.4              ## rad
+const PASSAGE := 130.0               ## m from where a road leaves the zone it never comes
+const ROOM := 20.0                   ## m of open sand it needs on every side
 const DEEP := 14.0                   ## m under the ground it is kept while it is out of sight
 const SAND_DUST := Color(0.5, 0.37, 0.22)
 const BACK := 1200.0                 ## s until another has moved in where one was slain
@@ -90,6 +92,15 @@ func deep_sand(x: float, z: float) -> bool:
 	if tr.normal_at(l.x, l.y).y < 0.84 or tr.mountain(l.x, l.y) > 3.0 or tr.road_distance(l.x, l.y) < Terrain.ROAD_WIDTH * 0.5 + 1.0 \
 			or tr.lake_distance(l.x, l.y) < 5.0:
 		return false
+	# (room for something that long: not into the passages between the zones nor any gully, where it was
+	# stuck between the walls and could hardly turn)
+	for c in tr.crossings:
+		if c.distance_to(l) < PASSAGE:
+			return false
+	for k in 8:
+		var q := l + Vector2.from_angle(TAU * k / 8.0) * ROOM
+		if tr.mountain(q.x, q.y) > 6.0:
+			return false
 	for lm in zone.landmarks:
 		if Vector2(l.x - lm.x, l.y - lm.z).length() < 48.0:
 			return false
