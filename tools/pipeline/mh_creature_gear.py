@@ -1,7 +1,7 @@
-"""What the creatures on MakeHuman's body wear and grow (mh_kinds.py, mh_body.py goblin|troll|yeti):
+"""What the creatures on MakeHuman's body wear and grow (mh_kinds.py, mh_body.py goblin|troll|yeti|corpse|brute):
 fur in layers, manes, fangs, tusks, claws, hides, belts, wraps, bones, ice.
 
-  blender -b --python tools/pipeline/mh_creature_gear.py -- <dir> <goblin|troll|yeti>
+  blender -b --python tools/pipeline/mh_creature_gear.py -- <dir> <goblin|troll|yeti|corpse|brute>
 
 <dir> has the body.glb and joints.json mh_body.py wrote; the pieces go beside them (skinned like
 the body). The name's first word tells the game what a piece is made of (Humanoid.mh_kind,
@@ -20,6 +20,7 @@ from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import common  # noqa: E402
+import mh_kinds  # noqa: E402
 
 DIR, KIND = Path(common.args()[0]), common.args()[1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -386,7 +387,7 @@ def hide(name, dens, off, thick=None):
         for i in f:
             if i not in ids:
                 p = P[i]
-                ids[i] = pc.add(B[i], (math.atan2(p[0], -p[1]) * 0.14 + (0.3 if in_arm[i] else 0), p[2] / 1.5), W[i], (float(np.clip(dens[i], 0, 1)), 0.7 + 0.3 * min(1.0, N[i][2] + 1), p[2] / 2, 0.5))
+                ids[i] = pc.add(B[i], ((abs(math.atan2(p[0], -p[1])) if KIND in ("corpse", "brute") else math.atan2(p[0], -p[1])) * 0.14 + (0.3 if in_arm[i] else 0), p[2] / 1.5), W[i], (float(np.clip(dens[i], 0, 1)), 0.7 + 0.3 * min(1.0, N[i][2] + 1), p[2] / 2, 0.5))
         pc.f.append(tuple(ids[i] for i in f))
     pc.write()
     return B
@@ -716,3 +717,73 @@ if KIND == "yeti":
     # A goatee and brows, longer.
     chin = is_head * ss(LIP["bottom"] - 0.018 * HS, LIP["bottom"] - 0.032 * HS, z) * (1 - ss(50, 70, hf))
     fur("fur_beard", chin, np.full(len(P), 0.095), down_flow, layers=9, lift=0.28, sag=0.6)
+
+# --- the walking dead --------------------------------------------------------------------------------------------
+if KIND == "corpse":
+    claws("horn_claws", 0.7, 0.0001, 0.45)
+    hole = ss(0.34, 0.50, noise(P + 3.1, 0.085) * 0.7 + noise(P + 1.7, 0.03) * 0.3)        # (where they are torn through)
+    armup = np.maximum(along("LeftUpperArm", "LeftHand"), along("RightUpperArm", "RightHand"))
+    frayed = 0.10 * noise(P, 0.05) + 0.05 * noise(P, 0.018)
+    top = ~is_head * ss(HEM - 0.05, HEM + 0.02, z + frayed) * (1 - ss(NECK[2] - 0.015, NECK[2] + 0.03, z))
+    sleeve = np.where(x > 0, 1 - ss(0.62, 0.74, armup + frayed), 1 - ss(0.34, 0.46, armup + frayed))      # (one sleeve torn off)
+    shirt = top * np.where(in_arm, sleeve, 1)
+    hide("rag_shirt", shirt * (1 - 0.95 * hole), 0.012)
+    legs = np.array([d in ("Hips", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg") for d in DOM]) * (1 - ss(WAIST - 0.03, WAIST + 0.0, z))
+    cut = np.where(x > 0, KNEE - 0.22, KNEE - 0.05)
+    hips = ss(HEM - 0.16, HEM - 0.08, z)                                                    # (whole round the hips)
+    hide("rag_trousers", legs * ss(cut - 0.04, cut + 0.04, z + frayed) * (1 - 0.95 * hole * (1 - hips)), 0.008)
+    girdle("belt_rope", WAIST - 0.02, 0.026, 0.016, tilt=0.02, thick=0.008)
+    hf = head_front()
+    scalp = is_head * ss(70, 92, hf) * ss(J["Head"][2] + 0.0 * HS, J["Head"][2] + 0.05 * HS, z) * ss(-0.12, 0.12, noise(P + 8.0, 0.035))
+    scalp = np.where(np.abs(x) > 0.083 * HS, 0, scalp)
+    fur("hair_strands", scalp, np.full(len(P), 0.10), down_flow, layers=9, thin=0.85, lift=0.16, sag=0.7)
+
+# --- the abomination ---------------------------------------------------------------------------------------------
+if KIND == "brute":
+    frayed = 0.10 * noise(P, 0.05) + 0.05 * noise(P, 0.018)
+    hole = ss(0.36, 0.52, noise(P + 3.1, 0.085) * 0.7 + noise(P + 1.7, 0.03) * 0.3)
+    legs = np.array([d in ("Hips", "Spine", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg") for d in DOM]) * (1 - ss(WAIST - 0.05, WAIST - 0.02, z))
+    cut = np.where(x > 0, KNEE - 0.06, KNEE - 0.16)
+    hips = ss(HEM - 0.16, HEM - 0.08, z)
+    covered = legs * ss(cut - 0.04, cut + 0.04, z + frayed)
+    hide("rag_trousers", covered * (1 - 0.95 * hole * (1 - hips)), 0.008)
+    flaps("hide_apron", WAIST - 0.03, KNEE - 0.04, 0.016, 0.05, open_=0.55, ragged=0.07, tilt=0.06)
+    girdle("belt_rope", WAIST - 0.04, 0.036, 0.020, tilt=0.06, thick=0.012)
+    bands("wrap_arms", [("LeftLowerArm", "LeftHand", 0.30, 0.90)], 0.006, 4, 0.05)
+    # The threads: where an edge of the body's mesh crosses from one patch to another, one every 4 cm,
+    # across the seam, standing a little off the skin.
+    mine, _, _ = mh_kinds.patches(P, J)
+    S = np.array([np.array(J[j]) + np.array(o) for j, o, _ in mh_kinds.PATCHES])
+    cross = []
+    for i, nb in enumerate(NBR):
+        for k in nb[nb > i]:
+            a, b = mine[i], mine[k]
+            if a == b or covered[i] > 0.3 or (z[i] < WAIST and z[i] > KNEE and not in_arm[i]):
+                continue
+            # (Halved to the seam by the same function the skin's painted with.)
+            lo, hi = P[i], P[k]
+            for _ in range(7):
+                m = (lo + hi) / 2
+                if mh_kinds.patches(m[None], J)[0][0] == a:
+                    lo = m
+                else:
+                    hi = m
+            n_ = NS[i] + NS[k]
+            n_ = n_ / np.linalg.norm(n_)
+            d = (S[b] - S[a]) / np.linalg.norm(S[b] - S[a])
+            d = d - n_ * (d @ n_)
+            if np.linalg.norm(d) > 0.25:
+                cross.append(((lo + hi) / 2, n_, d / np.linalg.norm(d), W[i]))
+    rng.shuffle(cross)
+    thread, kept = Piece("belt_stitches"), []
+    for p, n_, d, w in cross:
+        small = 0.55 if p[2] > NECK[2] + 0.02 else 1.0
+        if kept and np.min(np.linalg.norm(np.array(kept) - p, axis=1)) < 0.036 * small:
+            continue
+        kept.append(p)
+        ln = 0.019 * small * rng.uniform(0.85, 1.2)
+        d = d + np.cross(n_, d) * rng.normal() * 0.18
+        pts = [p + d * ln * u + n_ * (0.0045 * (1 - u * u) - 0.0015) for u in (-1, -0.5, 0.5, 1)]
+        thread.tube(pts, [0.0026 * small ** 0.5] * 4, w, around=5, tip=False)
+    print("STITCHES", len(kept))
+    thread.write()

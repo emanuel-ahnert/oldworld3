@@ -1,4 +1,4 @@
-"""The creatures on MakeHuman's body (mh_body.py <out> goblin|troll|yeti): what makes them other
+"""The creatures on MakeHuman's body (mh_body.py <out> goblin|troll|yeti|corpse|brute): what makes them other
 than a man. Each kind: the macro body, face and body targets (weights past 1 go further than
 MakeHuman's own sliders), its bones' lengths and girths, its posture (both posed before the body
 is baked, so the clips, turns from the rest pose, keep the stoop), a sculpt on top, its own skin.
@@ -72,6 +72,41 @@ KINDS = {
                   "clavicle": (1.1, 1.1, 1.1), "upperarm": (1.1, 1.2, 1.1), "lowerarm": (1.18, 1.25, 1.18), "hand": (1.4, 1.35, 1.4)},
         "turn": {"spine_01": 7, "spine_02": 10, "spine_03": 12, "neck_01": 12, "head": -36, "thigh": -15, "calf": 27, "foot": -12},
     },
+    # The walking dead (zombies, ghouls): starved, hollow-cheeked, the head hanging forward.
+    "corpse": {
+        "height": 1.82,
+        "macro": {"gender": 1.0, "age": 0.72, "muscle": 0.34, "weight": 0.10, "proportions": 0.4, "height": 0.6,
+                  "race": {"asian": 0.1, "caucasian": 0.8, "african": 0.1}},
+        "targets": {
+            "head-age-incr": 0.9, "head-fat-decr": 1.0, "nose-volume-decr": 0.9, "nose-scale-vert-decr": 0.4, "nose-width1-decr": 0.8, "nose-flaring-incr": 0.5,
+            "mouth-upperlip-volume-decr": 1.2, "mouth-lowerlip-volume-decr": 1.2, "mouth-angles-down": 0.9, "mouth-laugh-lines-in": 1.0, "mouth-scale-horiz-incr": 0.6,
+            "chin-bones-incr": 0.6, "eyebrows-trans-down": 0.3, "neck-scale-horiz-decr": 0.7, "neck-scale-depth-decr": 0.5, "stomach-pregnant-decr": 0.8,
+            **both({"eye-push1-in": 1.2, "eye-push2-in": 1.0, "eye-bag-incr": 1.2, "cheek-bones-incr": 1.5, "cheek-volume-decr": 1.8, "cheek-inner-decr": 1.3,
+                    "hand-fingers-length-incr": 0.8, "hand-fingers-diameter-decr": 0.8}),
+        },
+        "bones": {"hand": (1.08, 1.14, 1.08), "lowerarm": (0.92, 1.04, 0.92)},
+        "turn": {"spine_01": 5, "spine_02": 8, "spine_03": 11, "neck_01": 14, "head": -26, "thigh": -7, "calf": 13, "foot": -6},
+    },
+    # The abomination: bloated, its parts from several bodies sewn together, the right arm a far bigger man's.
+    "brute": {
+        "height": 1.84,
+        "macro": {"gender": 1.0, "age": 0.62, "muscle": 0.48, "weight": 1.0, "proportions": 0.1, "height": 0.55,
+                  "race": {"asian": 0.1, "caucasian": 0.7, "african": 0.2}},
+        "targets": {
+            "head-fat-incr": 0.9, "head-square": 0.5, "forehead-scale-vert-decr": 0.9, "forehead-trans-backward": 1.0, "head-age-incr": 0.5,
+            "nose-volume-decr": 0.5, "nose-point-up": 1.0, "nose-flaring-incr": 1.0, "nose-scale-vert-decr": 0.7, "nose-width1-incr": 0.6,
+            "mouth-scale-horiz-incr": 1.5, "mouth-angles-down": 1.2, "mouth-lowerlip-volume-incr": 0.7, "mouth-laugh-lines-in": 1.0,
+            "chin-prognathism-incr": 0.9, "chin-width-incr": 1.2, "eyebrows-trans-down": 1.0, "eyebrows-angle-down": 0.5,
+            "neck-scale-horiz-incr": 1.5, "neck-scale-depth-incr": 1.2, "neck-back-scale-depth-incr": 1.2,
+            "stomach-pregnant-incr": 1.25, "stomach-tone-decr": 1.0, "torso-scale-horiz-incr": 0.9, "torso-scale-depth-incr": 0.8,
+            **both({"eye-scale-decr": 0.3, "eye-bag-incr": 1.2, "cheek-volume-incr": 0.9, "ear-scale-decr": 0.5, "hand-fingers-diameter-incr": 1.2, "hand-fingers-length-decr": 0.3}),
+            "r-upperarm-shoulder-muscle-incr": 1.3, "r-lowerarm-muscle-incr": 1.3, "r-eye-scale-incr": 0.8,
+        },
+        "bones": {"head": (1.0, 0.95, 1.02), "neck_01": (1.25, 0.6, 1.25), "thigh": (1.12, 0.82, 1.12), "calf": (1.25, 0.82, 1.25), "foot": (1.35, 1.25, 1.35), "ball": (1.35, 1.25, 1.35),
+                  "clavicle": (1.1, 1.15, 1.1), "clavicle_r": (1.2, 1.25, 1.2), "upperarm": (1.08, 1.06, 1.08), "upperarm_r": (1.42, 1.10, 1.42),
+                  "lowerarm": (1.15, 1.08, 1.15), "lowerarm_r": (1.62, 1.16, 1.62), "hand": (1.3, 1.25, 1.3), "hand_r": (1.72, 1.55, 1.72)},
+        "turn": {"spine_01": 2, "spine_02": 6, "spine_03": 13, "neck_01": 15, "head": -30, "thigh": -9, "calf": 16, "foot": -7},
+    },
 }
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 
@@ -86,8 +121,9 @@ def pose(kind, mrig, update):
         n = pb.name[:-2] if pb.name[-2:] in ("_l", "_r") else pb.name
         if n.split("_")[0] in FINGERS:
             n = "hand"
-        if n in K["bones"]:
-            pb.scale = K["bones"][n]
+        side = n + pb.name[-2:]                    # (one side's own: the abomination's right arm)
+        if side in K["bones"] or n in K["bones"]:
+            pb.scale = K["bones"].get(side, K["bones"].get(n))
     for n in ("spine_01", "spine_02", "spine_03", "neck_01", "head", "thigh", "calf", "foot"):
         for m in (n, n + "_l", n + "_r"):
             pb = mrig.pose.bones.get(m)
@@ -104,7 +140,8 @@ def pose(kind, mrig, update):
 
 # Degrees each finger joint bends toward the palm: a fist about a shaft for the hand that holds a
 # weapon (the right), the other half open; the yeti's both hooked for its claws.
-CURL = {"goblin": {"r": (52, 62, 48), "l": (18, 26, 20)}, "troll": {"r": (50, 60, 46), "l": (18, 26, 20)}, "yeti": {"r": (14, 24, 22), "l": (14, 24, 22)}}
+CURL = {"goblin": {"r": (52, 62, 48), "l": (18, 26, 20)}, "troll": {"r": (50, 60, 46), "l": (18, 26, 20)}, "yeti": {"r": (14, 24, 22), "l": (14, 24, 22)},
+        "corpse": {"r": (12, 30, 28), "l": (18, 36, 30)}, "brute": {"r": (52, 62, 48), "l": (20, 32, 26)}}
 
 
 def curl(kind, mrig, update):
@@ -189,12 +226,26 @@ def sculpt(kind, V, FLAGS, EYE_SET, J, edges):
     elif kind == "yeti":
         push(mouth, np.array((0.045, 0.05, 0.036)) * hs, (0, -0.034 * hs, -0.004))                # the muzzle
         push(np.array((0, nose[1], mouth[2] - 0.035 * hs)), np.array((0.035, 0.05, 0.025)) * hs, (0, -0.014 * hs, 0))
+    elif kind == "corpse":
+        for e in eyes:                                                                            # deep sockets
+            push(np.array((e[0], e[1] - 0.012, e[2] - 0.016 * hs)), np.array((0.020, 0.022, 0.012)) * hs, (0, 0.007 * hs, 0))
+            push(np.array((e[0] * 1.45, mouth[1] + 0.030 * hs, mouth[2] + 0.014 * hs)), np.array((0.020, 0.03, 0.024)) * hs, (-0.011 * hs * np.sign(e[0]), 0.008 * hs, 0))     # hollow cheeks
+    elif kind == "brute":                                                                         # the belly, hanging over the belt
+        S = np.array(J["Spine"])
+        front = V[(np.abs(V[:, 0]) < 0.05) & (np.abs(V[:, 2] - S[2]) < 0.04)][:, 1].min()
+        arm = np.abs(V[:, 0]) > np.abs(np.array(J["LeftUpperArm"])[0]) - 0.01
+        push(np.array((0.0, front + 0.02, S[2] + 0.12)), np.array((0.21, 0.24, 0.15)), (0, -0.12, -0.035), ~arm)
+        push(np.array((0.0, front + 0.04, S[2] + 0.04)), np.array((0.22, 0.18, 0.08)), (0, -0.03, -0.03), ~arm)
+        for sg in (1, -1):                                                                        # rolls at the sides
+            push(np.array((sg * 0.19, front + 0.17, S[2] + 0.06)), np.array((0.09, 0.16, 0.10)), (sg * 0.045, 0, -0.02), ~arm)
+        for sg in (1, -1):                                                                        # and a chest that sags
+            push(np.array((sg * 0.10, front + 0.03, np.array(J["UpperChest"])[2] - 0.03)), np.array((0.08, 0.12, 0.07)), (0, -0.035, -0.03), ~arm)
     if kind != "goblin":
         for e in eyes:                                                                            # the brow's ridge
             push(np.array((e[0], e[1] - 0.012, e[2] + 0.022 * hs)), np.array((0.026, 0.022, 0.011)) * hs, (0, -0.013 * hs, -0.003))
         push(np.array((0, eyes[0][1] - 0.014, ez + 0.022 * hs)), np.array((0.02, 0.022, 0.012)) * hs, (0, -0.010 * hs, -0.003))
     # The ears drawn out: long and pointed, out, back and up.
-    long_, way = {"goblin": (0.135, (0.86, 0.42, 0.34)), "troll": (0.07, (0.8, 0.55, 0.25)), "yeti": (0.0, (1, 0, 0))}[kind]
+    long_, way = {"goblin": (0.135, (0.86, 0.42, 0.34)), "troll": (0.07, (0.8, 0.55, 0.25)), "yeti": (0.0, (1, 0, 0)), "corpse": (0.0, (1, 0, 0)), "brute": (0.0, (1, 0, 0))}[kind]
     if long_:
         for bit in sorted(parts(FLAGS["ears"], edges), key=len)[-2:]:
             sg = 1 if V[bit][:, 0].mean() > 0 else -1
@@ -400,4 +451,65 @@ def yeti_skin(P, op, lip, nail, head, ends, N, marks, J):
     return common(c, P, op, nail, ends, N, (0.35, 0.36, 0.42))
 
 
-SKINS = {"goblin": goblin_skin, "troll": troll_skin, "yeti": yeti_skin}
+def corpse_skin(P, op, lip, nail, head, ends, N, marks, J):
+    c = np.tile(np.array((0.56, 0.56, 0.47)), (len(P), 1))
+    c = mix(c, (0.42, 0.47, 0.36), ss(-0.1, 0.5, vnoise(P / 0.11 + 4)) * 0.8)            # greenish, in clouds
+    c = mix(c, (0.40, 0.34, 0.40), ss(0.1, 0.55, vnoise(P / 0.07 + 40)) * 0.6)           # livid patches
+    vein = (1 - np.abs(vnoise(P / 0.045 + 70) + 0.35 * vnoise(P / 0.015 + 71))) ** 14
+    c = mix(c, (0.27, 0.28, 0.32), vein * 0.5)
+    c = mix(c, (0.13, 0.10, 0.10), eye_ring(P, marks, 0.023) * 0.9)
+    c = mix(c, (0.30, 0.22, 0.20), near(P, marks["nose"], 0.014 * marks["scale"]) * 0.7)
+    c = mix(c, (0.28, 0.20, 0.17), ends * 0.55)                                          # earth on the hands and feet
+    rot = ss(0.30, 0.42, vnoise(P / 0.05 + 90) * 0.75 + 0.25 * vnoise(P / 0.012 + 91))      # open sores, dark round the edge
+    rim = ss(0.20, 0.30, vnoise(P / 0.05 + 90) * 0.75 + 0.25 * vnoise(P / 0.012 + 91))
+    c = mix(c, (0.22, 0.17, 0.12), rim * 0.8)
+    c = mix(c, (0.30, 0.07, 0.05), rot * 0.85)
+    front = near(P, (0, marks["lips"]["front"], marks["lips"]["bottom"] - 0.01), 0.045 * marks["scale"])
+    c = mix(c, (0.24, 0.05, 0.035), front * ss(-0.15, 0.25, vnoise(P / 0.012 + 20)) * 0.9)     # old blood round the mouth
+    c = mix(c, (0.20, 0.10, 0.09), lip * 0.8)
+    c = mix(c, (0.15, 0.12, 0.08), nail * 0.9)
+    return common(c, P, op, nail, ends, N, (0.30, 0.28, 0.26), 0.95)
+
+
+# The abomination's patches: where each lies (a joint, metres off it: left, back, up) and which of the
+# skins it is cut from. Every point of the body belongs to the nearest; they are sewn where two meet
+# (the threads themselves: mh_creature_gear.py, by the same seams).
+PATCHES = [("Head", (0.05, -0.05, 0.05), 0), ("Head", (-0.06, -0.04, 0.10), 3), ("Head", (-0.03, -0.08, -0.03), 4), ("Head", (0.0, 0.10, 0.06), 1),
+           ("UpperChest", (0.13, -0.10, 0.02), 1), ("UpperChest", (-0.12, -0.10, 0.06), 2), ("UpperChest", (0.10, 0.14, 0.05), 4), ("UpperChest", (-0.12, 0.14, -0.02), 0),
+           ("Spine", (0.12, -0.20, 0.03), 4), ("Spine", (-0.10, -0.22, 0.07), 0), ("Spine", (-0.05, -0.20, -0.14), 1), ("Spine", (0.22, 0.02, 0.0), 2), ("Spine", (-0.23, 0.02, 0.02), 3), ("Spine", (0.02, 0.18, 0.0), 2),
+           ("LeftUpperArm", (0.02, 0, -0.09), 3), ("LeftLowerArm", (0.0, 0, -0.03), 0), ("LeftHand", (0, 0, 0.02), 2),
+           ("RightUpperArm", (-0.02, 0, -0.05), 1), ("RightLowerArm", (0, 0, 0.06), 4), ("RightLowerArm", (0, 0, -0.15), 2), ("RightHand", (0, 0, -0.08), 1),
+           ("LeftUpperLeg", (0, 0, -0.15), 0), ("LeftLowerLeg", (0, 0, -0.10), 4), ("LeftFoot", (0, -0.05, 0), 1),
+           ("RightUpperLeg", (0, 0, -0.15), 2), ("RightLowerLeg", (0, 0, -0.16), 3), ("RightFoot", (0, -0.05, 0), 0)]
+PATCH_TONES = np.array(((0.55, 0.51, 0.41), (0.45, 0.46, 0.36), (0.54, 0.42, 0.37), (0.43, 0.40, 0.40), (0.60, 0.56, 0.49)))
+
+
+def patches(P, J):
+    """Per point: its patch, the next nearest one, and about how far (m) the seam between them is."""
+    S = np.array([np.array(J[j]) + np.array(o) for j, o, _ in PATCHES])
+    Q = P + 0.022 * np.stack([vnoise(P / 0.11 + k * 17.0) for k in range(3)], axis=1)
+    D = np.stack([np.linalg.norm(Q - s, axis=1) for s in S], axis=1)
+    o = np.argsort(D, axis=1)[:, :2]
+    i = np.arange(len(P))
+    a, b = D[i, o[:, 0]], D[i, o[:, 1]]
+    return o[:, 0], o[:, 1], (b * b - a * a) / (2 * np.linalg.norm(S[o[:, 0]] - S[o[:, 1]], axis=1))
+
+
+def brute_skin(P, op, lip, nail, head, ends, N, marks, J):
+    mine, _, gap = patches(P, J)
+    c = PATCH_TONES[np.array([p[2] for p in PATCHES])[mine]]
+    c = mix(c, (0.37, 0.38, 0.28), ss(0.0, 0.55, vnoise(P / 0.10 + 4)) * 0.4)
+    c = mix(c, (0.37, 0.28, 0.32), ss(0.15, 0.6, vnoise(P / 0.07 + 40)) * 0.45)           # bruises
+    vein = (1 - np.abs(vnoise(P / 0.05 + 70) + 0.35 * vnoise(P / 0.016 + 71))) ** 16
+    c = mix(c, (0.27, 0.25, 0.34), vein * 0.55)
+    c = mix(c, (0.20, 0.13, 0.13), eye_ring(P, marks, 0.022) * 0.8)
+    c = mix(c, (0.50, 0.19, 0.16), (1 - ss(0.003, 0.022, gap)) * (0.55 + 0.35 * ss(-0.4, 0.4, vnoise(P / 0.02 + 8))))       # inflamed along the seams,
+    c = mix(c, (0.13, 0.03, 0.025), 1 - ss(0.0015, 0.0045, gap))                         # the seam itself dark
+    c = mix(c, (0.30, 0.13, 0.10), ss(0.42, 0.75, vnoise(P / 0.06 + 90) * 0.6 + vnoise(P / 0.02 + 91) * 0.4 + 0.2 * vnoise(P / 0.007)) * 0.6)
+    c = mix(c, (0.26, 0.17, 0.14), ends * 0.35)
+    c = mix(c, (0.30, 0.13, 0.12), lip * 0.7)
+    c = mix(c, (0.17, 0.13, 0.09), nail * 0.9)
+    return common(c, P, op, nail, ends, N, (0.34, 0.26, 0.24), 0.95)
+
+
+SKINS = {"brute": brute_skin, "corpse": corpse_skin, "goblin": goblin_skin, "troll": troll_skin, "yeti": yeti_skin}

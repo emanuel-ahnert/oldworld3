@@ -1995,7 +1995,7 @@ func _execute(a: Dictionary) -> void:
 			_tame(target)
 		"pet_attack":
 			pet.attack_order(target)
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("magic", -10.0, 1.3)
 		"call_beast":
 			_pet_out(_pet_spot(), pet_hp)
@@ -2033,7 +2033,7 @@ func _execute(a: Dictionary) -> void:
 			model.anim.play_shot("strike")
 			Audio.sfx("chest", -8.0, 1.4)
 		"mark_prey":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			target.stats.add_buff("mark_prey", 30.0, {"defense": 0.75})
 			target.engage()
 		"raptor_strike":
@@ -2066,20 +2066,20 @@ func _execute(a: Dictionary) -> void:
 						_melee_hit(Rules.swing_power(stats.swing_time) * OFFHAND, "offhand", so_mult, false, 0.0, "Physical", _storm_spark))
 		"water_shield":
 			_raise_shield("water_shield", {"spell": WATER_SPELL})
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("water", -4.0)
 		"lightning_shield":
 			_raise_shield("lightning_shield", {})
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("arcane_zap", -4.0, 0.8)
 		"windfury_weapon":
 			_enchant_weapons(a.id)
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			WhirlFx.gust(self, true)
 			Audio.sfx("whirl_gust", -3.0)
 		"flametongue_weapon":
 			_enchant_weapons(a.id)
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			SpellFx.impact(_weapon_tip(), "Fire", 0.8)
 			Audio.sfx("fire_crackle1", -2.0)
 		"multishot":
@@ -2098,12 +2098,12 @@ func _execute(a: Dictionary) -> void:
 			for k in mini(others.size(), MULTISHOT_TARGETS - 1):
 				_arrow(others[k][1], float(a.power), "Physical", "multishot")
 		"healing_wave":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.heal(roundi(stats.max_hp * float(a.heal)))
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % roundi(stats.max_hp * float(a.heal)), Color(0.4, 1, 0.4), 44, self)
 			Audio.sfx("heal")
 		"flame_shock", "stone_shock", "frost_shock":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			_elemental_hit(target, float(a.power), String(a.element), "shock")
 			_overload(target, OVERLOAD_SHOCK)
 			match a.id:
@@ -2119,19 +2119,20 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"chain_lightning":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			_chain_lightning(target, _weapon_tip())
 			_overload(target, OVERLOAD_CAST)
 		"rejuvenate":
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.add_dot("rejuvenate", 24.0, 0.04, stats, true)
 			Audio.sfx("heal", -4.0)
 		"insect_swarm":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			target.stats.add_dot("insect_swarm", 24.0, 0.04, stats)
 			target.stats.add_buff("insect_swarm", 24.0, {"attack": 0.75})
 			target.engage()
 		"grasping_roots":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			_spell_hit(target, float(a.power), "Nature")
 			target.stats.root(6.0, "Grasping Roots")
 			SpellFx.bind_feet(target, 6.0, "roots", target.foot_size())
@@ -2139,14 +2140,14 @@ func _execute(a: Dictionary) -> void:
 		"bear_form":
 			_set_bear(not bear)
 		"mend", "flash_of_light", "holy_light":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			# Mend heals a set amount (its heal_power, grown with Magic); Flash of Light and Holy Light a share of max health.
 			var healed := stats.scaled(float(a.heal_power)) if a.has("heal_power") else roundi(stats.max_hp * float(a.heal))
 			stats.heal(healed)
 			World.float_text(global_position + Vector3(0, 2.2, 0), "+%d" % healed, Color(0.4, 1, 0.4), 44, self)
 			Audio.sfx("heal")
 		"holy_burst":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			_ring_effect(Color(1, 0.95, 0.6), 8.0)
 			Audio.sfx("magic")
 			for e in World.enemies:
@@ -2156,18 +2157,20 @@ func _execute(a: Dictionary) -> void:
 		"ward_of_darkness":
 			# Ward of Darkness (priest, level 12): as much as Ward of Light; while it holds he takes 10% less, and
 			# all it soaks goes back as Dark damage (Combatant.take_damage). It ends with Shadow Form.
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.absorb = stats.scaled(float(a.heal_power))
 			stats.absorb_reflect = 1.0
 			stats.add_buff("ward_of_darkness", SHADOWFORM_TIME, {"dmg_taken": 1.0 - DARK_WARD_GUARD})
 			SpellFx.DarkWard.start(self, stats)
 			Audio.sfx("ward_of_darkness")
 		"ward_of_light":
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.absorb = stats.scaled(float(a.heal_power))
 			stats.absorb_reflect = 0.25 if has_passive("Reflective Shield") else 0.0
 			SpellFx.WardBubble.start(self, stats)
 			Audio.sfx("magic")
 		"renewal":
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.add_dot_amount("renewal", 8, stats.scaled(float(a.heal_power)), stats, false, true)
 			Audio.sfx("heal", -4.0)
 		"aspect_cheetah":
@@ -2181,10 +2184,11 @@ func _execute(a: Dictionary) -> void:
 			# damage taken -15%, and 25% of the Dark damage dealt heals him (_shadow_heal). The
 			# light leaves him: his Ward of Light and Renewal end (the bubble fades).
 			shadowform_on()
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("magic", -4.0, 0.6)
 		"mind_blast":
 			# Mind Blast: no missile, a blast of dark power in the target's head (dark rays).
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			SpellFx.light_rays(target.aim_point(), target.foot_size(), SpellFx.SHADOW)
 			SpellFx.MindBurst.at(target.head_point(), target.foot_size())
 			var around: Array[Enemy] = []
@@ -2212,29 +2216,29 @@ func _execute(a: Dictionary) -> void:
 		"suffering":
 			# Suffering (priest, level 10): no missile, it strikes at once, twice as hard below
 			# SUFFERING_BELOW of the target's health; darkness closes over it. Any kill: ready again (on_kill).
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			SpellFx.Suffering.on(target)
 			Audio.sfx("suffering", 0.0)
 			_spell_hit(target, float(a.power), "Dark", true, 2.0 if target.stats.hp < target.stats.max_hp * SUFFERING_BELOW else 1.0, false)
 			target.engage()
 		"mind_pain":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			# A set amount a tick: rolled once from its power (Magic, the target's Resistance).
 			mind_pain(target)
 			_mind_rot(target)
 			Audio.sfx("magic", -4.0)
 			target.engage()
 		"wither", "siphon_life":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			warlock_dot(target, a.id)
 			Audio.sfx("magic", -4.0)
 		"hellfire_rain":
 			# Meteors fall into the circle shown while casting; whoever stands in it when the
 			# first ones land burns.
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			_hellfire_at(_area.global_position if _area else target.global_position, a)
 		"eye_of_kilrog":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			end_eye()
 			eye = KilrogEye.summon(self)
 			cam_yaw = 0.0
@@ -2246,17 +2250,17 @@ func _execute(a: Dictionary) -> void:
 			var cost := _life_tap_cost()
 			stats.hp = maxi(1, stats.hp - cost)
 			stats.mana = minf(stats.max_mana, stats.mana + cost)
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			World.float_text(global_position + Vector3(0, 2.0, 0), "-%d" % cost, Color(1, 0.3, 0.25), 40, self)
 			World.float_text(global_position + Vector3(0, 2.5, 0), "+%d mana" % cost, Color(0.45, 0.6, 1.0), 40, self)
 			Audio.sfx("dark", -6.0)
 		"curse_of_weakness", "curse_of_exhaustion":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			_curse(target.stats, a.id)
 			target.engage()
 		"fear":
 			# Fear (like WoW's): the target runs about in panic for FEAR_TIME s, no attacks.
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			target.fear(FEAR_TIME)
 			Audio.sfx("magic", -4.0)
 		"righteous_strike":
@@ -2268,7 +2272,7 @@ func _execute(a: Dictionary) -> void:
 				land.call(foe_)
 			# Always a hammer of light thrown, up close too; the blow falls where it lands.
 			var foe := target
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("judgment_throw", -4.0)
 			stats.mark_combat()
 			foe.engage()
@@ -2290,7 +2294,7 @@ func _execute(a: Dictionary) -> void:
 		"devotion", "retribution_aura", "vigor_aura":
 			aura = a.id
 			_keep_aura()
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("stat_up")
 			Audio.sfx("stat_up")
 		"consecration":
@@ -2299,12 +2303,12 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("consecration", -2.0)
 		"holy_shield":
 			stats.add_buff("holy_shield", HOLY_SHIELD_TIME, {})
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			SpellFx.ShieldGlow.keep(self, stats)
 			Audio.sfx("holy_shield", -4.0)
 		"holy_wrath":
 			stats.add_buff("holy_wrath", WRATH_TIME, {"damage": WRATH_DAMAGE})
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("holy_wrath", -1.0)
 			LightWings.start(self)
 		"divine_shield":
@@ -2362,7 +2366,7 @@ func _execute(a: Dictionary) -> void:
 		"cheap_shot":
 			_melee_hit(float(a.power), "attack1", 1.0, true, 0.0, "Physical", _stun.bind(3.0, "Cheap Shot"))      # can't be dodged
 		"knife_throw":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			var e := target
 			var opening := _from_stealth()
 			_opener = false
@@ -2402,7 +2406,7 @@ func _execute(a: Dictionary) -> void:
 			SpellFx.impact(global_position + Vector3(0, 1.0, 0), "Dark", 1.2)
 			Audio.sfx("magic", -6.0)
 		"frost_ring":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			SpellFx.frost_nova(Vector3(global_position.x, World.height_at(global_position.x, global_position.z), global_position.z), 8.0)
 			Audio.sfx("water")
 			for e in World.enemies:
@@ -2414,7 +2418,7 @@ func _execute(a: Dictionary) -> void:
 		"mind_control":
 			# Mind Control (priest, level 7): the target fights for him until the fight ends
 			# (Enemy.mind_control; let go in _mc_process). Several at once, one a cast.
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			auto_attacking = false
 			target.mind_control(self)
 			controlled.append(target)
@@ -2423,20 +2427,20 @@ func _execute(a: Dictionary) -> void:
 			Audio.sfx("magic")
 		"dark_command":
 			# Dark Command (priest, level 20): the target fights its own for a while (Enemy.dark_command).
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.mark_combat()
 			Audio.sfx("magic")
 			target.dark_command(self, target.command_foe())
 		"counterspell":
 			# Counterspell (mage, level 18): the spell it is casting broken off, its school locked.
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.mark_combat()
 			Audio.sfx("counterspell", -2.0)
 			SpellFx.Counterspell.on(target)
 			target.interrupt(COUNTER_TIME, "Counterspell")
 			target.engage()
 		"polymorph":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			# One sheep at a time: a new Polymorph turns the last one back.
 			if is_instance_valid(_sheeped) and _sheeped != target and _sheeped.is_sheep():
 				_sheeped.end_polymorph()
@@ -2449,7 +2453,7 @@ func _execute(a: Dictionary) -> void:
 			_town_teleport("Air")
 		"bloodlust":
 			stats.add_buff("bloodlust", BLOODLUST_TIME, {"attack_speed": BLOODLUST_SWING, "cast_speed": BLOODLUST_CAST})
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("battle_cry", -3.0, 0.8)
 			SpellFx.Bloodlust.start(self, stats)
 		"arcane_power":
@@ -2458,20 +2462,21 @@ func _execute(a: Dictionary) -> void:
 			if stats.buffs.has("arcane_power"):
 				left = maxf(left, float(stats.buffs.arcane_power.until) - Combatant.now())
 			stats.add_buff("arcane_power", left, {"damage": 1.3})
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			Audio.sfx("arcane_power", -2.0)
 			SpellFx.ArcanePower.start(self, stats)
 		"mana_shield":
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			stats.add_buff("mana_shield", Combatant.MANA_SHIELD_TIME, {})
 			SpellFx.WardBubble.start_mana(self, stats)
 			Audio.sfx("magic")
 		"ignite":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			target.stats.add_dot("ignite", 24.0, 0.05, stats)
 			Audio.sfx("fireball", -4.0)
 			target.engage()
 		"blastwave":
-			model.anim.play_shot("release")
+			model.anim.play_shot(CastClips.shot_of(a.id))
 			SpellFx.explosion(Vector3(global_position.x, World.height_at(global_position.x, global_position.z) + 0.5, global_position.z))
 			if OS.get_cmdline_user_args().has("--dmg-log"):
 				var near := World.enemies.filter(func(x): return not x.stats.dead).map(func(x): return snappedf(x.global_position.distance_to(global_position), 0.1))
@@ -2606,7 +2611,7 @@ func _bolt(a: Dictionary) -> void:
 	var e: Enemy = casting.get("target", target) if not casting.is_empty() else target
 	if e == null or e.stats.dead:
 		return
-	model.anim.play_shot("release")
+	model.anim.play_shot(CastClips.shot_of(a.id))
 	var ice: bool = a.element == "Ice"
 	Audio.sfx("water" if ice else ("magic" if a.element in ["Holy", "Dark"] else "fireball"), -4.0)
 	if a.id == "smite":
@@ -2937,7 +2942,7 @@ func _channel_tick(a: Dictionary, c: Vector3) -> void:
 			# One missile a second at the target, each a spell hit of its own.
 			var e: Enemy = casting.target
 			if _drain_holds(e):
-				model.anim.play_shot("release")
+				model.anim.play_shot(CastClips.shot_of("arcane_missiles"))
 				Audio.sfx("magic", -8.0, 1.7)
 				var from := global_position + Vector3(0, 1.5, 0) - global_transform.basis.z * 0.6
 				Projectile.spell(from, e, "Arcane", func():
@@ -5778,7 +5783,7 @@ func _process(dt: float) -> void:
 	SideQuests.tick(self)                      # (the cursed idol's drain)
 	_hover_process(dt)
 	_ground_tilt(dt)
-	model.anim.set_cast(not casting.is_empty(), dt, "rain_dance" if casting.get("a", {}).get("id", "") == "rain_dance" else "cast_loop")
+	model.anim.set_cast(not casting.is_empty(), dt, CastClips.loop_of(casting.get("a", {}).get("id", "")))
 	_cast_fx_process()
 	_weapon_mode_process()
 	if cls == "hunter":

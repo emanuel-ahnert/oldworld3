@@ -2,7 +2,7 @@
 ## game's world: a sun, a sky and a grey floor. tools/foe_look.sh runs it.
 ##   -- <out.png> <kind,kind...> [views] [pose]
 ## views: front,three,side,back,face,face_side (the kinds in rows, the views in columns);
-## pose: idle, or a clip played (run, walk, attack...), the picture 0.35 s into it.
+## pose (then "stride": the views follow each other through a stride): idle, or a clip played (run, walk, attack...), the picture 0.35 s into it.
 extends SceneTree
 
 const SIZE := Vector2i(420, 560)
@@ -82,11 +82,18 @@ func _go() -> void:
 		if pose != "idle":
 			if h.anim.has_method("set_move") and pose in ["run", "walk"]:
 				h.anim.set_move(pose)
+			elif CastClips.LOOPS.has(pose):
+				for i in 24:
+					h.anim.set_cast(true, 1.0 / 60.0, pose)
+					await process_frame
 			else:
 				h.anim.play_shot(pose)
 			for i in 21:
 				await process_frame
 		for v in views.size():
+			if a.has("stride") and v > 0:
+				for i in 7:
+					await process_frame            # (the same view again, a sixth of a stride on)
 			var ang := deg_to_rad(float(VIEWS[views[v]]))
 			var dir := Vector3(sin(ang), 0.0, -cos(ang))
 			if views[v].begins_with("face"):

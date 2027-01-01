@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The goblins, the ice troll and the yeti (tools/pipeline/mh_kinds.py, mh_body.py, mh_creature_gear.py):
-# bodies and what they wear into game/assets/characters/mh/{goblin,troll,yeti}. Needs MPFB.
-#   tools/build_creatures_mh.sh [goblin troll yeti]      GEAR_ONLY=1: only the gear, on the bodies kept in $CREATURE_WORK
+# The goblins, the ice troll, the yeti, the walking dead and the abomination (tools/pipeline/mh_kinds.py, mh_body.py, mh_creature_gear.py):
+# bodies and what they wear into game/assets/characters/mh/{goblin,troll,yeti,corpse,brute}. Needs MPFB.
+#   tools/build_creatures_mh.sh [goblin troll yeti corpse brute]      GEAR_ONLY=1: only the gear, on the bodies kept in $CREATURE_WORK
 cd "$(dirname "$0")/.." || exit 1
 work=${CREATURE_WORK:-$(mktemp -d)}
 make() {
@@ -12,6 +12,6 @@ make() {
   grep -hE "Error|Traceback|^CREATURE" "$out/log" "$out/gear.log" | grep -v '^ERROR MeshOpt'
   cp "$out"/*.glb "$dst/"
 }
-for k in ${*:-goblin troll yeti}; do make "$k" & done
+for k in ${*:-goblin troll yeti corpse brute}; do make "$k" & done
 wait
 [ -n "${CREATURE_WORK:-}" ] || rm -rf "${work:?}"

@@ -272,7 +272,7 @@
 - Monsters: **hoplites** (40%), **living statues** (35%) and **corsairs** (25%: treasure hunters
   who got lost), all of champion strength, in at most 7 groups, in cells three steps in and further,
   three cells apart.
-  - **Living statues** are marble hoplites (club and shield of stone too): idle they stand like
+  - **Living statues** are marble hoplites (spear and shield of stone too): idle they stand like
     statues, unmoving; in a fight they **move only while the hero isn't looking** (off the
     screen or behind a wall). Seen, they freeze mid-step, but in reach they still strike.
 - **Bosses: Minotaurs** in 2–3 chambers off the maze's far edges (top, left, right: each from

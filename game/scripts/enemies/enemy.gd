@@ -833,7 +833,7 @@ func _physics_process(dt: float) -> void:
 	if not _cast.is_empty():
 		_check_cast(t)
 	if humanoid and _mana_bar:
-		humanoid.anim.set_cast(not _cast.is_empty(), dt)
+		humanoid.anim.set_cast(not _cast.is_empty(), dt, _gesture_loop())
 	var p := World.player
 	var to_player := (p.global_position - global_position) if p else Vector3.ZERO
 	var dist := Vector2(to_player.x, to_player.z).length()
@@ -944,7 +944,7 @@ func _physics_process(dt: float) -> void:
 									en.stats.take_damage(r.amount, r.crit, stats)
 									Audio.hit(hit_sound(), r.crit, -6.0, en.surface()))
 						if humanoid:
-							humanoid.anim.play_shot(["attack1", "attack2", "attack3"][randi() % 3])
+							humanoid.anim.play_shot(_attack_clip())
 			elif p == null or p.stats.dead or (global_position.distance_to(home) > leash and t - _last_hurt > leash_grace \
 					and not (World.dungeon and World.dungeon.enemies.has(self))):      # (in a dungeon no evading: it follows)
 				_go_home()
@@ -1728,6 +1728,12 @@ func _break_cast(t: float, held: bool) -> void:
 	_cast = {}
 
 
+## How it stands while it casts (CastClips).
+func _gesture_loop() -> String:
+	var id := String(_cast.get("id", ""))
+	return CastClips.loop_of("bolt_" + String(data.get("element", "Ice")) if id == "bolt" else id)
+
+
 func _finish_cast(t: float) -> void:
 	var c := _cast
 	_cast = {}
@@ -1735,7 +1741,7 @@ func _finish_cast(t: float) -> void:
 		if _smoke_cut() or not _sees_player(t):
 			return                           # (the hero got behind something: no shot, no mana spent)
 		if humanoid:
-			humanoid.anim.play_shot("release")
+			humanoid.anim.play_shot(CastClips.shot_of("bolt_" + String(data.get("element", "Ice"))))
 		_auto_attack()
 	else:
 		_use_abilities(t, float(c.dist), c.id)
@@ -1987,7 +1993,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					_cooldowns[a] = t + 20.0
 					World.player.stats.add_buff(a, 10.0, {"attack": 0.75})
 					if humanoid:
-						humanoid.anim.play_shot("cast")
+						humanoid.anim.play_shot(CastClips.shot_of(a, "cast"))
 			"sun_strike":
 				# Tomb Guardian: a Holy melee blow.
 				if dist < float(data.reach) + 0.6:
@@ -2007,7 +2013,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					_sandstorm()
 					callout("Sandstorm", Color(0.95, 0.8, 0.5))
 					if humanoid:
-						humanoid.anim.play_shot("cast")
+						humanoid.anim.play_shot(CastClips.shot_of(a, "cast"))
 			"avalanche":
 				# Frost Giant Jarl: icicles fall on three marked spots (the hero's and two near
 				# it) after AVALANCHE_WARN s; step out from under them.
@@ -2016,7 +2022,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					_avalanche()
 					callout("Avalanche", Color(0.7, 0.9, 1.0))
 					if humanoid:
-						humanoid.anim.play_shot("cast")
+						humanoid.anim.play_shot(CastClips.shot_of(a, "cast"))
 			"deep_chill":
 				# Frost Giant Jarl: every second the hero stands (nearly) still within 25 m of
 				# him he chills further, slower by 10% a step up to CHILL_MAX; moving thaws him
@@ -2041,7 +2047,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					FireRing.spawn(self, World.player.global_position)
 					callout("Ring of Fire", Color(1.0, 0.55, 0.2))
 					if humanoid:
-						humanoid.anim.play_shot("cast")
+						humanoid.anim.play_shot(CastClips.shot_of(a, "cast"))
 			"death_and_decay":
 				# Death knight bosses: the ground round the hero rots, a red pentagram burning on
 				# it; standing in it hurts (out of it, and draw him out after).
@@ -2053,7 +2059,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					DeathAndDecay.spawn(self, World.player.global_position)
 					callout("Death and Decay", Color(1.0, 0.25, 0.15))
 					if humanoid:
-						humanoid.anim.play_shot("cast")
+						humanoid.anim.play_shot(CastClips.shot_of(a, "cast"))
 			"blood_moon", "blizzard":
 				# The Vampire King's Blood Moon (it heals him by what it drains) and the Frost
 				# Giant King's Blizzard (it slows): Death and Decay in their colours.
@@ -2065,7 +2071,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					DeathAndDecay.spawn(self, World.player.global_position, "blood" if a == "blood_moon" else "frost")
 					callout("Blood Moon" if a == "blood_moon" else "Blizzard", Color(1.0, 0.15, 0.25) if a == "blood_moon" else Color(0.7, 0.9, 1.0))
 					if humanoid:
-						humanoid.anim.play_shot("cast")
+						humanoid.anim.play_shot(CastClips.shot_of(a, "cast"))
 			"raise_dead", "summon":
 				# Necromancer: skeletons claw their way out of the ground between him and the
 				# hero, two at a time, again once those are down (RAISE_MAX in a life; a boss
@@ -2077,7 +2083,7 @@ func _use_abilities(t: float, dist: float, cast := "") -> void:
 					_raise_dead(sd)
 					callout(String(sd.get("name", "Raise Dead")), sd.get("color", Color(0.6, 1.0, 0.45)))
 					if humanoid:
-						humanoid.anim.play_shot("cast")
+						humanoid.anim.play_shot(CastClips.shot_of(a, "cast"))
 			"sacred_ward":
 				if stats.hp < stats.max_hp * 0.5 and not stats.has_buff(a):
 					_cooldowns[a] = t + 25.0
@@ -2634,6 +2640,11 @@ func _throw_stone() -> void:
 		humanoid.anim.play_shot("attack1")
 
 
+## The next blow's clip: a spear only thrusts.
+func _attack_clip() -> String:
+	return "attack3" if data.get("weapon", "") == "spear" else ["attack1", "attack2", "attack3"][randi() % 3]
+
+
 func _auto_attack() -> void:
 	if shoots() and _smoke_cut():
 		return                           # (Smoke Screen: no shot in or out of it)
@@ -2650,7 +2661,7 @@ func _auto_attack() -> void:
 		return
 	var delay := _strike()
 	if humanoid:
-		var clip: String = ["attack1", "attack2", "attack3"][randi() % 3]
+		var clip: String = _attack_clip()
 		humanoid.anim.play_shot(clip)
 		delay = CharAnimator.impact(clip)
 	if data.has("ranged") and OS.get_cmdline_user_args().has("--dmg-log"):
@@ -2822,11 +2833,16 @@ func surface() -> String:
 	return String(SURFACES.get(kind, "flesh"))
 
 
+## Weapons that sound like another kind when they hit.
+const HIT_AS := {"cutlass": "sword", "scimitar": "sword", "spear": "dagger", "cleaver": "axe"}
+
+
 func hit_sound() -> String:
 	if data.has("hits"):
 		return String(data.hits)         # (a creature with a weapon in its rig: the cyclops's club)
 	if humanoid:
-		return String(data.get("weapon", "club"))
+		var w := String(data.get("weapon", "club"))
+		return String(HIT_AS.get(w, w))
 	return "claw" if kind in ["bear", "scorpion", "crab"] else "bite"
 
 
@@ -3490,7 +3506,7 @@ func _mc_attack(foe: Enemy) -> void:
 		return
 	var delay := _strike()
 	if humanoid:
-		var clip: String = ["attack1", "attack2", "attack3"][randi() % 3]
+		var clip: String = _attack_clip()
 		humanoid.anim.play_shot(clip)
 		delay = CharAnimator.impact(clip)
 	var reach := float(data.reach) + 2.5 + float(foe.data.get("radius", 0.5))
@@ -3905,6 +3921,7 @@ func _animate(dt: float, speed: float) -> void:
 				st = "walk"
 				rate = clampf(turn / 3.0, 0.4, 1.0) * 0.9
 		_last_yaw = rotation.y
+		humanoid.spear_level = state == State.CHASE
 		if st == "idle" and state == State.CHASE:
 			st = "ready"          # fighting: the combat stance
 		humanoid.anim.set_move(st, rate)

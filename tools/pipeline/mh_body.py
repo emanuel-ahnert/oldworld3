@@ -1,6 +1,6 @@
 """Test: a MakeHuman body (MPFB 2, the Blender extension; its base mesh is CC0) on our skeleton.
 
-blender -b --python tools/pipeline/mh_body.py -- <out_dir> <male|female|boy|girl|goblin|troll|yeti> [height_m]
+blender -b --python tools/pipeline/mh_body.py -- <out_dir> <male|female|boy|girl|goblin|troll|yeti|corpse|brute> [height_m]
 
 MPFB makes the body from its base mesh and macro targets (gender, age, muscle, weight,
 proportions); its helper geometry (the joint cubes, the tights and skirt helpers) is cut off. The
@@ -39,7 +39,7 @@ OUT = Path(a[0])
 SEX = a[1] if len(a) > 1 else "male"
 CHILD = SEX in ("boy", "girl")
 CREATURE = SEX if SEX in mh_kinds.KINDS else ""
-HEIGHT = float(a[2]) if len(a) > 2 else {"male": 1.85, "female": 1.72, "boy": 1.30, "girl": 1.26, **{k: v["height"] for k, v in mh_kinds.KINDS.items()}}[SEX]
+HEIGHT = float(a[2]) if len(a) > 2 and a[2] != "hands" else {"male": 1.85, "female": 1.72, "boy": 1.30, "girl": 1.26, **{k: v["height"] for k, v in mh_kinds.KINDS.items()}}[SEX]
 SEX = {"boy": "male", "girl": "female", CREATURE: "male"}.get(SEX, SEX)
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -147,6 +147,7 @@ bm.free()
 bones = {b.name for b in mrig.data.bones}
 SIDE = {sd: {n: (jh(f"{n}_{sd}"), jt(f"{n}_{sd}")) for n in ("clavicle", "upperarm", "lowerarm", "hand", "middle_03", "thigh", "calf", "foot", "ball")}
         for sd in ("l", "r")}
+FINGER_AT = {(f, k, sd): (jh(f"{f}_0{k}_{sd}"), jt(f"{f}_0{k}_{sd}")) for f in mh_kinds.FINGERS for k in (1, 2, 3) for sd in ("l", "r")}
 bpy.data.objects.remove(human)
 for o in list(bpy.data.objects):
     if o is not body:
@@ -186,6 +187,24 @@ for mside, ours in ((left, "Left"), ("r" if left == "l" else "l", "Right")):
                 ours + "LowerLeg": SIDE[mside]["calf"][0], ours + "Foot": SIDE[mside]["foot"][0],
                 ours + "Toes": SIDE[mside]["ball"][0], ours + "ToesTip": SIDE[mside]["ball"][1]})
 JOINTS = {k: (v - SHIFT) * SCALE for k, v in RAW.items()}
+if "hands" in common.args()[2:]:
+    # Only the finger joints and weights, for mh_hands.py; nothing else is built.
+    import numpy as np
+    fw = np.zeros((len(body.data.vertices), 32))               # (left then right: the hand, five fingers of three)
+    col = {f"{f}_0{k}_{m}": s * 16 + 1 + i * 3 + k - 1 for i, f in enumerate(mh_kinds.FINGERS) for k in (1, 2, 3) for s, m in enumerate((left, "r" if left == "l" else "l"))}
+    for v in body.data.vertices:
+        for g in v.groups:
+            n = groups[g.group]
+            if n in col:
+                fw[v.index, col[n]] += g.weight
+            elif n in bones and g.weight > 0:
+                fw[v.index, 0 if v.co.x > 0 else 16] += g.weight     # (whatever isn't a finger stays)
+    at = np.zeros((2, 5, 3, 2, 3))
+    for (f, k, m), pts in FINGER_AT.items():
+        at[0 if m == left else 1, mh_kinds.FINGERS.index(f), k - 1] = [tuple((p - SHIFT) * SCALE) for p in pts]
+    np.savez(OUT / "hands.npz", V=np.array([tuple(v.co) for v in body.data.vertices]), W=fw, at=at,
+             wrist=np.array([tuple(JOINTS["LeftHand"]), tuple(JOINTS["RightHand"])]))
+    sys.exit(0)
 acc = {}
 FLAG_NAMES = ("lips", "fingernails", "toenails", "scalp", "ears")
 FLAGS = {k: set() for k in FLAG_NAMES + ("eye_l", "eye_r")}

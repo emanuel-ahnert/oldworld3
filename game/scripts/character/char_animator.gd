@@ -20,7 +20,8 @@ const CLIP_SPEED := {"run": 7.0, "walk": 1.6}
 const JUMP_RATE := 0.8
 ## The blows play faster than keyed, so they land soon after the key (0.33-0.36 s; IMPACT).
 const SHOT_RATE := {"attack1": 1.25, "attack2": 1.25, "attack3": 1.1, "strike": 1.5}
-const SHOTS := ["attack1", "attack2", "attack3", "strike", "hit", "cast", "release", "seal", "vow"]
+## ("spell": one place for all the gestures of CastClips, its clip put in as one is played)
+const SHOTS := ["attack1", "attack2", "attack3", "strike", "hit", "cast", "release", "seal", "vow", "spell"]
 ## One-shots that blend in and out more softly than a blow ([in, out] s).
 const SOFT := {"seal": [0.14, 0.3], "vow": [0.18, 0.35]}
 ## Standing states: one-shots play on the whole body here.
@@ -51,10 +52,11 @@ func _init(body: Node3D) -> void:
 	SwimClips.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	DanceClip.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	SealClip.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
+	CastClips.add(lib, skel, String(ap.get_node(ap.root_node).get_path_to(skel)))
 	for n in lib.get_animation_list():
 		_has[String(n)] = true
 	for n in lib.get_animation_list():
-		lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR if n in LOOPING else Animation.LOOP_NONE
+		lib.get_animation(n).loop_mode = Animation.LOOP_LINEAR if n in LOOPING or CastClips.LOOPS.has(String(n)) else Animation.LOOP_NONE
 	ap.stop()
 
 	var bt := AnimationNodeBlendTree.new()
@@ -189,6 +191,7 @@ static func _pose_of(src: Animation, frac: float) -> Animation:
 var _whirl := 0.0
 var _cast := 0.0
 var _cast_node: AnimationNodeAnimation
+var _spell_nodes: Array[AnimationNodeAnimation] = []
 
 
 ## Casting a spell: the channelling loop fades in (0.15 s) and out again (call every frame).
@@ -219,7 +222,9 @@ func _shot_node(bt: AnimationNodeBlendTree, pick_name: String) -> AnimationNodeO
 	for i in SHOTS.size():
 		pick.add_input(SHOTS[i])
 		var a := AnimationNodeAnimation.new()
-		a.animation = SHOTS[i]
+		a.animation = SHOTS[i] if SHOTS[i] != "spell" else "release"
+		if SHOTS[i] == "spell":
+			_spell_nodes.append(a)
 		bt.add_node(pick_name + "_" + SHOTS[i], a)
 	bt.add_node(pick_name, pick)
 	for i in SHOTS.size():
@@ -255,6 +260,45 @@ func set_move(state: String, rate := 1.0) -> void:
 	tree.set("parameters/speed/scale", rate)
 
 
+## How far a looping clip is, 0..1 (RobeLegs: the skirt in step with the legs).
+func phase(clip: String) -> float:
+	return phase_of(clip, clip)
+
+
+## The same for the clip that plays in `node` now (the casting loop's).
+func phase_of(node: String, clip: String) -> float:
+	var at: Variant = tree.get("parameters/%s/current_position" % node)
+	var length := lib.get_animation(clip).length if lib.has_animation(clip) else 0.0
+	return fposmod(float(at) / length, 1.0) if at != null and length > 0.0 else 0.0
+
+
+## The one-shot playing on the whole body ("" when none does) and how far it is, 0..1.
+func whole_shot() -> String:
+	return _shot if tree.get("parameters/full/active") else ""
+
+
+func shot_phase() -> float:
+	var at: Variant = tree.get("parameters/pick_full_%s/current_position" % ("spell" if CastClips.SHOTS.has(_shot) else _shot))
+	var length := lib.get_animation(_shot).length if lib.has_animation(_shot) else 0.0
+	return clampf(float(at) / length, 0.0, 1.0) if at != null and length > 0.0 else 0.0
+
+
+## How far a clip played once (the jump) is, 0..1, its end held.
+func once_phase(clip: String) -> float:
+	var at: Variant = tree.get("parameters/%s/current_position" % clip)
+	var length := lib.get_animation(clip).length if lib.has_animation(clip) else 0.0
+	return clampf(float(at) / length, 0.0, 1.0) if at != null and length > 0.0 else 0.0
+
+
+## The casting loop over it all: its clip and its share.
+func cast_clip() -> String:
+	return String(_cast_node.animation) if _cast_node else ""
+
+
+func cast_share() -> float:
+	return _cast
+
+
 ## Standing (idle or the combat stance) with no one-shot playing (SneakPose's ready stance).
 func standing_still() -> bool:
 	return _state in STANDING and not tree.get("parameters/oneshot/active")
@@ -272,6 +316,12 @@ func play_shot(name: String) -> void:
 	tree.set("parameters/oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	if not _has.get(name, false):
 		name = "attack1" if name == "attack3" else name    # bodies exported before attack3
+	if CastClips.SHOTS.has(name) and _has.get(name, false):
+		for n in _spell_nodes:
+			n.animation = name
+		name = "spell"
+	elif CastClips.SHOTS.has(name):
+		name = "release"
 	tree.set("parameters/pick/transition_request", name)
 	tree.set("parameters/pick_rate/scale", shot_rate(name))
 	if _state in STANDING:
@@ -303,6 +353,31 @@ func set_two_handed(amount: float) -> void:
 
 
 ## A melee swing playing (the staff then swings with the hand, Humanoid._staff_update).
+## The arms only hanging or going with the gait: no blow, no spell, no jump, no death (HandHold).
+func arms_free() -> bool:
+	return _state in ["idle", "ready", "walk", "run"] and _cast <= 0.0 \
+			and not (_shot != "hit" and tree.get("parameters/oneshot/active"))
+
+
+## The arms busy with a spell: being cast, or let go (a two-hander's haft is left to one hand).
+func gesturing() -> bool:
+	return _cast > 0.3 or ((CastClips.SHOTS.has(_shot) or _shot in ["release", "seal", "vow"]) and tree.get("parameters/oneshot/active"))
+
+
+## The left hand closed in the gesture now (CastClips.FIST).
+func left_fist() -> bool:
+	if _cast > 0.5:
+		return CastClips.FIST.has(cast_clip())
+	if not CastClips.FIST.has(_shot) or not tree.get("parameters/oneshot/active"):
+		return false
+	var at: Variant = tree.get("parameters/pick_spell/current_position")
+	return at != null and float(at) >= float(CastClips.FIST[_shot]) * lib.get_animation(_shot).length
+
+
+func at_rest() -> bool:
+	return _state == "idle"
+
+
 func swinging() -> bool:
 	return _shot in ["attack1", "attack2", "attack3", "strike"] and tree.get("parameters/oneshot/active")
 

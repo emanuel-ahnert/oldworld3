@@ -7,8 +7,8 @@ How the things in the game are made today:
 
 | What | How | Where |
 |---|---|---|
-| Heroes, townsfolk, guards, pirates, vampires, children, goblins, ice trolls, yetis | A MakeHuman body on our skeleton; clothes, armor and hair are meshes grown off that body | `mh_*.py`, section 6.9 |
-| Other humanoid enemies | One generated base body; each kind's outfit is a texture baked onto it, with rigid pieces on bones | sections 1–3 |
+| Heroes, townsfolk, guards, children and nearly all humanoid enemies | A MakeHuman body on our skeleton; clothes, armor and hair are meshes grown off that body | `mh_*.py`, section 6.9 |
+| The Skeleton Warrior (his rig) | One generated base body; an outfit is a texture baked onto it, with rigid pieces on bones | sections 1–3 |
 | Creatures | Generated, then rigged by geometry | section 4 |
 | Weapons, buildings, shrines, ships, wagons | Built from shapes by Blender scripts | sections 6.4, 6.5 |
 | Props, ground textures, icons, title pictures | Generated | sections 6.5, [gen3D-server.md](gen3D-server.md) |
@@ -368,3 +368,39 @@ outside the gen3d container; `/data/audio/DOC.md` there).
   `cloth.gdshaderinc`). Looks and colours: `EnemyData` `mh_look` (a list: they take turns by where the monster
   stands). The fist's middle, printed by the build, goes into `Humanoid.CREATURE_GRIP`.
   `tools/foe_look.sh out.png goblin:1,yeti front,back,face [run]` pictures them without the world.
+- **The walking dead (2027-01-01): zombies and ghouls** are a fourth kind, `corpse`: starved and stooped, a decayed
+  skin, rags torn through. The other humanoid enemies (bandits, nomads, hoplites, cultists, mummies, the giants,
+  the minotaur...) wear the heroes' gear on the male body, all in `EnemyData` `mh_look`; a part's look is
+  [colour, pattern, second colour, kind], the kind for cloth drawn as rags (14) or hide (12) instead of its own.
+- **The abomination (2027-01-01)** is a fifth kind, `brute`: bloated, the right arm a bigger man's (a bone's size may be
+  one side's own: `upperarm_r`). Its skins are patches round points on the body (`mh_kinds.PATCHES`); the skin's
+  paint and the threads (`belt_stitches`) find the seams with the same function, so they lie on each other.
+- **Enemies' weapons (2027-01-01):** `foe_arms.py` builds the spear (hoplites, living statues), the scimitar (nomads)
+  and the cleaver (abomination); corsairs carry the pirates' cutlass. A spear only thrusts, is carried upright and
+  levelled in a fight (`Humanoid.spear_level`). Their hit sounds: `Enemy.HIT_AS`.
+- **Hands that close (2027-01-01).** The skeleton has no finger bones: `mh_hands.py` gives the people's bodies and
+  the gloves two blend shapes, `fist_r` and `fist_l`, bent from MakeHuman's own finger joints (`mh_body.py <work>
+  <body> hands` writes them), and lets open hands hang a little bent. It has to run again after a body or a glove
+  is rebuilt. In the game `HandHold` closes the hand round whatever it holds, brings the forearm forward, keeps
+  the wrist in line with it and holds staffs and spears upright in front. `tools/hand_look.sh` pictures it close up.
+- **Robes that move like cloth (2027-01-01).** `robe_sim.py <male dir> <out> <clip> [preview]` hangs the long
+  robe's skirt over the legs of the body playing the clip and runs Blender's cloth simulation (half a minute to two
+  a clip; `-t 2` when several run side by side). Its table `CLIPS` has walk, run, idle, ready, cast_loop, jump, cast,
+  release, attack1-3 and strike. Loops are closed and pushed clear of the legs; what plays once (jump, blows, a spell
+  let go) starts from the cloth hanging still and keeps its last picture. Everything but the gaits hangs over a sleeve
+  round both legs, as a skirt spans from leg to leg (over the legs themselves it fell between them, like trousers).
+  The jump has the game's flight: next to no weight, the air from above, then from below. Written as `gear/robe_<clip>.exr`:
+  a tile a frame (angle round the body x height) with the offset from where the bones put it, below them the normals.
+  `RobeLegs` gives `cloth.gdshaderinc` the two clips that show most, with phase and share, and a spring's swing when the
+  wearer sets off, stops or turns. Standing more than 45 m away the bones alone do. All long robes share the tables, also
+  the women's and children's (scaled by the hips' height). A new or rebuilt robe: run `robe_mark.py` on it
+  (its sleeves must not follow the skirt). Changed clips: run the simulation again. How far knees and thighs bend under the robe (`CLIPS` legs) must be the
+  same as `RobeLegs.KEEP`. `tools/robe_film.gd` films them (also `cast`, `blows`, `jump`, `go`).
+- **Casting gestures (2027-01-01).** `CastClips` (`game/scripts/character/cast_clips.gd`) makes nine casting loops and nine
+  one-shots at runtime on each body's rest pose; `LOOP_OF` and `SHOT_OF` say which ability uses which (heroes' and
+  enemies'; an enemy's plain bolt goes by its element, `bolt_Fire`). Not listed: the staff-raising `cast_loop` and the
+  thrust `release`. Loops: hurl (a ball behind the head), sky (arms raised), pray, beam (palm at the target), drain, mind (fingers
+  at the temple), ritual (arms wide), calm, tend. One-shots: throw, point, clench, burst, calldown, bless, shock, imbue, rally.
+  Arms are given by the directions of upper arm and forearm; legs and hips are an older clip's, so the robes' simulated
+  skirts fit without new simulations. A new ability: put it into the tables. `tools/cast_look.sh out.png hurl,throw
+  [staff|two|none] [male|female|boy] [back]` pictures clips over time.

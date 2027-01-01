@@ -81,6 +81,14 @@ const KINDS := {
 		"name": "Bandit", "types": ["Physical", "Dark"], "resistance": 8, "tier": "elite", "hp": 320, "attack": 13, "defense": 9,
 		"behavior": "normal", "speed": 6.0, "swing": 1.8, "reach": 1.3, "radius": 0.35,
 		"model": "humanoid:bandit", "scale": 1.0, "group": Vector2i(2, 3), "crit": 0.2,
+		"mh_look": [
+			{"mh": "male", "dress": {"shirt": Color(0.16, 0.14, 0.12), "gear/leather_chest": Color(0.17, 0.11, 0.07), "trousers": Color(0.13, 0.12, 0.11),
+				"gear/belt": Color(0.08, 0.05, 0.03), "gear/leather_hands": Color(0.1, 0.07, 0.05), "gear/leather_feet": Color(0.1, 0.07, 0.045), "gear/leather_head": Color(0.1, 0.08, 0.07)}},
+			{"mh": "male", "dress": {"gear/leather_coat": Color(0.15, 0.1, 0.07), "trousers": Color(0.2, 0.17, 0.13), "gear/belt": Color(0.07, 0.05, 0.03),
+				"gear/leather_hands": Color(0.09, 0.07, 0.05), "gear/leather_feet": Color(0.08, 0.06, 0.04), "hair_messy": Color(0.09, 0.06, 0.04), "beard_short": Color(0.09, 0.06, 0.04)}},
+			{"mh": "male", "dress": {"shirt": Color(0.24, 0.2, 0.15), "gear/cloth_mantle": Color(0.1, 0.13, 0.09), "gear/cloth_head": Color(0.1, 0.13, 0.09), "trousers": Color(0.15, 0.12, 0.1),
+				"gear/sash": Color(0.3, 0.07, 0.05), "gear/leather_hands": Color(0.1, 0.07, 0.05), "gear/leather_feet": Color(0.1, 0.07, 0.045), "beard_full": Color(0.13, 0.08, 0.05)}},
+		],
 		"abilities": ["poisoned_blade"], "weapon": "dagger",
 	},
 }
@@ -111,6 +119,14 @@ const NORTH := {
 		"name": "Berserker", "types": ["Physical", "Ice"], "resistance": 8, "tier": "elite", "hp": 360, "attack": 15, "defense": 8,
 		"behavior": "normal", "speed": 6.5, "swing": 2.2, "reach": 1.4, "radius": 0.4,
 		"model": "humanoid:berserker", "scale": 1.05, "group": Vector2i(2, 3), "abilities": ["berserk", "cleave"],
+		"mh_look": [
+			{"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/leather_mantle": Color(0.3, 0.22, 0.15), "trousers": Color(0.14, 0.2, 0.28), "gear/belt": Color(0.1, 0.07, 0.04),
+				"gear/leather_hands": Color(0.17, 0.11, 0.07), "gear/leather_feet": Color(0.17, 0.12, 0.08), "hair_wild": Color(0.45, 0.17, 0.05), "beard_full": Color(0.45, 0.17, 0.05)}},
+			{"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/leather_mantle": Color(0.2, 0.17, 0.15), "trousers": Color(0.24, 0.19, 0.13), "gear/belt": Color(0.1, 0.07, 0.04),
+				"gear/leather_hands": Color(0.12, 0.09, 0.07), "gear/leather_feet": Color(0.14, 0.1, 0.07), "hair_mohawk": Color(0.62, 0.45, 0.22), "beard_full": Color(0.62, 0.45, 0.22)}},
+			{"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/leather_chest": Color(0.24, 0.17, 0.11), "trousers": Color(0.13, 0.15, 0.19), "gear/belt": Color(0.1, 0.07, 0.04),
+				"gear/leather_hands": Color(0.17, 0.11, 0.07), "gear/leather_feet": Color(0.17, 0.12, 0.08), "hair_long": Color(0.16, 0.1, 0.06), "beard_full": Color(0.16, 0.1, 0.06)}},
+		],
 		"weapon": "club", "crit": 0.1, "tint": Color(0.85, 0.7, 0.6),
 	},
 }
@@ -140,7 +156,13 @@ const DESERT := {
 		"name": "Nomad Raider", "types": ["Physical", "Fire"], "resistance": 8, "tier": "elite", "hp": 340, "attack": 14, "defense": 10,
 		"behavior": "normal", "speed": 6.5, "swing": 1.9, "reach": 1.3, "radius": 0.4,
 		"model": "humanoid:nomad", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["fire_brand"],
-		"weapon": "club", "crit": 0.1, "tint": Color(0.9, 0.8, 0.65),
+		"mh_look": [
+			{"mh": "male", "mh_skin": Color(0.62, 0.42, 0.28), "mh_pale": 0.55, "mh_eyes": Color(0.25, 0.14, 0.06), "dress": {"gear/cloth_chest": Color(0.62, 0.53, 0.38), "gear/leather_chest": Color(0.24, 0.14, 0.08),
+				"trousers": Color(0.58, 0.5, 0.37), "gear/sash": Color(0.5, 0.08, 0.05), "gear/leather_feet": Color(0.24, 0.15, 0.08), "gear/cloth_head": Color(0.5, 0.08, 0.05), "beard_full": Color(0.04, 0.03, 0.025)}},
+			{"mh": "male", "mh_skin": Color(0.62, 0.42, 0.28), "mh_pale": 0.55, "mh_eyes": Color(0.25, 0.14, 0.06), "dress": {"gear/cloth_chest": [Color(0.55, 0.46, 0.32), 1, Color(0.2, 0.22, 0.34)], "trousers": Color(0.3, 0.24, 0.17),
+				"gear/cloth_mantle": Color(0.13, 0.18, 0.32), "gear/sash": Color(0.66, 0.42, 0.13), "gear/leather_hands": Color(0.2, 0.13, 0.07), "gear/leather_feet": Color(0.2, 0.13, 0.07), "gear/cloth_head": Color(0.13, 0.18, 0.32), "beard_short": Color(0.04, 0.03, 0.025)}},
+		],
+		"weapon": "scimitar", "crit": 0.1, "tint": Color(0.9, 0.8, 0.65),
 	},
 }
 
@@ -163,12 +185,15 @@ const ANCIENT := {
 		"name": "Mummy", "types": ["Physical", "Dark"], "resistance": 6, "tier": "trash", "hp": 240, "attack": 10, "magic": 8, "defense": 12,
 		"behavior": "normal", "speed": 4.2, "swing": 2.4, "reach": 1.3, "radius": 0.4,
 		"model": "humanoid:mummy", "scale": 1.0, "group": Vector2i(1, 3), "abilities": ["wrap", "ancient_curse"],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.3, 0.23, 0.16), "mh_pale": 0.95, "mh_eyes": Color(1.0, 0.7, 0.2), "mh_white": Color(0.35, 0.22, 0.1), "dress": {"trousers": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/cloth_chest": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/cloth_hands": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/leather_feet": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/leather_head": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/belt": [Color(0.5, 0.42, 0.29), 0, Color.BLACK, 0]}},
 		"tint": Color(0.85, 0.78, 0.6),
 	},
 	"tomb_guardian": {"dodge": 0.0, 
 		"name": "Tomb Guardian", "types": ["Physical", "Holy"], "resistance": 10, "tier": "elite", "hp": 380, "attack": 14, "magic": 10, "defense": 14,
 		"behavior": "normal", "speed": 5.5, "swing": 2.2, "reach": 1.4, "radius": 0.45,
 		"model": "humanoid:guardian", "scale": 1.1, "group": Vector2i(1, 2), "abilities": ["sun_strike", "sacred_ward"],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.5, 0.32, 0.2), "mh_pale": 0.6, "mh_eyes": Color(0.2, 0.12, 0.05), "dress": {"trousers": Color(0.72, 0.67, 0.55), "gear/cloth_chest": Color(0.72, 0.67, 0.55), "gear/scale_chest": [Color(0.55, 0.39, 0.15), 1, Color(0.12, 0.25, 0.42)],
+			"gear/belt_plate": Color(0.6, 0.43, 0.16), "gear/leather_hands": Color(0.3, 0.2, 0.1), "gear/leather_feet": Color(0.3, 0.2, 0.1), "gear/cloth_head": Color(0.12, 0.25, 0.42)}},
 		"weapon": "mace", "shield": true, "tint": Color(0.75, 0.55, 0.35),
 	},
 	# The pyramid tomb's bosses (design/dungeons.md): a giant warden with a jackal's head, in
@@ -177,6 +202,8 @@ const ANCIENT := {
 		"name": "Anubite Warden", "types": ["Physical", "Dark"], "resistance": 13, "tier": "elite", "hp": 460, "attack": 16, "magic": 12,
 		"defense": 15, "behavior": "normal", "speed": 6.2, "swing": 2.6, "reach": 1.9, "radius": 0.55, "dodge": 0.0,
 		"model": "humanoid:warden", "scale": 1.25, "group": Vector2i(1, 1), "weapon": "axe",
+		"mh_look": {"mh": "male", "mh_skin": Color(0.1, 0.09, 0.1), "mh_pale": 0.95, "dress": {"trousers": [Color(0.75, 0.68, 0.52), 3, Color(0.75, 0.52, 0.16)], "gear/scale_chest": [Color(0.12, 0.16, 0.36), 1, Color(0.75, 0.53, 0.17)], "gear/plate_shoulders": [Color(0.72, 0.5, 0.17), 1, Color(0.12, 0.16, 0.36)],
+			"gear/belt_plate": Color(0.75, 0.53, 0.17), "gear/plate_hands": Color(0.72, 0.5, 0.17), "gear/plate_feet": Color(0.72, 0.5, 0.17)}},
 		"head_model": ["res://assets/characters/warden/jackal_head.glb", Vector3(0, 0.07, 0.05), Vector3.ZERO, 0.5],
 		"abilities": ["cleave", "sandstorm", "sacred_ward"],
 	},
@@ -201,7 +228,13 @@ const WEST_EAST := {
 		"name": "Corsair", "types": ["Physical", "Water"], "resistance": 8, "tier": "elite", "hp": 340, "attack": 14, "defense": 9,
 		"behavior": "normal", "speed": 6.5, "swing": 1.9, "reach": 1.3, "radius": 0.4,
 		"model": "humanoid:corsair", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["pistol_shot"],
-		"weapon": "club", "crit": 0.1,
+		"mh_look": [
+			{"mh": "male", "mh_skin": Color(0.72, 0.5, 0.36), "mh_pale": 0.4, "head_model": [PIRATE_HATS + "bicorne_black.glb", Vector3.ZERO, Vector3.ZERO, 1.0], "dress": {"gear/leather_coat": Color(0.24, 0.07, 0.07), "trousers": Color(0.12, 0.14, 0.2),
+				"gear/sash": Color(0.62, 0.44, 0.14), "gear/leather_feet": Color(0.11, 0.08, 0.05), "hair_neat": Color(0.06, 0.045, 0.035), "beard_chin": Color(0.06, 0.045, 0.035)}},
+			{"mh": "male", "mh_skin": Color(0.72, 0.5, 0.36), "mh_pale": 0.4, "head_model": [PIRATE_HATS + "tricorne_black.glb", Vector3.ZERO, Vector3.ZERO, 1.0], "dress": {"gear/leather_coat": [Color(0.08, 0.12, 0.2), 2, Color(0.6, 0.45, 0.16)], "trousers": Color(0.4, 0.36, 0.28),
+				"gear/sash": Color(0.5, 0.06, 0.05), "gear/leather_feet": Color(0.1, 0.07, 0.05), "hair_long": Color(0.06, 0.045, 0.035), "beard_full": Color(0.06, 0.045, 0.035)}},
+		],
+		"weapon": "cutlass", "crit": 0.1,
 	},
 	# The crew of a ship run aground on a beach (PirateShip): sashes, cocked hats and cutlasses, no two
 	# dressed alike; their captain in a long coat and a three-cornered hat, a pistol in his belt.
@@ -243,7 +276,9 @@ const WEST_EAST := {
 		"name": "Hoplite", "types": ["Physical", "Holy"], "resistance": 9, "tier": "elite", "hp": 380, "attack": 13, "defense": 15,
 		"behavior": "normal", "speed": 5.5, "swing": 2.2, "reach": 1.6, "radius": 0.4,
 		"model": "humanoid:hoplite", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["shield_wall", "cleave"],
-		"weapon": "club", "shield": true,
+		"mh_look": {"mh": "male", "mh_skin": Color(0.74, 0.54, 0.4), "mh_pale": 0.35, "dress": {"shirt": Color(0.34, 0.06, 0.05), "trousers": Color(0.28, 0.06, 0.05), "gear/plate_chest": [Color(0.5, 0.35, 0.18), 1, Color(0.8, 0.62, 0.3)],
+			"gear/plate_skirt": Color(0.4, 0.28, 0.14), "gear/plate_legs": Color(0.47, 0.33, 0.17), "gear/belt_plate": Color(0.5, 0.33, 0.14), "gear/leather_hands": Color(0.2, 0.12, 0.07), "gear/leather_feet": Color(0.22, 0.13, 0.07), "gear/plate_head_barbute": Color(0.5, 0.35, 0.18)}},
+		"weapon": "spear", "shield": true,
 	},
 	# One of the Mediterranean's champion kinds (ZoneTypes "champions"): a one-eyed giant three times a man's
 	# height (a generated model, rigged as a biped: tools/build_creatures.sh) who brings a club
@@ -272,12 +307,16 @@ const WEST_EAST := {
 		"name": "Cultist Acolyte", "types": ["Dark", "Fire"], "resistance": 11, "tier": "elite", "hp": 320, "attack": 8, "magic": 14,
 		"defense": 8, "behavior": "normal", "speed": 6.0, "swing": 2.2, "reach": 1.2, "radius": 0.4,
 		"model": "humanoid:cultist", "scale": 1.0, "group": Vector2i(2, 3), "abilities": ["dark_pact"], "ranged": 14.0,
+		"mh_look": {"mh": "male", "mh_skin": Color(0.78, 0.74, 0.76), "mh_eyes": Color(0.95, 0.15, 0.1), "dress": {"trousers": Color(0.05, 0.04, 0.045), "gear/cloth_robe": [Color(0.06, 0.045, 0.055), 3, Color(0.45, 0.03, 0.03)],
+			"gear/cloth_mantle": Color(0.2, 0.025, 0.025), "gear/cloth_head": Color(0.06, 0.045, 0.055), "gear/sash": Color(0.22, 0.025, 0.025), "gear/cloth_hands": Color(0.05, 0.04, 0.045), "shoes": Color(0.05, 0.04, 0.035)}},
 		"element": "Dark", "weapon": "dagger", "faction": "cult",
 	},
 	"cultist_zealot": {
 		"name": "Cultist Zealot", "types": ["Dark", "Fire"], "resistance": 10, "tier": "elite", "hp": 380, "attack": 13, "magic": 8,
 		"defense": 11, "behavior": "normal", "speed": 6.6, "swing": 2.0, "reach": 1.4, "radius": 0.45,
 		"model": "humanoid:cultist", "scale": 1.05, "group": Vector2i(2, 3), "abilities": ["dark_pact", "fire_brand"],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.78, 0.74, 0.76), "mh_eyes": Color(0.95, 0.15, 0.1), "dress": {"trousers": Color(0.05, 0.04, 0.045), "gear/leather_coat": [Color(0.07, 0.05, 0.055), 1, Color(0.35, 0.3, 0.28)],
+			"gear/cloth_mantle": Color(0.2, 0.025, 0.025), "gear/cloth_head": Color(0.2, 0.025, 0.025), "gear/sash": Color(0.22, 0.025, 0.025), "gear/leather_hands": Color(0.06, 0.045, 0.045), "gear/leather_feet": Color(0.06, 0.045, 0.04)}},
 		"weapon": "mace", "faction": "cult",
 	},
 	"vampire": {
@@ -295,12 +334,18 @@ const WEST_EAST := {
 		"name": "Zombie", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 300, "attack": 11, "defense": 10,
 		"behavior": "normal", "speed": 4.6, "swing": 2.6, "reach": 1.3, "radius": 0.42, "dodge": 0.0,
 		"model": "humanoid:zombie", "scale": 1.0, "group": Vector2i(1, 3), "tatter": 0.6, "skin": Color(0.42, 0.48, 0.36),
+		"mh_look": [
+			{"mh": "corpse", "mh_eyes": Color(0.72, 0.74, 0.6), "mh_white": Color(0.72, 0.66, 0.5), "mh_skin": Color(0.5, 0.55, 0.42), "mh_pale": 0.25, "dress": {"rag_trousers": Color(0.2, 0.16, 0.12), "rag_shirt": Color(0.42, 0.37, 0.28), "belt_rope": Color(0.28, 0.21, 0.13), "horn_claws": Color(0.2, 0.16, 0.11), "hair_strands": Color(0.12, 0.1, 0.08)}},
+			{"mh": "corpse", "mh_eyes": Color(0.72, 0.74, 0.6), "mh_white": Color(0.72, 0.66, 0.5), "mh_skin": Color(0.46, 0.47, 0.46), "mh_pale": 0.4, "dress": {"rag_trousers": Color(0.15, 0.17, 0.2), "rag_shirt": Color(0.27, 0.2, 0.14), "belt_rope": Color(0.28, 0.21, 0.13), "horn_claws": Color(0.2, 0.16, 0.11)}},
+			{"mh": "corpse", "mh_eyes": Color(0.72, 0.74, 0.6), "mh_white": Color(0.72, 0.66, 0.5), "mh_skin": Color(0.5, 0.48, 0.36), "mh_pale": 0.4, "dress": {"rag_trousers": Color(0.24, 0.2, 0.14), "rag_shirt": Color(0.26, 0.28, 0.23), "belt_rope": Color(0.28, 0.21, 0.13), "horn_claws": Color(0.2, 0.16, 0.11), "hair_strands": Color(0.4, 0.37, 0.32)}},
+		],
 		"abilities": ["infected_bite"],
 	},
 	"ghoul": {
 		"name": "Ghoul", "types": ["Physical", "Dark"], "resistance": 8, "tier": "trash", "hp": 230, "attack": 12, "defense": 8,
 		"behavior": "aggressive", "speed": 7.6, "swing": 1.6, "reach": 1.2, "radius": 0.38,
 		"model": "humanoid:ghoul", "scale": 0.96, "build": Vector3(0.88, 1.0, 0.9), "group": Vector2i(1, 2), "tatter": 0.8,
+		"mh_look": {"mh": "corpse", "mh_eyes": Color(1.0, 0.7, 0.15), "mh_white": Color(0.42, 0.12, 0.08), "mh_skin": Color(0.62, 0.62, 0.6), "mh_pale": 0.55, "dress": {"rag_trousers": Color(0.12, 0.11, 0.1), "belt_rope": Color(0.28, 0.21, 0.13), "horn_claws": Color(0.2, 0.16, 0.11)}},
 		"skin": Color(0.5, 0.54, 0.46), "abilities": ["savage_bite"],
 	},
 	"vampire_lord": {
@@ -379,7 +424,9 @@ const UNDEAD := {
 	"abomination": {
 		"name": "Abomination", "types": ["Physical", "Dark"], "resistance": 7, "tier": "elite", "hp": 480, "attack": 16, "defense": 12,
 		"behavior": "normal", "speed": 4.6, "swing": 2.9, "reach": 1.9, "radius": 0.65, "dodge": 0.0,
-		"model": "humanoid:abomination", "scale": 1.55, "build": Vector3(1.5, 1.0, 1.45), "group": Vector2i(1, 1), "weapon": "club",
+		"model": "humanoid:abomination", "scale": 1.55, "build": Vector3(1.12, 1.0, 1.1), "group": Vector2i(1, 1), "weapon": "cleaver",
+		"mh_look": {"mh": "brute", "mh_eyes": Color(0.78, 0.72, 0.4), "mh_white": Color(0.72, 0.62, 0.45), "mh_skin": Color(0.55, 0.52, 0.42), "mh_pale": 0.12, "dress": {"rag_trousers": Color(0.17, 0.14, 0.11), "hide_apron": Color(0.24, 0.13, 0.09),
+			"belt_rope": Color(0.3, 0.22, 0.13), "wrap_arms": Color(0.36, 0.3, 0.22), "belt_stitches": Color(0.05, 0.04, 0.035)}},
 		"tint": Color(0.62, 0.68, 0.55), "abilities": ["troll_smash", "infected_bite"],
 	},
 }
@@ -402,6 +449,8 @@ const HALLS := {
 		"name": "Frost Giant Jarl", "types": ["Physical", "Ice"], "resistance": 13, "tier": "elite", "hp": 460, "attack": 16, "magic": 12,
 		"defense": 15, "behavior": "normal", "speed": 6.0, "swing": 2.6, "reach": 1.9, "radius": 0.55, "dodge": 0.0,
 		"model": "humanoid:jarl", "scale": 1.3, "group": Vector2i(1, 1), "weapon": "axe",
+		"mh_look": {"mh": "male", "mh_skin": Color(0.62, 0.76, 0.9), "mh_pale": 0.9, "mh_eyes": Color(0.35, 0.8, 1.0), "dress": {"gear/mail_chest": Color(0.42, 0.48, 0.55), "trousers": Color(0.1, 0.13, 0.19), 
+			"gear/leather_mantle": [Color(0.46, 0.38, 0.3), 0, Color.BLACK, 12], "gear/belt_outer": Color(0.12, 0.09, 0.07), "gear/mail_hands": Color(0.36, 0.41, 0.47), "gear/leather_feet": Color(0.16, 0.13, 0.11), "hair_long": Color(0.8, 0.86, 0.92), "beard_full": Color(0.8, 0.86, 0.92)}},
 		"abilities": ["avalanche", "deep_chill", "cleave"],
 	},
 	# The Sunken Palace's bosses: a fire genie, smoke and flame from the waist down; he rings the
@@ -410,6 +459,8 @@ const HALLS := {
 		"name": "Efreet", "types": ["Fire", "Dark"], "resistance": 13, "tier": "elite", "hp": 440, "attack": 15, "magic": 16,
 		"defense": 13, "behavior": "normal", "speed": 6.6, "swing": 2.2, "reach": 1.7, "radius": 0.5, "dodge": 0.0,
 		"model": "humanoid:efreet", "scale": 1.3, "group": Vector2i(1, 1), "fire_body": true,
+		"mh_look": {"mh": "male", "mh_skin": Color(0.62, 0.13, 0.05), "mh_pale": 0.9, "mh_eyes": Color(1.0, 0.75, 0.15), "mh_white": Color(1.0, 0.6, 0.2), "dress": {"trousers": [Color(0.12, 0.05, 0.05), 3, Color(0.75, 0.5, 0.15)], "gear/sash": Color(0.7, 0.42, 0.1),
+			"gear/plate_shoulders": Color(0.72, 0.5, 0.18), "gear/plate_hands": Color(0.66, 0.45, 0.16), "gear/plate_feet": Color(0.66, 0.45, 0.16), "hair_knot": Color(0.05, 0.02, 0.015), "beard_chin": Color(0.05, 0.02, 0.015)}},
 		"abilities": ["ring_of_fire", "fire_brand"],
 	},
 	# The desert's lamp (GoldenLamp, design/quests.md): a blue djinn out of it, a spirit from the
@@ -429,7 +480,9 @@ const HALLS := {
 	"living_statue": {
 		"name": "Living Statue", "types": ["Physical", "Holy"], "resistance": 10, "tier": "trash", "hp": 330, "attack": 13, "defense": 17,
 		"behavior": "normal", "speed": 7.2, "swing": 2.4, "reach": 1.6, "radius": 0.42, "dodge": 0.0,
-		"model": "humanoid:statue", "scale": 1.05, "group": Vector2i(1, 2), "weapon": "club", "shield": true,
+		"model": "humanoid:statue", "scale": 1.05, "group": Vector2i(1, 2), "weapon": "spear", "shield": true,
+		"mh_look": {"mh": "male", "mh_skin": Color(0.86, 0.85, 0.82), "mh_pale": 1.0, "mh_eyes": Color(0.72, 0.71, 0.68), "mh_white": Color(0.78, 0.77, 0.74), "dress": {"trousers": Color(0.72, 0.71, 0.68), "shirt": Color(0.72, 0.71, 0.68), "gear/leather_chest": Color(0.72, 0.71, 0.68), "gear/belt": Color(0.72, 0.71, 0.68),
+			"gear/leather_hands": Color(0.72, 0.71, 0.68), "gear/leather_feet": Color(0.72, 0.71, 0.68), "hair_crop": Color(0.72, 0.71, 0.68), "beard_short": Color(0.72, 0.71, 0.68)}},
 		"statue": true, "abilities": ["cleave"],
 	},
 	# The Labyrinth's bosses: a man-bull with a bull's head worn over the body's; his Bull Rush
@@ -438,6 +491,8 @@ const HALLS := {
 		"name": "Minotaur", "types": ["Physical", "Dark"], "resistance": 13, "tier": "elite", "hp": 480, "attack": 17,
 		"defense": 14, "behavior": "normal", "speed": 6.4, "swing": 2.6, "reach": 1.9, "radius": 0.6, "dodge": 0.0,
 		"model": "humanoid:minotaur", "scale": 1.45, "build": Vector3(1.22, 1.0, 1.18), "group": Vector2i(1, 1), "weapon": "axe",
+		"mh_look": {"mh": "male", "mh_skin": Color(0.33, 0.19, 0.12), "mh_pale": 0.9, "dress": {"trousers": Color(0.14, 0.09, 0.06), "gear/leather_mantle": [Color(0.14, 0.09, 0.07), 0, Color.BLACK, 12], "gear/belt_plate": Color(0.5, 0.34, 0.14),
+			"gear/leather_hands": [Color(0.16, 0.1, 0.06), 1, Color(0.6, 0.42, 0.18)], "gear/leather_feet": Color(0.12, 0.08, 0.05)}},
 		"head_model": ["res://assets/characters/minotaur/bull_head.glb", Vector3(0, 0.1, 0.06), Vector3.ZERO, 0.72],
 		"abilities": ["bull_rush", "cleave"],
 	},
@@ -539,6 +594,7 @@ const KINGS := {
 		"name": "Pharaoh", "types": ["Dark", "Holy"], "resistance": 14, "tier": "elite", "hp": 500, "attack": 15, "magic": 16,
 		"defense": 14, "behavior": "normal", "speed": 5.4, "swing": 2.4, "reach": 1.6, "radius": 0.5, "dodge": 0.0,
 		"model": "humanoid:mummy", "scale": 1.35, "group": Vector2i(1, 1), "tint": Color(0.95, 0.82, 0.5),
+		"mh_look": {"mh": "male", "mh_skin": Color(0.3, 0.23, 0.16), "mh_pale": 0.95, "mh_eyes": Color(1.0, 0.7, 0.2), "mh_white": Color(0.35, 0.22, 0.1), "dress": {"trousers": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/cloth_chest": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/cloth_hands": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/leather_feet": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/leather_head": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/belt_plate": Color(0.72, 0.5, 0.17), "gear/cloth_mantle": Color(0.1, 0.16, 0.36)}},
 		"head_model": ["res://assets/props/tomb/mask.glb", Vector3(0, 0.08, 0.03), Vector3.ZERO, 0.3], "head_metal": true,
 		"abilities": ["summon", "ancient_curse", "sun_strike", "wrap"],
 		"summon": {"kind": "scarab", "name": "Plague of Scarabs", "color": Color(0.95, 0.78, 0.4), "rise": true},
@@ -549,8 +605,10 @@ const KINGS := {
 		"name": "Frost Giant King", "types": ["Physical", "Ice"], "resistance": 14, "tier": "elite", "hp": 520, "attack": 17, "magic": 13,
 		"defense": 15, "behavior": "normal", "speed": 6.0, "swing": 2.7, "reach": 2.1, "radius": 0.6, "dodge": 0.0,
 		"model": "humanoid:jarl", "scale": 1.6, "group": Vector2i(1, 1), "weapon": "axe",
+		"mh_look": {"mh": "male", "mh_skin": Color(0.62, 0.76, 0.9), "mh_pale": 0.9, "mh_eyes": Color(0.35, 0.8, 1.0), "dress": {"shirt": Color(0.1, 0.13, 0.19), "gear/plate_chest": [Color(0.4, 0.46, 0.53), 1, Color(0.72, 0.82, 0.92)], "gear/plate_skirt": Color(0.4, 0.46, 0.53), "trousers": Color(0.1, 0.13, 0.19), 
+			"gear/leather_mantle": [Color(0.46, 0.38, 0.3), 0, Color.BLACK, 12], "gear/belt_plate": Color(0.12, 0.09, 0.07), "gear/mail_hands": Color(0.36, 0.41, 0.47), "gear/plate_feet": Color(0.16, 0.13, 0.11), "hair_long": Color(0.8, 0.86, 0.92), "beard_full": Color(0.8, 0.86, 0.92)}},
 		"abilities": ["blizzard", "avalanche", "cleave"],
-		"crown": {"metal": Color(0.86, 0.9, 0.96), "rough": 0.45, "gem": Color(0.35, 0.78, 1.0), "points": 7, "r": 0.15, "h": 0.05, "spike": 0.12, "at": Vector3(0, 0.185, 0.018), "tilt": 4.0},     # (silver and ice-blue stones: the ice one was lost against his halls)
+		"crown": {"metal": Color(0.86, 0.9, 0.96), "rough": 0.45, "gem": Color(0.35, 0.78, 1.0), "points": 7, "r": 0.15, "h": 0.05, "spike": 0.12, "at": Vector3(0, 0.1, 0.005), "tilt": 4.0},     # (silver and ice-blue stones: the ice one was lost against his halls)
 	},
 	# The Sunken Palace's: the djinn's sultan, a towering efreet in a gold crown set with
 	# sapphires; he rings the hero in fire, rains fire from above and calls his bound spirits.
@@ -558,9 +616,11 @@ const KINGS := {
 		"name": "Djinn Sultan", "types": ["Fire", "Dark"], "resistance": 14, "tier": "elite", "hp": 480, "attack": 15, "magic": 17,
 		"defense": 13, "behavior": "normal", "speed": 6.6, "swing": 2.2, "reach": 1.9, "radius": 0.55, "dodge": 0.0,
 		"model": "humanoid:efreet", "scale": 1.6, "group": Vector2i(1, 1), "fire_body": true,
+		"mh_look": {"mh": "male", "mh_skin": Color(0.62, 0.13, 0.05), "mh_pale": 0.9, "mh_eyes": Color(1.0, 0.75, 0.15), "mh_white": Color(1.0, 0.6, 0.2), "dress": {"trousers": [Color(0.3, 0.05, 0.1), 3, Color(0.75, 0.5, 0.15)], "gear/sash": Color(0.7, 0.42, 0.1),
+			"gear/plate_shoulders": Color(0.72, 0.5, 0.18), "gear/plate_hands": Color(0.66, 0.45, 0.16), "gear/plate_feet": Color(0.66, 0.45, 0.16), "hair_long": Color(0.05, 0.02, 0.015), "beard_full": Color(0.05, 0.02, 0.015)}},
 		"abilities": ["ring_of_fire", "summon", "fire_brand"],
 		"summon": {"kind": "ember_spirit", "name": "Bound Spirits", "color": Color(1.0, 0.55, 0.2), "rise": false},
-		"crown": {"metal": Color(0.9, 0.7, 0.28), "gem": Color(0.15, 0.35, 1.0), "points": 6, "r": 0.115, "h": 0.045, "spike": 0.07},
+		"crown": {"metal": Color(0.9, 0.7, 0.28), "gem": Color(0.15, 0.35, 1.0), "points": 6, "r": 0.115, "h": 0.045, "spike": 0.07, "at": Vector3(0, 0.1, 0.005)},
 	},
 	# The Labyrinth's: the first and greatest of the minotaurs, a gold crown between his horns;
 	# his rush throws the hero aside, his stamp shakes the ground, his roar freezes in terror.
@@ -568,6 +628,8 @@ const KINGS := {
 		"name": "Minotaur King", "types": ["Physical", "Dark"], "resistance": 14, "tier": "elite", "hp": 540, "attack": 18,
 		"defense": 15, "behavior": "normal", "speed": 6.4, "swing": 2.7, "reach": 2.1, "radius": 0.65, "dodge": 0.0,
 		"model": "humanoid:minotaur", "scale": 1.7, "build": Vector3(1.25, 1.0, 1.2), "group": Vector2i(1, 1), "weapon": "axe",
+		"mh_look": {"mh": "male", "mh_skin": Color(0.33, 0.19, 0.12), "mh_pale": 0.9, "dress": {"trousers": Color(0.14, 0.09, 0.06), "gear/cloth_mantle": Color(0.34, 0.04, 0.04), "gear/belt_plate": Color(0.5, 0.34, 0.14),
+			"gear/leather_hands": [Color(0.16, 0.1, 0.06), 1, Color(0.6, 0.42, 0.18)], "gear/leather_feet": Color(0.12, 0.08, 0.05)}},
 		"head_model": ["res://assets/characters/minotaur/bull_head.glb", Vector3(0, 0.1, 0.06), Vector3.ZERO, 0.72],
 		"abilities": ["bull_rush", "thunder_clap", "terrify", "cleave"],
 		"crown": {"metal": Color(0.85, 0.65, 0.25), "gem": Color(0.8, 0.05, 0.05), "points": 6, "r": 0.13, "h": 0.045, "spike": 0.07, "at": Vector3(0, 0.25, 0.0)},

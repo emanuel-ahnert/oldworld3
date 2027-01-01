@@ -274,6 +274,12 @@ func _build_mh(cfg: Dictionary) -> void:
 		rl.anim = anim                  # (the robe was put on before the animator was made)
 		rl.body = self
 	_arm_clear().anim = anim
+	if MH_GRIPS.has(mh) and _skel.get_node_or_null("HandHold") == null:
+		var hh := HandHold.new()
+		hh.name = "HandHold"
+		hh.body = self
+		_skel.add_child(hh)
+		_skel.move_child(hh, _arm_clear().get_index() + 1)      # (the two-handed grip and the panic go after)
 	anim.keep_arms_in_air = String(cfg.get("weapon", "")).get_file().begins_with("staff")
 	trail = WeaponTrail.new()
 	add_child(trail)
@@ -343,13 +349,14 @@ func set_dress(dress: Dictionary) -> void:
 			m.set_shader_parameter("strand_tex", HAIR_TEX)
 			m.set_shader_parameter("grit_tex", GRIT_TEX)
 			mi.material_override = m
-		# A colour, or [colour, pattern, second colour] (shaders/cloth.gdshaderinc: stripes, studs...).
+		# A colour, or [colour, pattern, second colour, kind] (shaders/cloth.gdshaderinc: stripes, studs...;
+		# a kind of its own instead of the part's: a shirt in rags).
 		var look: Variant = dress[part]
 		m.set_shader_parameter("tint", look[0] if look is Array else look)
 		m.set_shader_parameter("pattern", int(look[1]) if look is Array else 0)
 		if look is Array:
 			m.set_shader_parameter("tint2", look[2])
-		m.set_shader_parameter("kind", mh_kind(part))
+		m.set_shader_parameter("kind", int(look[3]) if look is Array and look.size() > 3 else mh_kind(part))
 		m.set_shader_parameter("front_seam", "cloth_robe" in part)
 	# A long robe: the knees bend less (RobeLegs), the legs inside the skirt.
 	var robed := dress.has("gear/cloth_robe") or dress.has("gear/ornate_robe")
@@ -387,12 +394,17 @@ const BOW_AIM := Vector3(90, 0, 0)
 ## the body: the hand hangs palm in, the fingers straight): the shared hold put it 7.5 cm under the
 ## wrist on the hand's middle line, through the hand. The right hand's; x mirrored for the left.
 const MH_GRIP := Vector3(0.036, -0.12, 0.02)
+## In a closed hand (HandHold): where the fingers go round, printed by tools/pipeline/mh_hands.py.
+const MH_GRIPS := {"male": Vector3(0.024, -0.122, 0.016), "female": Vector3(0.019, -0.098, 0.013),
+	"boy": Vector3(0.016, -0.081, 0.011), "girl": Vector3(0.015, -0.079, 0.010)}
 ## The creatures' own (their hands are bigger, their fingers closed: tools/pipeline/mh_kinds.py's curl
 ## prints the fist's middle), right and left.
 const CREATURE_GRIP := {
 	"goblin": [Vector3(0.042, -0.142, 0.021), Vector3(-0.040, -0.200, 0.014)],
 	"troll": [Vector3(0.036, -0.183, 0.020), Vector3(-0.033, -0.234, 0.013)],
+	"brute": [Vector3(0.033, -0.186, 0.029), Vector3(-0.029, -0.189, 0.021)],
 }
+const FISTS: Array[StringName] = [&"fist_r", &"fist_l"]
 const STAFF_SCALE := 0.75
 static var STAFF_GRIP := Vector3(0.0, -0.16, 0.03)     ## the hand about the staff's middle
 static var STAFF_TILT := Vector3(-12, 0, -5)          ## upright in the idle hand, off the robe
@@ -515,7 +527,39 @@ func has_layer(key: String) -> bool:
 func _mh_grip(left: bool) -> Vector3:
 	if CREATURE_GRIP.has(mh):
 		return CREATURE_GRIP[mh][1 if left else 0]
-	return MH_GRIP * Vector3(-1 if left else 1, 1, 1)
+	return (MH_GRIPS.get(mh, MH_GRIP) as Vector3) * Vector3(-1 if left else 1, 1, 1)
+
+
+## Something in that hand now ("weapon", "offhand", "shield", "bow"): not on the back, not put away.
+func in_hand(key: String) -> bool:
+	return _held.has(key) and is_instance_valid(_held[key]) and not stowed and not slung(key) and not bool(_hidden.get(key, false))
+
+
+## A two-hander held with both hands (TwoHandGrip has the arms).
+func gripping_both() -> bool:
+	return two_handed and _stance > 0.0
+
+
+## A staff, or a spear not levelled, upright in the right hand.
+func shaft_up() -> bool:
+	if not in_hand("weapon"):
+		return false
+	var m := (_held["weapon"] as Node).get_child(0)
+	return bool(m.get_meta("staff", false)) or (bool(m.get_meta("spear", false)) and not spear_level)
+
+
+## A spear levelled to fight.
+func spear_out() -> bool:
+	return spear_level and in_hand("weapon") and bool((_held["weapon"] as Node).get_child(0).get_meta("spear", false))
+
+
+## The fingers closed (0 open .. 1) on hand `s` (0 right, 1 left), the gloves' too.
+func show_fist(s: int, v: float) -> void:
+	for mi: Variant in [_mesh] + _layers.values():
+		if mi is MeshInstance3D and is_instance_valid(mi):
+			var i: int = (mi as MeshInstance3D).find_blend_shape_by_name(FISTS[s])
+			if i >= 0:
+				(mi as MeshInstance3D).set_blend_shape_value(i, v)
 
 
 ## Puts a model into a hold (replacing what was there); path "" empties it. rot: optional
@@ -550,7 +594,7 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 	if key == "weapon" and path.get_file().begins_with("staff"):
 		scale_f *= STAFF_SCALE        # staves were too long: they stood far over the head
 		# Held about the middle, the top tipped a little outward and forward (clear of the robe).
-		offset = _mh_grip(false) if CREATURE_GRIP.has(mh) else STAFF_GRIP
+		offset = _mh_grip(false) if mh != "" else STAFF_GRIP
 		rot = STAFF_TILT
 	elif mh != "" and key in ["weapon", "offhand", "bow"]:
 		offset = _mh_grip(key != "weapon")     # (the bow's grip too: through the hand it showed)
@@ -566,6 +610,7 @@ func equip_model(key: String, path: String, rot: Variant = null, size := 1.0) ->
 		if key == "weapon":
 			_grip = null
 			(att.get_child(0) as Node3D).set_meta("staff", path.get_file().begins_with("staff"))
+			(att.get_child(0) as Node3D).set_meta("spear", path.get_file().begins_with("spear"))
 			(att.get_child(0) as Node3D).set_meta("rest", (att.get_child(0) as Node3D).transform)
 		if key == "bow":
 			var m := att.get_child(0) as Node3D
@@ -817,12 +862,13 @@ func _attach(bone: String, path: String, offset: Vector3, rot_deg: Vector3, scal
 	_skel.add_child(att)
 	var m: Node3D = load(path).instantiate()
 	m.transform = _hold_xf(idx, offset, rot_deg, scale_f)
-	if "sword" in path or "dagger" in path or "cutlass" in path:
+	if path.get_file().get_basename() in STEEL_ARMS:
 		_worn_steel(m)
 	att.add_child(m)
 	return att
 
 
+const STEEL_ARMS := ["sword", "greatsword", "dagger", "cutlass", "scimitar", "spear"]
 static var _steel_mats := {}            ## a weapon's imported steel material -> its worn-steel one
 
 
@@ -958,12 +1004,14 @@ func set_two_hand_stance(fighting: bool, dt: float) -> void:
 	if not two_handed:
 		return
 	fighting = fighting and not slung("weapon") and not bool(_hidden.get("weapon", false))
-	var want := 1.0 if fighting else 0.0
+	# (A spell: the left hand lets go of the haft for its gesture, quickly.)
+	var spell := anim != null and anim.gesturing()
+	var want := 1.0 if fighting and not spell else 0.0
 	# Exactly: "about equal" left a remainder of 0.000005 now and then, the grip still on for it, and
 	# after the fight the left arm reached for the haft behind his back until the next one.
 	if _stance == want:
 		return
-	_stance = move_toward(_stance, want, dt / STANCE_TIME)
+	_stance = move_toward(_stance, want, dt / (0.1 if spell else STANCE_TIME))
 	var k := _stance * _stance * (3.0 - 2.0 * _stance)
 	if anim:
 		anim.set_two_handed(k)
@@ -1034,7 +1082,13 @@ func _hold_xf(idx: int, offset: Vector3, rot_deg: Vector3, scale_f: float) -> Tr
 ## past the fingers.
 const STAFF_LEAN := 0.08           ## radians: the foot outward
 const STAFF_FORWARD := 0.22        ## radians: the top forward (more: the shaft clear of the robe)
+const STAFF_ABOVE := 0.16          ## m over its middle a staff is held (in the model's size)
+const SPEAR_BUTT := 0.95           ## m from a spear's grip to the end of its shaft (tools/pipeline/foe_arms.py)
+const SPEAR_FORWARD := 0.05
+const SPEAR_CHOKE := 0.4           ## m further up the shaft it is gripped to fight (its head went through who it struck)
 var _staff_up := 1.0
+## A spear is carried upright like a staff, its butt just off the ground, and levelled to fight.
+var spear_level := false
 
 
 func _staff_update() -> void:
@@ -1044,18 +1098,27 @@ func _staff_update() -> void:
 	if not is_instance_valid(att) or att.get_child_count() == 0:
 		return
 	var m := att.get_child(0) as Node3D
-	if not m.get_meta("staff", false):
+	var spear: bool = m.get_meta("spear", false)
+	if not spear and not m.get_meta("staff", false):
 		return
 	var dt := get_process_delta_time()
-	_staff_up = move_toward(_staff_up, 0.0 if (anim and anim.swinging()) else 1.0, dt * 6.0)
+	var down := anim != null and (anim.swinging() or (spear and (spear_level or anim.is_dead_state())))
+	_staff_up = move_toward(_staff_up, 0.0 if down else 1.0, dt * (4.0 if spear else 6.0))
 	var rest: Transform3D = m.get_meta("rest")
 	# In a swing the staff goes with the hand, its head out past the fingers (along the hand:
 	# held as in the idle pose it pointed back past the elbow, upside down with the arm raised):
 	# the idle hold turned half round about the fist.
 	var grip := att.global_position + att.global_basis.y.normalized() * 0.075
+	var fist := MH_GRIPS.has(mh)
+	if fist:
+		grip = att.global_transform * _hold_xf(_skel.find_bone("RightHand"), _mh_grip(false), Vector3.ZERO, 1.0).origin
 	var lg := (att.global_transform * rest).affine_inverse() * grip
 	var flip := Basis(Vector3.RIGHT, PI)
-	var swing_rest := rest * Transform3D(flip, lg - flip * lg)
+	var swing_rest := rest * Transform3D(Basis(), Vector3(0, -SPEAR_CHOKE, 0)) if spear else rest * Transform3D(flip, lg - flip * lg)
+	if fist and not spear:
+		# (A closed hand: the staff through it like any handle.)
+		swing_rest = _hold_xf(_skel.find_bone("RightHand"), _mh_grip(false), HOLD["weapon"][2], float(att.get_meta("scale_f", 1.0)))
+		lg = (att.global_transform * swing_rest).affine_inverse() * grip
 	var held := att.global_transform * swing_rest
 	if _staff_up <= 0.0:
 		m.transform = swing_rest
@@ -1071,7 +1134,8 @@ func _staff_update() -> void:
 	out.y = 0.0
 	out = (out - fwd * out.dot(fwd)).normalized() if out.length() > 0.01 else Vector3.ZERO
 	var up := (Vector3.UP * cos(STAFF_LEAN) - out * sin(STAFF_LEAN)).normalized()
-	up = (up * cos(STAFF_FORWARD) + fwd * sin(STAFF_FORWARD)).normalized()
+	var lean := SPEAR_FORWARD if spear else STAFF_FORWARD
+	up = (up * cos(lean) + fwd * sin(lean)).normalized()
 	var z := fwd - up * fwd.dot(up)
 	z = z.normalized()
 	var x := up.cross(z)
@@ -1080,7 +1144,12 @@ func _staff_update() -> void:
 	var b := Basis(q).scaled(scale_v)
 	# The shaft's axis (the model's x = z = 0) through the fist, so the hand closes round it (the
 	# fist's own offset from the axis, and a push out from the robe, left it floating beside it).
-	var on_axis := Vector3(0, local_grip.y, 0).lerp(local_grip, 1.0 - _staff_up)
+	var held_at := local_grip.y
+	if spear:
+		held_at = minf(held_at, (grip.y - global_position.y) / scale_v.y + 0.04 - SPEAR_BUTT)      # (lower on the shaft when it stands)
+	elif fist:
+		held_at += STAFF_ABOVE
+	var on_axis := Vector3(0, held_at, 0).lerp(local_grip, 1.0 - _staff_up)
 	m.global_transform = Transform3D(b, grip - b * on_axis)
 
 

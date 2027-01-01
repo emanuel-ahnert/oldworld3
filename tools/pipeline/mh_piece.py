@@ -15,7 +15,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import common  # noqa: E402
 
-DIR, OUT = (Path(x) for x in common.args())
+DIR, OUT = (Path(x) for x in common.args()[:2])
 (OUT / "gear").mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(DIR / "body.glb"), bone_heuristic="BLENDER")

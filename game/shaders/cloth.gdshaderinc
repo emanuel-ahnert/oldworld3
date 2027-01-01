@@ -18,7 +18,7 @@ uniform float fade_alpha = 1.0;          // cloth_fade: see-through (stealth)
 uniform bool lames = false;              // plate: bands drawn on (unused: the plate skirt has real bands)
 // A pattern in a second colour (Items.PATTERNS: the item's look), by kind:
 // cloth 1 stripes, 2 checks, 3 an embroidered border, 4 parti-coloured (the halves), 5 wrapped
-// strips (handwraps);
+// strips (handwraps), 6 a mummy's bandages;
 // leather 1 studs (rivets in rows), 2 tooled (a pressed lattice); plate 1 gilt edges,
 // 2 etched bands; scale 1 rows of two colours.
 uniform int pattern = 0;
@@ -47,7 +47,72 @@ const float SOFTER = 0.7;
 const float MAIL_SOFTER = 1.0;          // (its gradients below: twice the pixel's)
 const float MAIL_MEAN = 0.34;           // (mail_tex over all)
 
+// A long robe's skirt in the two clips that show most (RobeLegs, tools/pipeline/robe_sim.py): how far the simulated
+// cloth is from where the bones put it, a tile a frame (the angle round the body across, the height down),
+// under all those the same number of tiles of its normals. skirt: one's phase and share, the other's.
+// skirt_sway: how far the hem swings after the body (m, x and z) and turns after it (radians).
+uniform sampler2D skirt_a : hint_default_black, filter_nearest, repeat_disable;
+uniform sampler2D skirt_b : hint_default_black, filter_nearest, repeat_disable;
+uniform vec4 skirt = vec4(0.0);
+uniform vec3 skirt_sway = vec3(0.0);
+uniform float skirt_size = 1.0;           // this body's legs to the simulated one's
+const float ROBE_TOP = 1.06;
+const float ROBE_FOOT = 0.06;
+const int ROBE_ROWS = 28;
+
+// One tile's value between its four texels; the angle goes round.
+vec3 skirt_tile(sampler2D tex, int row0, vec2 at) {
+	int w = textureSize(tex, 0).x;
+	ivec2 i = ivec2(floor(at));
+	vec2 f = at - vec2(i);
+	int x0 = (i.x + w) % w;
+	int x1 = (i.x + 1 + w) % w;
+	int y0 = row0 + clamp(i.y, 0, ROBE_ROWS - 1);
+	int y1 = row0 + clamp(i.y + 1, 0, ROBE_ROWS - 1);
+	return mix(mix(texelFetch(tex, ivec2(x0, y0), 0).rgb, texelFetch(tex, ivec2(x1, y0), 0).rgb, f.x),
+		mix(texelFetch(tex, ivec2(x0, y1), 0).rgb, texelFetch(tex, ivec2(x1, y1), 0).rgb, f.x), f.y);
+}
+
+void skirt_at(sampler2D tex, float phase, vec2 at, out vec3 off, out vec3 nrm) {
+	int n = textureSize(tex, 0).y / ROBE_ROWS / 2;
+	float t = phase * float(n);
+	int a = int(floor(t)) % n;
+	int b = (a + 1) % n;
+	float f = fract(t);
+	off = mix(skirt_tile(tex, a * ROBE_ROWS, at), skirt_tile(tex, b * ROBE_ROWS, at), f);
+	nrm = mix(skirt_tile(tex, (n + a) * ROBE_ROWS, at), skirt_tile(tex, (n + b) * ROBE_ROWS, at), f);
+}
+
 void vertex() {
+	if (skirt.y + skirt.w > 0.0) {
+		float hgt = COLOR.b * 2.0 / skirt_size;        // (the sleeves beside it: marked 2 m up, robe_mark.py)
+		float on = smoothstep(ROBE_TOP, ROBE_TOP - 0.12, hgt);
+		if (on > 0.0) {
+			vec2 at = vec2(COLOR.a * float(textureSize(skirt_a, 0).x) - 0.5, (ROBE_TOP - hgt) / (ROBE_TOP - ROBE_FOOT) * float(ROBE_ROWS - 1));
+			vec3 o1 = vec3(0.0);
+			vec3 o2 = vec3(0.0);
+			vec3 n1 = NORMAL;
+			vec3 n2 = NORMAL;
+			if (skirt.y > 0.0) {
+				skirt_at(skirt_a, skirt.x, at, o1, n1);
+			}
+			if (skirt.w > 0.0) {
+				skirt_at(skirt_b, skirt.z, at, o2, n2);
+			}
+			VERTEX += (o1 * skirt.y + o2 * skirt.w) * skirt_size;
+			float low = clamp((ROBE_TOP - hgt) / (ROBE_TOP - ROBE_FOOT), 0.0, 1.0);
+			low *= low * on * (skirt.y + skirt.w);
+			vec2 out_ = normalize(VERTEX.xz + 1e-5);
+			float to = dot(skirt_sway.xy, out_);
+			VERTEX.xz += ((skirt_sway.xy - out_ * min(to, 0.0) * 0.75) * skirt_size + vec2(VERTEX.z, -VERTEX.x) * skirt_sway.z) * low;     // (toward the legs only a little)
+			vec3 nn = n1 * skirt.y + n2 * skirt.w;
+			nn *= dot(nn, NORMAL) < 0.0 ? -1.0 : 1.0;
+			if (kind == 10 && int(floor((1.0 - UV.y) / 2.0)) == 1) {
+				VERTEX -= normalize(nn) * 0.014 * on * (skirt.y + skirt.w);     // (the Embroidered Robe's under skirt: kept under)
+			}
+			NORMAL = normalize(mix(NORMAL, normalize(nn + NORMAL * 1e-4), on * (skirt.y + skirt.w)));
+		}
+	}
 	if (kind == 9) {
 		// The breastplate: its pipes up close; from where a pipe is under four pixels high the sheet
 		// (UV.x >= 2), the other one folded up.
@@ -476,6 +541,20 @@ void fragment() {
 			float f = fract(wp.x);
 			float k = keep(wp);
 			c *= mix(1.0, 0.72 + 0.38 * smoothstep(0.0, 0.6, f) - 0.3 * (1.0 - smoothstep(0.0, 0.08, f)), k);
+		} else if (pattern == 6) {
+			// A mummy's bandages: broad linen strips wound round at changing slants, no two alike, each
+			// with a dark edge where the next lies over it, loose threads, old stains.
+			float wob = vnoise(UV * 26.0, 1e6) * 0.9 + vnoise(UV * 9.0 + 3.0, 1e6) * 1.6;
+			vec2 bp = vec2((UV.x * 0.35 + UV.y) * 46.0 + wob, 0.0);
+			float id = floor(bp.x);
+			float f = fract(bp.x);
+			float kb = keep(bp);
+			float tone = 0.74 + 0.42 * hash(vec2(id, 7.0));
+			float lip = smoothstep(0.0, 0.10 + 0.08 * hash(vec2(id, 3.0)), f);
+			c *= mix(0.86, tone * (0.34 + 0.66 * lip) * (0.90 + 0.14 * f), kb);
+			vec2 tp = vec2(UV.x * 900.0, UV.y * 900.0);
+			c *= 1.0 - 0.12 * step(0.5, fract(tp.x)) * keep(tp);
+			c = mix(c, c * vec3(0.55, 0.43, 0.30), smoothstep(0.48, 0.72, fbm(UV * 7.0 + 11.0, 1e6)) * 0.85);
 		}
 		if (front_seam) {
 			// The robe: a darker placket down the front with a seam in the middle and stitched
