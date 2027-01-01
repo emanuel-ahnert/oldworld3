@@ -64,7 +64,7 @@ static var _used: Array[ShaderMaterial] = []
 ## The shaders the enemies wear: their twins are made ahead (warm), a dozen at once at the first
 ## kill were a hitch of 0.2 s.
 const WORN := ["cloth", "body_slots", "mh_skin", "mh_eye", "fur", "hair", "armor", "metal", "headgear", "robe",
-	"plumage", "wing_scales", "serpent", "serpent_eye", "worm", "ghost"]
+	"plumage", "serpent", "serpent_eye", "worm", "ghost"]
 
 var _enemy: Enemy
 var _mats: Array[ShaderMaterial] = []

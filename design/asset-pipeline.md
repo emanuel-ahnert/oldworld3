@@ -267,6 +267,11 @@ and re-bakes all of them.
   the necromancers' camp's cauldron, altar and stakes), the road shrines (`shrine_houses.py`) and the barns
   (`barn_houses.py`), one of each per land, and the blacksmith's smithy (`smithy_houses.py`), one of grey stone and one for the warm lands. No generated building is left; generated are still props (stalls,
   notice boards, gravestones, obelisks, sarcophagi) and the Ancient Desert's pyramids and statues.
+- **The warlock's demon wings (2027-01-01):** `tools/pipeline/demon_wings.py <out dir>` (about a minute;
+  `WING_SIZE=1024` for a quick look, `mesh` after the folder leaves the textures) models both wings with a skeleton
+  (arm, forearm, four fingers of three joints) and paints the hide for the whole open wing in one picture: creases
+  from the wrist, branching veins, grain, holes and a torn edge in its alpha. `DemonWings` turns the joints,
+  `shaders/wing_skin` bags the hide out as they fold. `tools/wing_look.sh out.png` pictures them, folded to open.
 - **The rogue's cowl** (`mh_cowl.py`): 4.5 mm off the skin, following the head and drawn in below the ears.
 - **Children (2026-12-22):** MakeHuman bodies like the townsfolk's (`mh_body.py <out> boy|girl`), with
   clothes and hair of their own; `tools/build_children.sh`.

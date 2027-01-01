@@ -1,32 +1,33 @@
 class_name DemonWings
 extends Node3D
-## Demonic Mastery (warlock perk, level 16): a pair of bat-like demon wings on the warlock's
-## back, black with a deep purple membrane glowing faintly toward its edges. Each wing has a
-## skeleton of its own: an upper arm, a forearm and four long fingers, every joint turning on its
-## own, the membrane rebuilt every frame between them (a fine grid, bellying a little like
-## stretched leather, scalloped between the finger tips, narrowing to a slim root at the shoulder
-## blade). Folded, the elbow and the wrist bend and the fingers close together along the forearm
-## like a shut umbrella, the wing lying back along the body; open, the fingers fan wide.
+## Demonic Mastery (warlock perk, level 16): a pair of torn demon wings on the warlock's back:
+## knobbly black bones with thorns at the joints, hooked claws and a great thumb at the wrist, blood-red
+## hide with veins, holes and a ragged edge between them (modelled and painted by
+## tools/pipeline/demon_wings.py, the hide's look in shaders/wing_skin). Each wing has a skeleton: an
+## upper arm, a forearm rising from the elbow to the wrist, its highest point, and four fingers of three
+## joints, every one turned here. Folded, the arm stands steep and the fingers hang closed together down
+## his back, the hide slack between them; open, the arm reaches out and the fingers fan wide. In a
+## beat the fingers trail behind the arm.
 ## Standing: folded, barely breathing; fighting or casting: now and then half opened a moment, at
 ## random; running: half open, beating slowly; sprinting: the same, faster (Player: speed,
-## sprinting, in combat, casting). It follows the chest bone, turned with the
-## hero (he faces -Z). Built in code: a generated model came as one rigid piece that could not
-## fold.
+## sprinting, in combat, casting). It follows the chest bone, turned with the hero (he faces -Z).
 
-const BONE := Color(0.03, 0.018, 0.035)
-const SKIN_IN := Color(0.035, 0.015, 0.05)         ## the membrane near the bones: black
-const SKIN_OUT := Color(0.17, 0.03, 0.15)          ## toward the free edge: a hint of purple
-const L_UPPER := 0.46                              ## the long upper arm: the wing rises well over the shoulder
-const L_FORE := 0.36
+const MODEL := preload("res://assets/gear/demon_wings/demon_wings.glb")
+const DIR := "res://assets/gear/demon_wings/"
+const SEAT := Vector3(0, 0.27, 0.12)                ## their roots, from the chest bone: on the shoulder blades
 const ROOT_X := 0.07                               ## each wing's root that far out from the spine
-const FINGERS := [0.62, 0.66, 0.58, 0.46]          ## finger lengths, the leading one first
-const ROWS := 6                                    ## membrane grid along a finger
-const COLS := 8                                    ## and across a gap (fine enough for the frayed edge)
-const ARM_UV := 1.6                                ## texture units a metre on the arm's membrane and the knuckles
+## The joints' angles in the wing's plane (deg; 0 straight out, 90 up): as modelled, folded, wide open.
+const ARM := [[8.0, 26.0, 12.0], [64.0, 94.0, 52.0]]
+const FINGERS := [[-4.0, -66.0, 14.0], [-34.0, -78.0, -18.0], [-62.0, -89.0, -50.0], [-90.0, -101.0, -84.0]]
+const CURL := [-7.0, -5.0, -3.0, 2.0]              ## folded: how much each finger bends further at its two joints
 
 var owner_player: Player
+var _sk: Skeleton3D
 var _mi: MeshInstance3D
-var _mesh := ImmediateMesh.new()
+var _skin: ShaderMaterial
+var _horn: ShaderMaterial
+var _solid := 1.0                    ## less: see-through with him (Humanoid.set_fade: the camera close up)
+var _bones := {}                     ## bone name -> index
 var _phase := 0.0
 var _spread := 0.0                   ## 0 folded .. 1 open (eased)
 var _amp := 0.0                      ## the beat (deg, eased)
@@ -37,14 +38,24 @@ var _stir_size := 0.3
 
 
 func _ready() -> void:
-	# Scaly, gritty leather with a purple shimmer on the scales (shaders/wing_scales).
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/wing_scales.gdshader")
-	_mi = MeshInstance3D.new()
-	_mi.mesh = _mesh
-	_mi.material_override = mat
-	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	add_child(_mi)
+	var m := MODEL.instantiate()
+	add_child(m)
+	_sk = m.find_children("*", "Skeleton3D", true, false)[0]
+	for i in _sk.get_bone_count():
+		_bones[_sk.get_bone_name(i)] = i
+	_mi = m.find_children("*", "MeshInstance3D", true, false)[0]
+	_skin = ShaderMaterial.new()
+	_skin.shader = preload("res://shaders/wing_skin.gdshader")
+	_skin.set_shader_parameter("skin", load(DIR + "demon_wings_skin.png"))
+	_skin.set_shader_parameter("skin_normal", load(DIR + "demon_wings_skin_normal.png"))
+	_horn = ShaderMaterial.new()
+	_horn.shader = preload("res://shaders/wing_bone.gdshader")
+	_horn.set_shader_parameter("horn", load(DIR + "demon_wings_bone.png"))
+	_horn.set_shader_parameter("horn_normal", load(DIR + "demon_wings_bone_normal.png"))
+	for i in _mi.mesh.get_surface_count():
+		_mi.set_surface_override_material(i, _skin if _mi.mesh.surface_get_material(i).resource_name == "skin" else _horn)
+	_mi.extra_cull_margin = 1.0
+	_pose()
 
 
 ## On the upper chest, turned with it: leaning forward in flight (FlyPose) the back tips over and
@@ -65,7 +76,7 @@ func _place() -> void:
 	# back): the chest's twist on the hero's own facing turned the wings the other way, across him.
 	var frame := p.model.global_basis.orthonormalized()
 	global_basis = turn * frame
-	global_position = at + turn * (frame * Vector3(0, 0.41, 0.12))     # (high over the shoulder blades: 25 cm lower they sat too low on the back)
+	global_position = at + turn * (frame * SEAT)
 
 
 func _process(dt: float) -> void:
@@ -84,6 +95,11 @@ func _process(dt: float) -> void:
 	visible = p.visible and not p.stats.dead
 	if not visible:
 		return
+	if _solid != 1.0 - p.model._fade:
+		_solid = 1.0 - p.model._fade
+		_skin.set_shader_parameter("solid", _solid)
+		_horn.set_shader_parameter("solid", _solid)
+		_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _solid >= 1.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var v := Vector2(p.velocity.x, p.velocity.z).length()
 	var want_spread := 0.0
 	var want_amp := 1.5
@@ -123,11 +139,7 @@ func _process(dt: float) -> void:
 	_amp = lerpf(_amp, want_amp, k)
 	_rate = lerpf(_rate, want_rate, k)
 	_phase += dt * _rate * TAU
-	_mesh.clear_surfaces()
-	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [1.0, -1.0]:
-		_wing(side)
-	_mesh.surface_end()
+	_pose()
 
 
 ## Where the wings are in their beat (radians; sin > 0: up, the downstroke as it falls).
@@ -135,157 +147,61 @@ func beat_phase() -> float:
 	return _phase
 
 
-## One wing into the mesh. Local frame: X out to the side (side), Y up, Z back.
+func _pose() -> void:
+	for side: float in [1.0, -1.0]:
+		_wing(side)
+	_skin.set_shader_parameter("slack", 1.0 - smoothstep(0.0, 0.6, _spread))
+	_skin.set_shader_parameter("stir", 0.004 + 0.0012 * _amp)
+	_skin.set_shader_parameter("beat", _phase)
+
+
+## An angle of ARM or FINGERS at spread s, from how it was modelled.
+static func _turn(a: Array, s: float) -> float:
+	return deg_to_rad(lerpf(a[1], a[2], s) - float(a[0]))
+
+
+## One wing's bones. Local frame: X out to the side (side), Y up, Z back. Worked out for the right
+## wing (side 1) in the whole skeleton's frame, mirrored for the left.
 func _wing(side: float) -> void:
 	var s := _spread
-	var beat := sin(_phase + (0.0 if side > 0.0 else 0.15))
+	var at := _phase + (0.0 if side > 0.0 else 0.15)
+	var beat := sin(at)
 	var flap := _amp * (beat if beat > 0.0 else beat * 1.35)            # (the downstroke faster)
-	# The wing's own plane: folded, swept back along the body and tipped down; open, out to the side.
-	# (Folded: flat against the back, the elbows peaking over the shoulders, the closed fingers
-	# and the membrane hanging down behind them; at 68 degrees they showed as a thin strip.)
-	var sweep := deg_to_rad(lerpf(16.0, 26.0, s))                     # (open: a V, seen from behind)
-	var tip := deg_to_rad(lerpf(-4.0, 12.0, s) + flap)
-	var plane := Basis(Vector3.UP, -sweep * side) * Basis(Vector3.BACK, tip * side)
-	# Joints in the plane (2D: x out, y up), then into the wing's frame.
-	var a_up := deg_to_rad(lerpf(64.0, 45.0, s))                       # the upper arm, rising (folded: steeper, the wings close together)
-	var a_fore := a_up + deg_to_rad(lerpf(-140.0, -12.0, s))           # folded: the forearm back down beside it
-	var shoulder := Vector2(0.0, 0.0)
-	var elbow := shoulder + Vector2(cos(a_up), sin(a_up)) * L_UPPER
-	var wrist := elbow + Vector2(cos(a_fore), sin(a_fore)) * L_FORE
-	# The fingers: folded, close together along the forearm (pointing down); open, fanned from out
-	# and up to straight down (angles in the plane).
-	var fold_off := [24.0, 12.0, 0.0, -12.0]                           # (a loose bundle, not a line)
-	var open_abs := [38.0, 2.0, -34.0, -70.0]
-	var tips: Array[Vector2] = []
+	# The wing's own plane: folded, flat against the back; open, swept out to a V seen from above.
+	var sweep := deg_to_rad(lerpf(14.0, 26.0, s))
+	var tip := deg_to_rad(lerpf(-4.0, 8.0, s) + flap)
+	var plane := Basis(Vector3.UP, -sweep) * Basis(Vector3.BACK, tip)
+	var pre := "R_" if side > 0.0 else "L_"
+	var base := Basis.IDENTITY
+	_set_bone(pre + "base", base, base, side)
+	_sk.set_bone_pose_position(_bones[pre + "base"], _sk.get_bone_rest(_bones[pre + "base"]).origin + Vector3(ROOT_X * side, 0, 0))
+	# The elbow and the wrist give with the beat: bent on the way up, stretched on the way down.
+	var give := deg_to_rad(_amp * 0.5 * maxf(cos(at), 0.0))
+	var upper := plane * Basis(Vector3.BACK, _turn(ARM[0], s))
+	_set_bone(pre + "upper", base, upper, side)
+	var fore := plane * Basis(Vector3.BACK, _turn(ARM[1], s) + give)
+	_set_bone(pre + "fore", upper, fore, side)
+	# The fingers trail behind the beat (bending out of the plane, more toward their tips).
+	var trail := deg_to_rad(_amp * 0.55 * cos(at - 0.5))
 	for i in FINGERS.size():
-		var ang := deg_to_rad(lerpf(rad_to_deg(a_fore) + float(fold_off[i]), float(open_abs[i]), s))
-		tips.append(wrist + Vector2(cos(ang), sin(ang)) * float(FINGERS[i]) * lerpf(0.9, 1.0, s))
-	var root := Vector2(0.04, 0.02)                                    # the narrow root on the back (the lower edge curves up into the joint)
-	var to3 := func(q: Vector2, bulge: float) -> Vector3:
-		# Into the wing's frame, the membrane bellying back a little (out of its plane).
-		var l := Vector3(q.x * side, q.y, bulge)
-		return plane * l + Vector3(ROOT_X * side, 0, 0)
-	var belly := lerpf(0.04, 0.1, s)
-	# Membrane between neighbouring fingers: a grid from the wrist out to the scalloped edge.
-	var chain: Array[Vector2] = [elbow]
-	chain.append_array(tips)
-	chain.append(root)
-	for g in chain.size() - 1:
-		var a: Vector2 = chain[g]
-		var b: Vector2 = chain[g + 1]
-		var base := wrist
-		for r in ROWS:
-			var t0 := float(r) / ROWS
-			var t1 := float(r + 1) / ROWS
-			for c in COLS:
-				var u0 := float(c) / COLS
-				var u1 := float(c + 1) / COLS
-				var dent := 0.4 if g == chain.size() - 2 else 0.26     # (the bottom edge, down to the body, dented deeper)
-				var q00 := _cell(base, a, b, t0, u0, dent, g)
-				var q01 := _cell(base, a, b, t0, u1, dent, g)
-				var q10 := _cell(base, a, b, t1, u0, dent, g)
-				var q11 := _cell(base, a, b, t1, u1, dent, g)
-				var c00 := SKIN_IN.lerp(SKIN_OUT, t0 * t0)
-				var c10 := SKIN_IN.lerp(SKIN_OUT, t1 * t1)
-				var p00: Vector3 = to3.call(q00, belly * sin(u0 * PI) * t0)
-				var p01: Vector3 = to3.call(q01, belly * sin(u1 * PI) * t0)
-				var p10: Vector3 = to3.call(q10, belly * sin(u0 * PI) * t1)
-				var p11: Vector3 = to3.call(q11, belly * sin(u1 * PI) * t1)
-				var uv := func(u: float, t: float) -> Vector2: return Vector2((float(g) + u) * 0.22, t * 0.9)
-				_tri(p00, p10, p11, c00, c10, c10, uv.call(u0, t0), uv.call(u0, t1), uv.call(u1, t1))
-				_tri(p00, p11, p01, c00, c10, c00, uv.call(u0, t0), uv.call(u1, t1), uv.call(u1, t0))
-	# The arm's membrane: shoulder, elbow, wrist; and from the wrist down to the root. Its texture
-	# laid on by its place in the wing (ARM_UV per metre, as fine as on the membrane between the
-	# fingers; with one spot for all three corners the scales stretched into a smooth patch).
-	var auv := func(q: Vector2) -> Vector2: return q * ARM_UV + Vector2(0.3, 0.1)
-	_tri(to3.call(shoulder, 0.0), to3.call(elbow, 0.0), to3.call(wrist, 0.0), SKIN_IN, SKIN_IN, SKIN_IN,
-			auv.call(shoulder), auv.call(elbow), auv.call(wrist))
-	_tri(to3.call(shoulder, 0.0), to3.call(wrist, 0.0), to3.call(root, 0.0), SKIN_IN, SKIN_IN, SKIN_IN,
-			auv.call(shoulder), auv.call(wrist), auv.call(root))
-	# The bones: tapered ribs along arm and fingers (thick at the shoulder, fine at the tips),
-	# knuckles at the elbow and the wrist (the wing's two parts, where it folds), a hooked claw at
-	# the wrist.
-	_rib(to3.call(shoulder, 0.0), to3.call(elbow, 0.0), 0.034, 0.024, plane)
-	_rib(to3.call(elbow, 0.0), to3.call(wrist, 0.0), 0.024, 0.017, plane)
-	_knuckle(to3.call(elbow, 0.0), 0.04, plane)
-	_knuckle(to3.call(wrist, 0.0), 0.03, plane)
-	# Where the wing grows from the back: a short tapered, scaled stalk from the root down and
-	# forward into the body at the top of the shoulder blades (ending inside it, under the robe),
-	# so no gap shows between wing and robe. (It ran down to the middle of the back: too long.)
-	_stalk(Vector3(0.05 * side, -0.2, -0.08), to3.call(shoulder, 0.0), 0.055, 0.036)
-	for tp in tips:
-		_rib(to3.call(wrist, 0.0), to3.call(tp, 0.0), 0.012, 0.003, plane)
-	var w3: Vector3 = to3.call(wrist, 0.0)
-	var claw_dir: Vector3 = (to3.call(wrist, 0.0) - to3.call(elbow, 0.0)).normalized()
-	var claw_up: Vector3 = plane * Vector3(0, 1, 0)
-	_tri(w3 + claw_up * 0.01, w3 + claw_dir * 0.03 + claw_up * 0.09, w3 - claw_up * 0.01 + claw_dir * 0.02, BONE, BONE, BONE)
+		var a := _turn(FINGERS[i], s) - give * (1.0 - 0.3 * i)
+		var dir := deg_to_rad(float(FINGERS[i][0]))
+		var across := Vector3(-sin(dir), cos(dir), 0.0)                # (in the plane, square to the finger as modelled)
+		var parent := fore
+		for j in 3:
+			var curl := deg_to_rad(float(CURL[i])) * (1.0 - s) * j
+			var b := plane * Basis(Vector3.BACK, a + curl) * Basis(across, trail * (0.35 + 0.5 * j))
+			_set_bone("%sf%d%s" % [pre, i, "abc"[j]], parent, b, side)
+			parent = b
 
 
-## A point of the membrane between two finger tips a and b from the wrist: t from the wrist out,
-## u across from a to b; the free edge (t = 1) scalloped (pulled in between the tips).
-func _cell(wrist: Vector2, a: Vector2, b: Vector2, t: float, u: float, dent := 0.26, g := 0) -> Vector2:
-	var edge := a.lerp(b, u)
-	# Frayed: the edge torn in little notches (fixed per place, so it doesn't flicker), none at
-	# the finger tips themselves.
-	var fray := 0.06 * absf(sin(u * 23.0 + float(g) * 1.7)) * absf(sin(u * 9.0 + float(g) * 3.1)) * sin(u * PI)
-	edge = edge.lerp(wrist, dent * sin(u * PI) + fray)
-	return wrist.lerp(edge, t)
-
-
-## A knuckle: a small double cone across the joint.
-func _knuckle(p: Vector3, r: float, plane: Basis) -> void:
-	var n := plane * Vector3(0, 0, 1)
-	var x := plane * Vector3(1, 0, 0)
-	var y := plane * Vector3(0, 1, 0)
-	var ring := [x * r, y * r, -x * r, -y * r]
-	var k := r * ARM_UV * 2.0            # (its texture over it at the wing's scale, not one stretched spot)
-	for i in 4:
-		var a: Vector3 = ring[i]
-		var b: Vector3 = ring[(i + 1) % 4]
-		var ua := Vector2(float(i) * k, 0.0)
-		var ub := Vector2(float(i + 1) * k, 0.0)
-		var uc := Vector2((float(i) + 0.5) * k, k)
-		_tri(p + a, p + b, p + n * r * 0.9, BONE, BONE, BONE, ua, ub, uc)
-		_tri(p + a, p + b, p - n * r * 0.9, BONE, BONE, BONE, ua, ub, uc)
-
-
-## A tapered tube of scaled leather from a (inside the body) to b (the wing's root).
-func _stalk(a: Vector3, b: Vector3, ra: float, rb: float) -> void:
-	var d := (b - a).normalized()
-	var x := d.cross(Vector3.UP).normalized()
-	if x.length() < 0.5:
-		x = d.cross(Vector3.RIGHT).normalized()
-	var y := d.cross(x).normalized()
-	var n := 8
-	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		var o0 := x * cos(a0) + y * sin(a0)
-		var o1 := x * cos(a1) + y * sin(a1)
-		var u0 := float(i) / n * 0.35
-		var u1 := float(i + 1) / n * 0.35
-		_tri(a + o0 * ra, b + o0 * rb, b + o1 * rb, SKIN_IN, SKIN_IN, SKIN_IN, Vector2(u0, 0), Vector2(u0, 0.3), Vector2(u1, 0.3))
-		_tri(a + o0 * ra, b + o1 * rb, a + o1 * ra, SKIN_IN, SKIN_IN, SKIN_IN, Vector2(u0, 0), Vector2(u1, 0.3), Vector2(u1, 0))
-
-
-## A tapered rib from a to b (radius ra to rb), a flat strip turned to the wing's normal and one
-## across it, so it reads from any side.
-func _rib(a: Vector3, b: Vector3, ra: float, rb: float, plane: Basis) -> void:
-	var d := (b - a).normalized()
-	var n := plane * Vector3(0, 0, 1)
-	var l := a.distance_to(b) * ARM_UV            # (the texture along it, at the wing's scale)
-	var wa := ra * 2.0 * ARM_UV
-	var wb := rb * 2.0 * ARM_UV
-	for w: Vector3 in [d.cross(n).normalized(), n]:
-		_tri(a - w * ra, b - w * rb, b + w * rb, BONE, BONE, BONE, Vector2(0, 0), Vector2(0, l), Vector2(wb, l))
-		_tri(a - w * ra, b + w * rb, a + w * ra, BONE, BONE, BONE, Vector2(0, 0), Vector2(wb, l), Vector2(wa, 0))
-
-
-func _tri(a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color,
-		ua := Vector2(0.5, 0.5), ub := Vector2(0.52, 0.5), uc := Vector2(0.5, 0.52)) -> void:
-	var n := (b - a).cross(c - a).normalized()
-	for pair in [[a, ca, ua], [b, cb, ub], [c, cc, uc]]:
-		_mesh.surface_set_normal(n)
-		_mesh.surface_set_color(pair[1])
-		_mesh.surface_set_uv(pair[2])
-		_mesh.surface_add_vertex(pair[0])
+## Turns a bone so that in the skeleton's frame it is `turn` from how it was modelled, its parent `parent`.
+func _set_bone(bone: String, parent: Basis, turn: Basis, side: float) -> void:
+	var i: int = _bones[bone]
+	var q := (parent.inverse() * turn).get_rotation_quaternion()
+	if side < 0.0:
+		q = Quaternion(q.x, -q.y, -q.z, q.w)
+	# From the skeleton's frame into the parent bone's own.
+	var up := _sk.get_bone_parent(i)
+	var g := _sk.get_bone_global_rest(up).basis.get_rotation_quaternion() if up >= 0 else Quaternion.IDENTITY
+	_sk.set_bone_pose_rotation(i, g.inverse() * q * g * _sk.get_bone_rest(i).basis.get_rotation_quaternion())
