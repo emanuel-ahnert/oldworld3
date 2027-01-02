@@ -90,7 +90,7 @@ static func read_save(id: String) -> Dictionary:
 	if not has_save(id):
 		return {}
 	var d = JSON.parse_string(FileAccess.get_file_as_string(save_path(id)))
-	return _reslot(_rescale(_rezone(d))) if d is Dictionary else {}
+	return _reslot(_reworld(_rescale(_rezone(d)))) if d is Dictionary else {}
 
 
 ## A save made with another zone size (before 0.34 zones were 1024 m, Terrain.SIZE now): its
@@ -112,7 +112,7 @@ static func _rezone(d: Dictionary) -> Dictionary:
 
 ## Saves of version 1 (up to 0.39): melee weapons had twice the Damage (Rules.MELEE_DAMAGE); up to
 ## version 3 a staff left the other hand free for an orb (Items.grow_staff).
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 
 
 ## Bows moved from the main hand to the ranged slot (before 0.53): worn ones into it, those in
@@ -142,7 +142,7 @@ static func _reslot(d: Dictionary) -> Dictionary:
 ## daggers too) with their Damage halved; before version 3 the ranged weapons' (bows) too.
 static func _rescale(d: Dictionary) -> Dictionary:
 	var ver := int(d.get("version", 1))
-	if ver >= SAVE_VERSION:
+	if ver >= 4:
 		return d
 	var walk := func(v: Variant, me: Callable) -> void:
 		if v is Dictionary:
@@ -167,7 +167,54 @@ static func _rescale(d: Dictionary) -> Dictionary:
 		for it in (held.values() if held is Dictionary else (held if held is Array else [])):
 			if it is Dictionary and String(it.get("kind", "")) == "staff":
 				Items.grow_staff(it)
-	d["version"] = SAVE_VERSION
+	d["version"] = 4
+	return d
+
+
+## Saves before version 5 (0.69 and older) are from a world laid out otherwise: five levels to a
+## zone, one town in the middle of each, no stories. The hero stays as he is, with all he has; the
+## world starts anew for him, in a zone for his level: of the land he was in if there is one among
+## those (ZoneTypes.difficulty_for), else any. Main puts him before its inn ("cell").
+## What he had on him for quests of that world goes with them, paid for.
+static func _reworld(d: Dictionary) -> Dictionary:
+	if int(d.get("version", 1)) >= 5:
+		return d
+	d["version"] = 5
+	var ws := int(d.get("seed", DEFAULT_SEED))
+	var hm: Array = d.get("home", [0, 0])
+	var was: Array = d.get("pos", [0, 0, 0])
+	var keep := ZoneTypes.home
+	ZoneTypes.home = Vector2i(int(hm[0]), int(hm[1])) if hm.size() == 2 else Vector2i.ZERO
+	var at := Vector2i(roundi(float(was[0]) / Terrain.SIZE), roundi(float(was[2]) / Terrain.SIZE)) if was.size() == 3 else ZoneTypes.home
+	var land := ZoneTypes.type_at(at, ws)
+	var want := ZoneTypes.difficulty_for(int(d.get("level", 1)))
+	var best := ZoneTypes.home
+	var low := INF
+	for dx in range(-want + 1, want):
+		for dy: int in [want - 1 - absi(dx), absi(dx) - want + 1]:
+			var c := ZoneTypes.home + Vector2i(dx, dy)
+			var t := ZoneTypes.type_at(c, ws)
+			if t == "ocean":
+				continue
+			var cost := Vector2(c - at).length() + (0.0 if t == land else 100.0)
+			if cost < low:
+				low = cost
+				best = c
+	ZoneTypes.home = keep
+	d["cell"] = [best.x, best.y]
+	for k in ["pos", "yaw", "checkpoint", "visited", "chests"]:
+		d.erase(k)
+	var old: Dictionary = d.get("quests", {})
+	var stay := ["cursed_idol", "scarab_amulet"]
+	var open: Array = (old.get("active", []) as Array).filter(func(q): return q.has("book") or q.has("lamp") or String(q.get("find", "")) in ["idol", "wrappings"])
+	d["quests"] = {"active": open, "books": old.get("books", {})}
+	var left := []
+	for it: Dictionary in d.get("bag", []):
+		if String(it.get("slot", "")) == "quest" and String(it.get("kind", "")) not in stay + ["golden_lamp", "book"]:
+			d["money"] = int(d.get("money", 0)) + int(it.get("ilvl", 1)) * 80
+			continue
+		left.append(it)
+	d["bag"] = left
 	return d
 
 
@@ -184,7 +231,7 @@ static func saves() -> Array:
 			var path := save_path(id)
 			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if d is Dictionary:
-				out.append({"id": id, "class": of_class, "data": _reslot(_rescale(_rezone(d))), "time": FileAccess.get_modified_time(path)})
+				out.append({"id": id, "class": of_class, "data": _reslot(_reworld(_rescale(_rezone(d)))), "time": FileAccess.get_modified_time(path)})
 	out.sort_custom(func(x, y): return int(x.time) > int(y.time))
 	return out
 
@@ -200,7 +247,7 @@ static func write_save(p: Player) -> void:
 	var d := {
 		"version": SAVE_VERSION, "zone_size": Terrain.SIZE, "seed": seed, "class": p.cls, "name": p.hero_name, "help_hidden": p.help_hidden, "home": [home.x, home.y],
 		"level": p.stats.level, "xp": p.xp, "money": p.money,
-		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "potion_stock": p.potion_stock,
+		"bag": p.bag, "equipped": p.equipped, "kit": p.kit_given, "tips": p.tips_shown.keys(), "quests": p.quests.to_save(), "visited": p.visited.keys(), "chests": p.opened_chests.keys(), "played": p.played, "potion_stock": p.potion_stock,
 		"time": DayNight.instance.time if DayNight.instance else 0.3,
 		"hp": p.stats.hp, "loadout": p.loadout, "known": p.ability_ids(), "passives": p.passive_loadout, "known_passives": p.passives().map(func(ps): return ps[1]),
 		"totems": p.totem_loadout, "known_totems": p.totems().map(func(tt): return tt[1]),
@@ -214,6 +261,7 @@ static func write_save(p: Player) -> void:
 		"pet": {"kind": p.pet_kind, "state": p.pet_state, "hp": p.pet_hp},     # (the hunter's beast)
 	}
 	var path := save_path(slot if slot != "" else p.cls)
+	_keep_old(path)
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -221,6 +269,18 @@ static func write_save(p: Player) -> void:
 	f.store_string(JSON.stringify(d, "  "))
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(path))
+
+
+## A save of an older world (before version 5) is kept beside the others (save/old/) before it is
+## written over in the new one.
+static func _keep_old(path: String) -> void:
+	var to := "%s/old/%s" % [SAVE_DIR, path.get_file()]
+	if not FileAccess.file_exists(path) or FileAccess.file_exists(to):
+		return
+	var was = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if was is Dictionary and int(was.get("version", 1)) < 5:
+		DirAccess.make_dir_recursive_absolute(SAVE_DIR + "/old")
+		DirAccess.copy_absolute(path, to)
 
 
 ## A hero gone for good, with the mail waiting for him.

@@ -24,7 +24,7 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 		var d := rng.randf_range(Palisade.RADIUS + 60.0, Terrain.HALF - 60.0)
 		var p := Vector3(sin(a) * d, 0, cos(a) * d)
 		var road := terrain.road_distance(p.x, p.z)
-		if road < 14.0 or road > 120.0 or terrain.lake_distance(p.x, p.z) < 18.0:
+		if terrain.town_d(p.x, p.z) < Palisade.RADIUS + 60.0 or road < 14.0 or road > 120.0 or terrain.lake_distance(p.x, p.z) < 18.0:
 			continue                     # (by a road, not on it: an old house where people once lived)
 		var flat := true
 		for k in 9:

@@ -15,8 +15,8 @@ const BACKING := 1.76               ## m, how high the dark wall behind the slit
 var _gates: Array[Dictionary] = []  ## {pos: Vector3, out: Vector3 (outward), yaw}
 
 
-static func gate_angles(terrain: Terrain) -> Array[float]:
-	## The angles (around the plaza, atan2(x, z)) where roads cross the ring.
+static func gate_angles(terrain: Terrain, r := RADIUS) -> Array[float]:
+	## The angles (around the plaza, atan2(x, z)) where roads cross the ring of radius r.
 	var out: Array[float] = []
 	for pts in terrain.roads:
 		for k in pts.size() - 1:
@@ -24,10 +24,10 @@ static func gate_angles(terrain: Terrain) -> Array[float]:
 			var b := pts[k + 1]
 			var la := a.length()
 			var lb := b.length()
-			if (la - RADIUS) * (lb - RADIUS) <= 0.0 and la != lb:
-				var p := a.lerp(b, (RADIUS - la) / (lb - la))
+			if (la - r) * (lb - r) <= 0.0 and la != lb:
+				var p := a.lerp(b, (r - la) / (lb - la))
 				var ang := atan2(p.x, p.y)
-				if not out.any(func(o: float) -> bool: return absf(angle_difference(o, ang)) < 0.05):
+				if not out.any(func(o: float) -> bool: return absf(angle_difference(o, ang)) < (0.05 if r == RADIUS else 0.2)):
 					out.append(ang)
 	return out
 

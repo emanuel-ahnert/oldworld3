@@ -16,6 +16,7 @@ const TYPES := {
 		"dungeons": ["goblin_lair"],     # design/dungeons.md
 		"rare": {"gryphon": 0.45, "dragon": 0.12},     # Spawner._spawn_rare: the chance of one per zone
 		"inn": "res://assets/buildings/grass/tavern.glb", "houses": ["res://assets/buildings/grass/cottage.glb", "res://assets/buildings/grass/fieldhouse.glb", "res://assets/buildings/grass/townhouse.glb", "res://assets/buildings/grass/stonefarm.glb"], "town_houses": 6,     # (real size: TownHouse; the smithy takes the place of one)
+		"village": {"inn": "res://assets/buildings/grass/alehouse.glb", "houses": ["res://assets/buildings/grass/logcot.glb", "res://assets/buildings/grass/plankhut.glb", "res://assets/buildings/grass/wattlehut.glb", "res://assets/buildings/grass/turfhut.glb", "res://assets/buildings/grass/leanto.glb", "res://assets/buildings/grass/polehouse.glb"], "count": 8},
 		"music": "grassland", "village_music": "village", "names": "grassland",
 		"fog": Color(0.66, 0.77, 0.9), "sun": Color(1.0, 0.95, 0.85), "frozen_lakes": false,
 		"rock_tint": Color(1.06, 0.94, 0.8), "rock_moss": Color(0.3, 0.42, 0.15, 0.6),
@@ -35,6 +36,7 @@ const TYPES := {
 		"farms": 1, "enemies": {"snow_wolf": 14, "frost_wisp": 8, "ice_troll": 6, "berserker": 6},
 		"dungeons": ["frozen_halls"],   # design/dungeons.md
 		"inn": "res://assets/buildings/north/meadhall.glb", "houses": ["res://assets/buildings/north/logcabin.glb", "res://assets/buildings/north/loft.glb", "res://assets/buildings/north/stonehut.glb", "res://assets/buildings/north/roundhut.glb", "res://assets/buildings/north/vikinghouse.glb"], "town_houses": 6,
+		"village": {"inn": "res://assets/buildings/north/snowhall.glb", "houses": ["res://assets/buildings/north/snowcot.glb", "res://assets/buildings/north/snowhut.glb", "res://assets/buildings/north/roundhut.glb", "res://assets/buildings/north/stonehut.glb", "res://assets/buildings/north/snowcot.glb", "res://assets/buildings/north/logcabin.glb"], "count": 8},
 		"music": "north", "village_music": "hall", "names": "north",
 		"fog": Color(0.76, 0.84, 0.95), "sun": Color(0.94, 0.96, 1.0), "frozen_lakes": true,
 		"rock_tint": Color(0.86, 0.93, 1.08),
@@ -53,6 +55,7 @@ const TYPES := {
 		"enemies": {"sand_snake": 12, "scorpion": 12, "ember_spirit": 8, "nomad": 6},
 		"dungeons": ["sunken_palace"],  # design/dungeons.md
 		"inn": "res://assets/buildings/desert/caravanserai.glb", "houses": ["res://assets/buildings/desert/domehouse.glb", "res://assets/buildings/desert/bazaar.glb", "res://assets/buildings/desert/towerhouse.glb", "res://assets/buildings/desert/windhouse.glb", "res://assets/buildings/desert/rooftop.glb"], "town_houses": 6,
+		"village": {"inn": "res://assets/buildings/desert/mudinn.glb", "houses": ["res://assets/buildings/desert/mudcube.glb", "res://assets/buildings/desert/clayhut.glb", "res://assets/buildings/desert/palmhut.glb", "res://assets/buildings/desert/goathair.glb", "res://assets/buildings/desert/mudcube.glb"], "count": 8},
 		"music": "desert", "village_music": "oasis", "names": "desert",
 		"fog": Color(0.92, 0.84, 0.7), "sun": Color(1.0, 0.92, 0.78), "frozen_lakes": false,
 		"heat": 1.0, "weather": "sand",    # world/day_night.gd: the burning sun; world/weather.gd: sandstorms
@@ -71,6 +74,7 @@ const TYPES := {
 		"inn": "res://assets/buildings/ancient/pylon.glb", "houses": ["res://assets/buildings/ancient/mudhouse.glb", "res://assets/buildings/ancient/villa.glb", "res://assets/buildings/ancient/stonehouse.glb", "res://assets/buildings/ancient/granaries.glb", "res://assets/buildings/ancient/reedhut.glb"], "town_houses": 6,
 		"landmarks": true,
 		"dungeons": ["pyramid"],        # design/dungeons.md: inside the great pyramid of the first group
+		"village": {"inn": "res://assets/buildings/ancient/diginn.glb", "houses": ["res://assets/buildings/ancient/brickcot.glb", "res://assets/buildings/ancient/matroof.glb", "res://assets/buildings/ancient/digtent.glb", "res://assets/buildings/ancient/reedhut.glb"], "count": 8},
 		"music": "ancient", "village_music": "oasis", "names": "ancient",
 		"fog": Color(0.95, 0.86, 0.68), "sun": Color(1.0, 0.9, 0.72), "frozen_lakes": false,
 		"heat": 1.0, "weather": "sand",
@@ -92,6 +96,7 @@ const TYPES := {
 		"houses": ["res://assets/buildings/med/cyclades.glb", "res://assets/buildings/med/townhouse.glb", "res://assets/buildings/med/stonehouse.glb", "res://assets/buildings/med/chapel.glb", "res://assets/buildings/med/towerhouse.glb"],     # (real size: TownHouse)
 		"town_houses": 6,     # (the smithy takes the place of one)
 		"grime": 0.4,         # (their stone and plaster have their own wear: a little dirt over it)
+		"village": {"inn": "res://assets/buildings/med/fishinn.glb", "houses": ["res://assets/buildings/med/drystone.glb", "res://assets/buildings/med/boathouse.glb", "res://assets/buildings/med/shepherd.glb", "res://assets/buildings/med/limecot.glb"], "count": 8},
 		"music": "mediterranean", "village_music": "harbor", "names": "mediterranean",
 		"fog": Color(0.72, 0.82, 0.94), "sun": Color(1.0, 0.95, 0.84), "frozen_lakes": false,
 		"rock_tint": Color(1.12, 1.0, 0.8), "rock_moss": Color(0.42, 0.44, 0.2, 0.35),
@@ -126,6 +131,7 @@ const TYPES := {
 		"inn": "res://assets/buildings/unholy/gothicinn.glb", "houses": ["res://assets/buildings/unholy/crooked.glb", "res://assets/buildings/unholy/chapel.glb", "res://assets/buildings/unholy/manor.glb", "res://assets/buildings/unholy/darkhouse.glb", "res://assets/buildings/unholy/gables.glb"], "town_houses": 6,
 		# The crypt is a tomb, not a home: out in the wild (Ruins).
 		"ruins": ["res://assets/buildings/grave/crypt.glb"], "ruin_count": 3,
+		"village": {"inn": "res://assets/buildings/unholy/darkinn.glb", "houses": ["res://assets/buildings/unholy/wedgehut.glb", "res://assets/buildings/unholy/blackcot.glb", "res://assets/buildings/unholy/boghut.glb", "res://assets/buildings/unholy/wryhut.glb"], "count": 8},
 		"music": "unholy", "village_music": "chapel", "names": "unholy",
 		"fog": Color(0.34, 0.37, 0.33), "fog_density": 0.011, "fog_end": 170.0, "sun": Color(0.8, 0.88, 0.66), "sun_energy": 0.68, "frozen_lakes": false,
 		"sky": [Color(0.16, 0.12, 0.2), Color(0.36, 0.42, 0.3)],
@@ -154,6 +160,7 @@ const TYPES := {
 		"inn": "res://assets/buildings/undead/necrotower.glb", "houses": ["res://assets/buildings/undead/plaguehouse.glb", "res://assets/buildings/undead/apothecary.glb", "res://assets/buildings/undead/plaguechapel.glb", "res://assets/buildings/undead/homestead.glb", "res://assets/buildings/undead/rothouse.glb"], "town_houses": 6,
 		# The bone hut and the ruined cottage looked deserted in a town: out in the wild (Ruins).
 		"ruins": ["res://assets/buildings/undead/ruinhouse.glb", "res://assets/buildings/undead/bonehut.glb"], "ruin_count": 5,
+		"village": {"inn": "res://assets/buildings/undead/lastinn.glb", "houses": ["res://assets/buildings/undead/blockhouse.glb", "res://assets/buildings/undead/patchcot.glb", "res://assets/buildings/undead/patchhut.glb", "res://assets/buildings/undead/mudcot.glb"], "count": 8},
 		"music": "unholy", "village_music": "chapel", "names": "unholy", "grime": 0.9,
 		"fog": Color(0.42, 0.44, 0.32), "fog_density": 0.012, "fog_end": 160.0, "sun": Color(0.86, 0.9, 0.6), "sun_energy": 0.62, "frozen_lakes": false,
 		"sky": [Color(0.22, 0.24, 0.16), Color(0.46, 0.48, 0.32)],
@@ -261,14 +268,38 @@ static var home := Vector2i.ZERO
 const START_TYPES := ["grassland", "north", "desert", "ancient", "mediterranean", "unholy", "undead"]
 
 
+## A zone of difficulty d is LEVELS levels wide: low(d) .. top(d), 1-10 for the first. Which of them
+## a place has, Zone.level_at says.
+const LEVELS := 10
+
+
+## What a zone's villages are built of: {inn, houses, count}: simple wooden houses of the land's own
+## ("village"); a land that has none yet builds them like its towns.
+static func village(info: Dictionary) -> Dictionary:
+	return info.get("village", {"inn": info.inn, "houses": info.houses, "count": int(info.get("town_houses", 5))})
+
+
+static func low(d: int) -> int:
+	return LEVELS * (d - 1) + 1
+
+
+static func top(d: int) -> int:
+	return LEVELS * d
+
+
+## The difficulty of a zone for a hero of this level.
+static func difficulty_for(level: int) -> int:
+	return maxi(1, ceili(float(level) / LEVELS))
+
+
 ## A zone the hero has outgrown: OUTGROWN levels or more above its normal monsters' range
-## (5d-4 .. 5d). There XP comes at OUTGROWN_XP and the inn posts no new quests.
+## (low(d) .. top(d)). There XP comes at OUTGROWN_XP.
 const OUTGROWN := 8
 const OUTGROWN_XP := 0.01
 
 
 static func outgrown(zone_difficulty: int, hero_level: int) -> bool:
-	return hero_level >= 5 * zone_difficulty + OUTGROWN
+	return hero_level >= top(zone_difficulty) + OUTGROWN
 
 
 ## 1 + the steps from the start zone, the way the hero travels: across borders, east/west and

@@ -12,7 +12,8 @@
   in the second, 5% beyond), and the diagonals between these lands (|x| = |y|) are Grassland, so every way from
   one land into the next crosses it. Difficulty is
   1 + the zone's steps from the start (east/west plus north/south: the zones meet only at
-  their sides, so a diagonal is two steps); enemy levels at difficulty d are 5d−4 to 5d.
+  their sides, so a diagonal is two steps); enemy levels at difficulty d are 10d−9 to 10d. Each zone has a main story ([stories.md](stories.md)), which settles its
+  settlements, its enemies and its name.
 - **Zone size:** a cell is **1344 × 1344 m** (`Terrain.SIZE`, a whole number of 64 m
   chunks): a good 3 minutes to cross at 7 m/s. Six groups per kind of enemy the zone lists.
 - **Borders:** each border between two land zones is a mountain range, a river or a dense forest (section 2.2),
@@ -191,8 +192,9 @@ each builds its own half up to the line. Check: `--border-check R` (the ground o
   A road that would wind into the sea or along its very edge is bent inland there (`_off_the_sea`).
 - **Loading:** sent to a zone that isn't loaded (the wizard's teleport, Town Teleport, Ancestral
   Recall, waking after a death), the hero sees that land's loading picture until it is built (`LoadingScreen`).
-- **Settlement:** one per zone, near the center: a plaza, an **inn** (checkpoint, heals) and
-  up to six houses. No enemies within 60 m; no elite groups within 170 m and the champion beyond 190 m, so the ring around the settlement (about 10–20 groups of normal enemies, levels 5d-4 to 5d-2) is for levelling first.
+- **Settlements:** one to three per zone, by its story ([stories.md](stories.md), 4): a village (a plaza, an **inn** and six simple houses in a palisade), a town
+  (50 to 60 houses, cobbled streets, a stone wall) or a castle. Every friendly inn is a checkpoint and heals. No enemies within 60 m of a friendly settlement; the country round it and along the roads from
+  the crossings has the zone's lowest levels, the country round the villain's seat its highest.
 - **Shrines:** a shrine halfway along roads longer than 180 m, 6–8 m beside the road, facing it; every land
   has its own (`shrine/` in `TownHouse`: a mossy fieldstone niche, a rune stone, a domed pavilion, a cat goddess's naos, a marble
   aedicula, a black gothic chapel, a broken arch with a hooded saint), a little light in it. No

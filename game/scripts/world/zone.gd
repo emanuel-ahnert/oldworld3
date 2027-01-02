@@ -10,7 +10,12 @@ var difficulty := 1
 var zone_name := ""
 var town_name := ""          ## its settlement's own name (ZoneNames.town)
 var terrain: Terrain
-var settlement: Settlement
+var settlement: Settlement       ## the hub's (the zone's first)
+var settlements: Array[Settlement] = []    ## all that take the hero in
+var story := ""                  ## its main story (Stories), "" none
+var person := {}                 ## who it is named after (Stories.person), {} no one
+var works: Node3D                ## what stands out in the land: shrines, graveyards, ruins, dungeon entrances, farms (ZoneWorks)
+var tale: StoryWorks             ## the story's places and people out in the land (null: no story)
 var scatter: Scatter
 var spawner: Spawner
 var enemies: Array[Enemy] = []
@@ -47,7 +52,7 @@ func bare_at(x: float, z: float) -> bool:
 
 var _seed := 0
 var _with_enemies := true
-const STEPS := 4
+const STEPS := 5
 
 ## Building a zone in the background, gently: Godot runs the rendering calls a thread makes
 ## (meshes, materials, instances) queued, on the main thread, all those made since the last
@@ -87,11 +92,13 @@ func build(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	cell = p_cell
 	type = ZoneTypes.type_at(cell, world_seed)
-	info = ZoneTypes.TYPES[type]
+	story = Stories.of(cell, world_seed)
+	info = Stories.info(type, story)
 	difficulty = ZoneTypes.difficulty(cell)
 	position = Vector3(cell.x * Terrain.SIZE, 0, cell.y * Terrain.SIZE)
 	var seed := hash([world_seed, cell.x, cell.y])
-	zone_name = ZoneNames.make(info.names, seed)
+	person = Stories.person(story, cell, world_seed)
+	zone_name = ZoneNames.make(info.names, seed, String(person.get("full", "")))
 	town_name = ZoneNames.town(info.names, seed, zone_name)
 	name = "Zone_%d_%d" % [cell.x, cell.y]
 
@@ -108,7 +115,7 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	scatter.own_range = float(info.get("view_range", 1000.0))
 	scatter.view_range = minf(World.view_range, scatter.own_range)
 	graveyards = Graveyard.spots(terrain, int(info.get("graveyards", 0)), seed)
-	dungeons = Dungeon.spots(terrain, info, seed, landmarks + graveyards, landmarks)
+	dungeons = Dungeon.spots(terrain, info, seed, landmarks + graveyards, landmarks, story != "")
 	var taken: Array[Vector3] = landmarks + graveyards
 	for dg in dungeons:
 		taken.append(dg.pos)
@@ -142,7 +149,7 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 
 
 ## The node part, one step per frame on the main thread (ZoneManager): 0 terrain meshes,
-## 1 settlement, 2 vegetation, 3 enemies.
+## 1 settlements, 2 vegetation, 3 enemies, 4 the story.
 func build_step(i: int) -> void:
 	var t0 := Time.get_ticks_usec()
 	_build_step(i)
@@ -159,10 +166,20 @@ func _build_step(i: int) -> void:
 			add_child(terrain)
 			terrain.build()
 		1:
-			settlement = Settlement.new()
-			settlement.name = "Settlement"
-			add_child(settlement)
-			settlement.build(self, _seed)
+			for si in terrain.sites.size():
+				if not terrain.sites[si].friendly:
+					_hostile_site(si)
+					continue
+				var st := Settlement.new()
+				st.name = "Settlement" if si == 0 else "Settlement%d" % si
+				add_child(st)
+				st.build(self, _seed + si * 7919, si)
+				settlements.append(st)
+			settlement = settlements[0]
+			works = ZoneWorks.new()
+			works.name = "Works"
+			add_child(works)
+			(works as ZoneWorks).build(self, _seed)
 		2:
 			add_child(scatter)
 			scatter.build()
@@ -172,6 +189,81 @@ func _build_step(i: int) -> void:
 				spawner.name = "Spawner"
 				add_child(spawner)
 				spawner.generate(self, _seed, scatter.forest)
+		4:
+			if _with_enemies and story != "":
+				tale = StoryWorks.new()
+				tale.name = "Story"
+				add_child(tale)
+				tale.plan(self, _seed)
+
+
+var strongholds := {}            ## site index -> Castle (the hostile ones')
+
+## The villain's own: a castle with its gate shut (StoryWorks opens it).
+func _hostile_site(si: int) -> void:
+	var s := terrain.sites[si]
+	if s.kind != "castle":
+		var h := HostileVillage.new()
+		add_child(h)
+		h.position = Vector3(s.pos.x, 0, s.pos.y)
+		var hg := TerrainAt.of(terrain, s.pos)
+		h.add_child(hg)
+		h.build(self, hg, hash([_seed, si]))
+		strongholds[si] = h
+		return
+	var c := Castle.new()
+	add_child(c)
+	c.position = Vector3(s.pos.x, 0, s.pos.y)
+	var g := TerrainAt.of(terrain, s.pos)
+	c.add_child(g)
+	c.build(g, s.plan, float(info.get("grime", 0.5)))
+	c.shut(true)
+	strongholds[si] = c
+
+
+## Under its name on entering: the land and the levels of its monsters.
+func subtitle() -> String:
+	return "%s — levels %d to %d" % [info.name, ZoneTypes.low(difficulty), ZoneTypes.top(difficulty)]
+
+
+## How high up in the zone's range of levels a place is, 0 .. 1 (zone-local): lowest round the
+## friendly settlements, rising with the way from them; low along the roads to them, from whichever
+## border the hero comes; highest round the villain's seat (a hostile castle or village; a story's
+## dungeon). So each part of the zone has a narrow range of its own.
+const LEVEL_FROM := 62.0             ## m from a village's middle where it starts to rise
+const LEVEL_OVER := 430.0            ## m more to the top
+const ROAD_LEVEL := 0.3              ## at most, by a road
+const SEAT_R := 300.0                ## m round the villain's seat where it rises to the top
+
+func level_t(x: float, z: float) -> float:
+	var t := clampf((terrain.town_d(x, z, true) - LEVEL_FROM) / LEVEL_OVER, 0.0, 1.0)
+	t = minf(t, lerpf(ROAD_LEVEL, 1.0, smoothstep(28.0, 110.0, terrain.road_distance(x, z))))
+	for s in seats():
+		t = maxf(t, 1.0 - smoothstep(70.0, SEAT_R, Vector2(x, z).distance_to(s)))
+	return t
+
+
+## Where the villain has their seat.
+func seats() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for s in terrain.sites:
+		if not s.friendly:
+			out.append(s.pos)
+	if out.is_empty() and story != "" and not dungeons.is_empty():
+		out.append(Vector2(dungeons[0].pos.x, dungeons[0].pos.z))
+	return out
+
+
+## The level of an ordinary monster at a place (zone-local).
+func level_at(x: float, z: float) -> int:
+	return ZoneTypes.low(difficulty) + roundi(level_t(x, z) * (ZoneTypes.LEVELS - 2))
+
+
+## The level of dungeon `i`: a story's own (its last step) at the top, any other by where it stands.
+func dungeon_level(i: int) -> int:
+	if story != "" and i == 0 and Stories.data(story).steps.any(func(st): return st.get("place", "") == "dungeon"):
+		return ZoneTypes.top(difficulty)
+	return mini(level_at(dungeons[i].pos.x, dungeons[i].pos.z) + 1, ZoneTypes.top(difficulty))
 
 
 ## World position -> this zone's local 2D position.

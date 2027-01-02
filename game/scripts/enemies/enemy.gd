@@ -212,6 +212,17 @@ func prepare() -> void:
 		_visual.rotation.y = PI          # models face +Z; units face -Z
 		_model.add_child(_visual)
 		_canim = CreatureAnim.attach(_visual, path)
+		if EnemyData.TALES.has(kind):
+			# (a story's beast of a known kind: bigger, in another colour)
+			_model.scale = Vector3.ONE * float(data.get("scale", 1.0))
+			if data.has("tint"):
+				for mi: MeshInstance3D in _visual.find_children("*", "MeshInstance3D", true, false):
+					for i in mi.mesh.get_surface_count():
+						var sm := mi.get_active_material(i)
+						if sm is BaseMaterial3D:
+							var tm: BaseMaterial3D = sm.duplicate()
+							tm.albedo_color *= data.tint as Color
+							mi.set_surface_override_material(i, tm)
 	else:
 		humanoid = Humanoid.new()
 		_model.add_child(humanoid)
@@ -234,7 +245,7 @@ func prepare() -> void:
 		# build: a stockier (or slimmer) body than the shared skeleton's: x wide, y tall, z deep.
 		_model.scale = Vector3.ONE * float(data.get("scale", 1.0)) * (data.get("build", Vector3.ONE) as Vector3)
 	nameplate = Node3D.new()
-	nameplate.position.y = (2.1 * float(data.get("scale", 1.0))) if humanoid else 1.6
+	nameplate.position.y = (2.1 if humanoid else 1.6) * float(data.get("scale", 1.0))
 	if data.get("djinn", false):
 		nameplate.position.y += DJINN_HOVER * float(data.get("scale", 1.0))      # (hovering)
 	if not humanoid and _visual and float(data.get("float", 0.0)) <= 0.0 and _visual_top() > 2.0:
@@ -787,6 +798,8 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 			ml["weapon"] = wp
 		if data.get("shield", false):
 			ml["shield"] = _shield_path()
+		if data.get("bow", false):
+			ml["bow"] = "res://assets/weapons/bow.glb"
 		if data.has("head_model"):
 			ml["head_model"] = data.head_model
 		return ml
@@ -2651,6 +2664,9 @@ func _auto_attack() -> void:
 	if shoots():
 		# Casters shoot a bolt instead of hitting (Frost Wisp: ice shard).
 		var p := World.player
+		if data.get("bow", false):
+			_shoot_arrow(p)
+			return
 		if OS.get_cmdline_user_args().has("--dmg-log"):
 			print("BOLT t=%.2f %s" % [Combatant.now(), data.name])      # test
 		Projectile.spell(global_position + Vector3(0, float(data.get("float", 1.0)), 0), p, String(data.get("element", "Ice")), func():
@@ -2667,6 +2683,18 @@ func _auto_attack() -> void:
 	if data.has("ranged") and OS.get_cmdline_user_args().has("--dmg-log"):
 		print("MELEE t=%.2f %s" % [Combatant.now(), data.name])      # test
 	_hit_later(delay, Rules.swing_power(stats.swing_time), "")
+
+
+## An archer's arrow: the string drawn (Humanoid.bow_shot), then it flies; physical, like a blow.
+func _shoot_arrow(p: Player) -> void:
+	var loose := humanoid.bow_shot() if humanoid else 0.0
+	get_tree().create_timer(loose, false).timeout.connect(func():
+		if stats.dead or stats.stunned() or p.stats.dead or state != State.CHASE:
+			return
+		Audio.sfx("bow_shot%d" % (randi() % 3 + 1), -8.0)
+		Projectile.arrow(global_position + Vector3(0, 1.4, 0), p, func():
+			if not p.stats.dead and is_instance_valid(stats):
+				_hit_player(Rules.swing_power(stats.swing_time), "", false)))
 
 
 const METEOR_RADIUS := 6.0
@@ -2824,7 +2852,7 @@ func _hit_player(power: float, label: String, melee := true) -> void:
 ## claws or bite.
 ## What a blow on this enemy lands on (Audio.hit): flesh by default (beasts; leather, hides
 ## and cloth), armor, bone, an insect's shell, or a spirit's body of light.
-const SURFACES := {"hoplite": "metal", "living_statue": "bone", "tomb_guardian": "metal", "mummy": "bone",
+const SURFACES := {"knight": "metal", "baron": "metal", "foot_soldier": "metal", "hoplite": "metal", "living_statue": "bone", "tomb_guardian": "metal", "mummy": "bone",
 	"spider": "chitin", "scorpion": "chitin", "sandworm": "chitin", "scarab": "chitin", "crab": "chitin",
 	"frost_wisp": "spirit", "ember_spirit": "spirit", "wind_spirit": "spirit"}
 

@@ -14,6 +14,7 @@ bonehut    (in the wild) a hut of bones, hides and stakes
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from housekit import *
+from land_huts import lastinn, blockhouse, patchcot, patchhut, mudcot        # (the villages')
 
 SW = lambda u, z, w=0.85, h=1.8, **o: Hole(u, z, w, h, "window", **{**dict(arch=0.7, pointed=True, deep=0.28, lead=True, trim="stone", tw=0.15), **o})
 BW = lambda u, z, w=0.8, h=1.05, **o: Hole(u, z, w, h, "window", **{**dict(deep=0.1, sill=False, trim="timber", proud=0.08, tw=0.1), **o})
@@ -486,6 +487,6 @@ def bonehut():
     return K
 
 
-HOUSES = {f.__name__: f for f in (necrotower, plaguehouse, apothecary, plaguechapel, homestead, rothouse, ruinhouse, bonehut)}
+HOUSES = {f.__name__: f for f in (necrotower, plaguehouse, apothecary, plaguechapel, homestead, rothouse, ruinhouse, bonehut, lastinn, blockhouse, patchcot, patchhut, mudcot)}
 
 build(HOUSES)

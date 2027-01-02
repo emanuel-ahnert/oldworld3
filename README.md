@@ -47,6 +47,10 @@ scripts, a synthesizer in Python). No third-party assets.
 - **Loot and gear:** generated items by armor type and rarity, worn on the character
   (cloth, leather, mail and plate, dyed and reforged in town), enchantments, potions, merchants,
   a mailbox between your heroes, hunts and side quests in every zone.
+- **A story in every zone:** three for each land, told in five or six quests, about a baron at war, an endless winter or
+  a pharaoh who wakes; with a villain, his castle, and an end that changes the zone for good. Zones next
+  to each other never share one.
+- **Castles and walled towns** built from a seed, no two alike, and villages in each land's own materials.
 - **Towns** with an inn (checkpoint), traders and crafters; farms, road shrines, camps, lakes, rivers
   and the sea; a camp fire
   to rest anywhere; a day and night cycle; weather (rain, thunder, snow, sandstorms) and a wind

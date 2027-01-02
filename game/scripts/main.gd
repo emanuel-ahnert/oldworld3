@@ -124,6 +124,14 @@ extends Node3D
 ##                     (frame 45); "BOOKQ" the quests after (--print-speech: what he says)
 ##   --book-wizard     test: a book's quest at frame 30, the hero by the start town's wizard (frame
 ##                     60); "BOOKQ" the quests and money after
+##   --story ID        test: every zone has this story (Stories; "none": none)
+##   --story-log       test: each step's place, level and distance
+##   --story-test      test: plays the main story to its end by itself (story_test.gd): "STORYTEST DONE" or "STUCK"
+##     --story-at N    from step N on; --story-to N: goes to step N's place (--story-off M beside it) and stays
+##     --story-see M   after the end stays M beside the last step's place, or "gate", "fountain" (pictures)
+##     --story-drop    drops each step once in its middle
+##   --world-map N     test: the world map open, every zone up to N from the start one visited
+##   --hub X,Z         start at X,Z from the middle of the zone's first settlement
 ##   --at-lamp         test (--start desert): start 14 m from the zone's golden lamp, facing it
 ##   --at-house X,Z    test: before the start zone's first farmhouse, X,Z in its frame; --house-open: door open
 ##   --raid-kill F     test (with --side-test raid): the raiders die at frame F; --raid-away: he goes far off at 100; --raid-pay N: the farmer's pay
@@ -281,7 +289,7 @@ func _ready() -> void:
 			var f := spec.split(",")
 			var zc := Vector2i(int(f[0]), int(f[1]))
 			var zt := ZoneTypes.type_at(zc, int(f[2]))
-			var zn := ZoneNames.make(ZoneTypes.TYPES[zt].names, hash([int(f[2]), zc.x, zc.y]))
+			var zn := ZoneNames.make(ZoneTypes.TYPES[zt].names, hash([int(f[2]), zc.x, zc.y]), String(Stories.person(Stories.of(zc, int(f[2])), zc, int(f[2])).get("full", "")))
 			print("ZONEINFO %s|%s|%s|%d|town %s" % [spec, zt, zn, ZoneTypes.difficulty(zc), ZoneNames.town(ZoneTypes.TYPES[zt].names, hash([int(f[2]), zc.x, zc.y]), zn)])
 	if args.has("champions"):
 		# Test: "x,y;x,y;..." -> each cell's champion (the zone built off-screen), then quit.
@@ -318,6 +326,7 @@ func _ready() -> void:
 		AudioServer.set_bus_mute(0, true)     # test runs are silent
 
 	World.root = self
+	Stories.force = String(args.get("story", ""))         # (test: --story ID | none)
 	World.enemies.clear()
 	var vq: Dictionary = GameMenu.QUALITY[String(args.get("quality", GameMenu.load_quality()))]
 	World.view_range = float(args.get("view", vq.view))
@@ -348,6 +357,10 @@ func _ready() -> void:
 	if args.has("zone"):
 		var zc: PackedStringArray = String(args.zone).split(",")
 		start += Vector3(float(zc[0]) * Terrain.SIZE, 0, float(zc[1]) * Terrain.SIZE)
+	var moved: Array = Game.loaded.get("cell", [])
+	if moved.size() == 2 and not args.has("start"):
+		start = Vector3(int(moved[0]) * Terrain.SIZE, 0, int(moved[1]) * Terrain.SIZE - 16)      # (a save from an older world: Game._reworld)
+	var inn := start                       # (moved to its inn once the zone is there: a hub isn't in the middle)
 	if args.has("pos"):
 		var p: PackedStringArray = String(args.pos).split(",")
 		start = Vector3(float(p[0]), 0, float(p[1]))
@@ -415,6 +428,11 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()
 	var first := zones.ensure(zones.cell_of(start))
+	if start == inn:
+		start += Vector3(first.terrain.hub().x, 0, first.terrain.hub().y)
+	if args.has("hub"):                    # (test: --hub X,Z: this far from the hub's middle)
+		var hq: PackedStringArray = String(args.hub).split(",")
+		start = first.position + Vector3(first.terrain.hub().x + float(hq[0]), 0, first.terrain.hub().y + float(hq[1]))
 	print("world generated in %d ms: %s, %d lakes" % [Time.get_ticks_msec() - t0, first.scatter.counts if first.scatter else {}, first.terrain.lakes.size()])
 	if args.has("lake") and not first.terrain.lakes.is_empty():
 		var l: Dictionary = first.terrain.lakes[0]
@@ -1307,7 +1325,7 @@ func _on_entered_zone(z: Zone) -> void:
 		player.message.emit("%s: complete! Ready to turn in." % q.title)
 	player.quests_changed.emit()
 	if Combatant.now() - player.respawned_at > 3.0:          # (not when waking at a checkpoint after a death)
-		hud.show_zone(z.zone_name, "%s — difficulty %d" % [z.info.name, z.difficulty])
+		hud.show_zone(z.zone_name, z.subtitle())
 	_daynight.set_zone(z.info)
 	if Audio.instance:
 		Audio.instance.zone_music = z.info.music
@@ -1368,6 +1386,9 @@ func _apply_save(d: Dictionary) -> void:
 	if vis is Array:
 		for k in vis:
 			player.visited[String(k)] = true
+	var pl_ = d.get("played", {})
+	if pl_ is Dictionary:
+		player.played = pl_
 	var qs = d.get("quests", {})
 	if qs is Dictionary:
 		player.quests.load_save(qs)
@@ -3554,6 +3575,8 @@ func _process(_dt: float) -> void:
 			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			RenderingServer.get_frame_setup_time_cpu(), RenderingServer.viewport_get_measured_render_time_cpu(vp), RenderingServer.viewport_get_measured_render_time_gpu(vp)])     # test
 	_frame += 1
+	if args.has("story-test"):
+		StoryTest.tick(self, _frame)
 	if args.has("dungeon") and _frame == 8:
 		var dz := zones.zone_at(player.global_position)
 		if dz and not dz.dungeons.is_empty():
@@ -3636,6 +3659,11 @@ func _process(_dt: float) -> void:
 		player.wizard_name = "Test"
 		player.teleport_to(to)
 		print("TELEPORT to %s: at %s (zone %s), money %s" % [to, player.global_position.snapped(Vector3.ONE * 0.1), World.zones.cell_of(player.global_position), Items.money_text(player.money)])
+	if args.has("world-map") and _frame == 62 and WorldMap.instance:
+		for x in range(-int(args["world-map"]), int(args["world-map"]) + 1):
+			for y in range(-int(args["world-map"]), int(args["world-map"]) + 1):
+				player.visited[Quests.key_of(ZoneTypes.home + Vector2i(x, y))] = true
+		WorldMap.instance._show(true)
 	if args.has("teleport-test") and _frame == 62 and WorldMap.instance:
 		WorldMap.instance.pick(func(c): print("PICKED ", c))      # test: the map in pick mode (screenshot)
 	if args.has("farm-test") and player:
@@ -5091,14 +5119,14 @@ func _process(_dt: float) -> void:
 	if args.has("at-shrine") and player and _frame == 40:
 		# Test: the hero by the start town's first road shrine; the messages printed.
 		var sz: Zone = zones.zone_at(player.global_position)
-		if sz and sz.settlement and not sz.settlement._shrines.is_empty():
-			var sg: Vector3 = sz.settlement.to_global(sz.settlement._shrines[0]) + Vector3(2.0, 0, 0)
+		if sz and sz.works and not sz.works._shrines.is_empty():
+			var sg: Vector3 = sz.works.to_global(sz.works._shrines[0]) + Vector3(2.0, 0, 0)
 			if args.has("shrine-front"):              # (before it, on its road's side, looking at it)
 				var tr: Terrain = sz.terrain
-				var sp: Vector3 = sz.settlement._shrines[0]
+				var sp: Vector3 = sz.works._shrines[0]
 				var fr := range(16).map(func(k): return Vector3(sin(TAU * k / 16.0), 0, cos(TAU * k / 16.0)))
 				fr.sort_custom(func(p, q): return tr.road_distance(sp.x + p.x * 5.0, sp.z + p.z * 5.0) < tr.road_distance(sp.x + q.x * 5.0, sp.z + q.z * 5.0))
-				sg = sz.settlement.to_global(sp + fr[0] * 3.6 + fr[0].cross(Vector3.UP) * 1.6)
+				sg = sz.works.to_global(sp + fr[0] * 3.6 + fr[0].cross(Vector3.UP) * 1.6)
 				player.rotation.y = atan2(fr[0].x, fr[0].z)
 			player.global_position = Vector3(sg.x, World.height_at(sg.x, sg.z) + 0.3, sg.z)
 			player.message.connect(func(m: String): print("MSG f%d: %s" % [_frame, m]))

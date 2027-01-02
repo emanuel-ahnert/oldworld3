@@ -365,7 +365,7 @@ func _save_text(d: Dictionary, with_name: bool) -> String:
 
 func _zone_text() -> String:
 	var t: String = ZoneTypes.START_TYPES[_zone]
-	return "you start at the inn of the nearest %s zone (difficulty 1)" % ZoneTypes.TYPES[t].name
+	return "you start at the inn of the nearest %s zone (levels 1 to %d)" % [ZoneTypes.TYPES[t].name, ZoneTypes.top(1)]
 
 
 func _row(i: int, label: String, value: String) -> Control:

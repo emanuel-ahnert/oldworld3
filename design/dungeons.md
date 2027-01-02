@@ -11,6 +11,7 @@
 
 - A place of its own beside the open world: tunnels, caves and halls, entered through an
   entrance somewhere in a zone (a cave mouth, a crypt door, a ruin's stairs).
+- **The dungeons are side content,** but for the starter zone's, where the land's frontier story ends ([stories.md](stories.md)).
 - **Each zone has one dungeon,** of its land's kind (`ZoneTypes`, `dungeons`: a list, so a land could have
   more). Ideas for further kinds: a bandit or smugglers' hideout, sea caves (Mediterranean), a cultists'
   crypt (Unholy lands).

@@ -41,6 +41,10 @@ var _rlevel := PackedFloat32Array()  ## per sample: that river's water level
 var material: ShaderMaterial
 var zone: Zone
 var frozen := false
+## The zone's settlements and castles (_plan_sites, by its story: Stories), zone-local; the first is
+## the hub the roads meet in (a zone without a story has just that one, in its middle):
+## {pos: Vector2, r: m to its wall, flat: m of level ground, plaza: m of bare earth, kind, friendly}.
+var sites: Array[Dictionary] = []
 
 ## The land borders, one per side (+x, -x, +z, -z; null: the sea) and the corners' lakes (zone-local:
 ## {center, radius, ph}), shared with the zones round it (ZoneBorder).
@@ -108,6 +112,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 		return
 	_make_crossings(cell, world_seed)
 	_plan_harbor()
+	_plan_sites(seed)
 	_make_roads(rng)
 	# The landscape's own rng (the lakes' sequence stays as it was).
 	var frng := RandomNumberGenerator.new()
@@ -127,22 +132,47 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 	road_in.resize(N * N)
 	_mtn.resize(N * N)
 	_mtn.fill(0.0)
-	var center_h := hills.get_noise_2d(origin.x, origin.y) * 8.0
+	# (the sites' places and heights, in packed arrays: read for every sample)
+	var at := PackedVector2Array()
+	var site_h := PackedFloat32Array()
+	var site_r := PackedFloat32Array()
+	var site_flat := PackedFloat32Array()
+	var site_plaza := PackedFloat32Array()
+	for st in sites:
+		var sp: Vector2 = st.pos
+		at.append(sp)
+		site_h.append(hills.get_noise_2d(sp.x + origin.x, sp.y + origin.y) * 8.0 + float(st.get("rise", 0.0)))
+		site_r.append(float(st.r) - VILLAGE_R)
+		site_flat.append(float(st.flat))
+		site_plaza.append(float(st.plaza))
+	var center_h := site_h[0]
 	var near_road := _road_field()
 	for j in N:
 		for i in N:
 			var x := -SIZE / 2 + i * STEP
 			var z := -SIZE / 2 + j * STEP
-			var d := Vector2(x, z).length()
+			# The nearest site: m from its middle, as from a village's (a bigger one's counted from as
+			# far outside it).
+			var si := 0
+			var sd := INF                                  # m from its middle
+			var d := INF
+			for k in at.size():
+				var dx := x - at[k].x
+				var dz := z - at[k].y
+				var dd := sqrt(dx * dx + dz * dz)
+				if dd - site_r[k] < d:
+					d = dd - site_r[k]
+					sd = dd
+					si = k
 			var h := hills.get_noise_2d(x + origin.x, z + origin.y) * 8.0
 			var b := big.get_noise_2d(x + origin.x, z + origin.y) * 0.5 + 0.5
 			h += b * b * 28.0 * smoothstep(70.0, 220.0, d)
 			# Flat settlement area in the middle.
-			h = lerpf(center_h, h, smoothstep(PLAZA_RADIUS + 8.0, PLAZA_RADIUS + 45.0, d))
+			h = lerpf(site_h[si], h, smoothstep(site_flat[si], site_flat[si] + 37.0, sd))
 			# Roads: pull the terrain toward a smoothed height and paint dirt.
 			var rd := near_road[j * N + i]
 			var road := 1.0 - smoothstep(ROAD_WIDTH * 0.5, ROAD_WIDTH * 0.5 + 1.5, rd)
-			h = lerpf(h, h * 0.85 + center_h * 0.15, road * 0.5)
+			h = lerpf(h, h * 0.85 + lerpf(site_h[si], center_h, smoothstep(site_flat[si], site_flat[si] + 60.0, sd)) * 0.15, road * 0.5)
 			# Border rim: cliffs and hills toward the zone edge, with a gap where a road leads
 			# through to a crossing; at a crossing both zones meet at the same height.
 			# The rim's line pushed in here and there (spurs and bays of the border mountains);
@@ -153,6 +183,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 			if not volcano.is_empty():
 				# Nor round the volcano and its lava lake (beyond its foot).
 				intr *= smoothstep(float(volcano.radius) * 1.15, float(volcano.radius) * 1.7, Vector2(x, z).distance_to(volcano.center))
+			intr *= smoothstep(70.0, 190.0, d)                  # (no spur over a village out there)
 			# (none right by a border: the spurs are each zone's own, the ground there both zones')
 			intr *= smoothstep(0.0, 110.0, HALF - maxf(absf(x), absf(z)))
 			var r := ridge.get_noise_2d(x + origin.x, z + origin.y) * 0.5 + 0.5      # 0..1, sharp crests
@@ -217,8 +248,14 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 					h += step_
 					_mtn[j * N + i] += step_
 			heights[j * N + i] = h
-			dirt[j * N + i] = maxf(road, 1.0 - smoothstep(10.0, 15.0, d))
-			road_in[j * N + i] = clampf(maxf(ROAD_WIDTH * 0.5 + 0.75 - rd, 12.5 - d), -ROAD_IN_MAX, ROAD_IN_MAX)
+			var pl := site_plaza[si]
+			dirt[j * N + i] = maxf(road, 1.0 - smoothstep(pl, pl + 5.0, sd))
+			if site_r[si] > 0.0 and sd < VILLAGE_R + 3.0:
+				# (a town's ground and a castle's: trodden bare between the houses, a few green spots)
+				dirt[j * N + i] = maxf(dirt[j * N + i], clampf(0.92 + hills.get_noise_2d(x * 9.0 + 300.0, z * 9.0) * 1.1, 0.25, 1.0))
+			road_in[j * N + i] = clampf(maxf(ROAD_WIDTH * 0.5 + 0.75 - rd, pl + 2.5 - sd), -ROAD_IN_MAX, ROAD_IN_MAX)
+			if site_r[si] > 0.0 and sd < VILLAGE_R + 3.0:
+				road_in[j * N + i] = maxf(road_in[j * N + i], (dirt[j * N + i] - 0.5) * 9.0)
 	shore.resize(N * N)
 	shore.fill(0.0)
 	_apply_coast(origin)
@@ -229,6 +266,7 @@ func compute(seed: int, p_zone: Zone = null, world_seed := 1) -> void:
 		print("VOLCANO h center %.1f  r/2 %.1f  rim %.1f  outside %.1f floor %s" % [height_at(vc.x, vc.y), height_at(vc.x + volcano.radius * 0.5, vc.y), height_at(vc.x + volcano.crater * 1.3, vc.y), height_at(vc.x + volcano.radius * 1.1, vc.y), volcano.get("floor")])
 	_carve_border_water()
 	_carve_lakes(rng)
+	_dig_moats()
 	_river_levees()
 	_plan_bridges()
 
@@ -240,6 +278,7 @@ func build() -> void:
 	_build_meshes()
 	Zone.breathe()
 	_build_water()
+	_build_moats()
 	Zone.breathe()
 	_build_sea()
 	_build_rivers()
@@ -288,6 +327,81 @@ func _crossing(side: int) -> Vector2:
 	return Vector2(HALF * d.x, borders[side].cross) if d.x != 0 else Vector2(borders[side].cross, HALF * d.y)
 
 
+## The castles' moats: [{pts (the walls' outline, zone-local), box, level}]; the water lies MOAT_IN m out
+## from the walls, Castle.MOAT_W broad.
+var moats: Array[Dictionary] = []
+const MOAT_IN := 2.6
+
+
+func _dig_moats() -> void:
+	for s in sites:
+		if not s.has("plan") or s.plan.place != "moat":
+			continue
+		var pts := PackedVector2Array()
+		var box := Rect2(s.pos, Vector2.ZERO)
+		for q: Vector2 in s.plan.pts:
+			pts.append(q + Vector2(s.pos))
+			box = box.expand(pts[pts.size() - 1])
+		box = box.grow(MOAT_IN + Castle.MOAT_W + 4.0)
+		var m := {"pts": pts, "box": box, "level": height_at(s.pos.x, s.pos.y) - Castle.MOAT_LOW}
+		_each_sample(box.position, box.end, func(k: int, p: Vector2):
+			var d := _moat_sd(m, p)
+			if d > -2.0:
+				return
+			var deep := smoothstep(2.0, 4.6, -d)
+			heights[k] -= Castle.MOAT_DEEP * deep
+			dirt[k] = maxf(dirt[k], deep * 0.6))
+		moats.append(m)
+
+
+## m from a moat's water's edge less 2 (negative in it).
+static func _moat_sd(m: Dictionary, p: Vector2) -> float:
+	var pts: PackedVector2Array = m.pts
+	var d := INF
+	for i in pts.size():
+		d = minf(d, _seg_dist(p, pts[i], pts[(i + 1) % pts.size()]))
+	if Geometry2D.is_point_in_polygon(p, pts):
+		d = -d
+	return absf(d - MOAT_IN - Castle.MOAT_W * 0.5) - Castle.MOAT_W * 0.5 - 2.0
+
+
+func _in_moat(x: float, z: float) -> float:
+	for m in moats:
+		if (m.box as Rect2).has_point(Vector2(x, z)):
+			return _moat_sd(m, Vector2(x, z)) + 2.0
+	return INF
+
+
+func _build_moats() -> void:
+	for m in moats:
+		var wide := Geometry2D.offset_polygon(m.pts, MOAT_IN + Castle.MOAT_W + 1.5, Geometry2D.JOIN_ROUND)
+		if wide.is_empty():
+			continue
+		var poly: PackedVector2Array = wide[0]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for q in poly:
+			st.set_normal(Vector3.UP)
+			st.set_uv(q * 0.1)
+			st.add_vertex(Vector3(q.x, 0, q.y))
+		var ids := Geometry2D.triangulate_polygon(poly)
+		for t in range(0, ids.size(), 3):
+			var a := poly[ids[t]]
+			var b := poly[ids[t + 1]]
+			var c := poly[ids[t + 2]]
+			var flip := (b - a).cross(c - a) < 0.0
+			st.add_index(ids[t])
+			st.add_index(ids[t + 2] if flip else ids[t + 1])
+			st.add_index(ids[t + 1] if flip else ids[t + 2])
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = water_material("lake")
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = float(m.level)
+		mi.name = "Moat"
+		add_child(mi)
+
+
 ## Two or three shallow lakes on flat ground, away from the settlement, roads and the edge
 ## (design/world.md, section 2). The hero can wade through them (at most about 1.2 m deep).
 func _carve_lakes(rng: RandomNumberGenerator) -> void:
@@ -299,7 +413,9 @@ func _carve_lakes(rng: RandomNumberGenerator) -> void:
 		tries += 1
 		var c := Vector2(rng.randf_range(-HALF + 66, HALF - 66), rng.randf_range(-HALF + 66, HALF - 66))
 		var r := rng.randf_range(16.0, 28.0)
-		if c.length() < 90.0 or _road_distance(c) < r * 1.5 + 6.0:
+		if town_d(c.x, c.y) < 90.0 or _road_distance(c) < r * 1.5 + 6.0:
+			continue
+		if site_near(c.x, c.y).kind != "village" and town_d(c.x, c.y) < 90.0 + r * 1.6:
 			continue
 		if border_water(c.x, c.y) < r * 1.6 + 30.0 or in_belt(c.x, c.y, r * 1.5):
 			continue
@@ -479,7 +595,7 @@ func _shape(l: Dictionary, v: Vector2) -> float:
 
 
 func is_water(x: float, z: float) -> bool:
-	if border_water(x, z) < 0.0 or river_distance(x, z) < 0.0 or in_sea(x, z):
+	if border_water(x, z) < 0.0 or river_distance(x, z) < 0.0 or in_sea(x, z) or (not moats.is_empty() and _in_moat(x, z) < 0.0):
 		return true
 	for l in lakes:
 		if Vector2(x, z).distance_to(l.center) < float(l.radius) * 1.1:
@@ -506,6 +622,10 @@ func water_level(x: float, z: float) -> float:
 	for l in lakes:
 		if Vector2(x, z).distance_to(l.center) < float(l.radius) * LAKE_WATER and float(l.level) > height_at(x, z):
 			return float(l.level)
+	if not moats.is_empty():
+		for m in moats:
+			if (m.box as Rect2).has_point(Vector2(x, z)) and _moat_sd(m, Vector2(x, z)) < 0.0 and float(m.level) > height_at(x, z):
+				return float(m.level)
 	return NAN
 
 
@@ -515,7 +635,7 @@ func lake_distance(x: float, z: float) -> float:
 	for l in lakes:
 		var v := Vector2(x, z) - Vector2(l.center)
 		best = minf(best, v.length() - float(l.radius) * _shape(l, v))
-	return best
+	return best if moats.is_empty() else minf(best, _in_moat(x, z))
 
 
 func _build_water() -> void:
@@ -700,7 +820,11 @@ const PLAZA_EDGE := 12.0           ## m: roads begin on the bare plaza (it is 10
 
 ## The way a road leaves the plaza for direction `dir`: the nearest angle (steps of 6°) whose
 ## first stretch, from the plaza's edge out to 36 m, keeps clear of TOWN_KEEP.
-func _road_exit(dir: Vector2) -> Vector2:
+func _road_exit(dir: Vector2, site: Dictionary) -> Vector2:
+	if site.has("gate"):
+		return site.gate                 # (a castle has the one)
+	if not site.friendly:
+		return dir
 	for k in 31:
 		var turn := deg_to_rad(6.0 * ceilf(k / 2.0) * (1.0 if k % 2 == 1 else -1.0))
 		var d := dir.rotated(turn)
@@ -714,47 +838,253 @@ func _road_exit(dir: Vector2) -> Vector2:
 				clear = false
 				break
 		if clear:
+			if String(site.kind) == "town":
+				# (a town's gate every 25° at most: two roads the same way leave by the same one)
+				var ways: Array = site.get_or_add("ways", [])
+				for w: Vector2 in ways:
+					if absf(w.angle_to(d)) < 0.44:
+						return w
+				ways.append(d)
 			return d
 	return dir
 
 
+## The roads: from each crossing to the nearest site that takes travellers in (a friendly one),
+## and from every other site to the hub.
 func _make_roads(rng: RandomNumberGenerator) -> void:
 	roads.clear()
 	for cr in crossings:
-		# Out of the plaza (from its bare earth, so road and plaza meet) at a way clear of the
-		# inn and the plaza's stalls and people, straight to PLAZA_RADIUS + 10, then winding to
-		# the crossing; straight out of the crossing for its last 20 m.
-		var dir := _road_exit(cr.normalized())
 		var inward := Vector2(-signf(cr.x), 0) if absf(cr.x) >= SIZE / 2 - 0.1 else Vector2(0, -signf(cr.y))
 		# (over a border's river: straight over its bridge)
 		var straight := 20.0
 		for side in 4:
 			if borders[side] and borders[side].kind == ZoneBorder.Kind.RIVER and _crossing(side).is_equal_approx(cr):
 				straight = 52.0
-		var pts := PackedVector2Array([dir * (PLAZA_RADIUS + 10.0), cr + inward * straight])
-		for _pass in 4:
-			var next := PackedVector2Array()
-			for k in pts.size() - 1:
-				var a := pts[k]
-				var c := pts[k + 1]
-				var mid := (a + c) * 0.5
-				var side := Vector2(-(c - a).y, (c - a).x).normalized()
-				next.append(a)
-				next.append(mid + side * rng.randf_range(-0.18, 0.18) * a.distance_to(c))
-			next.append(pts[pts.size() - 1])
-			pts = next
+		var to := 0
+		for i in range(1, sites.size()):
+			if sites[i].friendly and cr.distance_to(sites[i].pos) < cr.distance_to(sites[to].pos):
+				to = i
+		# Out of the plaza (from its bare earth, so road and plaza meet) at a way clear of the
+		# inn and the plaza's stalls and people, straight out of the settlement, then winding to
+		# the crossing; straight out of the crossing for its last 20 m.
+		var out := _way_out(to, cr)
+		var pts := PackedVector2Array([out[1], cr + inward * straight])
+		pts = _wind(pts, rng)
 		pts.append(cr)
-		pts.insert(0, dir * PLAZA_EDGE)
-		roads.append(_off_the_sea(pts))
+		pts.insert(0, out[0])
+		roads.append(_round_sites(_off_the_sea(pts), 1))
+	for i in range(1, sites.size()):
+		var a := _way_out(0, sites[i].pos)
+		var b := _way_out(i, sites[0].pos)
+		var pts := _wind(PackedVector2Array([a[1], b[1]]), rng)
+		pts.insert(0, a[0])
+		pts.append(b[0])
+		roads.append(_round_sites(_off_the_sea(pts), 2))
 	if not harbor.is_empty():
 		# Down to the harbour: from the plaza to the pier's foot on the shore.
-		var hd := _road_exit(harbor.dir)
+		var out := _way_out(0, harbor.root)
 		var root: Vector2 = harbor.root
-		var hp := PackedVector2Array([hd * PLAZA_EDGE, hd * (PLAZA_RADIUS + 10.0)])
-		var mid := (hd * (PLAZA_RADIUS + 10.0) + root) * 0.5
+		var hp := PackedVector2Array([out[0], out[1]])
+		var mid := (out[1] + root) * 0.5
 		hp.append(mid + (root - mid).orthogonal().normalized() * rng.randf_range(-6.0, 6.0))
 		hp.append(root)
 		roads.append(hp)
+
+
+## A road that would run through a settlement or a castle on its way goes round it: every point
+## within its level ground pushed out of it, the way round filled in. `ends`: how many of the road's
+## ends lie in a settlement (1: its first, 2: both); there its two last points stay.
+func _round_sites(pts: PackedVector2Array, ends: int) -> PackedVector2Array:
+	var hit := false
+	var last := pts.size() - (1 if ends == 2 else 0)
+	for s in sites:
+		var keep := float(s.flat) + 4.0
+		for i in range(1, last - 1):
+			hit = hit or _seg_dist(s.pos, pts[i], pts[i + 1]) < keep - 3.0
+	if not hit:
+		return pts
+	var head := pts[0]
+	var tail := pts[pts.size() - 1]
+	var mid := pts.slice(1, last)
+	mid = _resample(mid, 6.0)
+	for s in sites:
+		var keep := float(s.flat) + 4.0
+		var out := PackedVector2Array()
+		for i in mid.size():
+			var v := mid[i] - Vector2(s.pos)
+			if v.length() < keep and i > 0 and (i < mid.size() - 1 or ends == 1):
+				v = (v if v.length() > 0.5 else Vector2(0.5, 0)).normalized() * keep
+				var was := out[out.size() - 1] - Vector2(s.pos)
+				var turn := was.angle_to(v)
+				if was.length() < keep + 14.0 and absf(turn) > 0.14:
+					var n := ceili(absf(turn) / 0.1)
+					for q in range(1, n):
+						out.append(Vector2(s.pos) + Vector2.from_angle(was.angle() + turn * q / n) * keep)
+				out.append(Vector2(s.pos) + v)
+			else:
+				out.append(mid[i])
+		mid = out
+	# (the corners where it meets the circle eased)
+	for pass_ in 3:
+		var e := mid.duplicate()
+		for i in range(1, mid.size() - 1):
+			e[i] = (mid[i - 1] + mid[i] * 2.0 + mid[i + 1]) * 0.25
+		mid = e
+	mid.insert(0, head)
+	if ends == 2:
+		mid.append(tail)
+	return mid
+
+
+## Site i's end of a road to `to`: [where it begins on the plaza, where it is out of the houses].
+func _way_out(i: int, to: Vector2) -> PackedVector2Array:
+	var st := sites[i]
+	var c: Vector2 = st.pos
+	var dir := _road_exit((to - c).normalized(), st)
+	return PackedVector2Array([c + dir * (float(st.plaza) + 2.0), c + dir * (float(st.flat) + 2.0)])
+
+
+static func _wind(pts: PackedVector2Array, rng: RandomNumberGenerator) -> PackedVector2Array:
+	for _pass in 4:
+		var next := PackedVector2Array()
+		for k in pts.size() - 1:
+			var a := pts[k]
+			var c := pts[k + 1]
+			var mid := (a + c) * 0.5
+			var side := Vector2(-(c - a).y, (c - a).x).normalized()
+			next.append(a)
+			next.append(mid + side * rng.randf_range(-0.18, 0.18) * a.distance_to(c))
+		next.append(pts[pts.size() - 1])
+		pts = next
+	return pts
+
+
+const VILLAGE_R := Palisade.RADIUS
+## kind -> [m to its wall, m of level ground, m of bare earth in the middle]
+const SITE_SIZE := {"village": [VILLAGE_R, PLAZA_RADIUS + 8.0, 10.0], "town": [112.0, 118.0, 10.0], "castle": [64.0, 72.0, 10.0]}
+const SITE_BORDER := 262.0          ## m from the zone's border to a site's wall at least (its mountains' slopes end 230 m in)
+const SITE_GAP := 210.0              ## m between two sites' walls at least
+
+
+## Where the zone's sites are, by its story: the hub off the middle on one side, a "far" one across
+## the zone from it, a "side" one beside that line. A harbour's hub stays in the middle (its road and
+## pier), and so does the one settlement of a zone without a story.
+func _plan_sites(seed: int) -> void:
+	sites.clear()
+	var story := Stories.data(zone.story if zone else "")
+	var want: Array = story.get("sites", [{"kind": "village", "friendly": true, "at": "middle"}])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "sites"])
+	var a := rng.randf() * TAU
+	for w: Dictionary in want:
+		var size: Array = SITE_SIZE[w.kind]
+		var reach := HALF - SITE_BORDER - float(size[0])
+		var at := Vector2.ZERO
+		if sites.is_empty():
+			if w.at != "middle" and harbor.is_empty():
+				var off := rng.randf_range(0.35, 0.75) * reach if want.size() > 1 else rng.randf_range(0.0, 0.5) * reach
+				for k in 24:
+					at = Vector2.from_angle(a) * off
+					if _site_free(at, float(size[0])):
+						break
+					a = rng.randf() * TAU
+					at = Vector2.ZERO
+		else:
+			var hub: Vector2 = sites[0].pos
+			var best := -INF
+			for k in 300:
+				var p := Vector2(rng.randf_range(-reach, reach), rng.randf_range(-reach, reach))
+				if not _site_free(p, float(size[0])):
+					continue
+				var gap := INF
+				for s in sites:
+					gap = minf(gap, p.distance_to(s.pos) - float(s.r) - float(size[0]))
+				# (the far one as far off as it goes; the others anywhere with room)
+				var score := gap if w.at == "far" else minf(gap, SITE_GAP) * 2.0 - absf(p.distance_to(hub) - 380.0) * 0.3
+				if gap < SITE_GAP * 0.6:
+					score -= 1000.0
+				if score > best:
+					best = score
+					at = p
+			if best < -500.0 or best == -INF:
+				continue                        # (no room for it: a zone mostly of sea)
+		sites.append({"pos": at, "r": size[0], "flat": size[1], "plaza": size[2], "kind": String(w.kind), "friendly": bool(w.friendly), "own": w})
+	# The castles: what each is like (Castle.plan), its one gate toward the hub (the hub's own toward
+	# the nearest crossing), its hill or its moat.
+	for i in sites.size():
+		var s := sites[i]
+		if s.kind != "castle":
+			continue
+		var to := sites[0].pos as Vector2
+		if i == 0:
+			to = Vector2(s.pos) + Vector2(0, 1)
+			for cr in crossings:
+				if to.distance_to(s.pos) < 2.0 or cr.distance_to(s.pos) < to.distance_to(s.pos):
+					to = cr
+		var dir := (to - Vector2(s.pos)).normalized()
+		if s.friendly:
+			dir = _road_exit(dir, s)
+		s["gate"] = dir
+		s["plan"] = Castle.plan(hash([seed, "castle", i]), zone.type if zone else "grassland", dir, s.friendly, s.get("own", {}))
+		s["rise"] = s.plan.rise
+		if s.plan.place == "moat":
+			s["flat"] = 86.0
+
+
+func _site_free(p: Vector2, r: float) -> bool:
+	return _seas.is_empty() or _coast_sd(p + _crag_origin).x > r + 70.0
+
+
+## m from the nearest site, counted as from a village's middle (a bigger one's wall further out);
+## `friendly`: of those that take the hero in only.
+func town_d(x: float, z: float, friendly := false) -> float:
+	var best := INF
+	for s in sites:
+		if friendly and not s.friendly:
+			continue
+		best = minf(best, Vector2(x, z).distance_to(s.pos) - float(s.r) + VILLAGE_R)
+	return best
+
+
+## Whether no tree grows at a place: in a settlement, or on its wall's line.
+func in_town(x: float, z: float) -> bool:
+	for s in sites:
+		var d := Vector2(x, z).distance_to(s.pos)
+		if String(s.kind) == "village":
+			if d < PLAZA_RADIUS + 18.0 or absf(d - float(s.r)) < 3.5:
+				return true
+		elif d < float(s.r) + 8.0:
+			return true
+	return false
+
+
+## Whether no grass grows there: a village's plaza, all of a town or castle.
+func trodden(x: float, z: float) -> bool:
+	for s in sites:
+		if Vector2(x, z).distance_to(s.pos) < (PLAZA_RADIUS if String(s.kind) == "village" else float(s.r) + 1.0):
+			return true
+	return false
+
+
+## The nearest site to a place.
+func site_near(x: float, z: float) -> Dictionary:
+	var best := INF
+	var out := {}
+	for s in sites:
+		var d := Vector2(x, z).distance_to(s.pos) - float(s.r)
+		if d < best:
+			best = d
+			out = s
+	return out
+
+
+func hub() -> Vector2:
+	return sites[0].pos if not sites.is_empty() else Vector2.ZERO
+
+
+## The way from a place to the hub, as a model's yaw (its front, +Z, toward the town).
+func to_hub(x: float, z: float) -> float:
+	return atan2(hub().x - x, hub().y - z)
 
 
 ## A road that winds into the sea or right along its edge (nearer the shore than SEA_NEAR) bent
@@ -852,7 +1182,9 @@ func _grade_roads() -> void:
 				continue
 			var by := sum[k] / weight[k]
 			var p := Vector2(-HALF + i * STEP, -HALF + j * STEP)
-			by *= smoothstep(PLAZA_RADIUS + 8.0, PLAZA_RADIUS + 30.0, p.length()) * smoothstep(4.0, 60.0, HALF - maxf(absf(p.x), absf(p.y)))
+			for s in sites:
+				by *= smoothstep(float(s.flat), float(s.flat) + 22.0, p.distance_to(s.pos))
+			by *= smoothstep(4.0, 60.0, HALF - maxf(absf(p.x), absf(p.y)))
 			if not _coast.is_empty():
 				by *= smoothstep(4.0, 20.0, _coast[k])
 				if by < 0.0:                                                 # (never down to the sea)
@@ -1398,12 +1730,22 @@ func _wander(rng: RandomNumberGenerator, a: Vector2, b: Vector2, sway: float) ->
 			var m := (p + q) * 0.5
 			var side := (q - p).orthogonal().normalized()
 			m += side * rng.randf_range(-sway, sway) * p.distance_to(q)
-			if m.length() < FEATURE_SAFE:
-				m = m.normalized() * FEATURE_SAFE
+			for s in sites:
+				var keep := FEATURE_SAFE + float(s.r) - VILLAGE_R
+				if m.distance_to(s.pos) < keep:
+					m = s.pos + (m - s.pos).normalized() * keep
 			next.append(m)
 		next.append(pts[pts.size() - 1])
 		pts = next
 	return pts
+
+
+## m from the line a-b to the nearest site, counted as from a village's middle.
+func _sites_near(a: Vector2, b: Vector2) -> float:
+	var best := INF
+	for s in sites:
+		best = minf(best, _seg_dist(s.pos, a, b) - float(s.r) + VILLAGE_R)
+	return best
 
 
 static func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
@@ -1434,7 +1776,7 @@ func _plan_ridge(rng: RandomNumberGenerator) -> void:
 		var b := _side_point(sb, rng.randf_range(-HALF * 0.75, HALF * 0.75), 30.0)
 		if not _land_sides[sb] or rng.randf() < 0.35:
 			b = a.lerp(b, rng.randf_range(0.55, 0.75))          # a spur that stops in the open
-		if _seg_dist(Vector2.ZERO, a, b) < FEATURE_SAFE + 40.0:
+		if _sites_near(a, b) < FEATURE_SAFE + 40.0:
 			continue
 		ridges.append({"pts": _wander(rng, a, b, 0.18), "height": rng.randf_range(45.0, 75.0), "width": rng.randf_range(45.0, 70.0)})
 		return
@@ -1477,7 +1819,7 @@ func _plan_river(rng: RandomNumberGenerator) -> void:
 			b = Vector2(cos(ang), sin(ang)) * rng.randf_range(260.0, 460.0)
 			if _road_distance(b) < 70.0:
 				continue
-		if _seg_dist(Vector2.ZERO, a, b) < FEATURE_SAFE + 30.0 or a.distance_to(b) < 300.0:
+		if _sites_near(a, b) < FEATURE_SAFE + 30.0 or a.distance_to(b) < 300.0:
 			continue
 		var raw := _wander(rng, a, b, 0.22)
 		var pts := _meander(rng, _resample(raw, 4.0))
@@ -1535,7 +1877,7 @@ func _meander(rng: RandomNumberGenerator, pts: PackedVector2Array) -> PackedVect
 		var ends := smoothstep(0.0, 60.0, s) * smoothstep(0.0, 60.0, total - s)
 		ends *= smoothstep(15.0, 55.0, _road_distance(pts[i]))   # (not swung along a road it crosses)
 		var q := pts[i] + tng.orthogonal() * mn.get_noise_1d(s) * 32.0 * ends
-		if q.length() < FEATURE_SAFE:
+		if town_d(q.x, q.y) < FEATURE_SAFE:
 			q = pts[i]
 		out.append(q)
 	for pass_i in 2:
@@ -2894,15 +3236,13 @@ func _apply_coast(origin: Vector2) -> void:
 	# The settlement flat again: the coast lifts the land within 340 m of the shore toward its
 	# cliff tops, and a town near the sea had a ridge through its plaza, roads and houses. Its
 	# ground goes back to one height, the coast's at its middle, fading out as before.
-	var hc := heights[(N / 2) * N + N / 2]
-	var reach := ceili((PLAZA_RADIUS + 45.0) / STEP)
-	for j in range(N / 2 - reach, N / 2 + reach + 1):
-		for i in range(N / 2 - reach, N / 2 + reach + 1):
-			var k := j * N + i
-			if _coast[k] < 0.0:
-				continue                      # (the sea stays sea)
-			var d := Vector2(-HALF + i * STEP, -HALF + j * STEP).length()
-			heights[k] = lerpf(hc, heights[k], smoothstep(PLAZA_RADIUS + 8.0, PLAZA_RADIUS + 45.0, d))
+	for st in sites:
+		var c: Vector2 = st.pos
+		var hc := height_at(c.x, c.y)
+		var flat := float(st.flat)
+		_each_sample(c - Vector2.ONE * (flat + 38.0), c + Vector2.ONE * (flat + 38.0), func(k: int, p: Vector2):
+			if _coast[k] >= 0.0:                      # (the sea stays sea)
+				heights[k] = lerpf(hc, heights[k], smoothstep(flat, flat + 37.0, p.distance_to(c))))
 
 
 ## Whether a point (zone-local) is under the sea.

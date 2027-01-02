@@ -12,6 +12,7 @@ gables     a low stone floor under three knife-steep gables
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from housekit import *
+from land_huts import darkinn, blackcot, boghut, wryhut, wedgehut        # (the villages')
 
 W = lambda u, z, w=0.8, h=1.35, **o: Hole(u, z, w, h, "window", **{**dict(arch=0.5, pointed=True, deep=0.12, lead=True, sill=False, trim="timber", tw=0.1), **o})
 SW = lambda u, z, w=0.85, h=1.45, **o: Hole(u, z, w, h, "window", **{**dict(arch=0.6, pointed=True, deep=0.25, lead=True, trim="stone", tw=0.14), **o})
@@ -348,6 +349,6 @@ def gables():
     return K
 
 
-HOUSES = {f.__name__: f for f in (gothicinn, crooked, chapel, manor, darkhouse, gables)}
+HOUSES = {f.__name__: f for f in (gothicinn, crooked, chapel, manor, darkhouse, gables, darkinn, blackcot, boghut, wryhut, wedgehut)}
 
 build(HOUSES)

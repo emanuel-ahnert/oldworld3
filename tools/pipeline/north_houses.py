@@ -12,6 +12,7 @@ vikinghouse a steep dark plank house, crossed gable boards, its gable to the str
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from housekit import *
+from land_huts import snowhall, snowcot, snowhut        # (the villages')
 
 W = lambda u, z, w=0.75, h=0.8, **o: Hole(u, z, w, h, "window", **{**dict(deep=0.1, sill=False, trim="timber", proud=0.16, tw=0.12), **o})
 RED, CREAM, BLUE, OCHRE, BLACK = rgb(0.58, 0.16, 0.13), rgb(0.86, 0.80, 0.66), rgb(0.2, 0.34, 0.46), rgb(0.76, 0.54, 0.2), rgb(0.16, 0.15, 0.15)
@@ -355,6 +356,6 @@ def vikinghouse():
     return K
 
 
-HOUSES = {f.__name__: f for f in (meadhall, logcabin, loft, stonehut, roundhut, vikinghouse)}
+HOUSES = {f.__name__: f for f in (meadhall, logcabin, loft, stonehut, roundhut, vikinghouse, snowhall, snowcot, snowhut)}
 
 build(HOUSES)

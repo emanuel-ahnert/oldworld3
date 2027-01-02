@@ -1035,4 +1035,8 @@ func _update_quests() -> void:
 			lines.append("[color=#%s]%s[/color]  %d/%d" % [col, title, int(q.have), int(q.need)])
 		else:
 			lines.append("[color=#%s]%s[/color]  %d/%d" % [col, title, int(q.have), int(q.need)])
+	# The zone's main story, while none of its steps is open: who has the next one.
+	var z := World.zones.zone_at(player.global_position) if World.zones and World.dungeon == null else null
+	if z and z.tale and is_instance_valid(z.tale.giver) and player.quests.find_quest("story").is_empty() and not player.quests.story_of(z).done:
+		lines.push_front("[color=#%s]%s  — speak to %s in %s[/color]" % [Quests.STORY_COLOR.to_html(false), z.tale.data.title, z.tale.giver.title, z.town_name])
 	_quests.text = ("Quests\n" + "\n".join(lines)) if not lines.is_empty() else ""

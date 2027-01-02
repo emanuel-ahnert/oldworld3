@@ -56,7 +56,7 @@ static func spot(terrain: Terrain, type: String, seed: int, taken: Array) -> Dic
 			if sd < 0.0 or sd > 12.0:
 				continue
 			sd = terrain.sea_distance(at.x, at.y)
-			if sd < 2.0 or sd > 7.0 or at.length() < 100.0:
+			if sd < 2.0 or sd > 7.0 or terrain.town_d(at.x, at.y) < 100.0:
 				continue
 			var e := 8.0
 			var inland := Vector2(terrain.sea_distance(at.x + e, at.y) - terrain.sea_distance(at.x - e, at.y),
@@ -244,7 +244,7 @@ func _spawn(i: int) -> Enemy:
 	at.y += 0.3
 	var e := Enemy.new()
 	e.look_n = i
-	e.setup(String(post.kind), maxi(1, SideQuests.level_of(zone) - (0 if chief else 1 + i % 2)), at + zone.position, captain_name if chief else "")
+	e.setup(String(post.kind), maxi(1, zone.level_at(position.x, position.z) + 1 - (0 if chief else 1 + i % 2)), at + zone.position, captain_name if chief else "")
 	e.no_respawn = true
 	e.quest_tag = "pirates@" + SideQuests.zone_key(zone)
 	e.set_meta("post", i)
@@ -301,7 +301,7 @@ func town_process(st: Settlement, p: Player) -> void:
 		return
 	asked = true
 	var g := goal()
-	q = p.quests.take_find("pirates", zone, "Pirates on the beach", SideQuests.level_of(zone) + 1, {"big": true, "kind": "pirate",
+	q = p.quests.take_find("pirates", zone, "Pirates on the beach", zone.level_at(position.x, position.z) + 1, {"big": true, "kind": "pirate",
 		"need": CREW, "goal": [g.x, g.z], "tag": "pirates@" + key,
 		"hint": "slay the pirates by their ship", "done_hint": "to %s the fisherman" % fisher_name})
 	man.say("Pirates! Their ship ran aground on our beach, and now they fall upon our people: they rob us, they beat us, two of my neighbours are dead. Kill %s and the whole crew, before they come for the rest of us!" % captain_name)

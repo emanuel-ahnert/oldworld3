@@ -87,7 +87,7 @@ func setup_worm(z: Zone, level: int, worm_name: String, bones: Vector3) -> void:
 func deep_sand(x: float, z: float) -> bool:
 	var l := zone.to_local2(Vector3(x, 0, z))
 	var tr := zone.terrain
-	if maxf(absf(l.x), absf(l.y)) > Terrain.HALF - 24.0 or l.length() < 66.0:
+	if maxf(absf(l.x), absf(l.y)) > Terrain.HALF - 24.0 or zone.terrain.town_d(l.x, l.y) < 66.0:
 		return false
 	if tr.normal_at(l.x, l.y).y < 0.84 or tr.mountain(l.x, l.y) > 3.0 or tr.road_distance(l.x, l.y) < Terrain.ROAD_WIDTH * 0.5 + 1.0 \
 			or tr.lake_distance(l.x, l.y) < 5.0:

@@ -12,6 +12,7 @@ reedhut    bundles of reed bent into arches, mats over them
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from housekit import *
+from land_huts import diginn, brickcot, matroof, digtent        # (the villages')
 
 RED, BLUE, GREEN, GOLD, LIME, BLACK = rgb(0.70, 0.27, 0.17), rgb(0.18, 0.42, 0.60), rgb(0.28, 0.50, 0.34), rgb(0.90, 0.66, 0.28), rgb(0.98, 0.93, 0.80), rgb(0.16, 0.13, 0.12)
 LEAVES = (RED, LIME, BLUE, LIME, GREEN, LIME)
@@ -431,6 +432,6 @@ def reedhut():
     return K
 
 
-HOUSES = {f.__name__: f for f in (pylon, mudhouse, villa, stonehouse, granaries, reedhut)}
+HOUSES = {f.__name__: f for f in (pylon, mudhouse, villa, stonehouse, granaries, reedhut, diginn, brickcot, matroof, digtent)}
 
 build(HOUSES)

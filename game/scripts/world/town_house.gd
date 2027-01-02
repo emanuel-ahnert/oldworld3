@@ -12,6 +12,15 @@ const HOUSES := {
 	"med/taverna": [16.0, 5.2], "med/cyclades": [11.4, 3.6], "med/townhouse": [9.0, 4.1], "med/stonehouse": [10.2, 4.6],
 	"med/chapel": [8.6, 5.0], "med/towerhouse": [10.0, 3.9],
 	"grass/tavern": [13.6, 6.0], "grass/cottage": [10.0, 3.7], "grass/fieldhouse": [9.6, 4.2], "grass/townhouse": [8.6, 4.2], "grass/stonefarm": [11.4, 3.7],
+	# the grassland villages' wooden ones (tools/pipeline/grass_huts.py)
+	"grass/alehouse": [12.6, 5.2], "grass/logcot": [8.6, 2.9], "grass/plankhut": [7.2, 3.0], "grass/wattlehut": [9.6, 2.7], "grass/turfhut": [8.2, 3.3], "grass/leanto": [6.6, 2.4], "grass/polehouse": [7.2, 5.4],
+	# the other lands' villages' (tools/pipeline/land_huts.py)
+	"north/snowhall": [12.3, 5.3], "north/snowcot": [9.5, 2.8], "north/snowhut": [6.9, 3.0],
+	"desert/mudinn": [10.8, 4.9], "desert/mudcube": [9.0, 2.6], "desert/clayhut": [6.7, 3.9], "desert/palmhut": [7.4, 3.6], "desert/goathair": [8.4, 2.9],
+	"ancient/diginn": [10.1, 4.8], "ancient/brickcot": [7.1, 2.5], "ancient/matroof": [7.0, 2.5], "ancient/digtent": [8.4, 2.6],
+	"med/fishinn": [11.3, 5.0], "med/drystone": [10.4, 3.7], "med/boathouse": [5.5, 3.4], "med/shepherd": [10.3, 2.5], "med/limecot": [6.1, 3.1],
+	"unholy/darkinn": [12.3, 5.3], "unholy/blackcot": [9.5, 2.8], "unholy/boghut": [6.6, 4.4], "unholy/wryhut": [6.0, 2.2], "unholy/wedgehut": [6.8, 3.3],
+	"undead/lastinn": [12.3, 5.3], "undead/blockhouse": [7.3, 2.7], "undead/patchcot": [9.5, 2.8], "undead/patchhut": [6.9, 3.0], "undead/mudcot": [10.3, 2.6],
 	"north/meadhall": [16.5, 6.2], "north/logcabin": [10.2, 5.0], "north/loft": [9.0, 4.0], "north/stonehut": [8.8, 4.8], "north/roundhut": [9.4, 5.0], "north/vikinghouse": [9.4, 5.2],
 	"desert/caravanserai": [14.0, 5.5], "desert/domehouse": [8.8, 4.0], "desert/bazaar": [8.8, 4.8], "desert/towerhouse": [9.6, 3.7], "desert/windhouse": [10.2, 4.3], "desert/rooftop": [11.4, 3.6],
 	"ancient/pylon": [14.4, 5.2], "ancient/mudhouse": [11.0, 3.7], "ancient/villa": [10.4, 4.7], "ancient/stonehouse": [8.6, 4.4], "ancient/granaries": [9.8, 3.7], "ancient/reedhut": [8.6, 5.2],
@@ -44,6 +53,13 @@ const MATS := {
 	"field": ["tex/fieldstone", Color(1.0, 1.0, 1.0)],
 	"ashlar": ["tex/ashlar", Color(0.80, 0.78, 0.74)],
 	"mud": ["tex/mud", Color(0.86, 0.70, 0.50)],
+	# (the villains' seats of some stories: Castle "own")
+	"icewall": ["tex/ashlar", Color(0.74, 0.88, 1.0)],
+	"brass": ["tex/ashlar", Color(0.86, 0.60, 0.24)],
+	"blackstone": ["tex/ashlar", Color(0.20, 0.18, 0.19)],
+	"bonewall": ["tex/fieldstone", Color(0.92, 0.85, 0.68)],
+	"marble": ["tex/limewash", Color(0.94, 0.93, 0.89)],
+	"cobble": ["tex/cobble", Color(0.66, 0.64, 0.61)],
 	"tile": ["tex/claytile", Color(1.0, 1.0, 1.0)],
 	"clay": ["tex/claytile", Color(1.0, 1.0, 1.0)],
 	"thatch": ["tex/thatch", Color(0.92, 0.88, 0.80)],
@@ -66,6 +82,7 @@ const MATS := {
 	"fungus": ["tex/limewash", Color(0.75, 0.66, 0.42)],
 	"bone": ["tex/limewash", Color(0.86, 0.80, 0.64)],
 	"cloth": ["", Color(1.0, 1.0, 1.0)],
+	"canvas": ["tex/limewash", Color(0.80, 0.69, 0.50)],   # (the tents in the villains' yards: Castle)
 	"bronze": ["", Color(0.55, 0.40, 0.18)],
 	"iron": ["", Color(0.12, 0.12, 0.13)],
 	"dark": ["", Color(0.05, 0.045, 0.04)],
@@ -78,15 +95,15 @@ const MATS := {
 ## What a land has in another colour. "lamp": its windows' and lanterns' light, "panes": how bright
 ## the windows stand (by day too).
 const LANDS := {
-	"med": {},
+	"med": {"cobble": Color(1.35, 1.28, 1.14)},
 	"grass": {"stone": Color(0.78, 0.75, 0.68), "timber": Color(0.60, 0.44, 0.32), "flower": Color(0.90, 0.22, 0.20)},
-	"north": {"stone": Color(0.66, 0.67, 0.70), "timber": Color(0.80, 0.60, 0.45), "shingle": Color(0.62, 0.55, 0.50), "board": Color(0.98, 0.72, 0.54), "mud": Color(0.42, 0.36, 0.30),
+	"north": {"cobble": Color(0.66, 0.68, 0.72), "stone": Color(0.66, 0.67, 0.70), "timber": Color(0.80, 0.60, 0.45), "shingle": Color(0.62, 0.55, 0.50), "board": Color(0.98, 0.72, 0.54), "mud": Color(0.42, 0.36, 0.30),
 		"thatch": Color(0.78, 0.74, 0.70), "turf": Color(0.92, 0.66, 0.70), "grass": Color(0.50, 0.46, 0.24), "bone": Color(0.80, 0.76, 0.68)},
-	"desert": {"stone": Color(0.90, 0.76, 0.56), "ashlar": Color(0.88, 0.72, 0.52), "timber": Color(0.62, 0.44, 0.30), "dome": Color(0.18, 0.55, 0.58), "leaf": Color(0.30, 0.42, 0.16)},
-	"ancient": {"stone": Color(0.92, 0.80, 0.58), "ashlar": Color(0.94, 0.80, 0.58), "mud": Color(0.80, 0.60, 0.42), "timber": Color(0.62, 0.45, 0.30), "thatch": Color(1.0, 0.92, 0.74), "white": Color(0.98, 0.95, 0.88)},
-	"unholy": {"stone": Color(0.42, 0.41, 0.44), "ashlar": Color(0.42, 0.42, 0.47), "field": Color(0.62, 0.60, 0.66), "timber": Color(0.66, 0.54, 0.52), "slate": Color(0.29, 0.30, 0.37), "shingle": Color(0.78, 0.72, 0.74),
+	"desert": {"cobble": Color(1.5, 1.24, 0.92), "stone": Color(0.90, 0.76, 0.56), "ashlar": Color(0.88, 0.72, 0.52), "timber": Color(0.62, 0.44, 0.30), "dome": Color(0.18, 0.55, 0.58), "leaf": Color(0.30, 0.42, 0.16)},
+	"ancient": {"cobble": Color(1.55, 1.32, 0.98), "stone": Color(0.92, 0.80, 0.58), "ashlar": Color(0.94, 0.80, 0.58), "mud": Color(0.80, 0.60, 0.42), "timber": Color(0.62, 0.45, 0.30), "thatch": Color(1.0, 0.92, 0.74), "white": Color(0.98, 0.95, 0.88)},
+	"unholy": {"cobble": Color(0.46, 0.45, 0.48), "log": Color(0.62, 0.52, 0.47), "mud": Color(0.50, 0.46, 0.42), "stone": Color(0.42, 0.41, 0.44), "ashlar": Color(0.42, 0.42, 0.47), "field": Color(0.62, 0.60, 0.66), "timber": Color(0.66, 0.54, 0.52), "slate": Color(0.29, 0.30, 0.37), "shingle": Color(0.78, 0.72, 0.74),
 		"board": Color(1.05, 0.96, 0.98), "leaf": Color(0.28, 0.12, 0.10), "lamp": Color(1.0, 0.45, 0.16), "panes": 0.10},
-	"undead": {"stone": Color(0.45, 0.46, 0.38), "ashlar": Color(0.30, 0.33, 0.31), "field": Color(0.66, 0.70, 0.56), "timber": Color(0.74, 0.66, 0.50), "slate": Color(0.24, 0.29, 0.27), "shingle": Color(0.82, 0.80, 0.62),
+	"undead": {"cobble": Color(0.56, 0.55, 0.46), "log": Color(0.78, 0.68, 0.52), "mud": Color(0.66, 0.60, 0.46), "stone": Color(0.45, 0.46, 0.38), "ashlar": Color(0.30, 0.33, 0.31), "field": Color(0.66, 0.70, 0.56), "timber": Color(0.74, 0.66, 0.50), "slate": Color(0.24, 0.29, 0.27), "shingle": Color(0.82, 0.80, 0.62),
 		"board": Color(0.98, 1.06, 0.76), "thatch": Color(0.55, 0.56, 0.42), "straw": Color(0.36, 0.36, 0.22), "turf": Color(0.5, 0.55, 0.3), "grass": Color(0.32, 0.36, 0.12), "leaf": Color(0.30, 0.34, 0.12),
 		"cloth": Color(0.55, 0.52, 0.42), "lamp": Color(1.0, 0.58, 0.24), "panes": 0.07},
 }
@@ -205,6 +222,7 @@ static func dress(n: Node3D, land: String, coat: int, grime: float) -> void:
 
 
 static func _material(land: String, key: String, coat: int, grime: float) -> Material:
+	coat %= (COATS[land] as Array).size()             # (walls of stone draw from four: Castle, TownWorks)
 	var id := "%s/%s%s%s" % [land, key, str(coat) if key in ["wall", "paint"] else "", "" if grime > 0.0 else " clean"]
 	_lock.lock()
 	if not _mats.has(id):
@@ -234,6 +252,12 @@ static func _make(land: String, key: String, coat: int, grime: float) -> Standar
 			m.roughness = 0.6
 		"iron":
 			m.roughness = 0.6
+		"brass":
+			m.roughness = 0.38
+			m.metallic = 0.75
+		"icewall":
+			m.roughness = 0.3
+			m.metallic_specular = 0.6
 		"bronze":
 			m.roughness = 0.45
 			m.metallic_specular = 0.6
@@ -258,7 +282,7 @@ static func _make(land: String, key: String, coat: int, grime: float) -> Standar
 			m.emission_enabled = true
 			m.emission = MATS.witch[1]
 			m.emission_energy_multiplier = 1.1 if key == "witch" else 0.13
-	if key in ["leaf", "flower", "cloth", "grass", "straw"]:
+	if key in ["leaf", "flower", "cloth", "canvas", "grass", "straw"]:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.backlight_enabled = true
 		m.backlight = m.albedo_color * 0.35

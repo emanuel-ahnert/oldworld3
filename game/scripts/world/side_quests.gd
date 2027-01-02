@@ -26,9 +26,14 @@ const TALK := 3.0                ## m: this close one speaks to the hero
 const RAIDERS_NEAR := 90.0       ## m: a quest's raiders are there once the hero comes this near
 
 
-## The zone's monster level (its normal monsters' top).
+## The level of what a zone's townsfolk ask for and pay in: the middle of its range.
 static func level_of(z: Zone) -> int:
-	return 5 * z.difficulty
+	return ZoneTypes.low(z.difficulty) + ZoneTypes.LEVELS / 2 - 1
+
+
+## The level of a piece out in the world, by its place (zone-local: a child of the spawner).
+static func level_at(z: Zone, n: Node3D) -> int:
+	return z.level_at(n.position.x, n.position.z)
 
 
 ## The raiders of a land: its own campers, else bandits.
@@ -250,9 +255,9 @@ static func find_spot(terrain: Terrain, rng: RandomNumberGenerator, ok: Callable
 	for k in tries:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(from, reach)
-		var x := sin(a) * d
-		var z := cos(a) * d
-		if absf(x) > Terrain.HALF - 30.0 or absf(z) > Terrain.HALF - 30.0:
+		var x := terrain.hub().x + sin(a) * d
+		var z := terrain.hub().y + cos(a) * d
+		if absf(x) > Terrain.HALF - 30.0 or absf(z) > Terrain.HALF - 30.0 or terrain.town_d(x, z) < from:
 			continue
 		if ok.call(x, z):
 			return Vector3(x, terrain.height_at(x, z), z)
@@ -265,6 +270,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 	if terrain.ocean:
 		return
 	var key := zone_key(z)
+	var want := func(t: String) -> bool: return Stories.has_side(z, t)
 	var clear := func(x: float, zz: float, r: float) -> bool:
 		if sp._near_dungeon(x, zz) or not terrain.open_ground(x, zz, r) or not sp._walkable_to(terrain, x, zz):
 			return false
@@ -273,7 +279,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 	# The bottle, on a shore; the treasure's place somewhere else in the zone.
 	rng.seed = hash([seed, "bottle"])
 	var shore := _shore(sp, terrain, rng)
-	if shore != Vector3.INF:
+	if shore != Vector3.INF and want.call("bottle"):
 		rng.seed = hash([seed, "bottle dig"])
 		var dig := find_spot(terrain, rng, func(x, zz):
 			return terrain.normal_at(x, zz).y > 0.9 and terrain.lake_distance(x, zz) > 10.0 and terrain.road_distance(x, zz) > 10.0 \
@@ -292,7 +298,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 			sp.side["treasure"] = t
 	# The soldier, by a road (most zones).
 	rng.seed = hash([seed, "soldier"])
-	if rng.randf() < 0.7:
+	if rng.randf() < 0.7 and want.call("soldier"):
 		var at := find_spot(terrain, rng, func(x, zz):
 			var rd := terrain.road_distance(x, zz)
 			return rd > Terrain.ROAD_WIDTH * 0.5 + 2.0 and rd < Terrain.ROAD_WIDTH * 0.5 + 5.0 and terrain.normal_at(x, zz).y > 0.9 \
@@ -305,7 +311,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 			sp.add_child(s)
 			sp.side["soldier"] = s
 	# The idol, in a ruin.
-	if not z.ruins.is_empty():
+	if not z.ruins.is_empty() and want.call("idol"):
 		rng.seed = hash([seed, "idol"])
 		var r: Dictionary = z.ruins[rng.randi() % z.ruins.size()]
 		var ip: Vector3 = r.pos
@@ -316,7 +322,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 		sp.add_child(idol)
 		sp.side["idol"] = idol
 	# The wrappings' altar, by the pyramids.
-	if z.type == "ancient" and not z.landmarks.is_empty():
+	if z.type == "ancient" and not z.landmarks.is_empty() and want.call("wrappings"):
 		rng.seed = hash([seed, "altar"])
 		var lm: Vector3 = z.landmarks[0]
 		var at := Vector3.INF
@@ -337,7 +343,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 			sp.add_child(al)
 			sp.side["altar"] = al
 	# The old mine, at a mountain's foot (planned with the zone, Zone.compute), where he can walk to.
-	if not z.mine.is_empty():
+	if not z.mine.is_empty() and want.call("ore"):
 		var front := Vector3(z.mine.pos) + Basis(Vector3.UP, float(z.mine.yaw)) * Vector3(0, 0, 6.0)
 		if sp._walkable_to(terrain, front.x, front.z):
 			var m := Mine.new()
@@ -352,7 +358,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 		var rd := terrain.road_distance(x, zz)
 		return rd < Terrain.ROAD_WIDTH * 0.5 and terrain.normal_at(x, zz).y > 0.93 and terrain.lake_distance(x, zz) > 10.0 \
 			and clear.call(x, zz, 3.0) and terrain.open_ground(x, zz, 7.0), 150.0, 380.0, 1500)
-	if wp != Vector3.INF:
+	if wp != Vector3.INF and want.call("caravan"):
 		var w := Wreck.new()
 		w.zone = z
 		w.position = wp
@@ -361,7 +367,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 		sp.side["wreck"] = w
 	# The kidnappers' camp: one of the zone's camps (people's, not goblins').
 	var camps := sp.groups.filter(func(g): return g.get("camp", false) and g.kind != "goblin")
-	if not camps.is_empty() and z.settlement:
+	if not camps.is_empty() and z.settlement and want.call("kidnap"):
 		rng.seed = hash([seed, "kidnap"])
 		var g: Dictionary = camps[rng.randi() % camps.size()]
 		var kc := KidnapCamp.new()
@@ -371,7 +377,7 @@ static func place(sp: Spawner, seed: int, terrain: Terrain) -> void:
 		sp.add_child(kc)
 		sp.side["kidnap"] = kc
 	# The pirates' ship, on a beach of the sea.
-	if z.settlement:
+	if z.settlement and want.call("pirates"):
 		var taken: Array = [z.landmarks, z.farms.map(func(f): return f.pos), z.ruins.map(func(r): return r.pos), sp.groups.map(func(g): return g.pos),
 			sp.side.values().map(func(n): return (n as Node3D).position)].reduce(func(a, b): return Array(a) + Array(b), [])
 		var ps := PirateShip.spot(terrain, z.type, seed, taken)
@@ -411,7 +417,7 @@ static func _shore(sp: Spawner, terrain: Terrain, rng: RandomNumberGenerator) ->
 		cands[j] = tmp
 	for c in cands:
 		var ld := terrain.lake_distance(c.x, c.y)
-		if absf(c.x) > Terrain.HALF - 30.0 or absf(c.y) > Terrain.HALF - 30.0 or c.length() < 80.0:
+		if absf(c.x) > Terrain.HALF - 30.0 or absf(c.y) > Terrain.HALF - 30.0 or terrain.town_d(c.x, c.y) < 80.0:
 			continue
 		if ld < 1.2 or ld > 6.0 or terrain.is_water(c.x, c.y) or terrain.normal_at(c.x, c.y).y < 0.8:
 			continue
@@ -551,7 +557,7 @@ static func offers(z: Zone, quests: Quests) -> Array:
 		return []
 	var key := zone_key(z)
 	var side: Dictionary = z.spawner.side if z.spawner else {}
-	var there := {"hides": beast_of(z) != "" and String(pelt_buyer(z.settlement)[1]) != "",
+	var there := {"hides": Stories.has_side(z, "hides") and beast_of(z) != "" and String(pelt_buyer(z.settlement)[1]) != "",
 		"ore": side.get("mine") != null and z.settlement.crafters.any(func(c): return c.trade == "blacksmith"),
 		"caravan": side.get("wreck") != null, "kidnap": side.get("kidnap") != null, "pirates": side.get("pirates") != null,
 		"worm": z.spawner != null and z.spawner.worm != null and z.spawner.worm.ground != Vector3.INF and not z.spawner.worm.stats.dead}
@@ -600,7 +606,7 @@ static func mark_of(st: Settlement, p: Player, who: String) -> String:
 
 ## The marks over the town's people and its notice board brought up to date (Settlement, now and then).
 static func town_marks(st: Settlement, p: Player) -> void:
-	for n in st.get_children():
+	for n in st.get_children() if st.index == 0 else []:
 		var v := n as Villager
 		if v == null:
 			continue
@@ -723,7 +729,7 @@ static func town_npc(st: Settlement, id: String, title: String, role: String, at
 	var look := Villager.townsfolk_look(rng)
 	look.mh = body
 	v.look = look if dressed.is_empty() else dressed
-	v.setup("villager", at, z.terrain, false, seed)
+	v.setup("villager", at, st.ground, false, seed)
 	v.robed = z.type in Villager.ROBED_LANDS
 	st.add_child(v)
 	return v
@@ -746,6 +752,13 @@ static func on_kill(p: Player, e: Enemy) -> void:
 			continue
 		if e.quest_tag != "" and String(q.get("tag", "")) == e.quest_tag and q.get("count_tag", true):
 			q.have = int(q.have) + 1
+			progress(p, q)
+		elif String(q.find) == "story" and String(q.get("do", "")) == "kill" and String(q.kind) == e.kind and e.controller == null:
+			q.have = int(q.have) + 1                        # (the story's hunts: StoryWorks)
+			if int(q.have) >= int(q.need) and World.zones:
+				var z := World.zones.zone_at(p.global_position)
+				if z and z.tale and is_instance_valid(z.tale.giver):
+					q.goal = [z.tale.giver.global_position.x, z.tale.giver.global_position.z]
 			progress(p, q)
 		elif String(q.find) == "hides" and String(q.kind) == e.kind and randf() < 0.6:
 			q.have = int(q.have) + 1
@@ -813,7 +826,7 @@ class Bottle extends Node3D:
 		if p.stats.dead or SideQuests.hero_dist(self) > SideQuests.REACH:
 			return
 		var w := zone.to_global(dig)
-		var q := p.quests.take_find("bottle", zone, "A message in a bottle", SideQuests.level_of(zone),
+		var q := p.quests.take_find("bottle", zone, "A message in a bottle", SideQuests.level_at(zone, self),
 			{"goal": [w.x, w.z], "hint": "dig where the map shows"})
 		p.looted.emit("Message in a Bottle", Items.QUEST_COLOR, 0)
 		p.say("A map, with a cross on it. Something's buried out there.", 5.0)
@@ -839,7 +852,7 @@ class Treasure extends Node3D:
 	func _chest(rise: bool) -> void:
 		_dug = true
 		chest = Chest.new()
-		chest.setup("%s:bottle" % SideQuests.zone_key(zone), SideQuests.level_of(zone) + 1, zone.terrain)
+		chest.setup("%s:bottle" % SideQuests.zone_key(zone), SideQuests.level_at(zone, self) + 1, zone.terrain)
 		chest.rich = true
 		chest.position = position + Vector3(1.4, 0, 0)
 		chest.position.y = zone.terrain.height_at(chest.position.x, chest.position.z)
@@ -945,11 +958,11 @@ class Soldier extends Node3D:
 				_full_said = true
 				say("Make room... for my sword...")
 			return
-		var it := SideQuests.item("Soldier's Sword", "soldier_sword", SideQuests.level_of(zone),
+		var it := SideQuests.item("Soldier's Sword", "soldier_sword", SideQuests.level_at(zone, self),
 			"%s's sword, notched and bloodied. His wife %s waits for him in %s." % [soldier_name, wife_name, zone.town_name])
 		SideQuests.give_item(p, it)
-		var town := zone.global_position
-		var q := p.quests.take_find("soldier", zone, "The soldier's sword", SideQuests.level_of(zone),
+		var town := zone.settlement.global_position
+		var q := p.quests.take_find("soldier", zone, "The soldier's sword", SideQuests.level_at(zone, self),
 			{"carry": true, "soldier": soldier_name, "wife": wife_name, "goal": [town.x, town.z], "goal_done": true,
 			"have": 1, "done_hint": "to %s in %s" % [wife_name, zone.town_name]})
 		p.quests.set_find("soldier", key, "told")
@@ -993,12 +1006,12 @@ class Idol extends Node3D:
 				(c as Node3D).visible = not gone
 		if gone or p.stats.dead or SideQuests.hero_dist(self) > SideQuests.REACH:
 			return
-		var it := SideQuests.item("Cursed Idol", "cursed_idol", SideQuests.level_of(zone),
+		var it := SideQuests.item("Cursed Idol", "cursed_idol", SideQuests.level_at(zone, self),
 			"A squat stone idol with green eyes. It is cold, and it drinks your strength. A wizard would know how to break it.")
 		if not SideQuests.give_item(p, it):
 			return
 		p.quests.set_find("idol", key, "taken")
-		var q := p.quests.take_find("idol", zone, "The cursed idol", SideQuests.level_of(zone) + 1,
+		var q := p.quests.take_find("idol", zone, "The cursed idol", SideQuests.level_at(zone, self) + 1,
 			{"carry": true, "big": true, "have": 1, "done_hint": "to a wizard, before it drains you"})
 		p.say("It's cold... and it's taking something from me. I need a wizard.", 5.0)
 		SideQuests.started(p, q)
@@ -1006,7 +1019,7 @@ class Idol extends Node3D:
 		for k in 4:
 			var a := TAU * k / 4.0 + 0.4
 			var at := global_position + Vector3(cos(a), 0, sin(a)) * 5.5
-			var e := SideQuests.spawn(zone, "skeleton", SideQuests.level_of(zone), at, "idol@" + key)
+			var e := SideQuests.spawn(zone, "skeleton", SideQuests.level_at(zone, self), at, "idol@" + key)
 			e.rise_from_ground()
 			e.engage(false)
 		SpellFx.puff(global_position + Vector3(0, 0.8, 0), Color(0.5, 1.0, 0.35))
@@ -1046,7 +1059,7 @@ class Altar extends Node3D:
 			return
 		# Taken: the servant out of the sand.
 		var at := global_position + global_basis * Vector3(0, 0, 3.0)
-		servant = SideQuests.spawn(zone, "mummy", SideQuests.level_of(zone) + 1, at, "", "Cursed Servant")
+		servant = SideQuests.spawn(zone, "mummy", SideQuests.level_at(zone, self) + 1, at, "", "Cursed Servant")
 		servant.on_slain = _slain
 		servant.rise_from_ground()
 		servant.callout("Who disturbs the king's rest?", Color(0.9, 0.8, 0.5))
@@ -1058,12 +1071,12 @@ class Altar extends Node3D:
 		var p := World.player
 		var key := SideQuests.zone_key(zone)
 		servant = null
-		var it := SideQuests.item("Scarab Amulet", "scarab_amulet", SideQuests.level_of(zone) + 1,
+		var it := SideQuests.item("Scarab Amulet", "scarab_amulet", SideQuests.level_at(zone, self) + 1,
 			"A gold scarab on a cord, from the neck of a king's servant. A wizard would pay well for it.")
 		if not SideQuests.give_item(p, it):
 			return                       # (bags full: woken again on coming back)
 		p.quests.set_find("wrappings", key, "slain")
-		var q := p.quests.take_find("wrappings", zone, "The scarab amulet", SideQuests.level_of(zone) + 1,
+		var q := p.quests.take_find("wrappings", zone, "The scarab amulet", SideQuests.level_at(zone, self) + 1,
 			{"carry": true, "big": true, "have": 1, "done_hint": "sell it to a wizard"})
 		p.say("A scarab of gold. A wizard would give a good deal for this.", 5.0)
 		SideQuests.started(p, q)
@@ -1216,7 +1229,7 @@ class Mine extends Node3D:
 				_told_at = Combatant.now() + 6.0
 				p.message.emit("Not while the foreman's crew stands guard.")
 			return
-		var it := SideQuests.item("Sack of Iron Ore", "iron_ore", SideQuests.level_of(zone),
+		var it := SideQuests.item("Sack of Iron Ore", "iron_ore", SideQuests.level_at(zone, self),
 			"Good iron ore from the old mine, for the blacksmith.")
 		if not SideQuests.give_item(p, it):
 			return
@@ -1234,7 +1247,7 @@ class Mine extends Node3D:
 		var foreman := "%s the Foreman" % FOREMEN[rng.randi() % FOREMEN.size()]
 		for k in 3:
 			var at := global_position + global_basis * ([Vector3(-3.2, 0, 5.5), Vector3(1.6, 0, 7.6), Vector3(4.6, 0, 5.8)][k] as Vector3)
-			crew.append(SideQuests.spawn(zone, kind, SideQuests.level_of(zone) + (1 if k == 1 else 0), at, "ore@" + key, foreman if k == 1 else ""))
+			crew.append(SideQuests.spawn(zone, kind, SideQuests.level_at(zone, self) + (1 if k == 1 else 0), at, "ore@" + key, foreman if k == 1 else ""))
 
 
 ## 10. The waylaid caravan: the merchant's wagon slumped on its broken axle on the road, its load
@@ -1324,7 +1337,7 @@ class Wreck extends Node3D:
 			var kind := SideQuests.raider_kind(zone)
 			for k in 3:
 				var a := TAU * k / 3.0
-				raiders.append(SideQuests.spawn(zone, kind, SideQuests.level_of(zone), global_position + Vector3(cos(a), 0, sin(a)) * 6.0, "caravan@" + key))
+				raiders.append(SideQuests.spawn(zone, kind, SideQuests.level_at(zone, self), global_position + Vector3(cos(a), 0, sin(a)) * 6.0, "caravan@" + key))
 		for i in crates.size():
 			var c := crates[i]
 			if i in taken or Vector2(c.global_position.x - p.global_position.x, c.global_position.z - p.global_position.z).length() >= SideQuests.REACH:
@@ -1401,9 +1414,9 @@ class KidnapCamp extends Node3D:
 		for e: Enemy in alive:
 			e.quest_tag = "kidnap@" + key
 		_resumed = true
-		var ransom := Items.money_text(SideQuests.level_of(zone) * 1200)
+		var ransom := Items.money_text(SideQuests.level_at(zone, self) * 1200)
 		var camp := global_position
-		var q := p.quests.take_find("kidnap", zone, "Ransom for %s" % child_name, SideQuests.level_of(zone) + 1,
+		var q := p.quests.take_find("kidnap", zone, "Ransom for %s" % child_name, SideQuests.level_at(zone, self) + 1,
 			{"big": true, "need": maxi(1, alive.size()), "have": 0 if not alive.is_empty() else 1, "tag": "kidnap@" + key,
 			"goal": [camp.x, camp.z], "hint": "free %s from the %s camp" % ["him" if boy else "her", EnemyData.get_kind(String(group.kind)).name.to_lower()],
 			"done_hint": "free %s and bring %s home" % [child_name, "him" if boy else "her"], "done_msg": "Free %s." % child_name, "goal_done": true})
@@ -1452,7 +1465,7 @@ class KidnapCamp extends Node3D:
 				return
 			if d < SideQuests.TALK and not p.stats.dead:
 				q.stage = "follow"
-				q.goal = [zone.global_position.x, zone.global_position.z]
+				q.goal = [zone.settlement.global_position.x, zone.settlement.global_position.z]
 				q.done_hint = "bring %s home to %s" % [child_name, mother_name]
 				child.say("You came for me! Take me home, please, take me home!")
 				p.quests_changed.emit()
@@ -1489,7 +1502,7 @@ class KidnapCamp extends Node3D:
 		var at := zone.settlement.to_local(global_position + Vector3(2.2, 0, 1.0))
 		if stage == "follow":
 			at = zone.settlement.to_local(p.global_position + Vector3(1.5, 0, 1.5))
-		v.setup("child", at, zone.terrain, false, rng.randi())
+		v.setup("child", at, zone.settlement.ground, false, rng.randi())
 		v.robed = zone.type in Villager.ROBED_LANDS
 		zone.settlement.add_child(v)
 		v.stay = at

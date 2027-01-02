@@ -18,6 +18,7 @@ Meshes: "house", and "solid*-convcolonly": what the hero bumps into.
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from housekit import *
+from land_huts import fishinn, drystone, boathouse, shepherd, limecot        # (the villages')
 
 
 def taverna():
@@ -350,6 +351,6 @@ def towerhouse():
     return K
 
 
-HOUSES = {f.__name__: f for f in (taverna, cyclades, townhouse, stonehouse, chapel, towerhouse)}
+HOUSES = {f.__name__: f for f in (taverna, cyclades, townhouse, stonehouse, chapel, towerhouse, fishinn, drystone, boathouse, shepherd, limecot)}
 
 build(HOUSES)

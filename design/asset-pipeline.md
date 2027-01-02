@@ -267,6 +267,12 @@ and re-bakes all of them.
   the necromancers' camp's cauldron, altar and stakes), the road shrines (`shrine_houses.py`) and the barns
   (`barn_houses.py`), one of each per land, and the blacksmith's smithy (`smithy_houses.py`), one of grey stone and one for the warm lands. No generated building is left; generated are still props (stalls,
   notice boards, gravestones, obelisks, sarcophagi) and the Ancient Desert's pyramids and statues.
+- **Village houses (2027-01-02):** the simple houses of the villages are on the same kit: the grassland's in `grass_huts.py`
+  (logs, planks, wattle, turf, on posts), the other lands' in `land_huts.py` (snowed-in log cabins, mud cubes, clay huts, goat-hair
+  tents, a boathouse, dry stone ...). The North, the Unholy and the Undead lands share wooden ones with the grassland, each in its own
+  roofs and timber colours, since poor people build alike; the deserts and the Mediterranean have only their own. Each land's script lists them in its `HOUSES`.
+- **Castles, town walls, streets (2027-01-02):** no files: `StoneKit` builds them in the game from a seed, with the houses'
+  textures (one surface for every material, one collision shape). `tools/castle_look.sh out.png 1,2,3 LAND [hostile] [near|in|high]` shows several side by side.
 - **The warlock's demon wings (2027-01-01):** `tools/pipeline/demon_wings.py <out dir>` (about a minute;
   `WING_SIZE=1024` for a quick look, `mesh` after the folder leaves the textures) models both wings with a skeleton
   (arm, forearm, four fingers of three joints) and paints the hide for the whole open wing in one picture: creases

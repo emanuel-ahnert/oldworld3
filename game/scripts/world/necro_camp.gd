@@ -54,8 +54,8 @@ func _make(sp: Spawner, r: Dictionary, rng: RandomNumberGenerator, terrain: Terr
 		add_child(o)
 		o.position = fire + Vector3(0, l[3], 0) + b * Vector3(0, 0, 0.5)
 	var cast: Array[String] = ["necromancer", "skeleton", "skeleton"]
-	if sp.zone.difficulty >= 3:
+	if sp.zone.difficulty >= 2:
 		cast = ["necromancer", "skeleton", "necromancer", "skeleton"]
-	sp._spawn_group("necromancer", fire, Vector2(fire.x, fire.z).length(), rng, terrain, cast)
+	sp._spawn_group("necromancer", fire, rng, terrain, cast)
 	if OS.get_cmdline_user_args().has("--spawn-report"):
 		print("NECROCAMP %s at %s" % [Quests.key_of(sp.zone.cell), (fire + sp.zone.position).snapped(Vector3.ONE)])     # test

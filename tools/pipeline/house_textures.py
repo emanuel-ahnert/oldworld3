@@ -196,3 +196,17 @@ strand = (ac * 4) % 1.0
 v = 0.62 + 0.24 * np.sin(np.pi * al) + 0.12 * np.sin(np.pi * strand) + 0.10 * np.where(over, noise(20, 300, 2), noise(300, 20, 2)) + 0.10 * noise(7, 7, 4)
 v *= np.where((ac < 0.05) | (ac > 0.95), 0.55, 1.0)
 save("weave", v[..., None] * np.array([1.0, 0.84, 0.56]))
+
+# --- cobbles: the towns' streets and the castles' baileys ------------------------------------
+dist, tone, hue = walling(13, 12, 3, (26, 44), 16, 0.0, (0.8, 1.35), (0.85, 1.2))
+stone = np.clip(dist / 5, 0, 1)
+h = 22 * np.sqrt(np.clip(dist / 30, 0, 1)) + 5 * noise(30, 30, 5)
+h = h * stone + (4 * noise(90, 90, 3)) * (1 - stone)
+lit = np.clip(relief(h, 0.012), -0.15, 0.12)
+grey, warm, blue = np.array([0.50, 0.49, 0.465]), np.array([0.52, 0.485, 0.44]), np.array([0.465, 0.47, 0.475])
+hu = hue[..., None]
+base = np.where(hu < 0.5, grey, np.where(hu < 0.8, warm, blue)) * (1 + 0.085 * tone + 0.07 * noise(18, 18, 5))[..., None]
+earth = np.array([0.35, 0.315, 0.26]) * (0.9 + 0.15 * noise(70, 70, 4))[..., None]
+rgb = earth * (1 - stone[..., None]) + base * stone[..., None] + lit[..., None]
+rgb *= (0.82 + 0.18 * np.clip(dist / 10 + (dist <= 0) * 0.5, 0, 1))[..., None]
+save("cobble", rgb)

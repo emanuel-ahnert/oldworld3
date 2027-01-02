@@ -38,6 +38,7 @@ oldworld3/
 │   ├── run.sh           start the game (desktop 9, fullscreen) — used by VS Code
 │   ├── shot.sh          scripted test run with a screenshot on a hidden workspace
 │   ├── bench.sh         frame-rate benchmark
+│   ├── castle_look.sh   castles of several seeds side by side
 │   └── release.sh       the Linux and Windows builds, into dist/
 ├── game_src/            generated sources before processing (gen3d outputs, manifests)
 └── spike/               work files of the pipeline (mostly not in git)

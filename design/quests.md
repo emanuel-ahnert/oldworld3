@@ -3,10 +3,11 @@
 > Implemented in `game/scripts/items/quests.gd`, `player/player.gd` (`visit_inn`) and the
 > tracker in `ui/hud.gd`; the side quests in `world/side_quests.gd`.
 
-- Every inn has a **notice board** with at most three hunting quests open at once for the enemies of its zone
+- Every zone has a **main story** of five or six quests: see [stories.md](stories.md). This page is about all the others.
+- Every village has a **notice board** with at most two (three in a zone without a story) hunting quests open at once for the enemies of its zone
   ("Thin out the Wolves 0/8", "Bounty: Bandits 0/4"). Arriving at the board (within 10 m of it) takes them on, so
   there are no dialogs; the tracker under the minimap shows them.
-- **At most five quests from the town at once** (`Quests.TOWN_LOG`), so a player can keep them in mind: the
+- **At most five quests from a zone's towns at once** (`Quests.TOWN_LOG`; the main story isn't counted), so a player can keep them in mind: the
   board's and the townsfolk's together, at most two of them the townsfolk's (`GIVEN_LOG`: the pelts, the old
   mine, the lost caravan, the kidnapped child, the pirates). The town settles beforehand which ones it offers
   (`Quests.town_plan`): the easiest first, by about the level they need (`_ease`: common hunts and the pelts, then the
@@ -18,6 +19,8 @@
   (the town's plan, above), a yellow "?" over whoever a finished one is handed in to:
   the merchant, the wizard, the crafters, the mother, the soldier and his wife, the farmers, and the
   notice board itself. Seen from 60 m; it makes room for a speech bubble.
+- **Quests belong to their zone:** leaving it cancels them (books, lamps and the like go along), and they are offered again on return.
+- A story has side quests of its own choice (`side`), not all there are. A dungeon's quest is posted only in zones without a story.
 - Kills count anywhere. A finished quest says "complete! Ready to turn in".
 - Arriving at the notice board of that zone (within 10 m) hands in the finished quests. Reward: XP like five kills of
   the quest's level (at most half a level), `25 × quest level` bronze, and an uncommon item
@@ -32,7 +35,7 @@
 - Quest level = the zone's lowest enemy level + 2 + round. Elites: 3–5 kills, others 6–10, bears 4 (`Quests.FEW`).
 - Saved with the hero (`quests`: active quests and rounds per zone).
 - **Outgrown zones** (`ZoneTypes.outgrown`): a hero 8 or more levels above a zone's normal
-  monsters (level ≥ 5d + 8, d the zone's difficulty) gets 1% of the XP there (kills, its lair,
+  monsters (level ≥ 10d + 8, d the zone's difficulty) gets 1% of the XP there (kills, its lair,
   quests handed in at its inn; fractions add up), and its inn posts no new quests (no hunts,
   bounties or lair quest); finished ones can still be handed in. The board says so once.
 - Champion bounties come one at a time: while none is open in the zone, the board posts one on

@@ -589,9 +589,37 @@ func _ground(terrain: Terrain, center: Vector3, lp: Vector3) -> float:
 	return terrain.height_at(w.x, w.z) - center.y
 
 
+var sealed := false              ## fallen in, for good (a story's end: StoryWorks)
+
+
+## The way in has come down: boulders and rubble where the opening was, the torches gone.
+func seal() -> void:
+	if sealed:
+		return
+	sealed = true
+	for c in get_children():
+		if c is Torch:
+			c.queue_free()
+	if not ResourceLoader.exists(BOULDER):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([zone.cell, index, "sealed"])
+	for r in [[0.0, 0.5, 3.0, 0.0], [-1.3, 1.5, 1.9, 0.0], [1.5, 1.4, 2.1, 0.0], [0.2, 2.5, 1.3, 0.0], [0.1, 0.2, 2.4, 1.5], [-1.8, 3.1, 0.8, 0.0], [2.2, 3.0, 0.9, 0.0]]:
+		var n: Node3D = load(BOULDER).instantiate()
+		add_child(n)
+		var box := Placement._aabb(n)
+		var s := float(r[2]) / maxf(maxf(box.size.x, box.size.z), 0.001)
+		n.scale = Vector3.ONE * s
+		n.rotation.y = rng.randf() * TAU
+		var at := Vector3(r[0], 0, r[1]) + Vector3(mouth.x, 0, mouth.z - 0.4)
+		var g := zone.terrain.height_at(position.x + (basis * at).x, position.z + (basis * at).z) - position.y
+		n.position = at + Vector3(0, g - box.position.y * s - 0.3 + float(r[3]), 0)
+		Placement.add_box_collision(n, 0.7)
+
+
 func _physics_process(_dt: float) -> void:
 	var p := World.player
-	if p == null or World.dungeon != null or p.stats.dead:
+	if p == null or World.dungeon != null or p.stats.dead or sealed:
 		return
 	var m := to_global(mouth)
 	var d := Vector2(p.global_position.x - m.x, p.global_position.z - m.z).length()

@@ -368,6 +368,8 @@ var wizard_until := 0.0             ## near a town's wizard until then (Settleme
 var wizard_name := ""               ## that wizard's name
 var quests := Quests.new()
 var opened_chests := {}           ## chest key -> true (saved)
+var played := {}                   ## "x,z" -> [seconds played there, his level on coming in, and now] (saved; to see how long a zone takes)
+var _played_at := 0.0
 var visited := {}                  ## "x,z" -> true for every zone the hero has entered (world map)
 var target: Enemy
 var auto_attacking := false
@@ -5078,6 +5080,8 @@ func on_kill(e: Enemy) -> void:
 	looted.emit("", Color.WHITE, coins)
 	_loot(e)
 	if e.rank == "boss" and World.dungeon:
+		if World.dungeon.zone.tale:
+			World.dungeon.zone.tale.boss_slain(self, int(e.get_meta("boss_index", -1)) == World.dungeon.king_index())
 		for q in World.dungeon.boss_killed(e):
 			message.emit("%s: complete! Ready to turn in." % q.title)
 			Audio.sfx("stat_up")
@@ -5771,7 +5775,21 @@ func _keep_zoom(now := false) -> void:
 			GameMenu.save_zoom(zoom)
 
 
+## The time spent in each zone, standing about (nothing done for a minute) left out.
+func _count_time(dt: float) -> void:
+	if Vector2(velocity.x, velocity.z).length() > 0.5 or stats.in_combat():
+		_played_at = Combatant.now()
+	if Combatant.now() - _played_at > 60.0 or World.zones == null:
+		return
+	var key := Quests.key_of(World.zones.cell_of(global_position if World.dungeon == null else World.dungeon.outside))
+	var t: Array = played.get(key, [0.0, stats.level, stats.level])
+	t[0] = snappedf(float(t[0]) + dt, 0.001)
+	t[2] = stats.level
+	played[key] = t
+
+
 func _process(dt: float) -> void:
+	_count_time(dt)
 	_keep_zoom()
 	if cls == "hunter":
 		_pet_process()

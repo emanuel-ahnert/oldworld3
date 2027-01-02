@@ -147,12 +147,21 @@ func _draw_map() -> void:
 			var ink := Color(0.1, 0.08, 0.06) if col.get_luminance() > 0.45 or not known else Color(0.95, 0.92, 0.85)
 			if known:
 				var info: Dictionary = ZoneTypes.TYPES[type]
-				var name := ZoneNames.make(info.names, hash([seed, cell.x, cell.y]))
+				var name := ZoneNames.make(info.names, hash([seed, cell.x, cell.y]), String(Stories.person(Stories.of(cell, seed), cell, seed).get("full", "")))
 				# The name (at most two lines), then the type and, on a line of its own so a long
-				# type never pushes it out, the difficulty.
+				# type never pushes it out, the levels.
 				_canvas.draw_multiline_string(font, r.position + Vector2(5, 16), name, HORIZONTAL_ALIGNMENT_LEFT, CELL - 10, 12, 2, ink)
+				var tale := String(Stories.data(Stories.of(cell, seed)).get("title", ""))
+				if tale != "":
+					_canvas.draw_multiline_string(font, r.position + Vector2(5, 46), tale, HORIZONTAL_ALIGNMENT_LEFT, CELL - 10, 10, 2, Color(ink, 0.72))
 				_canvas.draw_string(font, r.position + Vector2(5, CELL - 22), info.name, HORIZONTAL_ALIGNMENT_LEFT, CELL - 10, 11, ink)
-				_canvas.draw_string(font, r.position + Vector2(5, CELL - 8), "Difficulty %d" % ZoneTypes.difficulty(cell), HORIZONTAL_ALIGNMENT_LEFT, CELL - 10, 11, ink)
+				_canvas.draw_string(font, r.position + Vector2(5, CELL - 8), "Level %d - %d" % [ZoneTypes.low(ZoneTypes.difficulty(cell)), ZoneTypes.top(ZoneTypes.difficulty(cell))], HORIZONTAL_ALIGNMENT_LEFT, CELL - 10, 11, ink)
+				if player.quests.story_done(key):
+					# Its story is finished: a gold seal with a tick in the corner.
+					var sc := r.end - Vector2(14, 14)
+					_canvas.draw_circle(sc, 9.0, Color(0.1, 0.07, 0.03))
+					_canvas.draw_circle(sc, 7.5, Quests.STORY_COLOR)
+					_canvas.draw_polyline(PackedVector2Array([sc + Vector2(-3.5, 0), sc + Vector2(-1, 3), sc + Vector2(4, -3.5)]), Color(0.15, 0.1, 0.03), 2.2)
 			else:
 				_canvas.draw_string(font, r.get_center() + Vector2(-5, 6), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.9, 0.9, 0.85, 0.7))
 			if cell == hover and _pickable(cell):
@@ -168,7 +177,7 @@ func _draw_map() -> void:
 		_canvas.draw_circle(p, 6.0, Color(0, 0, 0))
 		_canvas.draw_circle(p, 4.5, Color(1, 1, 1))
 	var foot := "Click a visited zone to go there (%s). Arrow keys scroll, M or Esc cancels." % Items.money_text(Player.TELEPORT_COST) if _picking \
-		else "North is up. Gold frame: the zone you are in. Difficulty rises outward. Arrow keys scroll, M or Esc closes."
+		else "North is up. Gold frame: the zone you are in. Gold seal: its story is finished. Levels rise outward. Arrow keys scroll, M or Esc closes."
 	_canvas.draw_string(font, origin + Vector2(0, span + 30), foot, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.8, 0.78, 0.7))
 
 

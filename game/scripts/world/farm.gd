@@ -44,8 +44,10 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 		for tries in 1500:
 			var a := rng.randf() * TAU
 			var d := rng.randf_range(150.0, 330.0) * Terrain.SIZE / 1024.0      # (spread with the zone: set for 1024 m)
-			var x := sin(a) * d
-			var z := cos(a) * d
+			var x := terrain.hub().x + sin(a) * d
+			var z := terrain.hub().y + cos(a) * d
+			if maxf(absf(x), absf(z)) > Terrain.HALF - 60.0 or terrain.town_d(x, z) < 130.0:
+				continue
 			var road := terrain.road_distance(x, z)
 			if road < 26.0 or road > 70.0 or terrain.lake_distance(x, z) < 28.0:
 				continue
@@ -57,7 +59,7 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 				continue
 			if out.any(func(o): return Vector2(o.pos.x - x, o.pos.z - z).length() < 140.0):
 				continue
-			var yaw := _yaw_off_road(terrain, Vector3(x, 0, z), atan2(-x, -z))
+			var yaw := _yaw_off_road(terrain, Vector3(x, 0, z), terrain.to_hub(x, z))
 			if yaw == INF:
 				continue
 			out.append({"pos": Vector3(x, terrain.height_at(x, z), z), "yaw": yaw})
@@ -242,6 +244,7 @@ func _pigs() -> Array:
 ## Raiders about: the two into the house, the door shut behind them (true); over: out again, to
 ## stand before the steps. Each call sees to the door; false once they are out and it is shut.
 var _hiding := false
+var story_busy := false          ## the zone's story is about this farm now (StoryWorks): its own troubles wait
 var _coming_out := false
 
 
@@ -314,6 +317,8 @@ func _process(_dt: float) -> void:
 		p.entered_town.emit(farm_name, "")         # (its name, like a town's)
 	_in = 1 if inside else 0
 	_point_here(p, mid)
+	if story_busy:
+		return                                     # (the zone's story has raiders on the way here: StoryWorks)
 	if _raid(p, inside):
 		return                                     # (raiders on the farm: SideQuests "raid")
 	if _rest:
@@ -401,7 +406,7 @@ func _raid(p: Player, inside: bool) -> bool:
 		return false
 	var zkey := _key()
 	var rkey := "%s:%d" % [zkey, index]
-	if p.quests.find_state("raid", rkey) == "done":
+	if p.quests.find_state("raid", rkey) == "done" or not Stories.has_side(z, "raid"):
 		return false
 	var q := {}
 	for aq in p.quests.active:
@@ -416,7 +421,7 @@ func _raid(p: Player, inside: bool) -> bool:
 			return false
 		var kind := SideQuests.raider_kind(z)
 		_raiders(p, z, "raid@" + rkey, RAIDERS)
-		q = p.quests.take_find("raid", z, "Defend %s" % farm_name, SideQuests.level_of(z) + 1,
+		q = p.quests.take_find("raid", z, "Defend %s" % farm_name, z.level_at(_center.x, _center.z) + 1,
 			{"big": true, "need": RAIDERS, "tag": "raid@" + rkey, "find_key": rkey,
 			"hint": "drive off the %s" % SideQuests.plural(kind).to_lower(), "done_hint": "to the %ss" % family})
 		_man.say("%s! Get to the house!" % SideQuests.plural(kind), 3.5)
@@ -469,7 +474,7 @@ func _raiders(p: Player, z: Zone, tag: String, n: int) -> void:
 	var side := away.cross(Vector3.UP)
 	for k in range(left.size(), n):
 		var at := mid + away * 26.0 + side * (k - (RAIDERS - 1) * 0.5) * 3.0
-		var e := SideQuests.spawn(z, SideQuests.raider_kind(z), SideQuests.level_of(z), at, tag)
+		var e := SideQuests.spawn(z, SideQuests.raider_kind(z), z.level_at(_center.x, _center.z), at, tag)
 		e.leash = RAID_LEASH
 		e.leash_grace = RAID_GRACE
 		e.engage(false)

@@ -25,6 +25,7 @@ var face := NAN
 ## and leaves the hero alone while he keeps after it; his health isn't counted (no losing). Past LEASH m from the
 ## post, or when the monster dies or turns back, the guard walks back to the gate.
 var guard := false
+var wall_r := Palisade.RADIUS      ## m to the wall it guards
 const SIGHT := 19.2                ## m (was 24)
 const LEASH := 34.0
 const REACH := 2.0
@@ -242,7 +243,22 @@ var tall := 1.0
 var driven := false               ## moved by someone else (Children: drive)
 
 
+var _far_at := 0.0
+var _far := false
+const SLEEP := 130.0               ## m from the hero: nobody sees them (drawn to 90): they stand still
+
+
 func _process(dt: float) -> void:
+	_far_at -= dt
+	if _far_at <= 0.0:
+		_far_at = 0.5
+		var pl := World.player
+		var far := pl != null and _foe == null and pl.global_position.distance_to(global_position) > SLEEP
+		if far != _far:
+			_far = far
+			_model.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
+	if _far:
+		return
 	if guard and _fight(dt):
 		return
 	if stay != Vector3.INF:
@@ -495,7 +511,7 @@ func _wants(e: Enemy, post: Vector3, within: float) -> bool:
 		return false                 # (a hunter's beast or one under Mind Control: on the hero's side)
 	if e.global_position.distance_to(post) > within:
 		return false
-	var inside: bool = get_parent() is Node3D and (e.global_position - (get_parent() as Node3D).global_position).length() < Palisade.RADIUS
+	var inside: bool = get_parent() is Node3D and (e.global_position - (get_parent() as Node3D).global_position).length() < wall_r
 	return e.state == Enemy.State.CHASE or inside
 
 

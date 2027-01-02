@@ -1,8 +1,8 @@
 class_name Settlement
 extends Node3D
-## The zone's settlement and road shrines (design/world.md, section 3): the inn north of the
-## plaza, houses around it (clear of the roads), a well on the plaza, and a checkpoint shrine
-## halfway along each long road. Entering the town makes its inn the respawn point (quietly);
+## One of the zone's settlements (design/world.md, section 3), round its own origin (Terrain.sites;
+## `ground`: the terrain as seen from there): the inn north of the plaza, houses around it (clear of
+## the roads), a well on the plaza. Entering the town makes its inn the respawn point (quietly);
 ## coming close to the inn outside of combat heals fully.
 
 const CHECK_RADIUS := 6.0
@@ -75,18 +75,6 @@ const GAMBLER_HOME_NAME := "Mirco Chudoba"
 var gambler_name := ""
 var _at_gambler := false
 var _at_board := false
-var _shrines: Array[Vector3] = []        ## zone-local
-const SHRINE_REACH := 6.0
-## Each land's own road shrine (tools/pipeline/shrine_houses.py): [its height (m), its light's colour, the light's height].
-const SHRINES := {
-	"grassland": [2.6, Color(1.0, 0.72, 0.36), 1.2],         # a mossy fieldstone niche with a candle
-	"north": [3.0, Color(0.4, 0.75, 1.0), 1.4],              # a rune post under a snowy roof
-	"desert": [2.9, Color(1.0, 0.75, 0.4), 1.4],             # a domed pavilion, turquoise ribs
-	"ancient": [2.7, Color(1.0, 0.8, 0.45), 1.4],            # a cat goddess in her painted naos
-	"mediterranean": [3.0, Color(1.0, 0.9, 0.7), 1.3],       # a marble aedicula with an urn
-	"unholy": [3.4, Color(1.0, 0.2, 0.12), 1.2],             # a black gothic chapel, red within
-	"undead": [2.6, Color(1.0, 0.66, 0.32), 1.1],            # a hooded saint and candles under a broken arch
-}
 var wizard_name := ""
 var merchant_name := ""
 const MERCHANT_AT := Vector3(8.0, 0, -18.5)    ## zone-local, beside the stall
@@ -145,31 +133,6 @@ static func shrine_spots(terrain: Terrain) -> Array[Vector3]:
 	return out
 
 
-## The land's shrine at `s`, its front toward the road, a little light in it.
-func _shrine(type: String, terrain: Terrain, s: Vector3) -> void:
-	var look: Array = SHRINES.get(type, SHRINES.grassland)
-	var yaw := 0.0
-	var best := INF
-	for k in 16:
-		var a := TAU * k / 16.0
-		var d := terrain.road_distance(s.x + sin(a) * 5.0, s.z + cos(a) * 5.0)
-		if d < best:
-			best = d
-			yaw = a
-	var n := _place(TownHouse.of_land("shrine", type), terrain, s, float(look[0]), yaw, true)
-	if n == null:
-		return
-	var l := OmniLight3D.new()
-	l.light_color = look[1]
-	l.light_energy = 1.1
-	l.omni_range = 4.5
-	l.position = Vector3(s.x, terrain.height_at(s.x, s.z) + float(look[2]), s.z) + Vector3(sin(yaw), 0, cos(yaw)) * 0.8
-	l.distance_fade_enabled = true
-	l.distance_fade_begin = 50.0
-	l.distance_fade_length = 15.0
-	add_child(l)
-
-
 ## [point, direction] at distance d along a road.
 static func _along(pts: PackedVector2Array, d: float) -> Array:
 	for k in pts.size() - 1:
@@ -191,9 +154,9 @@ static func landmark_spots(terrain: Terrain, info: Dictionary, seed: int) -> Arr
 	for tries in 600:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(70.0, 180.0)
-		var x := sin(a) * d
-		var z := cos(a) * d
-		if terrain.road_distance(x, z) < 34.0 or terrain.lake_distance(x, z) < 30.0 or terrain.normal_at(x, z).y < 0.93:
+		var x := terrain.hub().x + sin(a) * d
+		var z := terrain.hub().y + cos(a) * d
+		if terrain.town_d(x, z) < 70.0 or terrain.road_distance(x, z) < 34.0 or terrain.lake_distance(x, z) < 30.0 or terrain.normal_at(x, z).y < 0.93:
 			continue
 		var p := Vector3(x, terrain.height_at(x, z), z)
 		if out.any(func(q): return q.distance_to(p) < 120.0):
@@ -209,22 +172,76 @@ static func landmark_spots(terrain: Terrain, info: Dictionary, seed: int) -> Arr
 var _grime := 0.5                ## weathering of the buildings (zone type's "grime", Placement.weather)
 
 
-func build(zone: Zone, seed: int) -> void:
+var ground: Terrain               ## the zone's, from this settlement's middle (TerrainAt)
+var site := {}                    ## its entry in Terrain.sites
+var index := 0                    ## its place there
+var town_name := ""
+var radius := Palisade.RADIUS      ## m to its wall
+
+
+var castle: Castle                 ## the one it lies in (kind "castle")
+var town: TownWorks                ## a town's streets, rows, wall and people
+var _houses: Array = []           ## [position, size, node, yaw, model] of those built
+
+
+## One house more (a story's end): on a free place of the rings, or just outside by the road.
+func new_house() -> void:
+	var zone := get_parent() as Zone
+	var all: Array = ZoneTypes.village(zone.info).houses if site.kind == "village" else zone.info.houses
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([zone._seed, index, "new house"])
+	var house: String = all[rng.randi() % all.size()]
+	var size := Placement.door_fit(house, 9.0)
+	for r: float in [31.0, 35.0, 38.0, radius + 14.0, radius + 20.0]:
+		for k in 40:
+			var a := TAU * (k + rng.randf()) / 40.0
+			var p := Vector3(sin(a) * r, 0, -cos(a) * r)
+			if r < radius and r + size * 0.71 > radius - 1.5:
+				continue
+			if ground.road_distance(p.x, p.z) < size * 0.71 + Terrain.ROAD_WIDTH + 1.5 or p.distance_to(Vector3(0, 0, -30)) < 15.0 + size * 0.5 \
+					or ground.lake_distance(p.x, p.z) < size + 2.0 or ground.normal_at(p.x, p.z).y < 0.93:
+				continue
+			if _houses.any(func(q): return (q[0] as Vector3).distance_to(p) < (size + float(q[1])) * 0.62):
+				continue
+			var yaw := atan2(p.x, p.z) + PI
+			_houses.append([p, size, ZoneWorks.place(self, _grime, house, ground, p, size, yaw), yaw, house])
+			return
+
+
+func build(zone: Zone, seed: int, p_index := 0) -> void:
 	_grime = float(zone.info.get("grime", 0.5))
-	var terrain := zone.terrain
-	var origin := zone.position
+	index = p_index
+	site = zone.terrain.sites[index]
+	radius = float(site.r)
+	town_name = zone.town_name if index == 0 else ZoneNames.town(zone.info.names, seed, zone.zone_name + zone.town_name)
+	var at: Vector2 = site.pos
+	position = Vector3(at.x, 0, at.y)
+	if at == Vector2.ZERO:
+		ground = zone.terrain
+	else:
+		ground = TerrainAt.of(zone.terrain, at)
+		add_child(ground)
+	var terrain := ground
+	var origin := zone.position + position
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed + 70
 	# The inn north of the plaza, its front toward the plaza center.
 	var inn_pos := Vector3(0, 0, -30)
-	_place(zone.info.inn, terrain, inn_pos, Placement.door_fit(zone.info.inn, float(zone.info.get("inn_size", 13.0 if zone.type == "grassland" else 18.0))), 0.0)
+	var kind := String(site.kind)
+	var make := ZoneTypes.village(zone.info) if kind == "village" else {"inn": zone.info.inn, "houses": zone.info.houses, "count": 8 if kind == "town" else 3}
+	if kind == "castle":
+		# Its walls, its keep and the rest of the bailey first: the houses stand where there is room.
+		castle = Castle.new()
+		add_child(castle)
+		castle.build(terrain, site.plan, _grime, [[inn_pos, 9.5], [Vector3.ZERO, 21.0]])
+	ZoneWorks.place(self, _grime, make.inn, terrain, inn_pos, Placement.door_fit(make.inn, float(zone.info.get("inn_size", 13.0 if zone.type == "grassland" else 18.0))), 0.0)
 	checkpoints.append({"name": "the inn", "pos": inn_pos + origin, "spawn": Vector3(0, 0, -16) + origin})
 	# Houses on a ring around the plaza, not on roads and not in front of the inn.
 	# The whole footprint clear of the road (the middle 11 m off it let a big house reach onto
 	# it); a second, wider ring when the first has too few free places.
 	# Each town draws its houses from the land's in a shuffled order (no model twice before every
 	# one has stood: towns showed the same one or two over and over).
-	var houses: Array = zone.info.houses.duplicate()
+	var houses: Array = (make.houses as Array).duplicate()
 	var hrng := RandomNumberGenerator.new()
 	hrng.seed = hash([seed, "houses"])
 	for i in range(houses.size() - 1, 0, -1):
@@ -237,7 +254,7 @@ func build(zone: Zone, seed: int) -> void:
 	var cursor := 0
 	for ring in [[31.0, 12, 0.2], [37.0, 16, 0.0]]:
 		for i in int(ring[1]):
-			if placed >= int(zone.info.get("town_houses", 5)):
+			if placed >= int(make.count):
 				break
 			var a := TAU * i / float(ring[1]) + float(ring[2])
 			var p := Vector3(sin(a) * float(ring[0]), 0, -cos(a) * float(ring[0]))
@@ -254,7 +271,7 @@ func build(zone: Zone, seed: int) -> void:
 					continue
 				if float(ring[0]) + sz * 0.71 > Palisade.RADIUS - 1.5:
 					continue                           # (inside the palisade)
-				var clear := true
+				var clear := castle == null or castle.room(p, sz)
 				for q: Array in spots:
 					if (q[0] as Vector3).distance_to(p) < (sz + float(q[1])) * 0.6:
 						clear = false
@@ -268,14 +285,19 @@ func build(zone: Zone, seed: int) -> void:
 			if house == "":
 				continue
 			var yaw := atan2(p.x, p.z) + PI        # face the plaza
-			var hn := _place(house, terrain, p, size, yaw)
+			var hn := ZoneWorks.place(self, _grime, house, terrain, p, size, yaw)
 			if OS.get_cmdline_user_args().has("--town-report"):
 				print("HOUSE %s %s (%.1f m) at %s: %.1f m clear of the road's edge" % [zone.type, house.get_file(), size, p.snapped(Vector3.ONE), terrain.road_distance(p.x, p.z) - size * 0.71 - Terrain.ROAD_WIDTH])   # test
 			spots.append([p, size, hn, yaw, house])
 			placed += 1
+	_houses = spots
+	if kind == "town":
+		town = TownWorks.new()
+		add_child(town)
+		town.build(self, zone, seed, _grime)
 	# The inn's notice board (quests) and the merchant's stall, on the plaza in front of the inn.
 	# The notice board, big and with its name over it: where the quests are.
-	_place("res://assets/props/noticeboard.glb", terrain, BOARD_AT, 3.8, atan2(-BOARD_AT.x, -BOARD_AT.z), true)     # its face toward the plaza's middle
+	ZoneWorks.place(self, _grime, "res://assets/props/noticeboard.glb", terrain, BOARD_AT, 3.8, atan2(-BOARD_AT.x, -BOARD_AT.z), true)     # its face toward the plaza's middle
 	var bl := Label3D.new()
 	bl.text = "Notice Board\n<Quests>"
 	bl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -291,7 +313,7 @@ func build(zone: Zone, seed: int) -> void:
 	board_name = bl
 	board_name_h = (ThemeDB.fallback_font.get_height(bl.font_size) * 2.0 + bl.line_spacing + bl.outline_size * 0.5) * bl.pixel_size
 	Mailbox.build(self, terrain, MAILBOX_AT, atan2(-MAILBOX_AT.x, -MAILBOX_AT.z))
-	_place("res://assets/props/stall.glb", terrain, Vector3(11, 0, -17), 4.0, -0.4)
+	ZoneWorks.place(self, _grime, "res://assets/props/stall.glb", terrain, Vector3(11, 0, -17), 4.0, -0.4)
 	# Village people: the merchant beside the stall, two villagers strolling over the plaza.
 	var people := [["merchant", MERCHANT_AT, false], ["villager", Vector3(-5, 0, -3), true], ["villager2", Vector3(4, 0, 5), true]]
 	var mrng := RandomNumberGenerator.new()
@@ -354,15 +376,22 @@ func build(zone: Zone, seed: int) -> void:
 	Children.build(self, terrain, seed, zone.type in Villager.ROBED_LANDS, [[Vector3(6, 0, -6), 1.7], [Vector3(11, 0, -17), 3.0],
 		[BOARD_AT, 1.9], [MAILBOX_AT, 0.7], [RACK_AT, 1.8], [TANNER_AT, 1.4], [WIZARD_AT, 0.8], [GAMBLER_AT, 1.2], [MERCHANT_AT, 0.8]])
 	Zone.breathe()
-	Waterfront.harbor(self, terrain, rng)          # (a harbour town's pier and boats)
+	if index == 0:
+		Waterfront.harbor(self, terrain, rng)          # (a harbour town's pier and boats)
 	# The palisade round the village, open to the roads; two guards inside each gate, facing out.
 	Zone.breathe()
-	var wall := Palisade.new()
-	add_child(wall)
-	wall.build(terrain, seed)
-	for gi in wall.gates().size():
+	var gates: Array[Dictionary] = []
+	if kind == "village":
+		var wall := Palisade.new()
+		add_child(wall)
+		wall.build(terrain, seed)
+		gates = wall.gates()
+	else:
+		for g: Dictionary in (town.gates if town else castle.gates):
+			gates.append({"pos": Vector3(g.at) + Vector3(g.out) * (3.6 if town else 2.4), "out": g.out})
+	for gi in gates.size():
 		Zone.breathe()
-		var g: Dictionary = wall.gates()[gi]
+		var g: Dictionary = gates[gi]
 		var out: Vector3 = g.out
 		var side := Vector3(out.z, 0, -out.x)
 		for k in [-1.0, 1.0]:
@@ -370,50 +399,9 @@ func build(zone: Zone, seed: int) -> void:
 			gv.look = GUARD_LOOKS.get(zone.type, GUARD_LOOKS.grassland)
 			gv.face = atan2(-out.x, -out.z)               # looking out of the gate (units face -Z)
 			gv.guard = true
-			gv.setup("guard", Vector3(g.pos) + side * k * (Palisade.GATE * 0.5 - 0.6), terrain, false, seed + 40 + gi * 2 + int(k))
+			gv.wall_r = radius
+			gv.setup("guard", Vector3(g.pos) + side * k * (Palisade.GATE * 0.5 - 0.6 if kind == "village" else 4.1 if town else 2.1), terrain, false, seed + 40 + gi * 2 + int(k))
 			add_child(gv)
-	# Road shrines: no checkpoints any more; resting by one out of combat restores the hero like
-	# a camp fire (Player._shrine_process; Settlement._process).
-	for s in shrine_spots(terrain):
-		_shrine(zone.type, terrain, s)
-		_shrines.append(s)
-	for i in zone.graveyards.size():
-		Zone.breathe()
-		Graveyard.build(self, terrain, zone.graveyards[i], seed + 300 + i)
-	for r: Dictionary in zone.ruins:
-		# Abandoned houses out in the wild (Ruins).
-		_place(String(r.model), terrain, r.pos, Placement.door_fit(String(r.model), float(r.size)), float(r.yaw))
-		if OS.get_cmdline_user_args().has("--town-report"):
-			print("RUIN %s at %s" % [String(r.model).get_file(), (r.pos as Vector3).snapped(Vector3.ONE)])   # test
-	for i in zone.dungeons.size():
-		Zone.breathe()
-		if Dungeon.in_graveyard(zone.dungeons[i].kind):
-			Graveyard.build_big(self, terrain, zone.dungeons[i].pos, seed + 360 + i, zone.dungeons[i].kind)
-		DungeonEntrance.build(self, terrain, zone, i)
-	for i in zone.farms.size():
-		Zone.breathe()
-		Farm.build(self, terrain, zone.farms[i], zone.type, zone.info, seed + 400 + i, i)
-	if zone.info.get("landmarks", false):
-		# Two obelisks in front of the temple (inn); each pyramid group: a big pyramid facing the
-		# settlement, two small ones beside it, a pharaoh statue or a sphinx in front.
-		const A := "res://assets/props/ancient/"
-		for x in [-13.0, 13.0]:
-			_place(A + "obelisk.glb", terrain, Vector3(x, 0, -19), 6.0, 0.0, true)
-		for i in zone.landmarks.size():
-			var c: Vector3 = zone.landmarks[i]
-			var yaw := atan2(-c.x, -c.z)          # the entrance (+Z of the model) toward the settlement
-			var fwd := Vector3(sin(yaw), 0, cos(yaw))
-			var side := Vector3(fwd.z, 0, -fwd.x)
-			_place(A + "pyramid.glb", terrain, c, 38.0, yaw)
-			_place(A + "pyramid.glb", terrain, c + side * 31.0 - fwd * 6.0, 16.0, yaw)
-			_place(A + "pyramid.glb", terrain, c - side * 31.0 - fwd * 6.0, 16.0, yaw)
-			if i == 0 or not ResourceLoader.exists(A + "statue.glb"):
-				# (Off to the side when the pyramid tomb's gateway is in this pyramid: it lay
-				# across the way in.)
-				var tomb := i == 0 and zone.dungeons.any(func(dg): return dg.kind == "pyramid")
-				_place(A + "sphinx.glb", terrain, c + fwd * (34.0 if tomb else 32.0) + side * (16.0 if tomb else 0.0), 10.0, yaw)
-			else:
-				_place(A + "statue.glb", terrain, c + fwd * 28.0, 5.0, yaw, true)
 
 
 func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> void:
@@ -457,7 +445,7 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 				center = at + Basis(Vector3.UP, yaw) * Vector3(0, 0, -3.0)
 		if center != Vector3.INF:
 			# No grass through its floor (Clutter): the footprint and a little more.
-			zone.bare_rects.append([Vector2(center.x, center.z), yaw, Vector2(Workshop.SMITHY.w / 2.0 + 0.4, Workshop.SMITHY.d / 2.0 + 0.4)])
+			zone.bare_rects.append([Vector2(center.x + position.x, center.z + position.z), yaw, Vector2(Workshop.SMITHY.w / 2.0 + 0.4, Workshop.SMITHY.d / 2.0 + 0.4)])
 		var ws := Workshop.build_smithy(self, terrain, center, yaw, zone.type, _grime) if center != Vector3.INF else Workshop.build(self, terrain, at, yaw, trade)
 		var crng := RandomNumberGenerator.new()
 		crng.seed = hash([seed, trade])
@@ -475,24 +463,6 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 		crafters.append({"trade": trade, "name": nm, "at": cp})
 		if OS.get_cmdline_user_args().has("--town-report"):
 			print("CRAFTER %s %s at %s" % [trade, nm, cp.snapped(Vector3.ONE * 0.1)])   # test
-
-
-func _place(path: String, terrain: Terrain, pos: Vector3, size: float, yaw: float, by_height := false) -> Node3D:
-	Zone.breathe()
-	if not ResourceLoader.exists(path):
-		return null
-	if TownHouse.is_one(path):
-		return TownHouse.place(self, terrain, path, pos, yaw, _grime)
-	var n: Node3D = load(path).instantiate()
-	add_child(n)
-	Placement.put_on_ground(n, terrain, pos, size, yaw, by_height, 0.15)
-	Placement.add_footing(n, path)
-	if path.get_file() == "pyramid.glb":
-		Placement.add_hull_collision(n)        # its sloping sides right to the foot
-	else:
-		Placement.add_box_collision(n)
-	Placement.weather(n, path, _grime)
-	return n
 
 
 ## The townsfolk's greetings, one picked at random each time the hero walks up (each still says
@@ -586,10 +556,10 @@ func _process(_dt: float) -> void:
 	_at_inn = near_inn
 	# Into the town (inside the palisade): its name, like a zone's.
 	var c0 := to_global(Vector3.ZERO)
-	var in_town := Vector2(p.global_position.x - c0.x, p.global_position.z - c0.z).length() < Palisade.RADIUS
+	var in_town := Vector2(p.global_position.x - c0.x, p.global_position.z - c0.z).length() < radius
 	if in_town and _in_town == false:
 		var z := get_parent() as Zone
-		p.entered_town.emit(z.town_name, z.zone_name)
+		p.entered_town.emit(town_name, z.zone_name)
 	if in_town and _in_town != true:
 		_bind(p)                              # (starting in the town too: no banner, but the inn)
 		var mail := Mail.waiting(Game.slot).size()
@@ -617,12 +587,6 @@ func _process(_dt: float) -> void:
 	var pg := to_global(MAILBOX_AT)
 	if Vector2(p.global_position.x - pg.x, p.global_position.z - pg.z).length() < MAILBOX_REACH:
 		p.mailbox_until = Combatant.now() + 0.5
-	# By a road shrine: the hero rests as at a camp fire (out of combat only: Player).
-	for sh in _shrines:
-		var sg := to_global(sh)
-		if Vector2(p.global_position.x - sg.x, p.global_position.z - sg.z).length() < SHRINE_REACH:
-			p.shrine_until = Combatant.now() + 0.3
-			break
 	# At the notice board with nothing on it for the hero: it says so (once per visit).
 	var bg := to_global(BOARD_AT)
 	var at_board := Vector2(p.global_position.x - bg.x, p.global_position.z - bg.z).length() < BOARD_REACH
@@ -663,7 +627,8 @@ func _process(_dt: float) -> void:
 			p.crafter_name = cr.name
 			p.crafter_trade = cr.trade
 	_at_crafter = at_crafter
-	SideQuests.town_process(self, p)      # (the soldier's wife, the kidnapped child's mother)
+	if index == 0:
+		SideQuests.town_process(self, p)      # (the soldier's wife, the kidnapped child's mother)
 	if Combatant.now() >= _marks_at and p.global_position.distance_to(c0) < MARKS_NEAR:
 		_marks_at = Combatant.now() + MARKS_EVERY
 		SideQuests.town_marks(self, p)

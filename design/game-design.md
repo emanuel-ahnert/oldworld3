@@ -17,6 +17,7 @@ Warcraft Classic, in a **procedurally generated, seeded world**.
 | [tech-stack.md](tech-stack.md) | Godot, project layout, running, testing, saving |
 | [asset-pipeline.md](asset-pipeline.md) | How characters, gear and other 3D assets are made |
 | [gen3D-server.md](gen3D-server.md) | The generation server (SDXL, ControlNet, TRELLIS.2) |
+| [stories.md](stories.md) | The zones' main stories, their steps, levels and settlements |
 | [nightlog.md](nightlog.md) | History: what was built in November 2026, in order (not kept up since) |
 | [prompts/](prompts/template.md) | Briefs for larger pieces of work: a template, and the one for the first version |
 
@@ -47,7 +48,8 @@ Warcraft Classic, in a **procedurally generated, seeded world**.
 - **Nine classes**, eight of them open to new heroes ([classes.md](classes.md)).
 - **Eight kinds of zone** on an endless grid: the Grassland, the North, the Desert, the Ancient Desert,
   the Mediterranean, the Unholy lands, the Undead lands, and the sea ([world.md](world.md)).
-- **Towns** with an inn, a merchant, crafters, a tanner, a gambler, a wizard, a mailbox and a notice
+- **A story in every zone,** three for each land, with a villain and a castle ([stories.md](stories.md)).
+- **Villages, towns and castles** with an inn, a merchant, crafters, a tanner, a gambler, a wizard, a mailbox and a notice
   board; farms, shrines, camps, ruins and harbours between them.
 - **A dungeon in every land**, each of its own kind, with bosses ([dungeons.md](dungeons.md)).
 - **Quests:** hunts, bounties on champions, dungeon quests, and side quests ([quests.md](quests.md)).
@@ -143,7 +145,7 @@ position at most every 30 s while he moves, and everything on quit. Format: see 
 ## 10. Later
 
 - Making the Druid playable from the start.
-- Story quests with a plot, trainers, mounts for long distances (IDEA).
+- Something new to learn at higher levels, factions, allies who fight along, trainers, mounts for long distances (IDEA).
 - Female heroes.
 - Gamepad (IDEA).
 

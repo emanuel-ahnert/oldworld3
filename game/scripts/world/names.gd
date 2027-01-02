@@ -128,6 +128,18 @@ const PATTERNS := {
 }
 
 
+## A zone named after its lord: what of his it is.
+const PERSON_PATTERNS := {
+	"grassland": ["{gplace}", "{gadj} {gplace}", "Highlands", "{gstart}{gend}"],
+	"north": ["{nplace}", "{nadj} {nplace}", "{nstart}{nend}"],
+	"desert": ["{dplace2}", "{ds1}{ds2}{ds3}"],
+	"ancient": ["{dplace2}", "{es1}{es2}{es3}"],
+	"mediterranean": ["{mplace2}", "{ms1}{ms2}{ms3}"],
+	"unholy": ["{uplace}", "{uadj} {uplace}", "{ustart}{uend}"],
+	"ocean": ["{oplace}"],
+}
+
+
 ## Town names: one word from the land's syllables ("Thornwick", "Frostvik", "Ravenmora").
 const TOWN_PATTERNS := {
 	"ocean": ["{oname}"],
@@ -153,10 +165,15 @@ static func town(zone_type: String, seed: int, zone_name := "") -> String:
 	return out
 
 
-static func make(zone_type: String, seed: int) -> String:
+## `person`: whose land it is ("Baron Elon": "Baron Elon's Highlands"); without one it bears nobody's
+## name (who a zone is named after is always there: Stories.person).
+static func make(zone_type: String, seed: int, person := "") -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([zone_type, seed, 500])
-	var pats: Array = PATTERNS.get(zone_type, PATTERNS.grassland)
+	if person != "":
+		var own: Array = PERSON_PATTERNS.get(zone_type, PERSON_PATTERNS.grassland)
+		return person + "'s " + _expand(own[rng.randi() % own.size()], rng)
+	var pats: Array = PATTERNS.get(zone_type, PATTERNS.grassland).filter(func(p): return not "person" in p)
 	return _expand(pats[rng.randi() % pats.size()], rng)
 
 

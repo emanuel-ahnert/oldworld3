@@ -7,6 +7,7 @@ extends RefCounted
 ## for XP, money and an item.
 
 const PER_ZONE := 3
+const PER_STORY_ZONE := 2          ## in a zone with a story of its own (Stories), and only where a village is: towns and castles have hunters of their own
 ## A town's quests open at once: TOWN_LOG in all, the board's and the townsfolk's (GIVEN) together,
 ## GIVEN_LOG of them the townsfolk's. What the hero comes upon out in the land (the farms, a dying
 ## soldier, a bottle, a figure...) doesn't count.
@@ -56,6 +57,11 @@ var lamps := {}
 ## "find" (the type); "carry": they go along everywhere (an item in the bags), "goal": [x, z]
 ## the world place the minimap points to, "tag": the enemies they count (Enemy.quest_tag).
 var finds := {}
+## The main stories (Stories, StoryWorks): "x,z" -> {id, step: how many of its quests are done, done:
+## the whole story}. The open one in `active` has "find": "story" and "step"; leaving the zone drops
+## that one only, the steps before it stay done.
+var stories := {}
+const STORY_COLOR := Color(1.0, 0.84, 0.25)
 const FIND_MONEY := {"bottle": 30, "soldier": 40, "idol": 90, "wrappings": 120, "hides": 45, "ore": 70,
 	"caravan": 80, "raid": 70, "kidnap": 110, "pirates": 110, "worm": 140}
 const LAMP_PRICE := 300          ## bronze per quest level the merchant pays for the lamp
@@ -91,6 +97,8 @@ func color_of(q: Dictionary) -> Color:
 		return CHAMPION_COLOR
 	if q.has("lair"):
 		return LAIR_COLOR
+	if String(q.get("find", "")) == "story":
+		return STORY_COLOR
 	if not q.has("hue"):
 		var used := []
 		used.resize(COLORS.size())
@@ -155,7 +163,7 @@ func visit_inn(z: Zone, hero_level := 0, room := 1 << 30) -> Array:
 		rounds[key] = maxi(int(rounds.get(key, 0)), (finished.get(key, []) as Array).size() / PER_ZONE)
 	# The champion's bounty handed in: the lair's quest is to be had (a new round once the last is
 	# done), also on a later visit while it is still open (leaving the zone drops it).
-	if champion_done and not z.dungeons.is_empty():
+	if champion_done and not z.dungeons.is_empty() and z.story == "":
 		if int(lairs_done.get(key, -1)) >= lair_round(key):
 			lairs[key] = {"round": lair_round(key) + 1, "dead": []}
 		lair_offered[key] = lair_round(key)
@@ -196,14 +204,15 @@ func town_plan(z: Zone) -> Dictionary:
 	if not here.any(func(q): return q.has("champion")) \
 			and z.enemies.any(func(e): return is_instance_valid(e) and (e as Enemy).champion != "" and (e as Enemy).champion_slot >= 0):
 		on.append([_ease(z, "champion"), "champion", ""])
-	if not z.dungeons.is_empty() and int(lair_offered.get(key, -1)) == lair_round(key) and not lairs_done.has(key) \
+	if z.story == "" and not z.dungeons.is_empty() and int(lair_offered.get(key, -1)) == lair_round(key) and not lairs_done.has(key) \
 			and not here.any(func(q): return q.has("lair")):
 		on.append([_ease(z, "lair"), "lair", ""])
 	for i in on.size():
 		on[i][0] = float(on[i][0]) + i * 0.0001         # (equals keep their order)
 	on.sort_custom(func(a, b): return a[0] < b[0])
-	var room := {"given": GIVEN_LOG - given_quests(), "hunts": PER_ZONE - hunts.size(), "champion": 1, "lair": 1}
-	var all := TOWN_LOG - town_quests()
+	var most := PER_ZONE if z.story == "" else PER_STORY_ZONE if z.terrain.sites.any(func(s): return s.friendly and s.kind == "village") else 0
+	var room := {"given": GIVEN_LOG - given_quests(key), "hunts": most - hunts.size(), "champion": 1, "lair": 1}
+	var all := TOWN_LOG - town_quests(key)
 	var plan := {"given": [], "hunts": [], "champion": false, "lair": false}
 	for o: Array in on:
 		if all <= 0:
@@ -228,17 +237,21 @@ func _ease(z: Zone, what: String) -> float:
 	var id := key_of(z.cell) + what
 	if _eases.has(id):
 		return _eases[id]
-	var top := 5.0 * z.difficulty                # (the zone's normal enemies: up to this level)
+	var side: Dictionary = z.spawner.side if z.spawner else {}
+	var at := func(k: String) -> float:             # (the level where that quest takes him)
+		var n: Node3D = side.get(k)
+		return float(z.level_at(n.position.x, n.position.z)) if is_instance_valid(n) else float(SideQuests.level_of(z))
+	var top := float(ZoneTypes.top(z.difficulty))
 	var e := 0.0
 	match what:
 		"hides": return _ease(z, SideQuests.beast_of(z)) + 0.5
-		"caravan": e = top + 1.0
-		"pirates": e = top + 1.5
-		"kidnap": e = top + 2.0
-		"ore": e = top + 3.0
-		"worm": e = top + 7.0
-		"champion": e = top + 8.0
-		"lair": e = top + 9.0
+		"caravan": e = at.call("wreck") + 1.0
+		"pirates": e = at.call("pirates") + 1.5
+		"kidnap": e = at.call("kidnap") + 2.0
+		"ore": e = at.call("mine") + 3.0
+		"worm": e = top + 2.0
+		"champion": e = _champion_level(z) + 4.0
+		"lair": e = z.dungeon_level(0) + 5.0
 		_:
 			e = _hardness(z, what)
 			if e >= 500.0:
@@ -252,6 +265,9 @@ func _ease(z: Zone, what: String) -> float:
 func _hunts_left(z: Zone, open: Array) -> Array:
 	var key := key_of(z.cell)
 	var kinds: Array = z.info.enemies.keys().filter(func(k): return not finished.get(key, []).has(k) and not open.has(k))
+	if story_done(key):
+		var gone: Array = Stories.data(z.story).get("followers", [])
+		kinds = kinds.filter(func(k): return not gone.has(k))      # (the villain's people are no more)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([key, 31])
 	for i in range(kinds.size() - 1, 0, -1):
@@ -262,14 +278,15 @@ func _hunts_left(z: Zone, open: Array) -> Array:
 	return kinds
 
 
-## The open quests the townsfolk gave (GIVEN).
-func given_quests() -> int:
-	return active.filter(func(q): return String(q.get("find", "")) in GIVEN).size()
+## The open quests the townsfolk gave (GIVEN), of zone `key` only if given.
+func given_quests(key := "") -> int:
+	return active.filter(func(q): return String(q.get("find", "")) in GIVEN and (key == "" or q.zone == key)).size()
 
 
-## The open quests from the towns: the boards' and the townsfolk's.
-func town_quests() -> int:
-	return active.filter(func(q): return q.has("champion") or q.has("lair") or is_hunt(q)).size() + given_quests()
+## The open quests from the towns (of zone `key` only if given): the boards' and the townsfolk's.
+## The main story's step isn't one of them (it is no quest of `active`).
+func town_quests(key := "") -> int:
+	return active.filter(func(q): return (q.has("champion") or q.has("lair") or is_hunt(q)) and (key == "" or q.zone == key)).size() + given_quests(key)
 
 
 ## The lair quest's count of bosses set to the lair as it is built (`total`): a quest posted
@@ -317,7 +334,7 @@ func sync_champion(z: Zone) -> Array:
 func sync_lairs(z: Zone) -> Array:
 	var out := []
 	for i in z.dungeons.size():
-		var total: int = Dungeon.plan_of(Dungeon.seed_of(z, i, lair_round(key_of(z.cell))), String(z.dungeons[i].kind), z.difficulty).bosses.size()
+		var total: int = Dungeon.plan_of(Dungeon.seed_of(z, i, lair_round(key_of(z.cell))), String(z.dungeons[i].kind), Dungeon.size_rank(z.difficulty)).bosses.size()
 		out += sync_lair(z, i, total)
 	return out
 
@@ -337,11 +354,11 @@ func _post_lair(z: Zone) -> void:
 	var key := key_of(z.cell)
 	var r := lair_round(key)
 	var spot: Dictionary = z.dungeons[0]
-	var plan := Dungeon.plan_of(Dungeon.seed_of(z, 0, r), String(spot.kind), z.difficulty)
+	var plan := Dungeon.plan_of(Dungeon.seed_of(z, 0, r), String(spot.kind), Dungeon.size_rank(z.difficulty))
 	active.append({
 		"zone": key, "zone_name": z.zone_name, "kind": "lair", "lair": 0, "dungeon": String(spot.kind),
 		"title": "Clear the %s" % Dungeon.title(String(spot.kind)),
-		"need": plan.bosses.size(), "have": lair_dead(key, r).size(), "level": 5 * z.difficulty + 2, "round": r,
+		"need": plan.bosses.size(), "have": lair_dead(key, r).size(), "level": z.dungeon_level(0) + 1, "round": r,
 		"plural": "bosses",
 	})
 
@@ -383,7 +400,7 @@ func _post(z: Zone, kinds: Array) -> void:
 		rounds[key] = 0
 	var round := int(rounds[key])
 	var rng := RandomNumberGenerator.new()
-	var lo := 5 * z.difficulty - 4
+	var lo := ZoneTypes.low(z.difficulty)
 	for k: String in kinds:
 		rng.seed = hash([key, k, round])
 		var d := EnemyData.get_kind(k)
@@ -393,7 +410,7 @@ func _post(z: Zone, kinds: Array) -> void:
 			"zone": key, "zone_name": z.zone_name, "kind": k,
 			"title": TITLES[rng.randi() % TITLES.size()] % plural,
 			"need": int(FEW.get(k, rng.randi_range(3, 5) if elite else rng.randi_range(6, 10))),
-			"have": 0, "level": lo + 2 + round, "round": round, "plural": plural,
+			"have": 0, "level": clampi(roundi(_mean_level(z, k)) + 1, lo, ZoneTypes.top(z.difficulty)), "round": round, "plural": plural,
 		})
 
 
@@ -401,13 +418,31 @@ func _post(z: Zone, kinds: Array) -> void:
 ## the elites, then by the mean level they stand at there (champions and the like left out).
 ## (To a tenth of a level: about the same counts as equal.)
 static func _hardness(z: Zone, kind: String) -> float:
-	var sum := 0.0
-	var n := 0
+	var l := _mean_level(z, kind)
+	return (2.0 if EnemyData.get_kind(kind).tier != "trash" else 0.0) + (l if l > 0.0 else 500.0)
+
+
+## The level of the zone's easiest champion.
+static func _champion_level(z: Zone) -> float:
+	var best := float(ZoneTypes.top(z.difficulty))
+	for e: Variant in z.enemies:
+		if is_instance_valid(e) and (e as Enemy).champion != "" and (e as Enemy).champion_slot >= 0:
+			best = minf(best, (e as Enemy).stats.level)
+	return best
+
+
+## The mean level a kind stands at in zone z: of the lower half of them, for the hero hunts where
+## they are easiest first (0: none about).
+static func _mean_level(z: Zone, kind: String) -> float:
+	var levels: Array[int] = []
 	for e: Variant in z.enemies:
 		if is_instance_valid(e) and (e as Enemy).kind == kind and (e as Enemy).champion == "" and (e as Enemy).rank == "":
-			sum += (e as Enemy).stats.level
-			n += 1
-	return (6.0 if EnemyData.get_kind(kind).tier != "trash" else 0.0) + (snappedf(sum / n, 0.1) if n > 0 else 500.0)
+			levels.append((e as Enemy).stats.level)
+	if levels.is_empty():
+		return 0.0
+	levels.sort()
+	var half := levels.slice(0, ceili(levels.size() / 2.0))
+	return snappedf(float(half.reduce(func(a, b): return a + b)) / half.size(), 0.1)
 
 
 ## The champions' bounties, one at a time: while none is open in the zone, one on the champion
@@ -434,7 +469,7 @@ func _post_champion(z: Zone, round: int) -> bool:
 	active.append({
 		"zone": key, "zone_name": z.zone_name, "kind": best.kind, "champion": best.champion, "slot": maxi(0, best.champion_slot),
 		"title": CHAMPION_TITLES[absi(hash([key, best.champion])) % CHAMPION_TITLES.size()] % best.champion,
-		"need": 1, "have": 0, "level": 5 * z.difficulty - 4 + 4 + round, "round": round, "plural": best.champion,
+		"need": 1, "have": 0, "level": best.stats.level, "round": round, "plural": best.champion,
 		"where": [snappedf(best.home.x, 0.1), snappedf(best.home.z, 0.1)],
 	})
 	return true
@@ -569,6 +604,23 @@ func take_find(type: String, z: Zone, title: String, level: int, extra := {}) ->
 	return q
 
 
+## Zone z's story as far as the hero is in it: {id, step, done} (made when first asked for; a story
+## the zone no longer has starts over).
+func story_of(z: Zone) -> Dictionary:
+	if z == null or z.story == "":
+		return {}
+	var key := key_of(z.cell)
+	var s: Dictionary = stories.get(key, {})
+	if String(s.get("id", "")) != z.story:
+		s = {"id": z.story, "step": 0, "done": false}
+		stories[key] = s
+	return s
+
+
+func story_done(key: String) -> bool:
+	return bool((stories.get(key, {}) as Dictionary).get("done", false))
+
+
 func lamp_taken(key: String) -> bool:
 	return String(lamps.get(key, "")) == "taken"
 
@@ -625,7 +677,7 @@ static func reward_money(q: Dictionary) -> int:
 
 func to_save() -> Dictionary:
 	return {"active": active, "rounds": rounds, "champions": champions, "finished": finished, "champions_slain": champions_slain, "champion_gen": champion_gen,
-		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done, "farms_done": farms_done, "books": books, "figures": figures, "lamps": lamps, "finds": finds}
+		"lairs": lairs, "lair_offered": lair_offered, "lairs_done": lairs_done, "farms_done": farms_done, "books": books, "figures": figures, "lamps": lamps, "finds": finds, "stories": stories}
 
 
 func load_save(d: Dictionary) -> void:
@@ -664,5 +716,7 @@ func load_save(d: Dictionary) -> void:
 	figures = fg if fg is Dictionary else {}
 	var lp = d.get("lamps", {})
 	lamps = lp if lp is Dictionary else {}
+	var sy = d.get("stories", {})
+	stories = sy if sy is Dictionary else {}
 	var fn = d.get("finds", {})
 	finds = fn if fn is Dictionary else {}

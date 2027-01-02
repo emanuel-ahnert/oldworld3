@@ -339,6 +339,13 @@ func _process(dt: float) -> void:
 ## Calm, rising, blowing, clearing; the zone's kind of weather only (on into another kind of
 ## land, what there is dies down first).
 func _cycle(dt: float, want: String) -> void:
+	var zs: Zone = World.zones.zone_at(World.player.global_position) if World.zones and World.player else null
+	if want != "" and want == kind and zs and float(zs.info.get("storm", 0.0)) > 0.0 and forced < 0.0:
+		# (a story's endless storm: it swells and eases, and never stops)
+		level = move_toward(level, float(zs.info.storm) * (0.82 + 0.18 * sin(Time.get_ticks_msec() * 0.00011)), dt / 6.0)
+		_phase = "clear"
+		_left = 1.0
+		return
 	if want != kind:
 		level = maxf(level - dt / 4.0, 0.0)
 		if level <= 0.0:

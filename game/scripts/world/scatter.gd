@@ -159,8 +159,7 @@ func compute(terrain: Terrain, seed: int, avoid: Array[Vector3] = [], info: Dict
 			var px := x + rng.randf_range(-1.4, 1.4)
 			var pz := z + rng.randf_range(-1.4, 1.4)
 			x += step
-			var d := Vector2(px, pz).length()
-			if d < Terrain.PLAZA_RADIUS + 18.0 or Palisade.on_wall(px, pz):
+			if terrain.in_town(px, pz):
 				continue
 			var belt := terrain.belt(px, pz)              # (a border's dense forest: _dense_forest)
 			if belt > 0.0 or terrain.road_distance(px, pz) < Terrain.ROAD_WIDTH + 2.0:

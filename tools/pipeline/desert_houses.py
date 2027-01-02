@@ -12,6 +12,7 @@ rooftop     flat roofed, stairs outside to a terrace under a sun sail
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from housekit import *
+from land_huts import mudinn, mudcube, clayhut, palmhut, goathair        # (the villages')
 
 W = lambda u, z, w=0.7, h=1.1, **o: Hole(u, z, w, h, "window", **{**dict(arch=0.4, pointed=True, trim="white", tw=0.1, sill=False, deep=0.22), **o})
 BLUE, TEAL, WHITE, GOLD, RED = rgb(0.16, 0.32, 0.58), rgb(0.12, 0.52, 0.52), rgb(0.97, 0.94, 0.86), rgb(0.86, 0.62, 0.24), rgb(0.68, 0.20, 0.15)
@@ -437,6 +438,6 @@ def rooftop():
     return K
 
 
-HOUSES = {f.__name__: f for f in (caravanserai, domehouse, bazaar, towerhouse, windhouse, rooftop)}
+HOUSES = {f.__name__: f for f in (caravanserai, domehouse, bazaar, towerhouse, windhouse, rooftop, mudinn, mudcube, clayhut, palmhut, goathair)}
 
 build(HOUSES)

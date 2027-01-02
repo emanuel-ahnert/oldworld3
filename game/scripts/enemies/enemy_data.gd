@@ -637,8 +637,360 @@ const KINGS := {
 }
 
 
+const TABARD := Color(0.42, 0.07, 0.07)        ## the baron's colour
+const MAIL := Color(0.4, 0.39, 0.38)
+const PLATE := Color(0.46, 0.46, 0.47)
+## The villains' own people of the zones' stories (Stories): the baron's army, the outlaws. They come
+## only where a story calls for them.
+const ARMIES := {
+	"foot_soldier": {
+		"name": "Foot Soldier", "types": ["Physical"], "resistance": 8, "tier": "trash", "hp": 250, "attack": 10, "defense": 13,
+		"behavior": "normal", "speed": 6.0, "swing": 2.0, "reach": 1.4, "radius": 0.4,
+		"model": "humanoid:bandit", "scale": 1.0, "group": Vector2i(2, 4), "weapon": "sword", "shield": true, "faction": "army",
+		"abilities": ["shield_wall"],
+		"mh_look": [
+			{"mh": "male", "dress": {"gear/mail_chest": MAIL, "gear/cloth_mantle": TABARD, "gear/belt": Color(0.16, 0.09, 0.05), "trousers": Color(0.2, 0.17, 0.14), "gear/leather_hands": Color(0.2, 0.13, 0.08),
+				"gear/leather_feet": Color(0.18, 0.11, 0.06), "gear/plate_head_kettle": PLATE, "beard_short": Color(0.2, 0.12, 0.07)}},
+			{"mh": "male", "dress": {"gear/mail_chest": MAIL, "gear/sash": TABARD, "gear/mail_legs": MAIL, "gear/leather_hands": Color(0.2, 0.13, 0.08),
+				"gear/leather_feet": Color(0.18, 0.11, 0.06), "gear/plate_head_nasal": PLATE, "beard_full": Color(0.34, 0.2, 0.1)}},
+			{"mh": "male", "dress": {"gear/leather_coat": [Color(0.3, 0.2, 0.12), 1, Color(0.5, 0.45, 0.4)], "gear/cloth_mantle": TABARD, "gear/belt": Color(0.16, 0.09, 0.05), "trousers": Color(0.24, 0.2, 0.16),
+				"gear/leather_hands": Color(0.2, 0.13, 0.08), "gear/leather_feet": Color(0.18, 0.11, 0.06), "gear/plate_head_kettle": PLATE}},
+		],
+	},
+	"bowman": {
+		"name": "Bowman", "types": ["Physical"], "resistance": 7, "tier": "trash", "hp": 190, "attack": 9, "defense": 8,
+		"behavior": "normal", "speed": 6.2, "swing": 2.6, "reach": 1.3, "radius": 0.38, "ranged": 19.0, "spit": true, "bow": true,
+		"model": "humanoid:bandit", "scale": 1.0, "group": Vector2i(2, 3), "faction": "army", "abilities": [],
+		"mh_look": {"mh": "male", "dress": {"shirt": Color(0.34, 0.28, 0.2), "gear/leather_chest": Color(0.28, 0.17, 0.09), "gear/sash": TABARD, "trousers": Color(0.22, 0.19, 0.15),
+			"gear/leather_hands": Color(0.2, 0.13, 0.08), "gear/leather_feet": Color(0.18, 0.11, 0.06), "gear/mail_head": MAIL}},
+	},
+	"knight": {
+		"name": "Knight", "types": ["Physical"], "resistance": 11, "tier": "elite", "hp": 390, "attack": 14, "defense": 17,
+		"behavior": "normal", "speed": 5.8, "swing": 2.3, "reach": 1.5, "radius": 0.45,
+		"model": "humanoid:deathknight", "scale": 1.05, "group": Vector2i(1, 2), "weapon": "mace", "shield": true, "faction": "army",
+		"abilities": ["cleave", "shield_wall"],
+		"mh_look": {"mh": "male", "dress": {"gear/plate_chest": PLATE, "gear/plate_shoulders": PLATE, "gear/plate_arms": PLATE, "gear/plate_legs": PLATE, "gear/plate_skirt": PLATE,
+			"gear/plate_hands": PLATE, "gear/plate_feet": PLATE, "gear/belt_plate": Color(0.3, 0.2, 0.1), "gear/cloth_mantle": TABARD, "gear/plate_head_visor": PLATE, "trousers": Color(0.12, 0.1, 0.1)}},
+	},
+	"baron": {
+		"name": "Baron", "types": ["Physical"], "resistance": 13, "tier": "elite", "hp": 480, "attack": 16, "defense": 17,
+		"behavior": "normal", "speed": 6.2, "swing": 2.3, "reach": 1.8, "radius": 0.5, "dodge": 0.05,
+		"model": "humanoid:deathknight", "scale": 1.18, "group": Vector2i(1, 1), "weapon": "greatsword", "faction": "army",
+		"abilities": ["cleave", "troll_smash", "shield_wall", "terrify"],
+		"crown": {"metal": Color(0.8, 0.62, 0.25), "gem": Color(0.75, 0.04, 0.06), "points": 6, "r": 0.115, "h": 0.04, "spike": 0.045, "at": Vector3(0, 0.105, 0.0)},
+		"mh_look": {"mh": "male", "dress": {"gear/plate_chest": [Color(0.2, 0.2, 0.22), 1, Color(0.7, 0.53, 0.2)], "gear/plate_shoulders": [Color(0.2, 0.2, 0.22), 1, Color(0.7, 0.53, 0.2)],
+			"gear/plate_arms": Color(0.2, 0.2, 0.22), "gear/plate_legs": Color(0.2, 0.2, 0.22), "gear/plate_skirt": [Color(0.2, 0.2, 0.22), 1, Color(0.7, 0.53, 0.2)], "gear/plate_hands": Color(0.2, 0.2, 0.22),
+			"gear/plate_feet": Color(0.2, 0.2, 0.22), "gear/belt_plate": Color(0.7, 0.53, 0.2), "gear/cloth_mantle": Color(0.5, 0.05, 0.06), "trousers": Color(0.1, 0.08, 0.08),
+			"hair_long": Color(0.16, 0.1, 0.07), "beard_full": Color(0.16, 0.1, 0.07)}},
+	},
+	"outlaw": {
+		"name": "Outlaw", "types": ["Physical"], "resistance": 7, "tier": "trash", "hp": 230, "attack": 11, "defense": 9,
+		"behavior": "normal", "speed": 6.4, "swing": 1.9, "reach": 1.4, "radius": 0.38,
+		"model": "humanoid:bandit", "scale": 1.0, "group": Vector2i(2, 3), "weapon": "axe", "faction": "outlaws", "abilities": [], "crit": 0.1,
+		"mh_look": [
+			{"mh": "male", "dress": {"shirt": Color(0.3, 0.36, 0.22), "gear/cloth_mantle": Color(0.17, 0.25, 0.13), "gear/cloth_head": Color(0.17, 0.25, 0.13), "trousers": Color(0.27, 0.21, 0.14), "gear/belt": Color(0.2, 0.12, 0.06),
+				"gear/leather_feet": Color(0.24, 0.15, 0.08), "beard_full": Color(0.3, 0.17, 0.08)}},
+			{"mh": "male", "dress": {"shirt": Color(0.5, 0.42, 0.3), "gear/leather_chest": Color(0.3, 0.2, 0.11), "trousers": Color(0.2, 0.24, 0.17), "gear/belt": Color(0.2, 0.12, 0.06),
+				"gear/leather_feet": Color(0.24, 0.15, 0.08), "hair_messy": Color(0.36, 0.2, 0.09), "beard_short": Color(0.36, 0.2, 0.09)}},
+			{"mh": "male", "dress": {"shirt": Color(0.42, 0.2, 0.13), "gear/leather_mantle": Color(0.3, 0.22, 0.14), "trousers": Color(0.27, 0.21, 0.14), "gear/sash": Color(0.2, 0.28, 0.15),
+				"gear/leather_hands": Color(0.22, 0.14, 0.08), "gear/leather_feet": Color(0.24, 0.15, 0.08), "hair_ties": Color(0.14, 0.09, 0.06)}},
+		],
+	},
+	"outlaw_archer": {
+		"name": "Outlaw Archer", "types": ["Physical"], "resistance": 7, "tier": "trash", "hp": 180, "attack": 10, "defense": 7,
+		"behavior": "normal", "speed": 6.4, "swing": 2.5, "reach": 1.3, "radius": 0.36, "ranged": 20.0, "spit": true, "bow": true,
+		"model": "humanoid:bandit", "scale": 1.0, "group": Vector2i(2, 3), "faction": "outlaws", "abilities": [], "crit": 0.12,
+		"mh_look": {"mh": "male", "dress": {"shirt": Color(0.24, 0.32, 0.17), "gear/leather_chest": Color(0.26, 0.18, 0.1), "gear/cloth_mantle": Color(0.2, 0.28, 0.14), "gear/hunter_head": Color(0.18, 0.26, 0.13), "trousers": Color(0.25, 0.2, 0.14),
+			"gear/leather_hands": Color(0.22, 0.14, 0.08), "gear/leather_feet": Color(0.24, 0.15, 0.08)}},
+	},
+	"steward": {
+		"name": "Steward", "types": ["Physical", "Dark"], "resistance": 10, "tier": "elite", "hp": 330, "attack": 13, "defense": 10,
+		"behavior": "normal", "speed": 6.4, "swing": 1.8, "reach": 1.3, "radius": 0.38, "crit": 0.2,
+		"model": "humanoid:bandit", "scale": 1.0, "group": Vector2i(1, 1), "weapon": "dagger", "faction": "outlaws", "abilities": ["poisoned_blade"],
+		"mh_look": {"mh": "male", "dress": {"gear/ornate_robe": [Color(0.13, 0.11, 0.16), 0, Color(0.6, 0.46, 0.18)], "trousers": Color(0.1, 0.09, 0.12), "gear/belt": Color(0.6, 0.46, 0.18), "gear/cloth_cap": Color(0.13, 0.11, 0.16),
+			"shoes": Color(0.08, 0.06, 0.05), "beard_chin": Color(0.12, 0.09, 0.07)}},
+	},
+	"outlaw_captain": {
+		"name": "Outlaw Captain", "types": ["Physical"], "resistance": 12, "tier": "elite", "hp": 470, "attack": 16, "defense": 13,
+		"behavior": "normal", "speed": 6.8, "swing": 2.0, "reach": 1.7, "radius": 0.46, "crit": 0.12,
+		"model": "humanoid:bandit", "scale": 1.14, "group": Vector2i(1, 1), "weapon": "axe", "faction": "outlaws", "abilities": ["cleave", "howl", "bull_rush"],
+		"mh_look": {"mh": "male", "dress": {"gear/leather_coat": [Color(0.22, 0.14, 0.08), 2, Color(0.55, 0.42, 0.2)], "gear/leather_mantle": Color(0.34, 0.26, 0.17), "trousers": Color(0.18, 0.15, 0.11),
+			"gear/belt_plate": Color(0.5, 0.4, 0.2), "gear/leather_hands": Color(0.18, 0.11, 0.06), "gear/leather_feet": Color(0.18, 0.11, 0.06), "hair_wild": Color(0.45, 0.2, 0.08), "beard_full": Color(0.45, 0.2, 0.08)}},
+	},
+}
+
+
+# The villains of the other lands' stories and their people (Stories, world/tales/): they come only
+# where a story calls for them.
+const SKIN_D := Color(0.62, 0.42, 0.28)        ## the deserts' people
+const IRON_N := Color(0.34, 0.36, 0.4)
+const BRONZE := Color(0.5, 0.35, 0.17)
+const GOLD := Color(0.72, 0.54, 0.2)
+const BLACK_P := Color(0.1, 0.095, 0.1)        ## blackened plate
+const ICE_P := Color(0.52, 0.64, 0.76)
+const TALES := {
+	# --- the North: the blood feud, the endless winter
+	"shield_warrior": {
+		"name": "Shield Warrior", "types": ["Physical"], "resistance": 8, "tier": "trash", "hp": 260, "attack": 11, "defense": 14,
+		"behavior": "normal", "speed": 6.0, "swing": 2.0, "reach": 1.4, "radius": 0.4,
+		"model": "humanoid:berserker", "scale": 1.03, "group": Vector2i(2, 4), "weapon": "axe", "shield": true, "faction": "jarl", "abilities": ["shield_wall"],
+		"mh_look": [
+			{"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/mail_chest": IRON_N, "gear/leather_mantle": [Color(0.26, 0.2, 0.15), 0, Color.BLACK, 12], "gear/belt": Color(0.12, 0.08, 0.05), "trousers": Color(0.3, 0.08, 0.07),
+				"gear/leather_hands": Color(0.17, 0.11, 0.07), "gear/leather_feet": Color(0.17, 0.12, 0.08), "gear/plate_head_nasal": IRON_N, "beard_full": Color(0.5, 0.28, 0.1)}},
+			{"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/leather_chest": Color(0.25, 0.17, 0.11), "gear/mail_legs": IRON_N, "gear/sash": Color(0.42, 0.08, 0.06), "gear/leather_mantle": [Color(0.4, 0.34, 0.28), 0, Color.BLACK, 12],
+				"gear/leather_hands": Color(0.17, 0.11, 0.07), "gear/leather_feet": Color(0.17, 0.12, 0.08), "gear/plate_head_nasal": IRON_N, "beard_full": Color(0.7, 0.55, 0.3)}},
+		],
+	},
+	"raider_bowman": {
+		"name": "Clan Bowman", "types": ["Physical", "Ice"], "resistance": 7, "tier": "trash", "hp": 190, "attack": 10, "defense": 8,
+		"behavior": "normal", "speed": 6.2, "swing": 2.6, "reach": 1.3, "radius": 0.38, "ranged": 19.0, "spit": true, "bow": true,
+		"model": "humanoid:berserker", "scale": 1.0, "group": Vector2i(2, 3), "faction": "jarl", "abilities": [],
+		"mh_look": {"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/leather_chest": Color(0.28, 0.2, 0.13), "gear/leather_mantle": [Color(0.5, 0.44, 0.38), 0, Color.BLACK, 12], "gear/sash": Color(0.42, 0.08, 0.06), "trousers": Color(0.18, 0.16, 0.14),
+			"gear/leather_hands": Color(0.17, 0.11, 0.07), "gear/leather_feet": Color(0.17, 0.12, 0.08), "hair_long": Color(0.66, 0.5, 0.28), "beard_short": Color(0.66, 0.5, 0.28)}},
+	},
+	"clan_champion": {
+		"name": "Clan Champion", "types": ["Physical"], "resistance": 11, "tier": "elite", "hp": 420, "attack": 15, "defense": 13,
+		"behavior": "normal", "speed": 6.4, "swing": 2.2, "reach": 1.7, "radius": 0.45,
+		"model": "humanoid:berserker", "scale": 1.16, "group": Vector2i(1, 1), "weapon": "greatsword", "faction": "clan", "abilities": ["cleave", "berserk"],
+		"mh_look": {"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/leather_mantle": [Color(0.62, 0.58, 0.52), 0, Color.BLACK, 12], "trousers": Color(0.1, 0.18, 0.3), "gear/belt_plate": GOLD,
+			"gear/plate_hands": IRON_N, "gear/leather_feet": Color(0.17, 0.12, 0.08), "hair_mohawk": Color(0.1, 0.08, 0.07), "beard_full": Color(0.1, 0.08, 0.07)}},
+	},
+	"war_jarl": {
+		"name": "Jarl", "types": ["Physical"], "resistance": 13, "tier": "elite", "hp": 490, "attack": 17, "defense": 15,
+		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 1.9, "radius": 0.5, "dodge": 0.05,
+		"model": "humanoid:berserker", "scale": 1.24, "group": Vector2i(1, 1), "weapon": "axe", "faction": "jarl", "abilities": ["cleave", "berserk", "troll_smash", "howl"],
+		"mh_look": {"mh": "male", "mh_eyes": Color(0.6, 0.8, 0.95), "dress": {"gear/mail_chest": IRON_N, "gear/plate_shoulders": [IRON_N, 1, GOLD], "gear/leather_mantle": [Color(0.16, 0.12, 0.1), 0, Color.BLACK, 12], "gear/belt_plate": GOLD, "trousers": Color(0.3, 0.07, 0.06),
+			"gear/mail_legs": IRON_N, "gear/plate_hands": IRON_N, "gear/plate_feet": IRON_N, "gear/plate_head_nasal": [IRON_N, 1, GOLD], "beard_full": Color(0.55, 0.14, 0.05), "hair_long": Color(0.55, 0.14, 0.05)}},
+	},
+	"frozen_warrior": {
+		"name": "Frozen Warrior", "types": ["Physical", "Ice"], "resistance": 9, "tier": "trash", "hp": 270, "attack": 11, "defense": 14,
+		"behavior": "normal", "speed": 5.0, "swing": 2.3, "reach": 1.4, "radius": 0.4, "dodge": 0.0,
+		"model": "humanoid:jarl", "scale": 1.02, "group": Vector2i(2, 4), "weapon": "sword", "shield": true, "faction": "winter", "abilities": ["deep_chill"],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.66, 0.8, 0.92), "mh_pale": 0.95, "mh_eyes": Color(0.4, 0.9, 1.0), "mh_white": Color(0.6, 0.85, 1.0), "dress": {"gear/mail_chest": ICE_P, "trousers": Color(0.2, 0.26, 0.34), "gear/belt": Color(0.2, 0.22, 0.26),
+			"gear/leather_hands": Color(0.28, 0.34, 0.42), "gear/leather_feet": Color(0.28, 0.34, 0.42), "gear/plate_head_nasal": ICE_P, "beard_full": Color(0.84, 0.9, 0.96)}},
+	},
+	"frost_witch": {
+		"name": "Frost Witch", "types": ["Ice", "Dark"], "resistance": 14, "tier": "elite", "hp": 430, "attack": 11, "magic": 17, "defense": 11,
+		"behavior": "normal", "speed": 6.4, "swing": 2.3, "reach": 1.4, "radius": 0.42, "ranged": 15.0, "element": "Ice",
+		"model": "humanoid:mage", "scale": 1.14, "group": Vector2i(1, 1), "weapon": "staff", "faction": "winter", "abilities": ["blizzard", "frost_nova", "deep_chill"], "boss_mana": 3.0,
+		"crown": {"metal": Color(0.8, 0.9, 1.0), "rough": 0.25, "gem": Color(0.3, 0.8, 1.0), "points": 9, "r": 0.112, "h": 0.03, "spike": 0.16, "at": Vector3(0, 0.1, 0.0)},
+		"mh_look": {"mh": "female", "mh_skin": Color(0.78, 0.86, 0.95), "mh_pale": 0.9, "mh_eyes": Color(0.3, 0.9, 1.0), "dress": {"gear/ornate_robe": [Color(0.24, 0.42, 0.6), 0, Color(0.85, 0.93, 1.0)], "trousers": Color(0.14, 0.2, 0.3), "gear/cloth_mantle": Color(0.82, 0.9, 0.97),
+			"gear/sash": Color(0.75, 0.85, 0.95), "gear/cloth_hands": Color(0.3, 0.45, 0.6), "shoes": Color(0.2, 0.28, 0.38), "hair_long": Color(0.9, 0.95, 1.0)}},
+	},
+	"barrow_king": {
+		"name": "Barrow King", "types": ["Physical", "Ice"], "resistance": 14, "tier": "elite", "hp": 300, "attack": 15, "magic": 12, "defense": 14,
+		"behavior": "normal", "speed": 5.4, "swing": 2.5, "reach": 1.8, "radius": 0.5, "dodge": 0.0,
+		"model": "humanoid:deathknight", "scale": 1.28, "group": Vector2i(1, 1), "weapon": "greatsword", "faction": "winter", "abilities": ["cleave", "deep_chill"],
+		"head_model": ["res://assets/characters/skeleton/king_skull.glb", Vector3(0, 0.05, 0.01), Vector3.ZERO, 0.34],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.66, 0.78, 0.88), "mh_eyes": Color(0.4, 0.9, 1.0), "dress": {"shirt": Color(0.1, 0.12, 0.16), "gear/plate_chest": [ICE_P, 1, GOLD], "gear/plate_shoulders": [ICE_P, 1, GOLD], "gear/plate_arms": ICE_P, "gear/plate_legs": ICE_P,
+			"gear/plate_skirt": ICE_P, "gear/plate_hands": ICE_P, "gear/plate_feet": ICE_P, "gear/belt_plate": GOLD, "gear/leather_mantle": [Color(0.5, 0.55, 0.62), 0, Color.BLACK, 12], "trousers": Color(0.1, 0.12, 0.16)}},
+	},
+	# --- the Desert: the emir's water, the master of the djinn
+	"spearman": {
+		"name": "Emir's Spearman", "types": ["Physical"], "resistance": 8, "tier": "trash", "hp": 250, "attack": 11, "defense": 13,
+		"behavior": "normal", "speed": 6.0, "swing": 2.1, "reach": 1.6, "radius": 0.4,
+		"model": "humanoid:nomad", "scale": 1.0, "group": Vector2i(2, 4), "weapon": "spear", "shield": true, "faction": "emir", "abilities": ["shield_wall"],
+		"mh_look": [
+			{"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.55, "mh_eyes": Color(0.25, 0.14, 0.06), "dress": {"gear/scale_chest": [Color(0.5, 0.42, 0.28), 1, GOLD], "gear/sash": Color(0.08, 0.34, 0.36), "trousers": Color(0.7, 0.64, 0.52), "gear/leather_hands": Color(0.24, 0.14, 0.08),
+				"gear/leather_feet": Color(0.24, 0.14, 0.08), "gear/plate_head_nasal": Color(0.5, 0.44, 0.34), "beard_short": Color(0.04, 0.03, 0.025)}},
+			{"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.55, "mh_eyes": Color(0.25, 0.14, 0.06), "dress": {"gear/cloth_chest": Color(0.72, 0.66, 0.54), "gear/mail_chest": Color(0.44, 0.4, 0.34), "gear/sash": Color(0.08, 0.34, 0.36), "trousers": Color(0.1, 0.3, 0.32),
+				"gear/leather_feet": Color(0.24, 0.14, 0.08), "gear/cloth_head": Color(0.08, 0.34, 0.36), "beard_full": Color(0.04, 0.03, 0.025)}},
+		],
+	},
+	"desert_archer": {
+		"name": "Emir's Archer", "types": ["Physical"], "resistance": 7, "tier": "trash", "hp": 185, "attack": 10, "defense": 8,
+		"behavior": "normal", "speed": 6.3, "swing": 2.5, "reach": 1.3, "radius": 0.38, "ranged": 20.0, "spit": true, "bow": true,
+		"model": "humanoid:nomad", "scale": 1.0, "group": Vector2i(2, 3), "faction": "emir", "abilities": [],
+		"mh_look": {"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.55, "mh_eyes": Color(0.25, 0.14, 0.06), "dress": {"gear/cloth_chest": Color(0.72, 0.66, 0.54), "gear/leather_chest": Color(0.3, 0.18, 0.1), "gear/sash": Color(0.08, 0.34, 0.36), "trousers": Color(0.66, 0.6, 0.48),
+			"gear/leather_hands": Color(0.24, 0.14, 0.08), "gear/leather_feet": Color(0.24, 0.14, 0.08), "gear/cloth_head": Color(0.74, 0.7, 0.6), "beard_short": Color(0.04, 0.03, 0.025)}},
+	},
+	"emir": {
+		"name": "Emir", "types": ["Physical", "Fire"], "resistance": 13, "tier": "elite", "hp": 470, "attack": 16, "defense": 14,
+		"behavior": "normal", "speed": 6.8, "swing": 1.9, "reach": 1.7, "radius": 0.48, "crit": 0.12,
+		"model": "humanoid:nomad", "scale": 1.16, "group": Vector2i(1, 1), "weapon": "scimitar", "faction": "emir", "abilities": ["cleave", "fire_brand", "sandstorm"],
+		"crown": {"metal": Color(0.9, 0.7, 0.28), "gem": Color(0.1, 0.6, 0.6), "points": 5, "r": 0.13, "h": 0.05, "spike": 0.05, "at": Vector3(0, 0.1, 0.0)},
+		"mh_look": {"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.55, "mh_eyes": Color(0.25, 0.14, 0.06), "dress": {"gear/ornate_robe": [Color(0.07, 0.3, 0.33), 0, GOLD], "gear/scale_chest": [GOLD, 1, Color(0.07, 0.3, 0.33)], "gear/plate_shoulders": GOLD, "trousers": Color(0.72, 0.66, 0.54), "gear/sash": Color(0.5, 0.08, 0.05),
+			"gear/leather_hands": Color(0.24, 0.14, 0.08), "gear/leather_feet": Color(0.24, 0.14, 0.08), "hair_neat": Color(0.04, 0.03, 0.025), "beard_full": Color(0.04, 0.03, 0.025)}},
+	},
+	"apprentice": {
+		"name": "Sorcerer's Apprentice", "types": ["Arcane", "Fire"], "resistance": 11, "tier": "trash", "hp": 190, "attack": 6, "magic": 12, "defense": 7,
+		"behavior": "normal", "speed": 6.0, "swing": 2.4, "reach": 1.2, "radius": 0.38, "ranged": 15.0, "element": "Arcane",
+		"model": "humanoid:mage", "scale": 0.99, "group": Vector2i(2, 3), "weapon": "staff", "faction": "brass", "abilities": [],
+		"mh_look": {"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.55, "mh_eyes": Color(0.25, 0.14, 0.06), "dress": {"gear/cloth_robe": [Color(0.3, 0.13, 0.36), 1, GOLD], "trousers": Color(0.2, 0.1, 0.24), "gear/sash": GOLD, "gear/cloth_head": Color(0.3, 0.13, 0.36), "shoes": Color(0.2, 0.12, 0.08), "beard_chin": Color(0.04, 0.03, 0.025)}},
+	},
+	"bound_djinn": {
+		"name": "Bound Djinn", "types": ["Air", "Arcane"], "resistance": 11, "tier": "elite", "hp": 330, "attack": 13, "magic": 13, "defense": 10,
+		"behavior": "normal", "speed": 6.8, "swing": 2.2, "reach": 1.5, "radius": 0.45, "dodge": 0.0,
+		"model": "humanoid:djinn", "scale": 1.02, "group": Vector2i(1, 2), "djinn": true, "faction": "brass", "abilities": ["sandstorm"],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.85, 0.52, 0.2), "mh_eyes": Color(1.0, 0.9, 0.5), "dress": {"gear/sash": Color(0.5, 0.1, 0.4), "gear/plate_hands": GOLD, "hair_knot": Color(0.12, 0.05, 0.03), "beard_chin": Color(0.12, 0.05, 0.03)}},
+	},
+	"sorcerer": {
+		"name": "Sorcerer", "types": ["Arcane", "Fire"], "resistance": 14, "tier": "elite", "hp": 440, "attack": 11, "magic": 17, "defense": 11,
+		"behavior": "normal", "speed": 6.2, "swing": 2.2, "reach": 1.4, "radius": 0.45, "ranged": 16.0, "element": "Fire", "boss_mana": 3.0,
+		"model": "humanoid:mage", "scale": 1.16, "group": Vector2i(1, 1), "weapon": "staff", "faction": "brass", "abilities": ["ring_of_fire", "summon", "terrify"],
+		"summon": {"kind": "ember_spirit", "name": "Open the Lamps", "color": Color(1.0, 0.7, 0.3), "rise": false},
+		"mh_look": {"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.55, "mh_eyes": Color(1.0, 0.75, 0.2), "dress": {"gear/ornate_robe": [Color(0.22, 0.06, 0.28), 0, GOLD], "gear/cloth_mantle": Color(0.4, 0.08, 0.1), "gear/plate_shoulders": GOLD, "trousers": Color(0.14, 0.06, 0.18), "gear/sash": GOLD,
+			"gear/cloth_head": Color(0.22, 0.06, 0.28), "gear/cloth_hands": Color(0.22, 0.06, 0.28), "shoes": Color(0.2, 0.12, 0.08), "beard_full": Color(0.3, 0.29, 0.28)}},
+	},
+	# --- the Ancient Desert: the pharaoh wakes, the serpent's temple
+	"grave_robber": {
+		"name": "Grave Robber", "types": ["Physical"], "resistance": 7, "tier": "trash", "hp": 230, "attack": 11, "defense": 9,
+		"behavior": "normal", "speed": 6.5, "swing": 1.8, "reach": 1.3, "radius": 0.38, "crit": 0.1,
+		"model": "humanoid:nomad", "scale": 1.0, "group": Vector2i(2, 4), "weapon": "dagger", "faction": "robbers", "abilities": [],
+		"mh_look": [
+			{"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.5, "dress": {"shirt": Color(0.5, 0.42, 0.3), "trousers": Color(0.36, 0.28, 0.2), "gear/sash": Color(0.3, 0.16, 0.1), "gear/cloth_head": Color(0.24, 0.2, 0.17), "gear/leather_feet": Color(0.24, 0.15, 0.08)}},
+			{"mh": "male", "mh_skin": SKIN_D, "mh_pale": 0.5, "dress": {"gear/cloth_chest": Color(0.3, 0.22, 0.15), "trousers": Color(0.55, 0.47, 0.35), "gear/belt": Color(0.2, 0.12, 0.07), "gear/leather_hands": Color(0.24, 0.15, 0.08), "gear/leather_feet": Color(0.24, 0.15, 0.08), "hair_messy": Color(0.05, 0.04, 0.03), "beard_short": Color(0.05, 0.04, 0.03)}},
+		],
+	},
+	"tomb_soldier": {
+		"name": "Tomb Soldier", "types": ["Physical", "Dark"], "resistance": 8, "tier": "trash", "hp": 250, "attack": 11, "defense": 12,
+		"behavior": "normal", "speed": 5.8, "swing": 2.1, "reach": 1.6, "radius": 0.38, "dodge": 0.0,
+		"model": "humanoid:skeleton", "scale": 1.02, "group": Vector2i(2, 4), "bones": true, "weapon": "spear", "shield": true, "faction": "pharaoh",
+		"head_model": ["res://assets/characters/skeleton/skull_head.glb", Vector3(0, 0.02, 0.01), Vector3.ZERO, 0.27], "abilities": ["shield_wall"],
+	},
+	"risen_pharaoh": {
+		"name": "Pharaoh", "types": ["Dark", "Holy"], "resistance": 14, "tier": "elite", "hp": 490, "attack": 15, "magic": 16, "defense": 14,
+		"behavior": "normal", "speed": 5.6, "swing": 2.4, "reach": 1.6, "radius": 0.5, "dodge": 0.0,
+		"model": "humanoid:mummy", "scale": 1.3, "group": Vector2i(1, 1), "faction": "pharaoh",
+		"mh_look": {"mh": "male", "mh_skin": Color(0.3, 0.23, 0.16), "mh_pale": 0.95, "mh_eyes": Color(1.0, 0.7, 0.2), "mh_white": Color(0.35, 0.22, 0.1), "dress": {"trousers": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/cloth_chest": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/cloth_hands": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0],
+			"gear/leather_feet": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/leather_head": [Color(0.66, 0.57, 0.41), 6, Color.BLACK, 0], "gear/belt_plate": GOLD, "gear/plate_shoulders": [GOLD, 1, Color(0.1, 0.16, 0.36)], "gear/cloth_mantle": Color(0.34, 0.06, 0.06)}},
+		"head_model": ["res://assets/props/tomb/mask.glb", Vector3(0, 0.08, 0.03), Vector3.ZERO, 0.3], "head_metal": true,
+		"abilities": ["summon", "ancient_curse", "sun_strike"],
+		"summon": {"kind": "scarab", "name": "Plague of Scarabs", "color": Color(0.95, 0.78, 0.4), "rise": true},
+	},
+	"masked_priest": {
+		"name": "Masked Priest", "types": ["Dark", "Nature"], "resistance": 11, "tier": "trash", "hp": 190, "attack": 6, "magic": 12, "defense": 7,
+		"behavior": "normal", "speed": 5.8, "swing": 2.4, "reach": 1.2, "radius": 0.38, "ranged": 15.0, "element": "Nature",
+		"model": "humanoid:priest", "scale": 1.0, "group": Vector2i(2, 3), "weapon": "staff", "faction": "serpent", "abilities": [],
+		"head_model": ["res://assets/characters/warden/jackal_head.glb", Vector3(0, 0.07, 0.05), Vector3.ZERO, 0.44],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.5, 0.33, 0.22), "mh_pale": 0.6, "dress": {"gear/cloth_robe": [Color(0.1, 0.24, 0.14), 1, GOLD], "trousers": Color(0.7, 0.66, 0.55), "gear/sash": GOLD, "gear/cloth_mantle": Color(0.06, 0.16, 0.1), "shoes": Color(0.3, 0.2, 0.1)}},
+	},
+	"temple_guard": {
+		"name": "Temple Guard", "types": ["Physical", "Nature"], "resistance": 9, "tier": "trash", "hp": 260, "attack": 11, "defense": 13,
+		"behavior": "normal", "speed": 5.9, "swing": 2.1, "reach": 1.6, "radius": 0.4,
+		"model": "humanoid:guardian", "scale": 1.05, "group": Vector2i(2, 4), "weapon": "spear", "shield": true, "faction": "serpent", "abilities": ["shield_wall"],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.5, 0.33, 0.22), "mh_pale": 0.6, "dress": {"trousers": Color(0.72, 0.68, 0.56), "gear/scale_chest": [Color(0.12, 0.3, 0.17), 1, GOLD], "gear/belt_plate": GOLD, "gear/leather_hands": Color(0.3, 0.2, 0.1), "gear/leather_feet": Color(0.3, 0.2, 0.1), "gear/cloth_head": Color(0.1, 0.26, 0.15)}},
+	},
+	"high_priest": {
+		"name": "High Priest", "types": ["Dark", "Nature"], "resistance": 14, "tier": "elite", "hp": 430, "attack": 11, "magic": 16, "defense": 11,
+		"behavior": "normal", "speed": 6.0, "swing": 2.3, "reach": 1.4, "radius": 0.45, "ranged": 15.0, "element": "Nature", "boss_mana": 3.0,
+		"model": "humanoid:priest", "scale": 1.16, "group": Vector2i(1, 1), "weapon": "staff", "faction": "serpent", "abilities": ["ancient_curse", "summon", "toxic_cloud"],
+		"summon": {"kind": "cobra", "name": "Children of the Serpent", "color": Color(0.5, 0.9, 0.4), "rise": true},
+		"crown": {"metal": Color(0.9, 0.7, 0.28), "gem": Color(0.1, 0.8, 0.3), "points": 1, "r": 0.115, "h": 0.05, "spike": 0.13, "at": Vector3(0, 0.1, 0.0)},
+		"mh_look": {"mh": "male", "mh_skin": Color(0.5, 0.33, 0.22), "mh_pale": 0.6, "mh_eyes": Color(0.6, 1.0, 0.3), "dress": {"gear/ornate_robe": [Color(0.86, 0.83, 0.74), 0, GOLD], "gear/scale_chest": [GOLD, 1, Color(0.1, 0.34, 0.18)], "gear/cloth_mantle": Color(0.08, 0.3, 0.16), "trousers": Color(0.76, 0.72, 0.62), "gear/sash": Color(0.08, 0.3, 0.16), "shoes": Color(0.3, 0.2, 0.1)}},
+	},
+	"great_serpent": {
+		"name": "Great Serpent", "types": ["Nature", "Dark"], "resistance": 12, "tier": "elite", "hp": 380, "attack": 16, "magic": 12, "defense": 12,
+		"behavior": "normal", "speed": 6.5, "swing": 2.3, "reach": 2.8, "radius": 1.1, "dodge": 0.0,
+		"model": "creature:res://assets/creatures/cobra.glb", "fallback": "res://assets/creatures/sandsnake.glb", "scale": 2.7, "group": Vector2i(1, 1), "faction": "serpent", "abilities": ["venom_bite"],
+	},
+	# --- the Mediterranean: the corsair prince, the tyrant
+	"corsair_archer": {
+		"name": "Corsair Marksman", "types": ["Physical", "Water"], "resistance": 7, "tier": "trash", "hp": 185, "attack": 10, "defense": 8,
+		"behavior": "normal", "speed": 6.3, "swing": 2.5, "reach": 1.3, "radius": 0.38, "ranged": 20.0, "spit": true, "bow": true,
+		"model": "humanoid:corsair", "scale": 1.0, "group": Vector2i(2, 3), "abilities": [],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.72, 0.5, 0.36), "mh_pale": 0.4, "dress": {"shirt": Color(0.66, 0.6, 0.5), "gear/leather_chest": Color(0.2, 0.12, 0.07), "gear/sash": Color(0.1, 0.28, 0.4), "trousers": Color(0.14, 0.16, 0.24), "gear/leather_feet": Color(0.11, 0.08, 0.05), "gear/cloth_head": Color(0.5, 0.06, 0.05), "beard_short": Color(0.06, 0.045, 0.035)}},
+	},
+	"corsair_prince": {
+		"name": "Corsair Prince", "types": ["Physical", "Water"], "resistance": 13, "tier": "elite", "hp": 470, "attack": 16, "defense": 13,
+		"behavior": "normal", "speed": 7.0, "swing": 1.8, "reach": 1.7, "radius": 0.46, "crit": 0.15,
+		"model": "humanoid:pirate", "scale": 1.14, "group": Vector2i(1, 1), "weapon": "cutlass", "abilities": ["pistol_shot", "cleave", "summon"],
+		"summon": {"kind": "pirate", "name": "All Hands!", "color": Color(0.6, 0.8, 1.0), "rise": false},
+		"head_model": [PIRATE_HATS + "bicorne_red.glb", Vector3.ZERO, Vector3.ZERO, 1.0],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.72, 0.5, 0.36), "mh_pale": 0.4, "dress": {"gear/leather_coat": [Color(0.06, 0.14, 0.3), 2, Color(0.8, 0.62, 0.25)], "gear/sash": Color(0.55, 0.05, 0.05), "gear/plate_shoulders": GOLD, "trousers": Color(0.75, 0.7, 0.6), "gear/leather_feet": Color(0.08, 0.06, 0.05), "gear/leather_hands": Color(0.08, 0.06, 0.05),
+			"beard_chin": Color(0.05, 0.04, 0.03), "hair_long": Color(0.05, 0.04, 0.03)}},
+	},
+	"tyrant_archer": {
+		"name": "Tyrant's Archer", "types": ["Physical"], "resistance": 7, "tier": "trash", "hp": 190, "attack": 10, "defense": 9,
+		"behavior": "normal", "speed": 6.0, "swing": 2.5, "reach": 1.3, "radius": 0.38, "ranged": 20.0, "spit": true, "bow": true,
+		"model": "humanoid:hoplite", "scale": 1.0, "group": Vector2i(2, 3), "abilities": [],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.74, 0.54, 0.4), "mh_pale": 0.35, "dress": {"shirt": Color(0.72, 0.66, 0.54), "gear/leather_chest": Color(0.4, 0.26, 0.13), "gear/plate_skirt": BRONZE, "trousers": Color(0.6, 0.54, 0.44), "gear/leather_hands": Color(0.2, 0.12, 0.07), "gear/leather_feet": Color(0.22, 0.13, 0.07), "hair_crop": Color(0.16, 0.1, 0.06), "beard_short": Color(0.16, 0.1, 0.06)}},
+	},
+	"tyrant": {
+		"name": "Tyrant", "types": ["Physical", "Holy"], "resistance": 13, "tier": "elite", "hp": 480, "attack": 16, "magic": 12, "defense": 16,
+		"behavior": "normal", "speed": 6.2, "swing": 2.2, "reach": 1.9, "radius": 0.5,
+		"model": "humanoid:hoplite", "scale": 1.18, "group": Vector2i(1, 1), "weapon": "spear", "shield": true, "abilities": ["cleave", "shield_wall", "terrify", "summon"],
+		"summon": {"kind": "living_statue", "name": "My Garden, Awake!", "color": Color(0.95, 0.93, 0.85), "rise": true},
+		"mh_look": {"mh": "male", "mh_skin": Color(0.74, 0.54, 0.4), "mh_pale": 0.35, "dress": {"shirt": Color(0.3, 0.05, 0.28), "trousers": Color(0.3, 0.05, 0.28), "gear/plate_chest": [GOLD, 1, Color(0.9, 0.8, 0.5)], "gear/plate_skirt": GOLD, "gear/plate_legs": GOLD, "gear/plate_hands": GOLD, "gear/belt_plate": GOLD, "gear/cloth_mantle": Color(0.34, 0.04, 0.32),
+			"gear/leather_feet": Color(0.22, 0.13, 0.07), "gear/plate_head_barbute": [GOLD, 1, Color(0.9, 0.8, 0.5)]}},
+	},
+	# --- the Unholy lands: the blood count, the demon king
+	"blood_servant": {
+		"name": "Count's Servant", "types": ["Dark", "Physical"], "resistance": 8, "tier": "trash", "hp": 235, "attack": 11, "defense": 9,
+		"behavior": "normal", "speed": 6.6, "swing": 1.8, "reach": 1.3, "radius": 0.38, "crit": 0.1,
+		"model": "humanoid:vampire", "scale": 1.0, "group": Vector2i(2, 3), "weapon": "dagger", "faction": "count", "abilities": ["savage_bite"],
+		"mh_look": [
+			{"mh": "male", "mh_skin": Color(0.74, 0.72, 0.7), "mh_eyes": Color(0.9, 0.5, 0.45), "dress": {"shirt": Color(0.6, 0.57, 0.52), "gear/leather_chest": Color(0.07, 0.06, 0.07), "trousers": Color(0.07, 0.06, 0.07), "gear/sash": Color(0.3, 0.03, 0.04), "shoes": Color(0.04, 0.035, 0.035), "hair_slick": Color(0.2, 0.19, 0.18)}},
+			{"mh": "female", "mh_skin": Color(0.78, 0.75, 0.74), "mh_eyes": Color(0.9, 0.5, 0.45), "dress": {"gear/cloth_robe": Color(0.08, 0.07, 0.08), "trousers": Color(0.07, 0.06, 0.07), "gear/sash": Color(0.3, 0.03, 0.04), "shoes": Color(0.04, 0.035, 0.035), "hair_long": Color(0.05, 0.045, 0.05)}},
+		],
+	},
+	"gargoyle": {
+		"name": "Gargoyle", "types": ["Physical", "Dark"], "resistance": 10, "tier": "elite", "hp": 330, "attack": 14, "defense": 17,
+		"behavior": "normal", "speed": 7.0, "swing": 2.3, "reach": 1.5, "radius": 0.45, "dodge": 0.0,
+		"model": "humanoid:statue", "scale": 1.12, "build": Vector3(1.12, 0.96, 1.15), "group": Vector2i(1, 2), "faction": "count", "statue": true, "abilities": ["savage_bite"],
+		"mh_look": {"mh": "goblin", "mh_skin": Color(0.3, 0.3, 0.33), "mh_pale": 1.0, "mh_eyes": Color(1.0, 0.25, 0.1), "mh_white": Color(0.25, 0.25, 0.27), "dress": {"horn_teeth": Color(0.5, 0.5, 0.52), "horn_claws": Color(0.2, 0.2, 0.22), "hide_loin": Color(0.26, 0.26, 0.28)}},
+	},
+	"blood_count": {
+		"name": "Count", "types": ["Dark"], "resistance": 14, "tier": "elite", "hp": 470, "attack": 15, "magic": 16, "defense": 13,
+		"behavior": "normal", "speed": 7.2, "swing": 1.8, "reach": 1.5, "radius": 0.46,
+		"model": "humanoid:vampirelord", "scale": 1.17, "group": Vector2i(1, 1), "faction": "count", "abilities": ["blood_moon", "life_drain", "summon"],
+		"summon": {"kind": "bat_swarm", "name": "Guests of the Night", "color": Color(0.8, 0.1, 0.15), "rise": false},
+		"mh_look": {"mh": "male", "mh_skin": Color(0.84, 0.82, 0.84), "mh_eyes": Color(1.0, 0.2, 0.2), "dress": {"gear/leather_coat": [Color(0.3, 0.02, 0.04), 2, Color(0.7, 0.55, 0.22)], "gear/cloth_mantle": Color(0.04, 0.03, 0.04), "trousers": Color(0.04, 0.03, 0.04), "gear/sash": Color(0.7, 0.55, 0.22),
+			"gear/leather_hands": Color(0.8, 0.78, 0.74), "gear/leather_feet": Color(0.04, 0.03, 0.03), "hair_slick": Color(0.6, 0.6, 0.6), "beard_chin": Color(0.6, 0.6, 0.6)}},
+	},
+	"demon_warrior": {
+		"name": "Demon Warrior", "types": ["Fire", "Physical"], "resistance": 10, "tier": "trash", "hp": 270, "attack": 12, "defense": 13,
+		"behavior": "aggressive", "speed": 6.4, "swing": 2.1, "reach": 1.5, "radius": 0.42, "dodge": 0.0,
+		"model": "humanoid:efreet", "scale": 1.1, "group": Vector2i(2, 3), "weapon": "axe", "faction": "demons", "abilities": ["fire_brand"],
+		"crown": {"metal": Color(0.09, 0.07, 0.07), "rough": 0.7, "gem": Color(1.0, 0.3, 0.05), "points": 2, "r": 0.115, "h": 0.012, "spike": 0.24, "tilt": 20.0, "at": Vector3(0, 0.1, 0.01)},
+		"mh_look": {"mh": "male", "mh_skin": Color(0.42, 0.06, 0.04), "mh_pale": 0.95, "mh_eyes": Color(1.0, 0.7, 0.1), "mh_white": Color(1.0, 0.45, 0.1), "dress": {"trousers": BLACK_P, "gear/plate_shoulders": BLACK_P, "gear/plate_skirt": BLACK_P, "gear/plate_legs": BLACK_P, "gear/plate_hands": BLACK_P, "gear/belt_plate": Color(0.3, 0.1, 0.05), "gear/plate_feet": BLACK_P}},
+	},
+	"hellhound": {
+		"name": "Hellhound", "types": ["Fire", "Dark"], "resistance": 8, "tier": "trash", "hp": 230, "attack": 11, "defense": 10,
+		"behavior": "aggressive", "speed": 7.8, "swing": 1.9, "reach": 1.5, "radius": 0.55,
+		"model": "creature:res://assets/creatures/direwolf.glb", "fallback": "res://assets/creatures/wolf.glb", "tint": Color(1.0, 0.35, 0.25), "scale": 1.15, "group": Vector2i(2, 3), "faction": "demons", "abilities": ["fire_brand", "howl"],
+	},
+	"fire_imp": {
+		"name": "Imp", "types": ["Fire"], "resistance": 9, "tier": "trash", "hp": 170, "attack": 6, "magic": 11, "defense": 7,
+		"behavior": "normal", "speed": 6.8, "swing": 2.2, "reach": 1.2, "radius": 0.4, "ranged": 15.0, "element": "Fire",
+		"model": "creature:res://assets/creatures/imp_b.glb", "fallback": "res://assets/creatures/wisp.glb", "group": Vector2i(2, 3), "faction": "demons", "abilities": [],
+	},
+	"demon_king": {
+		"name": "Demon King", "types": ["Fire", "Dark"], "resistance": 14, "tier": "elite", "hp": 510, "attack": 17, "magic": 16, "defense": 15,
+		"behavior": "normal", "speed": 6.4, "swing": 2.4, "reach": 2.1, "radius": 0.6, "dodge": 0.0,
+		"model": "humanoid:efreet", "scale": 1.6, "build": Vector3(1.12, 1.0, 1.1), "group": Vector2i(1, 1), "weapon": "greatsword", "faction": "demons", "abilities": ["ring_of_fire", "troll_smash", "summon", "terrify"],
+		"summon": {"kind": "fire_imp", "name": "Legion", "color": Color(1.0, 0.35, 0.1), "rise": true},
+		"crown": {"metal": Color(0.07, 0.05, 0.05), "rough": 0.6, "gem": Color(1.0, 0.25, 0.02), "points": 4, "r": 0.12, "h": 0.03, "spike": 0.34, "tilt": 22.0, "at": Vector3(0, 0.1, 0.01)},
+		"mh_look": {"mh": "male", "mh_skin": Color(0.32, 0.03, 0.03), "mh_pale": 0.95, "mh_eyes": Color(1.0, 0.8, 0.2), "mh_white": Color(1.0, 0.5, 0.1), "dress": {"trousers": BLACK_P, "gear/plate_chest": [BLACK_P, 1, Color(0.6, 0.16, 0.05)], "gear/plate_shoulders": [BLACK_P, 1, Color(0.6, 0.16, 0.05)], "gear/plate_arms": BLACK_P, "gear/plate_skirt": [BLACK_P, 1, Color(0.6, 0.16, 0.05)],
+			"gear/plate_legs": BLACK_P, "gear/plate_hands": BLACK_P, "gear/plate_feet": BLACK_P, "gear/belt_plate": Color(0.6, 0.16, 0.05), "gear/cloth_mantle": Color(0.2, 0.02, 0.02)}},
+	},
+	# --- the Undead lands: the siege, the bone cathedral
+	"skeleton_archer": {
+		"name": "Skeleton Archer", "types": ["Physical", "Dark"], "resistance": 7, "tier": "trash", "hp": 180, "attack": 10, "defense": 7,
+		"behavior": "normal", "speed": 6.0, "swing": 2.6, "reach": 1.3, "radius": 0.36, "dodge": 0.0, "ranged": 20.0, "spit": true, "bow": true,
+		"model": "humanoid:skeleton", "scale": 1.0, "group": Vector2i(2, 3), "bones": true, "abilities": [],
+		"head_model": ["res://assets/characters/skeleton/skull_head.glb", Vector3(0, 0.02, 0.01), Vector3.ZERO, 0.27],
+	},
+	"dead_king": {
+		"name": "Dead King", "types": ["Physical", "Dark"], "resistance": 14, "tier": "elite", "hp": 500, "attack": 17, "magic": 12, "defense": 16,
+		"behavior": "normal", "speed": 6.0, "swing": 2.4, "reach": 1.9, "radius": 0.55, "dodge": 0.0,
+		"model": "humanoid:deathknight", "scale": 1.3, "group": Vector2i(1, 1), "weapon": "greatsword", "abilities": ["cleave", "troll_smash", "dark_pact", "terrify"],
+		"head_model": ["res://assets/characters/skeleton/king_skull.glb", Vector3(0, 0.05, 0.01), Vector3.ZERO, 0.34],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.74, 0.7, 0.6), "mh_eyes": Color(0.5, 1.0, 0.4), "dress": {"shirt": Color(0.05, 0.05, 0.05), "gear/plate_chest": [BLACK_P, 1, GOLD], "gear/plate_shoulders": [BLACK_P, 1, GOLD], "gear/plate_arms": BLACK_P, "gear/plate_legs": BLACK_P, "gear/plate_skirt": [BLACK_P, 1, GOLD], "gear/plate_hands": BLACK_P,
+			"gear/plate_feet": BLACK_P, "gear/belt_plate": GOLD, "gear/cloth_mantle": Color(0.08, 0.14, 0.34), "gear/sash": Color(0.08, 0.14, 0.34), "trousers": Color(0.05, 0.05, 0.05)}},
+	},
+	"lich": {
+		"name": "Lich", "types": ["Dark", "Ice"], "resistance": 15, "tier": "elite", "hp": 450, "attack": 10, "magic": 18, "defense": 11,
+		"behavior": "normal", "speed": 5.8, "swing": 2.3, "reach": 1.4, "radius": 0.45, "dodge": 0.0, "ranged": 16.0, "element": "Dark", "boss_mana": 3.0, "boss_raise": 2,
+		"model": "humanoid:necromancer", "scale": 1.22, "group": Vector2i(1, 1), "weapon": "staff", "abilities": ["raise_dead", "life_drain", "frost_nova", "terrify"],
+		"head_model": ["res://assets/characters/skeleton/king_skull.glb", Vector3(0, 0.05, 0.01), Vector3.ZERO, 0.32],
+		"mh_look": {"mh": "male", "mh_skin": Color(0.74, 0.7, 0.6), "mh_pale": 0.95, "mh_eyes": Color(0.5, 1.0, 0.4), "dress": {"gear/ornate_robe": [Color(0.1, 0.07, 0.16), 0, Color(0.6, 0.52, 0.2)], "gear/cloth_mantle": Color(0.2, 0.06, 0.26), "gear/plate_shoulders": Color(0.7, 0.65, 0.5), "trousers": Color(0.05, 0.04, 0.07), "gear/sash": Color(0.35, 0.5, 0.15), "gear/cloth_hands": Color(0.1, 0.07, 0.16), "shoes": Color(0.04, 0.035, 0.03)}},
+	},
+}
+
+
 static func get_kind(kind: String) -> Dictionary:
-	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS, BEASTS, KINGS]:
+	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS, BEASTS, KINGS, ARMIES, TALES]:
 		if d.has(kind):
 			return d[kind]
 	return KINDS.wolf

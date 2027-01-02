@@ -239,7 +239,7 @@ var door: Array = []             ## the kind's doorway out (DOORS), [] in a cave
 ## Zone-local; computed with the terrain (before the vegetation, which leaves a clearing).
 ## The pyramid tomb is in the great pyramid of the first pyramid group (`landmarks`), its way
 ## in facing the settlement like the pyramid (Settlement).
-static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Vector3], landmarks: Array[Vector3] = []) -> Array[Dictionary]:
+static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Vector3], landmarks: Array[Vector3] = [], story := false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed + 170
@@ -247,15 +247,17 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 		if k == "pyramid":
 			if not landmarks.is_empty():
 				var c: Vector3 = landmarks[0]
-				out.append({"kind": k, "pos": c, "yaw": atan2(-c.x, -c.z)})
+				out.append({"kind": k, "pos": c, "yaw": terrain.to_hub(c.x, c.z)})
 			continue
 		# The Mausoleum's and the Necropolis's big graveyard (40 m) further out, on more open ground.
 		var big := in_graveyard(k)
 		for tries in 1500:
 			var a := rng.randf() * TAU
-			var d := (rng.randf_range(230.0, 380.0) if big else rng.randf_range(150.0, 350.0)) * Terrain.SIZE / 1024.0      # (spread with the zone: set for 1024 m)
-			var x := sin(a) * d
-			var z := cos(a) * d
+			var d := (rng.randf_range(230.0, 380.0) if big or story else rng.randf_range(150.0, 350.0)) * Terrain.SIZE / 1024.0      # (spread with the zone: set for 1024 m)
+			var x := terrain.hub().x + sin(a) * d
+			var z := terrain.hub().y + cos(a) * d
+			if maxf(absf(x), absf(z)) > Terrain.HALF - 70.0 or terrain.town_d(x, z) < (300.0 if story else 180.0):
+				continue
 			if terrain.road_distance(x, z) < (36.0 if big else 25.0) or terrain.lake_distance(x, z) < (34.0 if big else 20.0):
 				continue
 			if terrain.normal_at(x, z).y < 0.93 or not terrain.open_ground(x, z, 24.0 if big else 14.0):
@@ -266,7 +268,7 @@ static func spots(terrain: Terrain, info: Dictionary, seed: int, avoid: Array[Ve
 				continue
 			if out.any(func(o): return Vector2(o.pos.x - x, o.pos.z - z).length() < 120.0):
 				continue
-			out.append({"kind": k, "pos": Vector3(x, terrain.height_at(x, z), z), "yaw": atan2(-x, -z)})
+			out.append({"kind": k, "pos": Vector3(x, terrain.height_at(x, z), z), "yaw": terrain.to_hub(x, z)})
 			break
 	return out
 
@@ -284,6 +286,10 @@ static func seed_of(z: Zone, i: int, p_round: int) -> int:
 ## Now and then (LIBRARY_CHANCE, its own roll: the rest of the layout as without it) one room
 ## more: a little library off a room, its bookshelf holding a book for a town's wizard
 ## (BookShelf; the plan's "library", also among its caves).
+static func size_rank(zone_difficulty: int) -> int:
+	return zone_difficulty * 2 - 1            # (by levels: a zone has ten, it had five when these were set)
+
+
 static func plan_of(seed: int, p_kind := "goblin_lair", diff := 1) -> Dictionary:
 	var p := _plan_of(seed, p_kind, diff)
 	var rng := RandomNumberGenerator.new()
@@ -962,7 +968,7 @@ func setup(p_zone: Zone, p_index: int) -> void:
 	var spot: Dictionary = zone.dungeons[index]
 	kind = String(spot.kind)
 	round = World.player.quests.lair_round(Quests.key_of(zone.cell)) if World.player else 0
-	plan = plan_of(seed_of(zone, index, round), kind, zone.difficulty)
+	plan = plan_of(seed_of(zone, index, round), kind, size_rank(zone.difficulty))
 	var k: Dictionary = KINDS.get(kind, KINDS.goblin_lair)
 	_stone = bool(k.get("stone", false))
 	_tomb = bool(k.get("tomb", false))
@@ -982,7 +988,7 @@ func setup(p_zone: Zone, p_index: int) -> void:
 		_bump_amp = 0.0
 		_wall_h = NECRO_WALL_H
 		_smooth_k = 0.3              # (square corners where a gallery meets a hall)
-	level = 5 * zone.difficulty
+	level = zone.dungeon_level(index)
 	var basis := Basis(Vector3.UP, float(spot.yaw))
 	var front: Vector3 = zone.position + Vector3(spot.pos) + basis * Vector3(0, 0, float(KINDS.get(kind, KINDS.goblin_lair).front))
 	outside = Vector3(front.x, World.height_at(front.x, front.z) + 0.3, front.z)
@@ -2611,7 +2617,7 @@ func _restore(teleport: bool) -> void:
 			p.saved_point.emit()
 	var hud = World.root.get("hud")
 	if hud and zone:
-		hud.show_zone(zone.zone_name, "%s — difficulty %d" % [zone.info.name, zone.difficulty])
+		hud.show_zone(zone.zone_name, zone.subtitle())
 	# Out of play until it is freed (its monsters would see the hero far above: distances are
 	# measured flat).
 	visible = false

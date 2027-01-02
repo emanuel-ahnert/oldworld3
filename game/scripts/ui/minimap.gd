@@ -132,12 +132,12 @@ func _draw_map() -> void:
 			v.draw_circle(_w(o + c), 4.0, Color(1, 0.9, 0.5))
 		if t.ocean:
 			continue                           # (the sea: no town)
-		v.draw_rect(Rect2(_w(o + Vector2(-12, -38)), Vector2(14, 14) * k), Color(0.95, 0.85, 0.6))     # inn
-		var tw := _w(o + Vector2(0, -52))
-		var fnt := get_theme_default_font()
-		var tsz := fnt.get_string_size(z.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-		v.draw_string_outline(fnt, tw - Vector2(tsz.x / 2, 0), z.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
-		v.draw_string(fnt, tw - Vector2(tsz.x / 2, 0), z.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.92, 0.7))
+		for s: Dictionary in t.sites:
+			_site(v, o, s, k)
+		for st: Settlement in z.settlements:
+			var so := o + Vector2(st.position.x, st.position.z)
+			v.draw_rect(Rect2(_w(so + Vector2(-12, -38)), Vector2(14, 14) * k), Color(0.95, 0.85, 0.6))     # inn
+			_name_at(v, _w(so + Vector2(0, -st.radius - 5.0)), st.town_name, Color(1, 0.92, 0.7))
 		for ch in z.chests:
 			if not ch.is_inside_tree():
 				continue                      # a zone still being attached (ZoneManager)
@@ -196,7 +196,8 @@ func _draw_map() -> void:
 	# The way to this zone's town (its plaza), in the inn's colour, under the quests' arrows.
 	var here := World.zones.zone_at(World.view_pos())
 	if here and not here.terrain.ocean:
-		_rim_arrow(v, Vector2(here.position.x, here.position.z), Color(0.95, 0.85, 0.6))
+		var hub := here.terrain.hub()
+		_rim_arrow(v, Vector2(here.position.x + hub.x, here.position.z + hub.y), Color(0.95, 0.85, 0.6))
 	# The quests' arrows, each in its quest's own colour (Quests.color_of), as its name in the
 	# tracker.
 	for to: Vector2 in lairs:
@@ -240,6 +241,33 @@ func _mob_dot(v: Control, m: Vector2, e: Enemy) -> void:
 		c = Color(1, 0.93, 0.1)
 	v.draw_circle(m, 3.2, Color(0, 0, 0, 0.95))
 	v.draw_circle(m, 2.1, c)
+
+
+## A settlement's outline: a village's palisade, a town's and a castle's walls (a villain's in red).
+func _site(v: Control, o: Vector2, s: Dictionary, k: float) -> void:
+	var at: Vector2 = o + s.pos
+	var col := Color(0.62, 0.45, 0.28) if s.kind == "village" else Color(0.72, 0.72, 0.74)
+	if not s.friendly:
+		col = Color(0.8, 0.32, 0.25)
+	if s.kind == "castle" and s.has("plan"):
+		var pts := PackedVector2Array()
+		for q: Vector2 in s.plan.pts:
+			pts.append(_w(at + q))
+		if pts.size() > 2:
+			v.draw_colored_polygon(pts, Color(col, 0.22))
+			pts.append(pts[0])
+			v.draw_polyline(pts, col, 3.0)
+		return
+	var r := float(s.r)
+	v.draw_circle(_w(at), r * k, Color(0.45, 0.38, 0.28, 0.25 if s.kind == "village" else 0.45))
+	v.draw_arc(_w(at), r * k, 0.0, TAU, 40, col, 2.0 if s.kind == "village" else 3.5)
+
+
+func _name_at(v: Control, at: Vector2, text: String, c: Color) -> void:
+	var fnt := get_theme_default_font()
+	var w := fnt.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	v.draw_string_outline(fnt, at - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+	v.draw_string(fnt, at - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, c)
 
 
 var _rim_taken: Array[Vector2] = []    ## where this drawing's arrows are
@@ -383,7 +411,9 @@ func _needed() -> Dictionary:
 	for q in player.quests.active:
 		if int(q.have) >= int(q.need):
 			continue
-		if q.has("tag"):
+		if q.get("king", false):
+			lair = q                              # (the story's: a dungeon's king)
+		elif q.has("tag"):
 			tags[String(q.tag)] = q               # (a side quest's own enemies: Enemy.quest_tag)
 		elif q.has("champion"):
 			champs["%s|%s" % [q.zone, q.champion]] = q          # (Quests.champion_key)

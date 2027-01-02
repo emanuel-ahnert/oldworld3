@@ -6,11 +6,13 @@ tavern     the inn: fieldstone below, a jettied timber-framed floor, tall tiled 
 cottage    whitewashed timber framing under thick thatch, an eyebrow window, roses
 fieldhouse a fieldstone cottage, red tiles down low at the back, dormers
 townhouse  narrow, two floors standing out one over the other, its gable to the street
+(the villages' wooden houses: grass_huts.py)
 stonefarm  fieldstone under slate, chimneys on both gables, a boarded barn wing
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from housekit import *
+from grass_huts import alehouse, logcot, plankhut, wattlehut, turfhut, leanto, polehouse
 
 W = lambda u, z, w=0.95, h=1.1, **o: Hole(u, z, w, h, "window", **{**dict(deep=0.1, lead=True, sill=False), **o})
 SW = lambda u, z, w=0.9, h=1.05, **o: Hole(u, z, w, h, "window", **{**dict(arch=0.12, trim="stone", lead=True, deep=0.2), **o})
@@ -225,6 +227,6 @@ def stonefarm():
     return K
 
 
-HOUSES = {f.__name__: f for f in (tavern, cottage, fieldhouse, townhouse, stonefarm)}
+HOUSES = {f.__name__: f for f in (tavern, cottage, fieldhouse, townhouse, stonefarm, alehouse, logcot, plankhut, wattlehut, turfhut, leanto, polehouse)}
 
 build(HOUSES)

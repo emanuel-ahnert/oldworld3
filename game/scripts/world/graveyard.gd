@@ -31,7 +31,7 @@ static func spots(terrain: Terrain, count: int, seed: int) -> Array[Vector3]:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(60.0, Terrain.HALF - 80.0)
 		var p := Vector3(sin(a) * d, 0, cos(a) * d)
-		if terrain.road_distance(p.x, p.z) < 22.0 or terrain.lake_distance(p.x, p.z) < 22.0:
+		if terrain.town_d(p.x, p.z) < 60.0 or terrain.road_distance(p.x, p.z) < 22.0 or terrain.lake_distance(p.x, p.z) < 22.0:
 			continue
 		var flat := true
 		for k in 9:
@@ -130,7 +130,7 @@ func _make_big(terrain: Terrain, center: Vector3, seed: int, kind := "mausoleum"
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var yaw := atan2(-center.x, -center.z)
+	var yaw := terrain.to_hub(center.x, center.z)
 	var basis := Basis(Vector3.UP, yaw)
 	var at := func(lx: float, lz: float) -> Vector3:
 		return center + basis * Vector3(lx, 0, lz)
@@ -164,7 +164,7 @@ func _make_big(terrain: Terrain, center: Vector3, seed: int, kind := "mausoleum"
 func _make_necropolis(terrain: Terrain, center: Vector3, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var yaw := atan2(-center.x, -center.z)
+	var yaw := terrain.to_hub(center.x, center.z)
 	var basis := Basis(Vector3.UP, yaw)
 	var at := func(lx: float, lz: float) -> Vector3:
 		return center + basis * Vector3(lx, 0, lz)
@@ -490,7 +490,7 @@ static func big_haunts() -> Array[Vector2]:
 func _make(terrain: Terrain, center: Vector3, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var yaw := atan2(-center.x, -center.z)          # +Z (local front, the gate) toward the settlement
+	var yaw := terrain.to_hub(center.x, center.z)          # +Z (local front, the gate) toward the settlement
 	var basis := Basis(Vector3.UP, yaw)
 	var at := func(lx: float, lz: float) -> Vector3:
 		return center + basis * Vector3(lx, 0, lz)

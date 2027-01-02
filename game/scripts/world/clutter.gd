@@ -189,7 +189,7 @@ func _build_grass(c: Vector2i) -> Node3D:
 			var ok := absf(wx) < Terrain.SIZE / 2 - 2.0 and absf(wz) < Terrain.SIZE / 2 - 2.0
 			if ok:
 				var k := t._sample(wx, wz)
-				ok = t.seam(wx, wz) > 0.6 and Vector2(wx, wz).length() > Terrain.PLAZA_RADIUS and t.dirt[k] < 0.15 and t.shore[k] < 0.2 and t.beach_at(wx, wz) <= 0.0 \
+				ok = t.seam(wx, wz) > 0.6 and not t.trodden(wx, wz) and t.dirt[k] < 0.15 and t.shore[k] < 0.2 and t.beach_at(wx, wz) <= 0.0 \
 					and not t.is_water(wx, wz) and t.normal_at(wx, wz).y > 0.86 \
 					and t.road_distance(wx, wz) > Terrain.ROAD_WIDTH * 0.5 + 0.8
 			free[cj * cells + ci] = 1 if ok else 0
@@ -287,7 +287,7 @@ func _add(node: Node3D, kind: String, spots: Array, base: Vector2, zone: Zone, r
 		var lz := w.y - zone.position.z
 		if absf(lx) > Terrain.SIZE / 2 or absf(lz) > Terrain.SIZE / 2:
 			continue
-		if Vector2(lx, lz).length() < Terrain.PLAZA_RADIUS or t.is_water(lx, lz):
+		if t.trodden(lx, lz) or t.is_water(lx, lz):
 			continue
 		if t.road_distance(lx, lz) < Terrain.ROAD_WIDTH * 0.5 + 1.2 or t.normal_at(lx, lz).y < 0.82:
 			continue

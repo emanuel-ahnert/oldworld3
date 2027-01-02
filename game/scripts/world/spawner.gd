@@ -42,8 +42,11 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 					made += 1
 					continue
 			placed.append(pos)
-			_spawn_group(kind, pos, Vector2(pos.x, pos.z).length(), rng, terrain)
+			_spawn_group(kind, pos, rng, terrain)
 			made += 1
+	for si: int in zone.strongholds:
+		var s: Vector2 = terrain.sites[si].pos
+		garrison(Vector3(s.x, 0, s.y), zone.strongholds[si].yard, Stories.data(zone.story).garrison, rng)
 	_spawn_champion(rng, terrain, placed)
 	_spawn_rare(terrain, placed)
 	# The farms' pigs: one group per pen, keeping to it.
@@ -51,13 +54,13 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 		var f: Dictionary = zone.farms[fi]
 		var pc := Farm.pen_center(f)
 		var pigs: Array[Enemy] = []
-		var lo := 5 * zone.difficulty - 4
+		var lo := zone.level_at(f.pos.x, f.pos.z)
 		var names := Farm.pig_names(f, rng.randi_range(3, 5))
 		for i in names.size():
 			var p := pc + Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5))
 			p.y = terrain.height_at(p.x, p.z) + 0.3
 			var e := Enemy.new()
-			e.setup("pig", clampi(lo + rng.randi_range(0, 1), 1, lo + 4), p + zone.position)
+			e.setup("pig", lo + rng.randi_range(0, 1), p + zone.position)
 			e.wander_r = 2.6
 			e.farm_i = fi
 			add_child(e)
@@ -78,12 +81,12 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 		for h: Vector2 in Graveyard.big_haunts():
 			var hp: Vector3 = Vector3(dg.pos) + gb * Vector3(h.x, 0, h.y)
 			hp.y = terrain.height_at(hp.x, hp.z)
-			_spawn_group(("skeleton" if rng.randf() < 0.5 else "zombie") if necro else ("ghoul" if rng.randf() < 0.4 else "zombie"), hp, Vector2(hp.x, hp.z).length(), rng, terrain)
+			_spawn_group(("skeleton" if rng.randf() < 0.5 else "zombie") if necro else ("ghoul" if rng.randf() < 0.4 else "zombie"), hp, rng, terrain)
 	if OS.get_cmdline_user_args().has("--spawn-report"):
 		var near := 0
 		var elite_d := 1e9
 		for g in groups:
-			var gd := Vector2(g.pos.x, g.pos.z).length()
+			var gd := terrain.town_d(g.pos.x, g.pos.z)
 			if EnemyData.get_kind(g.kind).tier == "elite":
 				elite_d = minf(elite_d, gd)
 			elif gd < ELITE_SAFE:
@@ -96,7 +99,8 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 			print("FARMGAP %s: nearest camp %.0f m off; %d camps" % [Quests.key_of(zone.cell), gaps.min() if not gaps.is_empty() else -1.0, gaps.size()])
 	NecroCamp.place(self, seed, terrain)
 	_place_chests(rng, terrain)
-	_place_figure(seed, terrain)
+	if Stories.has_side(zone, "figure"):
+		_place_figure(seed, terrain)
 	if zone.type == "desert":
 		_place_lamp(seed, terrain)
 	if zone.type in ["desert", "ancient"]:
@@ -145,7 +149,7 @@ func _place_chests(rng: RandomNumberGenerator, terrain: Terrain) -> void:
 		var x := rng.randf_range(-Terrain.HALF + 41, Terrain.HALF - 41)
 		var z := rng.randf_range(-Terrain.HALF + 41, Terrain.HALF - 41)
 		var f := zone.scatter.forest.get_noise_2d(x, z) * 0.5 + 0.5
-		if Vector2(x, z).length() < 90.0 or terrain.road_distance(x, z) < 25.0 or terrain.lake_distance(x, z) < 6.0:
+		if terrain.town_d(x, z) < 90.0 or terrain.road_distance(x, z) < 25.0 or terrain.lake_distance(x, z) < 6.0:
 			continue
 		if terrain.normal_at(x, z).y < 0.9 or (zone.info.get("bushes", true) and f < 0.6) or terrain.mountain(x, z) > 2.0:
 			continue
@@ -157,7 +161,7 @@ func _place_chests(rng: RandomNumberGenerator, terrain: Terrain) -> void:
 	for i in spots.size():
 		var sp := spots[i]
 		var ch := Chest.new()
-		ch.setup("%s:%d" % [Quests.key_of(zone.cell), i], 5 * zone.difficulty, terrain)
+		ch.setup("%s:%d" % [Quests.key_of(zone.cell), i], zone.level_at(sp.x, sp.z) + 1, terrain)
 		ch.position = Vector3(sp.x, terrain.height_at(sp.x, sp.z), sp.z)
 		ch.rotation.y = rng.randf() * TAU
 		add_child(ch)
@@ -233,7 +237,7 @@ static func champion_kind(type: String, seed: int, slot: int) -> String:
 ## Whether a group of `kind` can stand at (x, z): the land it likes, clear of the town, the roads,
 ## the water, the landmarks and the groups already placed.
 func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: FastNoiseLite, placed: Array[Vector3]) -> bool:
-	var d := Vector2(x, z).length()
+	var d := terrain.town_d(x, z)
 	if d < (ELITE_SAFE if EnemyData.get_kind(kind).tier == "elite" else SAFE):
 		return false
 	if terrain.normal_at(x, z).y < 0.85 or terrain.lake_distance(x, z) < 5.0:
@@ -269,7 +273,11 @@ func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: Fas
 		"goblin":
 			# Goblin camps by the water (design/world.md).
 			var ld := terrain.lake_distance(x, z)
-			if forest > 0.6 or road < 20.0 or ld < 8.0 or ld > 30.0:
+			if zone.story != "":
+				# (the villain's people: all over the woods' edges, not by the water alone)
+				if forest < 0.42 or forest > 0.68 or road < 22.0 or ld < 8.0:
+					return false
+			elif forest > 0.6 or road < 20.0 or ld < 8.0 or ld > 30.0:
 				return false
 		"tomb_guardian":
 			# Tomb guardians watch the pyramids.
@@ -283,7 +291,7 @@ func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: Fas
 			# cultists' band by the roads, already taken: hardly any were placed).
 			if road < 12.0 or forest > 0.66:
 				return false
-		"bandit", "berserker", "nomad", "corsair", "hoplite", "cultist", "cultist_zealot":
+		"bandit", "berserker", "nomad", "corsair", "hoplite", "cultist", "cultist_zealot", "foot_soldier", "bowman", "knight", "outlaw", "outlaw_archer", "shield_warrior", "spearman", "grave_robber", "pirate", "apprentice", "temple_guard", "demon_warrior", "blood_servant":
 			if road < 14.0 or road > 40.0 or forest > 0.6:
 				return false
 	if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 50.0):
@@ -314,7 +322,7 @@ func _camp_elsewhere(kind: String, from: Vector3, terrain: Terrain, forest_noise
 
 
 ## CHAMPIONS named champions per zone (design/world.md, 7): the zone's elite kind, far from the
-## settlement and from each other, a level above the zone's strongest enemies, with an orange
+## settlement and from each other, two levels above the ordinary monsters there, with an orange
 ## marker on the map. Named here as the first of their place; Quests.sync_champion renames them
 ## after the bounties handed in.
 const CHAMPIONS := 3
@@ -323,6 +331,8 @@ const CHAMPION_GAP := 160.0          ## m at least between two champions
 
 func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array[Vector3]) -> void:
 	var kinds: Array = zone.info.enemies.keys().filter(func(k): return EnemyData.get_kind(k).tier == "elite")
+	if Stories.data(zone.story).has("champion"):
+		kinds = [Stories.data(zone.story).champion]           # (the villain's own captains)
 	if kinds.is_empty() and not zone.info.has("champions"):
 		return
 	var kind: String = kinds[0] if not kinds.is_empty() else ""
@@ -333,7 +343,7 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 			break
 		var x := rng.randf_range(-reach, reach)
 		var z := rng.randf_range(-reach, reach)
-		if Vector2(x, z).length() < ELITE_SAFE + 20.0 or terrain.normal_at(x, z).y < 0.9 or terrain.lake_distance(x, z) < 8.0 or terrain.road_distance(x, z) < 12.0:
+		if terrain.town_d(x, z) < ELITE_SAFE + 20.0 or terrain.normal_at(x, z).y < 0.9 or terrain.lake_distance(x, z) < 8.0 or terrain.road_distance(x, z) < 12.0:
 			continue
 		if not terrain.open_ground(x, z, CAMP_R):
 			continue
@@ -354,7 +364,7 @@ func _spawn_champion(rng: RandomNumberGenerator, terrain: Terrain, placed: Array
 		var mods := ["Burning", "Swift", "Shielded", "Thorned", "Winged"]
 		var e := Enemy.new()
 		pos.y += 0.3
-		e.setup(kind, 5 * zone.difficulty + 1, pos + zone.position, name, mods[rng.randi() % mods.size()])
+		e.setup(kind, zone.level_at(pos.x, pos.z) + 2, pos + zone.position, name, mods[rng.randi() % mods.size()])
 		e.champion_slot = slot
 		add_child(e)
 		e.position = pos
@@ -410,8 +420,7 @@ func _walk_fill(terrain: Terrain) -> void:
 			var z := (k / n) * WALK_CELL - Terrain.HALF
 			wet[k] = 2 if terrain.in_sea(x, z) or terrain.lake_distance(x, z) < 0.0 else 1
 		return wet[k] == 2
-	var c := roundi(Terrain.HALF / WALK_CELL)
-	var start := c * n + c
+	var start := roundi((terrain.hub().y + Terrain.HALF) / WALK_CELL) * n + roundi((terrain.hub().x + Terrain.HALF) / WALK_CELL)
 	_walk[start] = 1
 	var queue := PackedInt32Array([start])
 	var from := PackedInt32Array()          # (test: the way back, --walk-to X,Z)
@@ -501,7 +510,7 @@ func _spawn_rare(terrain: Terrain, placed: Array[Vector3]) -> void:
 		for tries in 2000:
 			var x := rng.randf_range(-reach, reach)
 			var z := rng.randf_range(-reach, reach)
-			if Vector2(x, z).length() < ELITE_SAFE + (120.0 if k == "dragon" else 40.0) or terrain.normal_at(x, z).y < 0.9 \
+			if terrain.town_d(x, z) < ELITE_SAFE + (120.0 if k == "dragon" else 40.0) or terrain.normal_at(x, z).y < 0.9 \
 					or terrain.lake_distance(x, z) < 12.0 or terrain.road_distance(x, z) < 25.0:
 				continue
 			if not terrain.open_ground(x, z, CAMP_R * (2.0 if k == "dragon" else 1.0)):
@@ -515,9 +524,9 @@ func _spawn_rare(terrain: Terrain, placed: Array[Vector3]) -> void:
 			pos.y += 0.3
 			if k == "dragon":
 				var name := "%s %s" % [DRAGON_NAMES[rng.randi() % DRAGON_NAMES.size()], DRAGON_TITLES[kind][rng.randi() % 4]]
-				e.setup(kind, 5 * zone.difficulty + int(data.get("level_add", 0)), pos + zone.position, name, "", "boss")
+				e.setup(kind, ZoneTypes.top(zone.difficulty) + int(data.get("level_add", 0)), pos + zone.position, name, "", "boss")
 			else:
-				e.setup(kind, 5 * zone.difficulty + 1, pos + zone.position, "", "", "champion")
+				e.setup(kind, zone.level_at(pos.x, pos.z) + 2, pos + zone.position, "", "", "champion")
 			add_child(e)
 			e.position = pos
 			var g: Array[Enemy] = [e]
@@ -531,15 +540,12 @@ func _spawn_rare(terrain: Terrain, placed: Array[Vector3]) -> void:
 
 
 ## `cast`: just these kinds, one each (NecroCamp; it lays its own camp).
-func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberGenerator, terrain: Terrain, cast: Array[String] = []) -> void:
+func _spawn_group(kind: String, center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, cast: Array[String] = []) -> void:
 	var data: Dictionary = EnemyData.get_kind(kind)
 	var n := cast.size() if not cast.is_empty() else rng.randi_range(data.group.x, data.group.y)
-	# Difficulty d: levels 5d-4 .. 5d, rising with the distance from the settlement; elites at
-	# the top (design/world.md).
-	var lo := 5 * zone.difficulty - 4
-	var lvl := clampi(lo + int((dist - SAFE) / 45.0), lo, lo + 4)
-	if data.tier == "elite":
-		lvl = clampi(lvl + 1, lo + 1, lo + 4)
+	# The place's level (Zone.level_at: each part of the zone has its own); elites one more.
+	var lvl := zone.level_at(center.x, center.z) + (1 if data.tier == "elite" else 0)
+	var lo := ZoneTypes.low(zone.difficulty)
 	var members: Array[Enemy] = []
 	for i in n:
 		var a := TAU * i / n + rng.randf() * 0.5
@@ -547,22 +553,40 @@ func _spawn_group(kind: String, center: Vector3, dist: float, rng: RandomNumberG
 		var p := center + off
 		p.y = terrain.height_at(p.x, p.z) + 0.3
 		var e := Enemy.new()
-		e.setup(cast[i] if not cast.is_empty() else _member_kind(kind, i, rng), clampi(lvl + rng.randi_range(-1, 0), lo, lo + 4), p + zone.position)
+		e.setup(cast[i] if not cast.is_empty() else _member_kind(kind, i, rng), clampi(lvl + rng.randi_range(-1, 0), lo, ZoneTypes.top(zone.difficulty)), p + zone.position)
 		add_child(e)
 		e.position = p
 		members.append(e)
 		zone.enemies.append(e)       # registered in World.enemies when the zone is attached
 	for e in members:
 		e.group = members
-	var camp: bool = kind in CAMPERS
-	if camp:
-		_camp(center, rng, terrain, kind != "goblin")
-	groups.append({"kind": kind, "pos": center, "members": members, "camp": camp or not cast.is_empty()})
+	var camp: bool = kind in CAMPERS and cast.is_empty()
+	var fire: Array = _camp(center, rng, terrain, kind != "goblin") if camp else []
+	groups.append({"kind": kind, "pos": center, "members": members, "camp": camp or not cast.is_empty(), "fire": fire})
+
+
+## The garrison of a villain's castle or village: a few of its people at each of its places.
+func garrison(at: Vector3, yard: Array, kinds: Array, rng: RandomNumberGenerator) -> void:
+	var n := 0
+	for i in range(0, yard.size(), 2):
+		var cast: Array[String] = []
+		for q in 2 + (i % 4) / 2:
+			cast.append(String(kinds[n % kinds.size()]))
+			n += 1
+		var c: Vector3 = at + yard[i]
+		_spawn_group(cast[0], Vector3(c.x, zone.terrain.height_at(c.x, c.z), c.z), rng, zone.terrain, cast)
+		groups[-1].camp = false
+		groups[-1]["garrison"] = true
 
 
 ## Cultist camps are mixed: acolytes and zealots together (the camp's own kind first, then
 ## one of the other, the rest either).
 func _member_kind(kind: String, i: int, rng: RandomNumberGenerator) -> String:
+	const MIXED := {"foot_soldier": ["foot_soldier", "bowman", "foot_soldier", "knight"], "outlaw": ["outlaw", "outlaw_archer", "outlaw"],
+		"shield_warrior": ["shield_warrior", "raider_bowman", "shield_warrior"], "spearman": ["spearman", "desert_archer", "spearman"], "pirate": ["pirate", "corsair_archer", "pirate"],
+		"skeleton": ["skeleton"], "demon_warrior": ["demon_warrior", "fire_imp", "demon_warrior"]}      # (a troop: its second a bowman)
+	if MIXED.has(kind):
+		return MIXED[kind][i % (MIXED[kind] as Array).size()]
 	const CULT := ["cultist", "cultist_zealot"]
 	if kind not in CULT or i == 0:
 		return kind
@@ -581,7 +605,7 @@ func _near_dungeon(x: float, z: float) -> bool:
 	return zone.dungeons.any(func(dg): return Vector2(x - dg.pos.x, z - dg.pos.z).length() < (60.0 if dg.kind == "necropolis" else 45.0 if Dungeon.in_graveyard(dg.kind) else 35.0))      # (the Necropolis's palace reaches ~45 m out)
 
 
-const CAMPERS := ["bandit", "goblin", "berserker", "nomad", "corsair", "cultist", "cultist_zealot"]
+const CAMPERS := ["bandit", "goblin", "berserker", "nomad", "corsair", "cultist", "cultist_zealot", "outlaw", "foot_soldier", "shield_warrior", "spearman", "grave_robber", "pirate", "apprentice", "temple_guard", "demon_warrior"]
 var figure: GoldenFigure          ## the zone's golden figure (null: none, or picked up)
 
 
@@ -608,7 +632,7 @@ func _place_figure(seed: int, terrain: Terrain) -> void:
 		if terrain.normal_at(q.x, q.z).y < 0.9 or terrain.lake_distance(q.x, q.z) < 3.0:
 			continue
 		figure = GoldenFigure.new()
-		figure.setup(zone, 5 * zone.difficulty)
+		figure.setup(zone, zone.level_at(q.x, q.z) + 1)
 		figure.position = Vector3(q.x, terrain.height_at(q.x, q.z), q.z)
 		figure.rotation.y = rng.randf() * TAU
 		add_child(figure)
@@ -630,7 +654,7 @@ func _place_lamp(seed: int, terrain: Terrain) -> void:
 	for k in 400:
 		var x := rng.randf_range(-Terrain.HALF + 40, Terrain.HALF - 40)
 		var z := rng.randf_range(-Terrain.HALF + 40, Terrain.HALF - 40)
-		if Vector2(x, z).length() < 110.0 or _near_dungeon(x, z):
+		if terrain.town_d(x, z) < 110.0 or _near_dungeon(x, z):
 			continue
 		if terrain.normal_at(x, z).y < 0.93 or terrain.lake_distance(x, z) < 10.0 or terrain.road_distance(x, z) < 14.0:
 			continue
@@ -639,7 +663,7 @@ func _place_lamp(seed: int, terrain: Terrain) -> void:
 		if groups.any(func(g): return Vector2(x - g.pos.x, z - g.pos.z).length() < 30.0):
 			continue
 		lamp = GoldenLamp.new()
-		lamp.setup(zone, 5 * zone.difficulty)
+		lamp.setup(zone, zone.level_at(x, z) + 1)
 		lamp.position = Vector3(x, terrain.height_at(x, z), z)
 		lamp.rotation.y = rng.randf() * TAU
 		add_child(lamp)
@@ -665,7 +689,7 @@ func _place_worm(seed: int, terrain: Terrain) -> void:
 	for k in 1500:
 		var x := rng.randf_range(-Terrain.HALF + 90, Terrain.HALF - 90)
 		var z := rng.randf_range(-Terrain.HALF + 90, Terrain.HALF - 90)
-		if Vector2(x, z).length() < 190.0 or _near_dungeon(x, z) or terrain.normal_at(x, z).y < 0.94 \
+		if terrain.town_d(x, z) < 190.0 or _near_dungeon(x, z) or terrain.normal_at(x, z).y < 0.94 \
 				or terrain.road_distance(x, z) < 34.0 or terrain.lake_distance(x, z) < 34.0:
 			continue
 		# (all of it open: the fight wants room)
@@ -685,8 +709,8 @@ func _place_worm(seed: int, terrain: Terrain) -> void:
 		bones.build(terrain, rng)
 		add_child(bones)
 	else:
-		home = Vector3(0, terrain.height_at(0, 0), 0)
-	worm.setup_worm(zone, 5 * zone.difficulty + 2, WORM_NAMES[rng.randi() % WORM_NAMES.size()], home + zone.position)
+		home = Vector3(terrain.hub().x, terrain.height_at(terrain.hub().x, terrain.hub().y), terrain.hub().y)
+	worm.setup_worm(zone, zone.level_at(home.x, home.z) + 3, WORM_NAMES[rng.randi() % WORM_NAMES.size()], home + zone.position)
 	if at == Vector3.INF:
 		worm.ground = Vector3.INF          # (no such place here: it only hunts)
 	worm.on_slain = SideQuests.worm_slain.bind(zone)
@@ -698,13 +722,14 @@ func _place_worm(seed: int, terrain: Terrain) -> void:
 
 
 ## A small camp: a fire ring, and for bandits a tent and crates.
-func _camp(center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, tent: bool) -> void:
+func _camp(center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, tent: bool) -> Array:
 	var props := [["campfire", Vector3(0, 0, 0), 1.2]]
 	if tent:
 		props.append(["tent", Vector3(4.5, 0, -2.0), 3.2])
 		props.append(["crate", Vector3(-3.0, 0, 2.5), 0.8])
 		props.append(["crate", Vector3(-3.6, 0, 1.6), 0.7])
 	var crates: Array[Node3D] = []
+	var fire := []                             # (gone with its people: StoryWorks._ending)
 	for pr in props:
 		var path := "res://assets/props/%s.glb" % pr[0]
 		if not ResourceLoader.exists(path):
@@ -713,6 +738,8 @@ func _camp(center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, tent: 
 		add_child(n)
 		var p: Vector3 = center + pr[1]
 		var yaw := rng.randf() * TAU
+		if pr[0] == "campfire":
+			fire.append(n)
 		if pr[0] == "tent":
 			yaw = atan2(-pr[1].x, -pr[1].z)     # (its opening, the model's +Z, toward the fire)
 		if pr[0] == "crate":
@@ -723,3 +750,4 @@ func _camp(center: Vector3, rng: RandomNumberGenerator, terrain: Terrain, tent: 
 		if pr[0] == "tent":
 			Placement.add_box_collision(n)
 	Placement.add_joint_collision(crates)
+	return fire
