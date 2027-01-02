@@ -6224,8 +6224,7 @@ var _bubble: SpeechBubble
 
 ## A book taken off a dungeon library's shelf (BookShelf): a quest, to bring to a town's wizard.
 func take_book(key: String, title: String, level: int) -> void:
-	quests.take_book(key, title, level)
-	say("I have no use for this, but maybe the wizard in town is interested.", 5.0)
+	say(SideQuests.told(quests.take_book(key, title, level), "You", "I have no use for this, but maybe the wizard in town is interested."), 5.0)
 	message.emit("Found a book: %s" % title)
 	Audio.sfx("stat_up")
 	quests_changed.emit()
@@ -6255,8 +6254,7 @@ func take_figure(z: Zone, level: int) -> bool:
 	var it := Items.golden_figure(level, Quests.key_of(z.cell))
 	add_item(it)
 	looted.emit(String(it.name), Items.color(it), 0)
-	quests.take_figure(z, level)
-	say("This must be worth a fortune. I should return it to somebody who knows its value.", 5.0)
+	say(SideQuests.told(quests.take_figure(z, level), "You", "This must be worth a fortune. I should return it to somebody who knows its value."), 5.0)
 	Audio.sfx("stat_up")
 	quests_changed.emit()
 	saved_point.emit()
@@ -6301,8 +6299,7 @@ func take_lamp(z: Zone, level: int) -> bool:
 	var it := Items.golden_lamp(level)
 	add_item(it)
 	looted.emit(String(it.name), Items.color(it), 0)
-	quests.take_lamp(z, level)
-	say("Solid gold, and old. A merchant in town would pay a fortune for this.", 5.0)
+	say(SideQuests.told(quests.take_lamp(z, level), "You", "Solid gold, and old. A merchant in town would pay a fortune for this."), 5.0)
 	Audio.sfx("stat_up")
 	quests_changed.emit()
 	saved_point.emit()

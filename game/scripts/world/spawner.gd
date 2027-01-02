@@ -6,6 +6,7 @@ extends Node3D
 
 const MIN_GAP := 30.0
 const SAFE := 60.0            ## no enemies this close to the settlement
+const CAMP_SAFE := 150.0       ## m: no camp (CAMPERS: tents and a fire) nearer a friendly town: they stood 10 m before the gate
 const FARM_GAP := 110.0        ## m from a farm's middle to the next camp (tents and a fire; Farm.CLEAR for the rest)
 const ELITE_SAFE := 170.0      ## elite groups only beyond this: the ring around the settlement is
                                ## for levelling on normal enemies first
@@ -23,6 +24,8 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 	rng.seed = seed + 50
 	var placed: Array[Vector3] = []
 	var wanted: Dictionary = zone.info.enemies
+	if zone.difficulty == 1:
+		_beginners(seed, terrain, forest_noise, placed)
 	for kind in wanted:
 		var made := 0
 		var tries := 0
@@ -83,6 +86,9 @@ func generate(p_zone: Zone, seed: int, forest_noise: FastNoiseLite) -> void:
 			hp.y = terrain.height_at(hp.x, hp.z)
 			_spawn_group(("skeleton" if rng.randf() < 0.5 else "zombie") if necro else ("ghoul" if rng.randf() < 0.4 else "zombie"), hp, rng, terrain)
 	if OS.get_cmdline_user_args().has("--spawn-report"):
+		var ring := groups.filter(func(g): return terrain.town_d(g.pos.x, g.pos.z) < 220.0 and not g.members.is_empty())
+		ring.sort_custom(func(a, b): return terrain.town_d(a.pos.x, a.pos.z) < terrain.town_d(b.pos.x, b.pos.z))
+		print("RING %s: %s" % [Quests.key_of(zone.cell), ", ".join(ring.map(func(g): return "%dx%s L%s %dm" % [g.members.size(), g.kind, "/".join(g.members.map(func(m): return str(m.stats.level))), terrain.town_d(g.pos.x, g.pos.z)]))])
 		var near := 0
 		var elite_d := 1e9
 		for g in groups:
@@ -234,11 +240,51 @@ static func champion_kind(type: String, seed: int, slot: int) -> String:
 	return String(pool[slot % pool.size()])
 
 
-## Whether a group of `kind` can stand at (x, z): the land it likes, clear of the town, the roads,
-## the water, the landmarks and the groups already placed.
-func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: FastNoiseLite, placed: Array[Vector3]) -> bool:
+## In the hero's first zone: single beasts of the land's easy kind (ZoneTypes.EASY), of its lowest
+## level, in a ring round the first town, where no packs or tough beasts stand (_fits).
+const BEGINNERS := 14
+const BEGINNER_RING := 135.0         ## m from the town (Terrain.town_d) they reach at most
+const PACK_SAFE := 150.0             ## m: nothing harder than EASY_TOUGH nearer than this there
+const EASY_TOUGH := 1.0              ## EnemyData.toughness
+
+func _beginners(seed: int, terrain: Terrain, forest_noise: FastNoiseLite, placed: Array[Vector3]) -> void:
+	var kind := String(ZoneTypes.EASY.get(zone.type, ""))
+	if kind == "":
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, "beginners"])
+	var hub := terrain.hub()
+	var made := 0
+	for tries in 6000:
+		if made >= BEGINNERS:
+			break
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(SAFE + 4.0, BEGINNER_RING + 60.0)
+		var x := hub.x + sin(a) * r
+		var z := hub.y + cos(a) * r
+		if absf(x) > Terrain.HALF - 36 or absf(z) > Terrain.HALF - 36 or terrain.town_d(x, z) > BEGINNER_RING:
+			continue
+		if zone.level_at(x, z) > ZoneTypes.low(zone.difficulty):
+			continue                     # (toward the villain's seat)
+		# (on the land it likes; with too little of that here, on any)
+		if not _fits(kind, x, z, terrain, forest_noise, placed, true, tries > 3000):
+			continue
+		var pos := Vector3(x, terrain.height_at(x, z), z)
+		placed.append(pos)
+		_spawn_group(kind, pos, rng, terrain, [kind] as Array[String])
+		groups[-1].camp = false
+		made += 1
+
+
+## Whether a group of `kind` can stand at (x, z): the land it likes (`anywhere`: any), clear of the
+## town, the roads, the water, the landmarks and the groups already placed. `alone`: a single beast.
+func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: FastNoiseLite, placed: Array[Vector3], alone := false, anywhere := false) -> bool:
 	var d := terrain.town_d(x, z)
 	if d < (ELITE_SAFE if EnemyData.get_kind(kind).tier == "elite" else SAFE):
+		return false
+	if kind in CAMPERS and terrain.town_d(x, z, true) < CAMP_SAFE:
+		return false
+	if zone.difficulty == 1 and not alone and d < PACK_SAFE and EnemyData.toughness(kind) > EASY_TOUGH:
 		return false
 	if terrain.normal_at(x, z).y < 0.85 or terrain.lake_distance(x, z) < 5.0:
 		return false
@@ -246,7 +292,7 @@ func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: Fas
 		return false                  # (camps were found on mountain tops and slopes)
 	var road := terrain.road_distance(x, z)
 	var forest := forest_noise.get_noise_2d(x, z) * 0.5 + 0.5
-	match kind:
+	match "" if anywhere else kind:
 		"crab":
 			var cl := terrain.lake_distance(x, z)
 			if cl < 5.0 or cl > 30.0:
@@ -294,6 +340,8 @@ func _fits(kind: String, x: float, z: float, terrain: Terrain, forest_noise: Fas
 		"bandit", "berserker", "nomad", "corsair", "hoplite", "cultist", "cultist_zealot", "foot_soldier", "bowman", "knight", "outlaw", "outlaw_archer", "shield_warrior", "spearman", "grave_robber", "pirate", "apprentice", "temple_guard", "demon_warrior", "blood_servant":
 			if road < 14.0 or road > 40.0 or forest > 0.6:
 				return false
+	if anywhere and road < 12.0:
+		return false
 	if zone.landmarks.any(func(q): return Vector2(x - q.x, z - q.z).length() < 50.0):
 		return false
 	if _near_dungeon(x, z):

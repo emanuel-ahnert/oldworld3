@@ -108,6 +108,13 @@ static func give_item(p: Player, it: Dictionary) -> bool:
 	return true
 
 
+## What `who` said on giving quest `q`, kept with it for the tracker (Quests.words). Returns the words.
+static func told(q: Dictionary, who: String, words: String) -> String:
+	q["by"] = who
+	q["said"] = words
+	return words
+
+
 ## A new side quest: said, its sound.
 static func started(p: Player, q: Dictionary) -> void:
 	p.message.emit("New quest: %s" % q.title)
@@ -245,6 +252,57 @@ class Glint extends MeshInstance3D:
 		t = fmod(t + dt, 2.6)
 		var k := clampf(1.0 - absf(t - 0.3) / 0.3, 0.0, 1.0)
 		(material_override as StandardMaterial3D).albedo_color.a = 0.1 + k * k * 0.8
+
+
+## A find's light: a shaft of gold standing on it and a glow about it, to be seen over the grass from
+## a good way off (a glint alone was overlooked).
+class Shine extends Node3D:
+	const TALL := 3.6
+	static var _tex := {}
+	var _mats: Array[StandardMaterial3D] = []
+	var _t := randf() * TAU
+
+	func _init(c := Color(1.0, 0.8, 0.28)) -> void:
+		_pane(Vector2(0.75, TALL), TALL * 0.5, c, "shaft")
+		_pane(Vector2(1.7, 1.7), 0.35, c, "glow")
+
+	func _pane(size: Vector2, y: float, c: Color, kind: String) -> void:
+		var q := QuadMesh.new()
+		q.size = size
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA          # (mixed, not added: it shows on snow and sand by day too)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if kind == "shaft" else BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_texture = _picture(kind)
+		m.albedo_color = c
+		_mats.append(m)
+		var mi := MeshInstance3D.new()
+		mi.mesh = q
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = y
+		add_child(mi)
+
+	static func _picture(kind: String) -> Texture2D:
+		if not _tex.has(kind):
+			var im := Image.create(32, 64, false, Image.FORMAT_RGBA8)
+			for y in 64:
+				for x in 32:
+					var u := (x + 0.5) / 16.0 - 1.0
+					var v := (y + 0.5) / 64.0                # (0 at the top)
+					var a := 0.0
+					if kind == "shaft":
+						a = pow(1.0 - absf(u), 1.6) * pow(v, 1.3) * smoothstep(1.0, 0.93, v)
+					else:
+						a = pow(maxf(0.0, 1.0 - Vector2(u, v * 2.0 - 1.0).length()), 1.8)
+					im.set_pixel(x, y, Color(1, 1, 1, a))
+			_tex[kind] = ImageTexture.create_from_image(im)
+		return _tex[kind]
+
+	func _process(dt: float) -> void:
+		_t = fmod(_t + dt * 2.2, TAU)
+		for m in _mats:
+			m.albedo_color.a = 0.8 + 0.2 * sin(_t)
 
 
 # --- placing them with the zone ---------------------------------------------------------
@@ -465,7 +523,7 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				q = p.quests.take_find("worm", z, worm.champion, worm.stats.level, {"big": true, "kind": "sandworm",
 					"goal": [worm.ground.x, worm.ground.z], "tag": worm.quest_tag,
 					"hint": "slay the sandworm at its hunting ground", "done_hint": "its tooth to %s the wizard" % who})
-				p.npc_say(who, "You have seen the sand move, out in the dunes? They call it %s. A tooth of it is worth more to me than this whole town. Look for the bones, and keep off the open sand until you are ready." % worm.champion)
+				p.npc_say(who, told(q, who, "You have seen the sand move, out in the dunes? They call it %s. A tooth of it is worth more to me than this whole town. Look for the bones, and keep off the open sand until you are ready." % worm.champion))
 				started(p, q)
 				return true
 		"leatherworker", "tanner":
@@ -488,7 +546,7 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 					{"kind": beast, "need": need, "pelts": pelts, "pelt": String(BEASTS[beast][0]),
 					"hint": "from the %s" % plural(beast).to_lower(),
 					"done_hint": "to %s the %s" % [who, trade]})
-				p.npc_say(who, "I'm short of %s. Bring me %d and I'll make it worth your while: they're no good to me torn to shreds, mind." % [pelts.to_lower(), need])
+				p.npc_say(who, told(q, who, "I'm short of %s. Bring me %d and I'll make it worth your while: they're no good to me torn to shreds, mind." % [pelts.to_lower(), need]))
 				started(p, q)
 				return true
 		"blacksmith":
@@ -516,7 +574,7 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				q = p.quests.take_find("ore", z, "The old mine", level_of(z) + 1, {"big": true,
 					"goal": [mine.global_position.x, mine.global_position.z], "tag": "ore@" + key, "count_tag": false,
 					"hint": "a sack of ore from the old mine", "done_hint": "to %s the blacksmith" % who})
-				p.npc_say(who, "No ore's come down from the old mine in weeks: %s moved in, with a foreman meaner than the lot of them. Run them off and bring me a sack of ore, and I'll forge you something worth having." % plural(raider_kind(z)).to_lower())
+				p.npc_say(who, told(q, who, "No ore's come down from the old mine in weeks: %s moved in, with a foreman meaner than the lot of them. Run them off and bring me a sack of ore, and I'll forge you something worth having." % plural(raider_kind(z)).to_lower()))
 				started(p, q)
 				return true
 		"merchant":
@@ -532,7 +590,7 @@ static func greet(st: Settlement, p: Player, trade: String, who: String) -> bool
 				q = p.quests.take_find("caravan", z, "The lost caravan", level_of(z) + 1, {"big": true, "need": Wreck.CRATES,
 					"goal": [wreck.global_position.x, wreck.global_position.z], "tag": "caravan@" + key, "count_tag": false,
 					"hint": "its crates, on the road", "done_hint": "to %s the merchant" % who})
-				p.npc_say(who, "My caravan never came in. If you find it on the road, bring back what you can: %d crates, and there's coin in it for you." % Wreck.CRATES)
+				p.npc_say(who, told(q, who, "My caravan never came in. If you find it on the road, bring back what you can: %d crates, and there's coin in it for you." % Wreck.CRATES))
 				started(p, q)
 				return true
 	return false
@@ -669,7 +727,7 @@ static func worm_slain(z: Zone) -> void:
 	elif got:
 		q = p.quests.take_find("worm", z, worm.champion, worm.stats.level, {"carry": true, "big": true, "have": 1, "kind": "sandworm",
 			"done_hint": "its tooth to a wizard"})
-		p.say("A tooth as long as my arm. A wizard would pay well for this.", 5.0)
+		p.say(told(q, "You", "A tooth as long as my arm. A wizard would pay well for this."), 5.0)
 		started(p, q)
 
 
@@ -829,7 +887,7 @@ class Bottle extends Node3D:
 		var q := p.quests.take_find("bottle", zone, "A message in a bottle", SideQuests.level_at(zone, self),
 			{"goal": [w.x, w.z], "hint": "dig where the map shows"})
 		p.looted.emit("Message in a Bottle", Items.QUEST_COLOR, 0)
-		p.say("A map, with a cross on it. Something's buried out there.", 5.0)
+		p.say(SideQuests.told(q, "You", "A map, with a cross on it. Something's buried out there."), 5.0)
 		SideQuests.started(p, q)
 
 
@@ -906,8 +964,8 @@ class Soldier extends Node3D:
 		name = "Soldier"
 		var men := FolkNames.of(FolkNames.MEN, zone.type, NAMES)
 		var wives := FolkNames.of(FolkNames.WOMEN, zone.type, WIVES)
-		soldier_name = men[rng.randi() % men.size()]
-		wife_name = wives[rng.randi() % wives.size()]
+		soldier_name = zone.free_name(men, rng.randi() % men.size())
+		wife_name = zone.free_name(wives, rng.randi() % wives.size(), true)
 
 	func _ready() -> void:
 		_lie = Node3D.new()
@@ -966,7 +1024,7 @@ class Soldier extends Node3D:
 			{"carry": true, "soldier": soldier_name, "wife": wife_name, "goal": [town.x, town.z], "goal_done": true,
 			"have": 1, "done_hint": "to %s in %s" % [wife_name, zone.town_name]})
 		p.quests.set_find("soldier", key, "told")
-		say("Traveller... I won't see %s again. Take my sword to my wife, %s. Tell her... tell her I tried." % [zone.town_name, wife_name])
+		say(SideQuests.told(q, soldier_name, "Traveller... I won't see %s again. Take my sword to my wife, %s. Tell her... tell her I tried." % [zone.town_name, wife_name]))
 		SideQuests.started(p, q)
 
 	var _full_said := false
@@ -1013,7 +1071,7 @@ class Idol extends Node3D:
 		p.quests.set_find("idol", key, "taken")
 		var q := p.quests.take_find("idol", zone, "The cursed idol", SideQuests.level_at(zone, self) + 1,
 			{"carry": true, "big": true, "have": 1, "done_hint": "to a wizard, before it drains you"})
-		p.say("It's cold... and it's taking something from me. I need a wizard.", 5.0)
+		p.say(SideQuests.told(q, "You", "It's cold... and it's taking something from me. I need a wizard."), 5.0)
 		SideQuests.started(p, q)
 		# The ruin's dead rise round it.
 		for k in 4:
@@ -1078,7 +1136,7 @@ class Altar extends Node3D:
 		p.quests.set_find("wrappings", key, "slain")
 		var q := p.quests.take_find("wrappings", zone, "The scarab amulet", SideQuests.level_at(zone, self) + 1,
 			{"carry": true, "big": true, "have": 1, "done_hint": "sell it to a wizard"})
-		p.say("A scarab of gold. A wizard would give a good deal for this.", 5.0)
+		p.say(SideQuests.told(q, "You", "A scarab of gold. A wizard would give a good deal for this."), 5.0)
 		SideQuests.started(p, q)
 
 
@@ -1378,12 +1436,14 @@ class KidnapCamp extends Node3D:
 		rng.seed = hash([SideQuests.zone_key(zone), "kidnap names"])
 		var mothers := FolkNames.of(FolkNames.WOMEN, zone.type, MOTHERS)
 		var girls := FolkNames.of(FolkNames.GIRLS, zone.type, GIRLS)
-		mother_name = mothers[rng.randi() % mothers.size()]
-		child_name = girls[rng.randi() % girls.size()]
+		mother_name = zone.free_name(mothers, rng.randi() % mothers.size(), true)
+		var girl := rng.randi() % girls.size()
 		boy = rng.randf() < 0.5
 		if boy:
 			var boys := FolkNames.of(FolkNames.BOYS, zone.type, BOYS)
-			child_name = boys[rng.randi() % boys.size()]
+			child_name = zone.free_name(boys, rng.randi() % boys.size())
+		else:
+			child_name = zone.free_name(girls, girl, true)
 
 	## An open quest taken up again (a save loaded, the hero back in the zone): the camp's people
 	## marked again (they came back unmarked: the slain didn't count and the child stayed bound), no
@@ -1420,8 +1480,8 @@ class KidnapCamp extends Node3D:
 			{"big": true, "need": maxi(1, alive.size()), "have": 0 if not alive.is_empty() else 1, "tag": "kidnap@" + key,
 			"goal": [camp.x, camp.z], "hint": "free %s from the %s camp" % ["him" if boy else "her", EnemyData.get_kind(String(group.kind)).name.to_lower()],
 			"done_hint": "free %s and bring %s home" % [child_name, "him" if boy else "her"], "done_msg": "Free %s." % child_name, "goal_done": true})
-		mother.say("Please, you have to help me! %s took my little %s to their camp. They want %s for %s, more than I'll see in my life. Bring %s back to me!"
-			% [SideQuests.plural(String(group.kind)), child_name, ransom, "him" if boy else "her", "him" if boy else "her"])
+		mother.say(SideQuests.told(q, mother.title, "Please, you have to help me! %s took my little %s to their camp. They want %s for %s, more than I'll see in my life. Bring %s back to me!"
+			% [SideQuests.plural(String(group.kind)), child_name, ransom, "him" if boy else "her", "him" if boy else "her"]))
 		SideQuests.started(p, q)
 
 	func _process(dt: float) -> void:

@@ -26,6 +26,7 @@ static func ring(k: StoneKit, o: Dictionary) -> Array[Dictionary]:
 	var n := pts.size()
 	var half := gate_half(o)
 	var steps := int(o.get("steps", 1))
+	k.quarry = String(o.wall)
 	for i in n:
 		var a := pts[i]
 		var b := pts[(i + 1) % n]
@@ -75,7 +76,7 @@ static func _wall(k: StoneKit, o: Dictionary, a: Vector2, b: Vector2, steps: boo
 	k.quad(mat, _v3(a + f, -DEEP), _v3(b + f, -DEEP), _v3(b, 1.6), _v3(a, 1.6))
 	k.quad(mat, _v3(a, 1.6), _v3(b, 1.6), _v3(b, h), _v3(a, h))
 	k.quad(mat, _v3(ib, -DEEP), _v3(ia, -DEEP), _v3(ia, h), _v3(ib, h), 0.95)
-	k.quad(String(o.trim) if String(o.trim) != "timber" else mat, _v3(a, h), _v3(b, h), _v3(ib, h), _v3(ia, h), 0.9)
+	k.quad(mat, _v3(a, h), _v3(b, h), _v3(ib, h), _v3(ia, h), 0.9)
 	k.merlons(mat, _v3(a), _v3(b), h)
 	var l := a.distance_to(b)
 	var was := k.hard
@@ -94,7 +95,7 @@ static func _wall(k: StoneKit, o: Dictionary, a: Vector2, b: Vector2, steps: boo
 		var run := ceili(h / 0.27) * 0.42
 		if run < l - 3.0:
 			var s := a + dir * (l - run - 1.5) - out * (th + w * 0.5)
-			k.stairs(String(o.trim) if String(o.trim) != "timber" else mat, _v3(s), _v3(dir), w, h)
+			k.stairs(mat, _v3(s), _v3(dir), w, h)
 
 
 static func _tower(k: StoneKit, o: Dictionary, p: Vector2, i: int) -> void:
@@ -143,7 +144,7 @@ static func tower(k: StoneKit, o: Dictionary, p: Vector3, r: float, top: float, 
 				k.hard = was
 			k.spire(roof, p + Vector3.UP * (top + 1.85), r + 0.75, tall)
 		else:
-			k.disc(trim, p + Vector3.UP * top, r + 0.3)
+			k.disc(mat, p + Vector3.UP * top, r + 0.3)
 			k.crown(mat, p, r + 0.3, top)
 	else:
 		var b := Basis(Vector3.UP, yaw)

@@ -13,6 +13,7 @@ const PER_STORY_ZONE := 2          ## in a zone with a story of its own (Stories
 ## soldier, a bottle, a figure...) doesn't count.
 const TOWN_LOG := 5
 const GIVEN_LOG := 2
+const REACH := 2.0                 ## how far over the hero's level a town's quest may be (_ease) to be offered
 const GIVEN := ["hides", "ore", "caravan", "kidnap", "pirates", "worm"]
 const CHAMPION_TITLES := ["Bounty: %s", "Slay %s", "Wanted: %s", "The end of %s"]
 const TITLES := [
@@ -88,6 +89,31 @@ static func has_way(q: Dictionary) -> bool:
 ## Whether `q` is shown in its colour: still to do, or with a way to go (a finished one is green).
 static func has_color(q: Dictionary) -> bool:
 	return int(q.have) < int(q.need) or has_way(q)
+
+
+const NOTICES := [
+	"Too many %s about, and no road safe from them. %d slain, and the pay is yours. Ask at the inn.",
+	"Hunters wanted! The %s grow bolder every week. Bring down %d of them and come back for your pay.",
+	"To whoever can hold a weapon: rid us of the %s. We pay for %d, and not for one less."]
+
+
+## Who gave quest `q` and their words: [who, text] (the tracker's mouseover). The townsfolk's are kept with it
+## (SideQuests.told); a board's quest has its notice; one from an older save, as much as is known.
+static func words(q: Dictionary) -> Array:
+	if q.has("said"):
+		return [String(q.get("by", "")), String(q.said)]
+	const BOARD := "On the notice board"
+	if q.has("lair"):
+		return [BOARD, "Something stirs in the %s, and it must be ended where it sleeps. Slay all that rule there: %d of them, they say." % [Dungeon.title(String(q.dungeon)), int(q.need)]]
+	if q.has("champion"):
+		return [BOARD, "Wanted, dead: %s. Too many have gone out after this one and not come home. Go well armed, or don't go. A bounty to whoever brings proof." % q.champion]
+	if is_hunt(q):
+		return [BOARD, NOTICES[absi(hash([q.zone, q.kind])) % NOTICES.size()] % [String(q.plural).to_lower(), int(q.need)]]
+	if String(q.get("find", "")) == "story" and World.zones:
+		for z: Zone in World.zones.zones.values():
+			if z.tale and key_of(z.cell) == String(q.zone) and int(q.step) < z.tale.data.steps.size():
+				return [z.tale.names.giver_name, z.tale.text(String(z.tale.data.steps[int(q.step)].ask), int(q.step))]
+	return ["", String(q.get("hint", q.get("done_hint", "")))]
 
 
 ## The colour of `q` (one of `active`). One of COLORS is kept with it from the first time asked:
@@ -208,15 +234,22 @@ func town_plan(z: Zone) -> Dictionary:
 			and not here.any(func(q): return q.has("lair")):
 		on.append([_ease(z, "lair"), "lair", ""])
 	for i in on.size():
+		# The level it takes (REACH): a bounty from a little under the champion's; the townsfolk's
+		# with raiders or robbers to beat (all but the pelts) from a little later.
+		on[i].append(float(on[i][0]) + (-2.0 if on[i][1] == "champion" else 2.0 if on[i][1] == "given" and on[i][2] != "hides" else 0.0))
 		on[i][0] = float(on[i][0]) + i * 0.0001         # (equals keep their order)
 	on.sort_custom(func(a, b): return a[0] < b[0])
 	var most := PER_ZONE if z.story == "" else PER_STORY_ZONE if z.terrain.sites.any(func(s): return s.friendly and s.kind == "village") else 0
 	var room := {"given": GIVEN_LOG - given_quests(key), "hunts": most - hunts.size(), "champion": 1, "lair": 1}
 	var all := TOWN_LOG - town_quests(key)
 	var plan := {"given": [], "hunts": [], "champion": false, "lair": false}
+	var level := World.player.stats.level if World.player else 1 << 20
 	for o: Array in on:
 		if all <= 0:
 			break
+		# Nothing far over the hero's head yet; but never an empty-handed hero: the easiest there is.
+		if o[1] != "lair" and float(o[3]) > level + REACH and all < TOWN_LOG:
+			continue
 		if int(room[o[1]]) <= 0:
 			continue
 		room[o[1]] -= 1
@@ -244,7 +277,7 @@ func _ease(z: Zone, what: String) -> float:
 	var top := float(ZoneTypes.top(z.difficulty))
 	var e := 0.0
 	match what:
-		"hides": return _ease(z, SideQuests.beast_of(z)) + 0.5
+		"hides": return _hardness(z, SideQuests.beast_of(z)) + 0.5
 		"caravan": e = at.call("wreck") + 1.0
 		"pirates": e = at.call("pirates") + 1.5
 		"kidnap": e = at.call("kidnap") + 2.0
@@ -256,6 +289,8 @@ func _ease(z: Zone, what: String) -> float:
 			e = _hardness(z, what)
 			if e >= 500.0:
 				return e                       # (none about, or not there yet: asked again)
+			if z.difficulty == 1 and what == ZoneTypes.EASY.get(z.type, ""):
+				e = 1.0                        # (the single ones round the first town, for a new hero: Spawner._beginners)
 	_eases[id] = e
 	return e
 
@@ -415,11 +450,12 @@ func _post(z: Zone, kinds: Array) -> void:
 
 
 ## How hard a kind of enemy is in zone z, for the order of its hunts: the common kinds before
-## the elites, then by the mean level they stand at there (champions and the like left out).
+## the elites, then by the mean level they stand at there (champions and the like left out) and
+## how hard a fight they are at the same level (EnemyData.toughness: a wolf pack or a lone boar).
 ## (To a tenth of a level: about the same counts as equal.)
 static func _hardness(z: Zone, kind: String) -> float:
 	var l := _mean_level(z, kind)
-	return (2.0 if EnemyData.get_kind(kind).tier != "trash" else 0.0) + (l if l > 0.0 else 500.0)
+	return (2.0 if EnemyData.get_kind(kind).tier != "trash" else 0.0) + (l + EnemyData.toughness(kind) if l > 0.0 else 500.0)
 
 
 ## The level of the zone's easiest champion.

@@ -1,5 +1,5 @@
 ## Castles (Castle) and town walls of several seeds side by side, without the game's world:
-##   tools/castle_look.sh <out.png> <seed,seed,..> [land] [hostile] [near] [high]
+##   tools/castle_look.sh <out.png> <seed,seed,..> [land] [hostile] [near|in|high|stairs|walk|yard]
 extends SceneTree
 
 const SIZE := Vector2i(900, 620)
@@ -75,6 +75,18 @@ func _go() -> void:
 		elif a.has("in"):
 			cam.fov = 75.0
 			cam.look_at_from_position(Vector3(0, 2.6, 40), Vector3(0, 7.0, -10))
+		elif a.has("stairs") or a.has("walk") or a.has("yard"):
+			# The steps up to the walk from inside, the walk itself, the yard before the steps.
+			var st := _steps(c, p)
+			var dir: Vector3 = st[1]
+			var inn: Vector3 = st[2]
+			cam.fov = 70.0
+			if a.has("walk"):
+				cam.look_at_from_position(st[0] + dir * (st[3] + 1.0) - inn * 0.6 + Vector3.UP * (float(p.h) + 1.9), st[0] - dir * 6.0 - inn * 1.9 + Vector3.UP * float(p.h))
+			elif a.has("yard"):
+				cam.look_at_from_position(st[0] + inn * 14.0 + Vector3.UP * 2.6, st[0] + inn * 2.0 + dir * 6.0 + Vector3.UP * 1.0)
+			else:
+				cam.look_at_from_position(st[0] + inn * 5.5 - dir * 4.0 + Vector3.UP * 3.2, st[0] + dir * 6.0 + Vector3.UP * 2.6)
 		elif a.has("high"):
 			cam.look_at_from_position(Vector3(10, 170, 120), Vector3(0, 0, 4))
 		else:
@@ -88,3 +100,23 @@ func _go() -> void:
 		await process_frame
 	sheet.save_png(a[0])
 	quit()
+
+
+## Where the first steps up to the walk start: [their foot, the way up, inward, how long] (Fortress.ring).
+func _steps(c: Castle, p: Dictionary) -> Array:
+	var o := Castle._shape(p)
+	var half := Fortress.gate_half(o)
+	var run := ceili(float(p.h) / 0.27) * 0.42
+	for i in p.pts.size():
+		var a: Vector2 = p.pts[i]
+		var b: Vector2 = p.pts[(i + 1) % p.pts.size()]
+		var dir := (b - a).normalized()
+		var l := a.distance_to(b)
+		var g := Fortress.gate_on(p.pts, p.dir, 12.0)
+		if int(g.edge) == i:
+			l = (Vector2(g.at) - a).dot(dir) - half
+		if l > 16.0 and run < l - 3.0:
+			var inn := Vector2(dir.y, -dir.x)
+			var s := a + dir * (l - run - 1.5) + inn * (float(o.thick) + 0.75)
+			return [Vector3(s.x, 0, s.y), Vector3(dir.x, 0, dir.y), Vector3(inn.x, 0, inn.y), run]
+	return [Vector3.ZERO, Vector3.FORWARD, Vector3.RIGHT, 10.0]

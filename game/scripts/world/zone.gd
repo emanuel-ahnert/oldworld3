@@ -50,6 +50,42 @@ func bare_at(x: float, z: float) -> bool:
 	return false
 
 
+var _named := {}                 ## the names borne by someone here, word by word, lower case
+
+
+## A name from `pool`, from number `start` on the first that nobody in the zone bears yet: not in any
+## part ("Crooked Ambrose" and Ambrose the smith), nor anyone the story tells of. All taken: one of
+## the land's further names.
+func free_name(pool: Array, start: int, woman := false) -> String:
+	if _named.is_empty():
+		_bear(String(person.get("full", "")))
+		_bear("the old captain")
+		var told := RegEx.create_from_string("[A-Z][a-z]+")
+		for m in told.search_all(str(Stories.data(story).get("steps", []))):
+			_named[m.get_string().to_lower()] = true
+	var more: Array = (FolkNames.MORE_WOMEN if woman else FolkNames.MORE_MEN).get(type, [])
+	for list: Array in [pool, more]:
+		for k in list.size():
+			var n := String(list[posmod(start + k, list.size())])
+			if not _borne(n):
+				_bear(n)
+				return n
+	return String(pool[posmod(start, pool.size())])
+
+
+func _borne(n: String) -> bool:
+	for w in n.to_lower().split(" ", false):
+		if _named.has(w) and not w in SHARED:
+			return true
+	return false
+
+
+func _bear(n: String) -> void:
+	for w in n.to_lower().split(" ", false):
+		_named[w] = true
+
+
+const SHARED := ["the", "of", "old", "captain", "slick", "crooked", "lucky", "smiling", "one-eyed", "three-fingered", "quickhands", "honey-tongue", "silver-tongue"]
 var _seed := 0
 var _with_enemies := true
 const STEPS := 5
@@ -64,6 +100,7 @@ static var _breath_from := 0
 ## The main thread is waiting for the building thread (quitting, or ensure()): no frames come
 ## now, so it mustn't wait for one, and it stops after the piece it is at.
 static var hurry := false
+var at := "data"                 ## what the builder is at (--load-log)
 var steps_done := 0              ## build steps done (ensure() finishes the rest)
 
 
@@ -120,6 +157,10 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 	for dg in dungeons:
 		taken.append(dg.pos)
 	farms = Farm.spots(terrain, info, seed, taken)
+	# No two farms of one family.
+	var families := FolkNames.of(FolkNames.FAMILIES, type, Farm.FAMILIES)
+	for f in farms:
+		f["family"] = free_name(families, families.find(Farm.family_of(f, type)))
 	for f in farms:
 		taken.append(f.pos)
 	ruins = Ruins.spots(terrain, info, seed, taken)
@@ -152,7 +193,9 @@ func compute(p_cell: Vector2i, world_seed: int, with_enemies := true) -> void:
 ## 1 settlements, 2 vegetation, 3 enemies, 4 the story.
 func build_step(i: int) -> void:
 	var t0 := Time.get_ticks_usec()
+	at = "step %d" % i
 	_build_step(i)
+	at = "done"
 	steps_done = i + 1
 	if World.diag_flag("--zone-timing"):
 		print("ZONE %s step %d: %.1f ms" % [cell, i, (Time.get_ticks_usec() - t0) / 1000.0])
@@ -232,14 +275,19 @@ func subtitle() -> String:
 ## dungeon). So each part of the zone has a narrow range of its own.
 const LEVEL_FROM := 62.0             ## m from a village's middle where it starts to rise
 const LEVEL_OVER := 430.0            ## m more to the top
+const LEVEL_FROM_HOME := 130.0       ## in the hero's first zone: a wide ring of the lowest level
 const ROAD_LEVEL := 0.3              ## at most, by a road
 const SEAT_R := 300.0                ## m round the villain's seat where it rises to the top
 
 func level_t(x: float, z: float) -> float:
-	var t := clampf((terrain.town_d(x, z, true) - LEVEL_FROM) / LEVEL_OVER, 0.0, 1.0)
+	var from := LEVEL_FROM_HOME if difficulty == 1 else LEVEL_FROM
+	var d := terrain.town_d(x, z, true)
+	var t := clampf((d - from) / (LEVEL_FROM + LEVEL_OVER - from), 0.0, 1.0)
 	t = minf(t, lerpf(ROAD_LEVEL, 1.0, smoothstep(28.0, 110.0, terrain.road_distance(x, z))))
+	# (a seat close by the hero's first town doesn't reach into the ring round that)
+	var seat := smoothstep(from, from + 70.0, d) if difficulty == 1 else 1.0
 	for s in seats():
-		t = maxf(t, 1.0 - smoothstep(70.0, SEAT_R, Vector2(x, z).distance_to(s)))
+		t = maxf(t, seat * (1.0 - smoothstep(70.0, SEAT_R, Vector2(x, z).distance_to(s))))
 	return t
 
 

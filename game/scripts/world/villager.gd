@@ -92,6 +92,10 @@ const CRAFTER_NAMES := {
 	"leatherworker": ["Ailwin", "Saer", "Odo", "Baldric", "Herve", "Fulke", "Lambert", "Ivor", "Wystan", "Garnier", "Hugo", "Reyner"],
 	"tailor": ["Jasper", "Lucian", "Fabian", "Percival", "Cedric", "Orlando", "Valentin", "Laurent", "Benedict", "Silvan", "Florian", "Damon"],
 }
+## The tailor when it is a woman: a long gown in the same blue, a gold belt.
+const SEAMSTRESS_LOOK := {"mh": "female", "dress": {"gear/cloth_robe": Color(0.14, 0.2, 0.42), "trousers": Color(0.3, 0.1, 0.12),
+	"gear/belt": Color(0.7, 0.58, 0.3), "shoes": Color(0.16, 0.1, 0.06), "hair": Color(0.35, 0.22, 0.12)}}
+const SEAMSTRESS_NAMES := ["Arabella", "Celestine", "Dorothy", "Evangeline", "Felicity", "Genevieve", "Linnet", "Marguerite", "Octavia", "Rosamund", "Sylvia", "Verity"]
 var title := ""
 var role := ""                    ## under the name, in angle brackets: <Merchant>, <Wizard>, <Gambler>
 ## The town's gambler (Settlement): a dashing green doublet with gold, a feathered cap.
@@ -163,9 +167,6 @@ static func townsfolk_look(rng: RandomNumberGenerator) -> Dictionary:
 
 func _ready() -> void:
 	BlobShadow.attach(self, 0.5)
-	_model = Humanoid.new()
-	add_child(_model)
-	var dir := "res://assets/characters/%s/" % outfit
 	if look.is_empty() and outfit == "merchant":
 		look = MERCHANT_LOOK                # (a rich robe and a cap: told apart from the villagers)
 	elif look.is_empty() and outfit == "wizard":
@@ -178,31 +179,70 @@ func _ready() -> void:
 		look = townsfolk_look(_rng)
 	if robed and look.has("mh"):
 		look = desert_dress(look, _rng)
-	_model.build(look if not look.is_empty() else {"outfit": dir + outfit, "pick": [1, 1, 1, 1, 1]})
-	_model.scale = Vector3.ONE * size
 	position = home
 	position.y = terrain.height_at(home.x, home.z)
 	rotation.y = atan2(home.x, home.z) if is_nan(face) else face      # face the plaza's center (units face -Z)
 	_target = home
 	_wait = _rng.randf_range(1.0, 6.0)
-	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
-		(gi as GeometryInstance3D).visibility_range_end = 90.0
+	if World.player == null:
+		_build()                            # (no hero to come near: a picture)
 	if title != "":
 		add_to_group("npc")
-		var l := Label3D.new()
+		var l := NameTag.new()
 		l.text = title + ("\n<%s>" % role if role != "" else "")
-		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.fixed_size = true
-		l.pixel_size = 0.0011
+		l.head_drop = HEAD_DROP
 		l.font_size = 20
 		l.outline_size = 7
 		l.modulate = Color(0.65, 0.75, 1.0)
 		l.position.y = 2.15 * size * tall
 		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM      # (two lines: they grow upward, clear of the head)
 		l.visibility_range_end = 40.0
-		l.no_depth_test = false
 		add_child(l)
 		_name_h = (ThemeDB.fallback_font.get_height(l.font_size) * (2 if role != "" else 1) + l.line_spacing + l.outline_size * 0.5) * l.pixel_size
+
+
+## The figure itself, made when the hero comes within SLEEP m, one person a frame, the nearest first
+## (build_some, ZoneManager): a town's or a castle's people all made as their zone came in, 20-60 ms
+## each, held the game at 7-10 frames a second for seconds.
+func _build() -> void:
+	if _model != null:
+		return
+	_model = Humanoid.new()
+	add_child(_model)
+	_model.build(look if not look.is_empty() else {"outfit": "res://assets/characters/%s/%s" % [outfit, outfit], "pick": [1, 1, 1, 1, 1]})
+	_model.scale = Vector3.ONE * size
+	for gi in _model.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).visibility_range_end = 90.0
+
+
+static var _waiting: Array = []    ## villagers near the hero without their figure yet
+var _asked := false
+
+
+## Makes the nearest waiting villager's figure; true when it made one.
+static func build_some() -> bool:
+	var best: Villager = null
+	var best_d := INF
+	var live: Array = []
+	for v in _waiting:
+		if not is_instance_valid(v) or not (v as Villager).is_inside_tree():
+			if is_instance_valid(v):
+				(v as Villager)._asked = false
+			continue
+		live.append(v)
+		var d: float = World.view_pos().distance_squared_to((v as Villager).global_position)
+		if d < best_d:
+			best_d = d
+			best = v
+	_waiting = live
+	if best == null:
+		return false
+	_waiting.erase(best)
+	best._build()
+	return true
+
+
+const HEAD_DROP := 0.5             ## m from the name down to the face (NameTag)
 
 
 ## The quest mark over the head: "!", "?" or "" (QuestMark).
@@ -256,8 +296,12 @@ func _process(dt: float) -> void:
 		var far := pl != null and _foe == null and pl.global_position.distance_to(global_position) > SLEEP
 		if far != _far:
 			_far = far
-			_model.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
-	if _far:
+			if _model:
+				_model.process_mode = Node.PROCESS_MODE_DISABLED if far else Node.PROCESS_MODE_INHERIT
+		if _model == null and not far and not _asked:
+			_asked = true
+			_waiting.append(self)
+	if _far or _model == null:
 		return
 	if guard and _fight(dt):
 		return
@@ -321,6 +365,8 @@ func drive(next: Vector3, vel: Vector3, dt: float) -> void:
 	position = next
 	position.y = _ground()
 	var speed := Vector2(vel.x, vel.z).length()
+	if _model == null:
+		return                              # (not made yet: nobody near)
 	if speed < 0.2:
 		_model.anim.set_move("idle")
 		return
@@ -455,6 +501,8 @@ var _yaw_rate := 0.0                   ## rad/s, smoothed (as Player's)
 
 func _turn_steps(turned: float, dt: float) -> void:
 	_yaw_rate = lerpf(_yaw_rate, turned / maxf(dt, 0.001), 1.0 - exp(-10.0 * dt))
+	if _model == null:
+		return
 	if _yaw_rate > 0.6:
 		_model.anim.set_move("walk", clampf(_yaw_rate / Player.TURN_SPEED, 0.4, 1.0) * 0.9)
 	else:

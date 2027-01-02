@@ -291,12 +291,18 @@ fought, until the hero is far above the zone's level. No bounty is posted on the
   damage scaling.
 - Levels within a zone rise with the distance from the settlement: trash at the low end near it, elites at
   the high end.
+- **The hero's first zone starts gently:** the lowest level reaches 130 m out from the town (`LEVEL_FROM_HOME`), also where the
+  villain's seat is close. In that ring stand 14 single beasts of the land's easy kind (`ZoneTypes.EASY`, `Spawner._beginners`):
+  boars, in the other lands snow wolves, scorpions, scarabs, crabs, dire wolves or zombies. Packs and anything tougher keep
+  150 m away (`PACK_SAFE`). The first story quest and the first hunt ask for that kind (the Undead Lands' story starts with an errand instead).
+  *Why: a level 1 hero with two or three skills can't yet fight a pack.*
 
 ## 5. Placement
 
 - **Habitats** decide where each creature spawns (table above).
 - **Groups** keep at least 30 m from each other (Poisson disc); group sizes are rolled.
-- **Safe areas:** no spawns within 60 m of the settlement and 20 m of shrines; roads are
+- **Safe areas:** no spawns within 60 m of the settlement's middle and 20 m of shrines, no camps (tents and a fire; the
+  story's too) within 150 m of a friendly one (`Spawner.CAMP_SAFE`), about 100 m from its gates; roads are
   quieter (no groups within 10 m) except bandit camps near them.
 - **Density** grows with distance from roads and the settlement, highest near the zone border.
 - A few enemies wander within 15 m of their spawn point.

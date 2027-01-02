@@ -2,7 +2,7 @@
 ## game's world: a sun, a sky and a grey floor. tools/foe_look.sh runs it.
 ##   -- <out.png> <kind,kind...> [views] [pose]
 ## views: front,three,side,back,face,face_side (the kinds in rows, the views in columns);
-## pose (then "stride": the views follow each other through a stride): idle, or a clip played (run, walk, attack...), the picture 0.35 s into it.
+## pose (then "stride": the views follow each other through a stride): idle, or bow (an archer drawing), or a clip played (run, walk, attack...), the picture 0.35 s into it.
 extends SceneTree
 
 const SIZE := Vector2i(420, 560)
@@ -85,6 +85,15 @@ func _go() -> void:
 			elif CastClips.LOOPS.has(pose):
 				for i in 24:
 					h.anim.set_cast(true, 1.0 / 60.0, pose)
+					await process_frame
+			elif pose == "bow":                     # (an archer with the string drawn)
+				h.anim.set_move("ready")
+				for i in 30:
+					h.set_bow_aim(true, 1.0 / 60.0)
+					await process_frame
+				h.bow_hold(true)
+				for i in 21:
+					h.set_bow_aim(true, 1.0 / 60.0)
 					await process_frame
 			else:
 				h.anim.play_shot(pose)

@@ -272,7 +272,11 @@ and re-bakes all of them.
   tents, a boathouse, dry stone ...). The North, the Unholy and the Undead lands share wooden ones with the grassland, each in its own
   roofs and timber colours, since poor people build alike; the deserts and the Mediterranean have only their own. Each land's script lists them in its `HOUSES`.
 - **Castles, town walls, streets (2027-01-02):** no files: `StoneKit` builds them in the game from a seed, with the houses'
-  textures (one surface for every material, one collision shape). `tools/castle_look.sh out.png 1,2,3 LAND [hostile] [near|in|high]` shows several side by side.
+  textures (one surface for every material, one collision shape). `tools/castle_look.sh out.png 1,2,3 LAND [hostile] [near|in|high|stairs|walk|yard]` shows several side by side.
+  Field stone, rubble, blocks and the yard's cobbles are no pictures but laid stone by stone in `shaders/masonry.gdshader`
+  (colours and sizes: `StoneKit.MASONRY`), so no wall repeats itself. Steps, wall tops and dressed stone are of the walls'
+  own stone, and a narrow face is one row of stones along its edge. *Why: the repeating pictures showed on walls this
+  long, and the steps and wall tops were another stone, cut across their edges.*
 - **The warlock's demon wings (2027-01-01):** `tools/pipeline/demon_wings.py <out dir>` (about a minute;
   `WING_SIZE=1024` for a quick look, `mesh` after the folder leaves the textures) models both wings with a skeleton
   (arm, forearm, four fingers of three joints) and paints the hide for the whole open wing in one picture: creases

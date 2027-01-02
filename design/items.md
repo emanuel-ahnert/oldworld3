@@ -76,7 +76,7 @@ potion, 70% an item with elite odds at the zone's top level. Opened chests are s
 
 Every inn has a merchant, his name over his head (`Villager.MERCHANT_NAMES`): within 5 m of him
 the bags window shows his goods
-(potions, six commons for the class at the hero's level, sometimes an uncommon; restocked on
+(potions, up to seven commons for the class at the hero's level, nothing better; restocked on
 every visit). Click to buy; right-click a bag item to sell (at every vendor: the merchant, the gambler, the tanner, the wizard and the crafters all buy, at the same price: `Player.near_vendor`). Each merchant has only 2 potions
 (`Player.MERCHANT_POTIONS`); bought out, his supply comes back 20 minutes (real time, saved)
 after the first of them was sold.

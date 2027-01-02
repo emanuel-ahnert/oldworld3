@@ -92,7 +92,9 @@ func _build_off_thread(z: Zone, cell: Vector2i) -> void:
 ## sections (terrain, settlement, vegetation, enemies) emptied; their nodes follow, ATTACH_BUDGET
 ## ms worth per frame. An enemy joins World.enemies when it is added.
 func _process(_dt: float) -> void:
-	Enemy.prepare_some(4.0)
+	Enemy.look_near()
+	if not Villager.build_some():
+		Enemy.prepare_some(4.0)            # (one figure a frame, a villager's or an enemy's)
 	_free_some()
 	var t0 := Time.get_ticks_usec()
 	var timing := World.diag_flag("--zone-timing")
@@ -185,6 +187,7 @@ func _enter_tree() -> void:
 	# worker, all stopped before their first piece: only the start zone came, the rest of the
 	# world never loaded)
 	Zone.hurry = false
+	Humanoid.warm_up()
 
 
 func _exit_tree() -> void:

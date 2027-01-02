@@ -268,6 +268,11 @@ static var home := Vector2i.ZERO
 const START_TYPES := ["grassland", "north", "desert", "ancient", "mediterranean", "unholy", "undead"]
 
 
+## Each land's beasts for a hero's very first fights, alone round the first town (Spawner._beginners);
+## the first story there asks for the same (Stories: its first "kill").
+const EASY := {"grassland": "boar", "north": "snow_wolf", "desert": "scorpion", "ancient": "scarab", "mediterranean": "crab", "unholy": "dire_wolf", "undead": "zombie"}
+
+
 ## A zone of difficulty d is LEVELS levels wide: low(d) .. top(d), 1-10 for the first. Which of them
 ## a place has, Zone.level_at says.
 const LEVELS := 10

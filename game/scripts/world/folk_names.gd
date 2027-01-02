@@ -60,6 +60,25 @@ const FAMILIES := {
 }
 
 
+## More of each land's, for a zone that has used up the lists above (Zone.free_name).
+const MORE_MEN := {
+	"grassland": ["Alden", "Barnaby", "Clement", "Dorian", "Eustace", "Felix", "Gerard", "Humphrey", "Ingram", "Jerome", "Kenrick", "Lionel", "Milo", "Neville", "Piers", "Quentin", "Rupert", "Stanley", "Theodore", "Warren"],
+	"north": ["Asmund", "Bard", "Eystein", "Floki", "Grim", "Halvard", "Hemming", "Kjell", "Magnus", "Ragnar", "Steinar", "Thorvald"],
+	"desert": ["Adnan", "Burhan", "Faisal", "Ghassan", "Idris", "Kamal", "Luqman", "Murad", "Nizar", "Samir", "Wasim", "Yazid"],
+	"ancient": ["Amunet", "Bakenre", "Djehuty", "Henenu", "Inyotef", "Kheruef", "Maya", "Menna", "Nebre", "Ptahhotep", "Sebek", "Tjeti"],
+	"mediterranean": ["Aristos", "Dorian", "Euandros", "Filippos", "Giorgos", "Kastor", "Lykos", "Nikandros", "Pelagios", "Solon", "Thanos", "Vasilis"],
+	"unholy": ["Alexandru", "Boris", "Casian", "Dragan", "Ferenc", "Goran", "Iosif", "Konstantin", "Marek", "Roman", "Simion", "Zoltan"],
+	"undead": ["Anselm", "Berthold", "Dietrich", "Egbert", "Friedhelm", "Gunther", "Hieronymus", "Lorenz", "Ortwin", "Rudiger", "Siegfried", "Valentin"]}
+const MORE_WOMEN := {
+	"grassland": ["Adela", "Blanche", "Clarice", "Daphne", "Eleanor", "Flora", "Ginevra", "Harriet", "Ivy", "Josephine", "Lavinia", "Maud", "Philippa", "Rosalind", "Susanna", "Thomasina", "Vivian", "Wilma"],
+	"north": ["Aslaug", "Brynhild", "Halla", "Ingrid", "Sigrid", "Thora", "Thyra", "Yrsa"],
+	"desert": ["Azra", "Dunya", "Fatima", "Hafsa", "Khadija", "Layan", "Samira", "Warda"],
+	"ancient": ["Ankhes", "Hunero", "Merit", "Nofret", "Satiah", "Senet", "Tiye", "Tjepu"],
+	"mediterranean": ["Anthea", "Ariadne", "Daphne", "Evadne", "Ismene", "Melina", "Thalia", "Zoe"],
+	"unholy": ["Agota", "Crina", "Daria", "Erzsebet", "Ivana", "Lavinia", "Natalia", "Vesna"],
+	"undead": ["Brunhilde", "Elfriede", "Frauke", "Hildegard", "Irmgard", "Kreszentia", "Sieglinde", "Theresia"]}
+
+
 ## The names of `table` for a land, or `home` (the grasslands' own list).
 static func of(table: Dictionary, type: String, home: Array) -> Array:
 	return table.get(type, home)
@@ -67,10 +86,11 @@ static func of(table: Dictionary, type: String, home: Array) -> Array:
 
 ## The man with trade number `slot` in the town with `seed`: no two of a town alike (one shuffle
 ## of the land's names for each town). Where the land has none here, one of `home`, drawn by `rng`.
-static func townsman(type: String, seed: int, slot: int, home: Array, rng: RandomNumberGenerator) -> String:
-	if not MEN.has(type):
-		return String(home[rng.randi() % home.size()])
-	var names: Array = (MEN[type] as Array).duplicate()
+## Nobody else's in the zone (Zone.free_name).
+static func townsman(zone: Zone, seed: int, slot: int, home: Array, rng: RandomNumberGenerator) -> String:
+	if not MEN.has(zone.type):
+		return zone.free_name(home, rng.randi() % home.size())
+	var names: Array = (MEN[zone.type] as Array).duplicate()
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([seed, "townsfolk"])
 	for i in slot + 1:
@@ -78,4 +98,4 @@ static func townsman(type: String, seed: int, slot: int, home: Array, rng: Rando
 		var t: String = names[i]
 		names[i] = names[k]
 		names[k] = t
-	return names[slot]
+	return zone.free_name(names, slot)

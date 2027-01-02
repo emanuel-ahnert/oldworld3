@@ -98,7 +98,7 @@ func _ready() -> void:
 	rng.seed = hash([SideQuests.zone_key(zone), "pirate names"])
 	captain_name = CAPTAINS[rng.randi() % CAPTAINS.size()]
 	var fishers := FolkNames.of(FolkNames.MEN, zone.type, FISHERS)
-	fisher_name = fishers[rng.randi() % fishers.size()]
+	fisher_name = zone.free_name(fishers, rng.randi() % fishers.size())
 	var model: Node3D = load(MODEL).instantiate()
 	var parts := {}
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -304,5 +304,5 @@ func town_process(st: Settlement, p: Player) -> void:
 	q = p.quests.take_find("pirates", zone, "Pirates on the beach", zone.level_at(position.x, position.z) + 1, {"big": true, "kind": "pirate",
 		"need": CREW, "goal": [g.x, g.z], "tag": "pirates@" + key,
 		"hint": "slay the pirates by their ship", "done_hint": "to %s the fisherman" % fisher_name})
-	man.say("Pirates! Their ship ran aground on our beach, and now they fall upon our people: they rob us, they beat us, two of my neighbours are dead. Kill %s and the whole crew, before they come for the rest of us!" % captain_name)
+	man.say(SideQuests.told(q, fisher_name, "Pirates! Their ship ran aground on our beach, and now they fall upon our people: they rob us, they beat us, two of my neighbours are dead. Kill %s and the whole crew, before they come for the rest of us!" % captain_name))
 	SideQuests.started(p, q)

@@ -206,19 +206,50 @@ var mh := ""                       ## "male"/"female" on a MakeHuman body, "" on
 var _dress := {}                   ## part -> colour (set_dress)
 
 
+## The MakeHuman bodies and their clothes, kept once loaded (few and small): each person read its
+## clothes from the disk again (~1 ms a piece), and a body nobody wore any more came back without
+## the clips made in code (CharAnimator), ~90 ms to make again in the middle of the game.
+static var _scenes := {}
+static var _scenes_lock := Mutex.new()       # (zones are built on a worker thread)
+
+
+static func _scene(path: String) -> PackedScene:
+	if not path.begins_with("res://assets/characters/mh/"):
+		return load(path)
+	_scenes_lock.lock()
+	var ps: PackedScene = _scenes.get(path)
+	_scenes_lock.unlock()
+	if ps == null:
+		ps = load(path)
+		_scenes_lock.lock()
+		_scenes[path] = ps
+		_scenes_lock.unlock()
+	return ps
+
+
+## The townsfolk's bodies made ready while the world loads: loaded, and their clips made.
+static func warm_up() -> void:
+	for body in ["male", "female", "boy", "girl"]:
+		if not _scenes.has(MH % body + "body.glb"):
+			var h := Humanoid.new()
+			h.build({"mh": body})
+			h.free()
+
+
 func _build_mh(cfg: Dictionary) -> void:
 	mh = String(cfg.mh)
 	var dir := MH % mh
-	_body = load(dir + "body.glb").instantiate()
+	_body = _scene(dir + "body.glb").instantiate()
 	_body.rotation.y = PI
 	add_child(_body)
 	_mesh = _body.find_children("*", "MeshInstance3D", true, false)[0]
 	_skel = _body.find_children("*", "Skeleton3D", true, false)[0]
 	_head = _skel.find_bone("Head")
 	_neck = _skel.find_bone("Neck")
-	# Matte skin (the exported material shone pale in the sun); the eyes keep their gloss. On
-	# the mesh itself (a copy), so set_fade's see-through copies start from it.
-	var me := _mesh.mesh.duplicate() as Mesh
+	# Matte skin (the exported material shone pale in the sun); the eyes keep their gloss. Over
+	# the surfaces of the one mesh they all share: a copy of the mesh for each body was read back
+	# from the graphics card, ~6 ms apiece (a town's people coming in held up the game).
+	var me := _mesh.mesh
 	for i in me.get_surface_count():
 		var sm := me.surface_get_material(i) as StandardMaterial3D
 		if sm and sm.roughness > 0.4:
@@ -235,7 +266,7 @@ func _build_mh(cfg: Dictionary) -> void:
 			if cfg.has("mh_skin"):
 				_skin_mat.set_shader_parameter("pallor", cfg.mh_skin)
 				_skin_mat.set_shader_parameter("pale", float(cfg.get("mh_pale", 0.85)))
-			me.surface_set_material(i, _skin_mat)
+			_mesh.set_surface_override_material(i, _skin_mat)
 		elif sm:
 			# The eyes (shaders/mh_eye): the iris in mh_eyes (a hero's class colour, a vampire's
 			# red), all black with mh_void_eyes (the warlock).
@@ -246,8 +277,7 @@ func _build_mh(cfg: Dictionary) -> void:
 			if cfg.has("mh_white"):
 				_eye_mat.set_shader_parameter("white", cfg.mh_white)       # (a goblin's yellow ones)
 			_eye_mat.set_shader_parameter("void_eyes", bool(cfg.get("mh_void_eyes", false)))
-			me.surface_set_material(i, _eye_mat)
-	_mesh.mesh = me
+			_mesh.set_surface_override_material(i, _eye_mat)
 	if cfg.has("mh_face"):
 		# A face of his own (Player.FACES): the body's blend shape.
 		var bs := _mesh.find_blend_shape_by_name(StringName(String(cfg.mh_face)))
@@ -445,7 +475,7 @@ func set_layer(key: String, path: String, own_material := false) -> void:
 		_layers.erase(key)
 	if path == "" or not ResourceLoader.exists(path):
 		return
-	var scene: Node = load(path).instantiate()
+	var scene: Node = _scene(path).instantiate()
 	var mi: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0]
 	mi.get_parent().remove_child(mi)
 	scene.free()
@@ -1194,6 +1224,14 @@ func bow_hold(on: bool) -> void:
 		_draw_t = DRAW_TIME + LOOSE_TIME       # (a cast broken off: the string eased back)
 
 
+## Lets go of it all (the archer fell): the arms back to the animation's.
+func bow_drop() -> void:
+	_draw_t = -1.0
+	_draw_hold = false
+	if _draw:
+		_draw.active = false
+
+
 func _draw_update(dt: float) -> void:
 	if _draw == null:
 		return
@@ -1350,6 +1388,8 @@ func set_fade(f: float) -> void:
 		var mi := g as MeshInstance3D
 		if mi == null or mi.mesh == null or (mi.material_override != null and f > 0.0):
 			continue
+		if mi == _mesh and _skin_mat:
+			continue                       # (skin and eyes: done above, in their own shaders)
 		for k in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(k) as BaseMaterial3D
 			if m == null:

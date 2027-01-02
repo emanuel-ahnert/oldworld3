@@ -7,13 +7,18 @@
 - Every village has a **notice board** with at most two (three in a zone without a story) hunting quests open at once for the enemies of its zone
   ("Thin out the Wolves 0/8", "Bounty: Bandits 0/4"). Arriving at the board (within 10 m of it) takes them on, so
   there are no dialogs; the tracker under the minimap shows them.
+  The mouse over a quest there shows its level and zone and what its giver said (`Quests.words`, kept with the quest
+  by `SideQuests.told`); a board's quest shows its notice.
 - **At most five quests from a zone's towns at once** (`Quests.TOWN_LOG`; the main story isn't counted), so a player can keep them in mind: the
   board's and the townsfolk's together, at most two of them the townsfolk's (`GIVEN_LOG`: the pelts, the old
   mine, the lost caravan, the kidnapped child, the pirates). The town settles beforehand which ones it offers
   (`Quests.town_plan`): the easiest first, by about the level they need (`_ease`: common hunts and the pelts, then the
   caravan, the child, the mine and the elites' hunts, then the champion's bounty, last the dungeon quest), and
   only as many as the hero may have with those he has. So everything marked can be taken, and taking
-  one never makes another go away; the rest isn't shown, and comes up when something is handed in. Quests
+  one never makes another go away; the rest isn't shown, and comes up when something is handed in.
+  Nothing more than `REACH` (2) levels over the hero is offered yet, but always at least the easiest there is. *Why:
+  a new warrior got wolf packs, bears and an elite bounty, and nothing for the level 1 boars outside the gate.*
+  In the hero's first zone the first hunt is always the land's easy beast (`ZoneTypes.EASY`; [world.md](world.md), 4). Quests
   from out in the land (farms, the soldier, the bottle, the golden figure...) don't count and are never held back.
 - **Marks over the heads** (`QuestMark`): a yellow "!" over whoever has a quest on offer
   (the town's plan, above), a yellow "?" over whoever a finished one is handed in to:
@@ -26,7 +31,8 @@
   the quest's level (at most half a level), `25 × quest level` bronze, and an uncommon item
   (15% rare) for the hero's class. Each visit tops the hunts back up to three, from the zone's
   kinds not yet hunted (each kind once only), the easiest first: common enemies before elites, then
-  by the level they stand at there (`Quests._hardness`: wolves before bandits); every three handed in make a new round (quest
+  by the level they stand at there and how hard a fight they are at the same level (`Quests._hardness`, `EnemyData.toughness`: pack size,
+  whether they attack by themselves, health and damage: boars before bears before wolf packs); every three handed in make a new round (quest
   level +1 per round). The champion's bounty, the dungeon quest and the farmers' quests don't
   count towards the three.
 - Every reward brings an item, so only as many quests are handed in as the bags have room for; the

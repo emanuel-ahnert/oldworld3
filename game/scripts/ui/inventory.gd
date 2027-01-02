@@ -392,7 +392,7 @@ func _tanner_rebuild() -> void:
 		_tan_list.add_child(b)
 	if pieces.is_empty():
 		var none := _text(14)
-		none.text = "Nothing he could dye."
+		none.text = "Nothing that could be dyed."
 		_tan_list.add_child(none)
 	if _tan_pick.is_empty():
 		_tan_cost.text = ""
@@ -539,8 +539,8 @@ func _crafter_rebuild() -> void:
 		_cr_list.add_child(b)
 	if pieces.is_empty():
 		var none := _text(14)
-		none.text = {"blacksmith": "No mail or plate he could reforge.", "leatherworker": "No leather he could recut.",
-			"tailor": "No cloth he could retailor."}.get(_cr_trade, "Nothing to rework.")
+		none.text = {"blacksmith": "No mail or plate to reforge.", "leatherworker": "No leather to recut.",
+			"tailor": "No cloth to retailor."}.get(_cr_trade, "Nothing to rework.")
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		none.custom_minimum_size.x = 260
 		_cr_list.add_child(none)
@@ -748,7 +748,7 @@ func _regamble() -> void:
 	_dirty = true
 
 
-## The merchant's stock: potions and a few plain items for the hero's class and level.
+## The merchant's stock: potions and a few common items (nothing better: that is found or earned) for the hero's class and level.
 func _restock() -> void:
 	_shop_for = player.merchant_until
 	_shop.clear()
@@ -760,9 +760,6 @@ func _restock() -> void:
 		if not Items.class_has_slot(player.cls, slot):
 			continue
 		_shop.append(Items.make(slot, lvl, "common", player.cls, rng, true))
-	if rng.randf() < 0.5:
-		var slots := Items.SLOTS.filter(func(sl): return Items.class_has_slot(player.cls, sl))
-		_shop.append(Items.make(slots[rng.randi() % slots.size()], lvl, "uncommon", player.cls, rng, true))
 	_dirty = true
 
 

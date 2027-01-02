@@ -36,6 +36,7 @@ extends Node3D
 ##   --eye-log         test: the Eye of Kilrog's, the hero's and the camera's positions each second
 ##   --casts ID@F,...  test: use ability ID (on key 1) at frame F, for each in turn (screenshots)
 ##   --nobot           test (--fight): target the group but don't fight (use --press)
+##   --load-log        test: the frame rate every half second, with what the zones' loader is at ("LOAD")
 ##   --hold M          test (--fight): the group stands stunned, the hero M m away
 ##   --gear RARITY     test: wear a full set of generated gear of the hero's level
 ##   --class-head      test: wear the class's own headgear (the Ranger's Hood, ...)
@@ -125,6 +126,7 @@ extends Node3D
 ##   --book-wizard     test: a book's quest at frame 30, the hero by the start town's wizard (frame
 ##                     60); "BOOKQ" the quests and money after
 ##   --story ID        test: every zone has this story (Stories; "none": none)
+##   --name-report     test: the start zone's named people and names borne twice ("NAMES"), then quits
 ##   --story-log       test: each step's place, level and distance
 ##   --story-test      test: plays the main story to its end by itself (story_test.gd): "STORYTEST DONE" or "STUCK"
 ##     --story-at N    from step N on; --story-to N: goes to step N's place (--story-off M beside it) and stays
@@ -1451,6 +1453,31 @@ func _parse_args() -> void:
 		else:
 			args[k] = true
 			i += 1
+
+
+var _ll := {"t": 0.0, "n": 0, "worst": 0.0, "proc": 0.0, "phys": 0.0, "gpu": 0.0, "cpu": 0.0}
+
+## Test (--load-log): every half second the frame rate, the worst frame, and what the zones' loader is at.
+func _load_log(dt: float) -> void:
+	var vp := get_viewport().get_viewport_rid()
+	if _ll.n == 0 and _ll.t == 0.0:
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+	_ll.t += dt
+	_ll.n += 1
+	_ll.worst = maxf(_ll.worst, dt)
+	_ll.proc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	_ll.phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	_ll.gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	_ll.cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+	if _ll.t < 0.5:
+		return
+	var n := float(_ll.n)
+	var at := ", ".join(zones._pending.keys().map(func(c): return "%s %s" % [c, zones._pending[c].zone.at]))
+	print("LOAD %.1f s x %.0f z %.0f: %.0f fps, worst %.0f ms | process %.1f physics %.1f draw cpu %.1f gpu %.1f | building [%s] to add %d, to free %d, models waiting %d, enemies %d (%d made, %d after him), draws %d, prims %dk, video mem %d MB" % [Time.get_ticks_msec() / 1000.0,
+		player.global_position.x, player.global_position.z, n / _ll.t, _ll.worst * 1000.0, _ll.proc / n, _ll.phys / n, _ll.cpu / n, _ll.gpu / n, at, zones._staging.size(), zones._retiring.size(), Enemy._wait.size(), World.enemies.size(),
+		World.enemies.filter(func(e): return e._prepared).size(), World.enemies.filter(func(e): return e.state == Enemy.State.CHASE).size(),
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+	_ll = {"t": 0.0001, "n": 0, "worst": 0.0, "proc": 0.0, "phys": 0.0, "gpu": 0.0, "cpu": 0.0}
 
 
 var _wall_zone: Zone                  # test (--wall-test)
@@ -3564,6 +3591,8 @@ func _process(_dt: float) -> void:
 				print("UNLOAD-TEST zone %s at frame %d" % [k, _frame])
 				zones._retire(zones.zones[k])
 				zones.zones.erase(k)
+	if args.has("load-log") and player:
+		_load_log(_dt)
 	if args.has("hitch-log") and _frame == 1:
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if args.has("hitch-log") and _dt > 0.1:
@@ -5185,6 +5214,13 @@ func _process(_dt: float) -> void:
 		var hk: Array = hz.info.enemies.keys()
 		hk.sort_custom(func(a, b): return Quests._hardness(hz, a) < Quests._hardness(hz, b))
 		print("HUNTS %s: %s; on the board: %s" % [hz.type, ", ".join(hk.map(func(k): return "%s %.1f" % [k, Quests._hardness(hz, k)])), player.quests.active.map(func(q): return q.title)])
+		# What the town has for a hero with nothing open, by his level.
+		player.quests.active.clear()
+		var was := player.stats.level
+		for l in [1, 2, 3, 4, 5, 7, 9]:
+			player.stats.level = l
+			print("PLAN %s level %d: %s" % [hz.type, l, player.quests.town_plan(hz)])
+		player.stats.level = was
 	if args.has("doll-drag") and _frame == 90:
 		var df: Control = _bags._doll_vp.get_parent().get_parent()
 		var dp := df.get_global_rect().get_center()
@@ -5916,6 +5952,31 @@ func _process(_dt: float) -> void:
 		if _frame == 150 and args.has("tanner-front"):
 			_bags.toggle()
 			player.cam_yaw = PI
+	if args.has("name-report") and player and _frame == 90:
+		# Test (--name-report): everybody with a name in the start zone, man or woman, names borne twice; quits.
+		var nz := zones.zone_at(player.global_position)
+		var borne := {}
+		for v: Villager in nz.find_children("*", "Node3D", true, false).filter(func(n): return n is Villager and n.title != ""):
+			print("NAME %s <%s> %s" % [v.title, v.role, v.look.get("mh", "?")])
+			borne[v.title] = borne.get(v.title, 0) + 1
+		for sd in nz.spawner.side.values() if nz.spawner else []:
+			for k in ["soldier_name", "wife_name", "mother_name", "child_name", "fisher_name"]:
+				if is_instance_valid(sd) and sd is Node and sd.get(k):
+					print("NAME %s (%s)" % [sd.get(k), k])
+					borne[sd.get(k)] = maxi(1, borne.get(sd.get(k), 0))      # (the mother may stand there already)
+		for pl: Dictionary in nz.tale.places if nz.tale else []:
+			if pl.has("name"):
+				print("NAME %s (story)" % pl.name)
+		print("NAMES %s: %d, twice: %s" % [nz.type, borne.size(), borne.keys().filter(func(n): return borne[n] > 1)])
+		get_tree().quit()
+	if args.has("quest-hover") and player and hud and hud._quests and _frame > 60:
+		# Test (--quest-hover Y): the mouse Y px down the quest tracker; what lies under it there.
+		hud._quest_test = Vector2(40, float(args["quest-hover"]))
+		if _frame % 100 == 0:
+			var mm := InputEventMouseMotion.new()
+			mm.position = hud._quests.global_position + hud._quest_test
+			get_viewport().push_input(mm, true)
+			print("QUESTHOVER over %s, %s" % [get_viewport().gui_get_hovered_control(), player.quests.active.map(func(q): return "%s: %s" % [q.title, Quests.words(q)])])
 	if args.has("town-look") and player and _frame in [40, 41]:
 		# Test (--town-look X,Z,YAW with --cam-pitch, --zoom): the hero at a spot of the start town
 		# (its own coordinates), looking YAW degrees (0: toward the town's middle).

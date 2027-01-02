@@ -1,5 +1,5 @@
 class_name QuestMark
-extends Label3D
+extends NameTag
 ## The yellow mark over someone's head (over the name, if there is one): "!" a quest to be had
 ## there, "?" one ready to hand in. It keeps its size on screen, as the names do, and makes room
 ## for a speech bubble. Who shows what: SideQuests.mark_of, Farm._mark, Quests.board_mark.
@@ -21,6 +21,8 @@ static func put(who: Node3D, kind: String, height: float, name_h := 0.0, p_bubbl
 		m.name = "QuestMark"
 		m.position.y = height
 		m.offset.y = name_h / m.pixel_size
+		if who is Villager:
+			m.head_drop = Villager.HEAD_DROP
 		who.add_child(m)
 	m.bubble = p_bubble
 	m.text = kind
@@ -28,19 +30,17 @@ static func put(who: Node3D, kind: String, height: float, name_h := 0.0, p_bubbl
 
 
 func _init() -> void:
-	billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	fixed_size = true
-	pixel_size = 0.0011
+	super()
 	font_size = 56
 	outline_size = 14
 	modulate = YELLOW
 	outline_modulate = Color(0.12, 0.07, 0.0)
 	vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	visibility_range_end = FAR
-	no_depth_test = false
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	super(dt)
 	_show()
 
 

@@ -41,6 +41,9 @@ a farm, a caravan, a burial) and `boss` (the dungeon's king, or the villain befo
 - **The giver starts a step by himself** when the hero comes up to him: no window to accept it in.
   *Why: nobody turns the main story down, and the other quests work that way too.*
 - The step is in the tracker and on the maps with its place. It doesn't count towards the town's five quests.
+- **Things to gather stand in a shaft of golden light** (`SideQuests.Shine`), and near the place the arrow goes from piece
+  to piece and the tracker says they lie on the ground. *Why: a hero slew the guards, got two pages of four by chance,
+  and looked for another place; the small glint was lost in the grass.*
 - **Leaving the zone** cancels the open step, and it is offered again on return. Finished steps stay finished.
 - **No step can get stuck:** what a step needs is put there when it starts (people, things, guards), at places checked for
   water, slopes and settlements; what is left of it goes when it ends. `tools/` and the test flags below play it
@@ -72,6 +75,8 @@ a farm, a caravan, a burial) and `boss` (the dungeon's king, or the villain befo
 - **Every friendly settlement has all the merchants and crafters and an inn**, and is a checkpoint (the last one
   visited counts). *Why: no one should have to cross a zone to sell something.*
 - Hunting quests are posted in villages only, at most two at once. All the boards of a zone share its quests.
+- **No name twice in a zone** (`Zone.free_name`): traders, story people, farmers and side quests all draw from it.
+  The leaders (`StoryWorks.LEADERS`) are always men, the tailor is a man or a woman.
 - The inn stays at the north side of every plaza. *Why: everything that stands or walks in a settlement is laid out round
   it; settlements lie turned and moved as a whole (`TerrainAt`) instead.*
 - The friendly settlements of the Unholy and the Undead lands are people's, and look it; only the enemy's are not.
@@ -96,6 +101,8 @@ a farm, a caravan, a burial) and `boss` (the dungeon's king, or the villain befo
   (`Stories.person`), a name comes back three zones away at the earliest.
 - **Frame rate** (laptop, Medium, a hero running out of the settlement, 2027-01-02): village 29, town 27, castle 20 to 23 frames a second; the old
   towns 27. The castle's cost is the open hills round it, not its walls (no faster without any buildings).
+- **People and monsters get their figures as the hero comes near,** one a frame (`Villager.build_some`, `Enemy.look_near`).
+  *Why: a town's people all made as its zone came in held the game at 7 to 10 frames a second for seconds. `--load-log` shows it.*
 - **Something new to learn after level 20:** wanted, in a later brief.
 
 ## 6. Writing a new one

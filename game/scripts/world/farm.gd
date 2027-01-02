@@ -150,7 +150,8 @@ func _make(f: Dictionary, info: Dictionary, seed: int, zone_type: String) -> voi
 		v.spots = spots
 		v.robed = robed
 		var first := FolkNames.of(FolkNames.MEN, zone_type, MEN) if i == 0 else FolkNames.of(FolkNames.WOMEN, zone_type, WOMEN)
-		v.title = "%s %s" % [first[rng.randi() % first.size()], family]
+		var pick := rng.randi() % first.size()
+		v.title = "%s %s" % [zone.free_name(first, pick, i == 1) if zone else String(first[pick]), family]
 		v.role = "Farmer"
 		v.setup("farmer", spots[i] - Vector3(0, spots[i].y, 0), terrain, true, seed + 31 + i)
 		v.ground = house.ground
@@ -192,6 +193,8 @@ var _turn_in_at := 0.0           ## not before then (bags full: asked again in a
 
 
 static func family_of(f: Dictionary, zone_type: String) -> String:
+	if f.has("family"):
+		return f.family
 	var names := FolkNames.of(FolkNames.FAMILIES, zone_type, FAMILIES)
 	return names[absi(hash([snappedf(float(f.pos.x), 0.1), snappedf(float(f.pos.z), 0.1), "family"])) % names.size()]
 
@@ -425,6 +428,7 @@ func _raid(p: Player, inside: bool) -> bool:
 			{"big": true, "need": RAIDERS, "tag": "raid@" + rkey, "find_key": rkey,
 			"hint": "drive off the %s" % SideQuests.plural(kind).to_lower(), "done_hint": "to the %ss" % family})
 		_man.say("%s! Get to the house!" % SideQuests.plural(kind), 3.5)
+		SideQuests.told(q, "The %ss" % family, "%s! Get to the house! Help us, please!" % SideQuests.plural(kind))
 		var tw := create_tween()
 		tw.tween_callback(func(): _wife.say("Help us, please!", 3.0)).set_delay(1.2)
 		_hide(true)
@@ -505,11 +509,11 @@ func _offer(p: Player) -> void:
 	_asked = true
 	var pig: Enemy = pigs[randi() % pigs.size()]
 	var n := pig.pet_name
-	_man.say("Our %s has turned nasty: bit my wife twice this week. I haven't the heart... would you see to %s for us?"
-		% [n, "her" if n in SOWS else "him"])
+	var ask := "Our %s has turned nasty: bit my wife twice this week. I haven't the heart... would you see to %s for us?" % [n, "her" if n in SOWS else "him"]
+	_man.say(ask)
 	var tw := create_tween()
 	tw.tween_callback(func(): _wife.say("Mind you leave the others be!", 4.5)).set_delay(3.5)
-	p.quests.take_farm(_zone(), index, farm_name, n, pig.stats.level)
+	SideQuests.told(p.quests.take_farm(_zone(), index, farm_name, n, pig.stats.level), "The %ss" % family, ask + " Mind you leave the others be!")
 	p.message.emit("New quest: Help the farmer: %s" % n)
 	Audio.sfx("stat_up", -6.0)
 	p.quests_changed.emit()

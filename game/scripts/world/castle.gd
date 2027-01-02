@@ -340,8 +340,9 @@ func _rows(k: StoneKit, sx: float, sz: float, h: float, trim: String) -> void:
 
 ## The keep's door up a few steps, `z` m before its middle.
 func _entry(k: StoneKit, z: float, trim: String, x := 0.0, up := 1.8) -> void:
-	k.box(trim, Vector3(x, -1, z + 1.4), Vector3(4.2, 1.0 + up, 3.0), 0.0, 1.0)
-	k.stairs(trim, Vector3(x, 0, z + 2.85 + ceili(up / 0.27) * 0.42), Vector3(0, 0, -1), 4.2, up)
+	var wall := String(plan_.wall)
+	k.box(wall, Vector3(x, -1, z + 1.4), Vector3(4.2, 1.0 + up, 3.0), 0.0, 1.0)
+	k.stairs(wall, Vector3(x, 0, z + 2.85 + ceili(up / 0.27) * 0.42), Vector3(0, 0, -1), 4.2, up)
 	k.door(Vector3(x, up, z + 0.06), Vector3(0, 0, 1), 2.2, 3.1, trim)
 
 
@@ -658,7 +659,26 @@ func _paving(k: StoneKit, p: Dictionary) -> void:
 		var out := Vector2((g.out as Vector3).x, (g.out as Vector3).z)
 		var side := out.orthogonal() * (float(g.half) + 0.05)
 		floor_(k, PackedVector2Array([c - out * 8.0 - side, c + out * 5.0 - side, c + out * 5.0 + side, c - out * 8.0 + side]), 0.045)
+	# The way carts and lords go, from the gate to the keep's door: flagstones, the walls' own stone.
+	var from: Vector3 = (gates[0] as Dictionary).at
+	var d := Vector3((p.dir as Vector2).x, 0, (p.dir as Vector2).y)
+	var turn := from + d * (lord_at - from).dot(d)
+	var flags := String(p.wall) if StoneKit.MASONRY.has(p.wall) else "ashlar"
+	for leg: Array in [[from, turn], [turn, lord_at]]:
+		var a: Vector3 = leg[0]
+		var b: Vector3 = leg[1]
+		if a.distance_to(b) < 1.0:
+			continue
+		var along := (b - a).normalized()
+		b += along * (PATH_W * 0.5 if leg[1] == turn else 0.0)
+		a += along * (PATH_W * 0.5 if leg[0] == turn else 0.0)
+		var right := along.cross(Vector3.UP) * PATH_W * 0.5
+		var up := Vector3.UP * 0.055
+		k.quad(flags, a + right + up, b + right + up, b - right + up, a - right + up, 0.78, 0)
 	k.hard = was
+
+
+const PATH_W := 3.2                ## m
 
 
 ## A level piece of floor in cobbles.
@@ -687,6 +707,7 @@ func _bridge(_k: StoneKit, grime: float) -> void:
 	var w := 5.0
 	var trim := String(plan_.trim) if String(plan_.trim) != "timber" else String(plan_.wall)
 	k.foot_dark = false
+	k.quarry = String(plan_.wall)
 	k.box("board", Vector3(0, -0.12, (from + to) * 0.5), Vector3(w, 0.24, to - from), 0.0, 0.85, true)
 	var n := int((to - from) / 0.45)
 	k.hard = false

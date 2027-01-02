@@ -30,6 +30,7 @@ const TALK := 3.4                ## m: this close the giver speaks
 const CALL := 15.0               ## m: this close they call a hero over who has not heard them yet
 const NEXT_AFTER := 6.5          ## s after the thanks: the next step is told, if the hero still stands there
 const NEAR := 90.0               ## m: a step's people and guards are there once the hero comes this near
+const SEARCH := 60.0             ## m: this near a fetch step's place, the arrow goes from piece to piece
 const LOSE := 260.0              ## m: and its guards go again beyond this
 const APART := 200.0             ## m between the places of steps, where the zone has the room
 const TICK := 0.2                ## s between looks
@@ -107,6 +108,10 @@ func _place(s: Dictionary, rng: RandomNumberGenerator, used: Array[Vector3]) -> 
 					var p := _wild(want, rng, used, cost, 26.0)
 					zone.spawner._spawn_group(String(s.kind), p, rng, zone.terrain)
 				gs = zone.spawner.groups.filter(func(g): return g.kind == s.kind)
+			if zone.difficulty == 1 and want <= 0.1:
+				# (a new hero's first errand: the ones right outside the town, Spawner._beginners)
+				var hub := zone.terrain.hub()
+				return {"pos": _best(gs.map(func(g): return g.pos), func(p: Vector3): return Vector2(p.x, p.z).distance_to(hub))}
 			return {"pos": _best(gs.map(func(g): return g.pos), cost)}
 		"defend" when s.place == "gate":
 			var gs := _hub_gates()
@@ -253,7 +258,7 @@ func _wild(_want: float, rng: RandomNumberGenerator, used: Array, cost: Callable
 				break
 			var x := rng.randf_range(-Terrain.HALF + 60.0, Terrain.HALF - 60.0)
 			var z := rng.randf_range(-Terrain.HALF + 60.0, Terrain.HALF - 60.0)
-			if t.town_d(x, z) < 110.0 or t.lake_distance(x, z) < [lake, lake, 8.0][pass_] or t.road_distance(x, z) < 16.0 or t.normal_at(x, z).y < 0.9 \
+			if t.town_d(x, z) < 110.0 or t.town_d(x, z, true) < Spawner.CAMP_SAFE or t.lake_distance(x, z) < [lake, lake, 8.0][pass_] or t.road_distance(x, z) < 16.0 or t.normal_at(x, z).y < 0.9 \
 					or not t.open_ground(x, z, [9.0, 6.0, 3.0][pass_]) or zone.spawner._near_dungeon(x, z) or not zone.spawner._walkable_to(t, x, z):
 				continue
 			if pass_ < 2 and zone.spawner.groups.any(func(g): return Vector2(x - g.pos.x, z - g.pos.z).length() < gap * (1.0 - pass_ * 0.4)):
@@ -264,7 +269,7 @@ func _wild(_want: float, rng: RandomNumberGenerator, used: Array, cost: Callable
 		if good.size() >= 12:
 			break
 	if good.is_empty():
-		var h := t.hub() + Vector2(0, 80.0)
+		var h := t.hub() + Vector2(0, Spawner.CAMP_SAFE)
 		return Vector3(h.x, t.height_at(h.x, h.y), h.y)
 	return _best(good, cost)
 
@@ -280,26 +285,28 @@ static func _down_in(st: Settlement, p: Vector3) -> Vector3:
 const MEN := ["Aldric", "Bennet", "Colm", "Corwin", "Derrick", "Edmund", "Gareth", "Hollis", "Jory", "Kester", "Linden", "Martin", "Nevin", "Orrin", "Rafe", "Simon", "Tam", "Wyll"]
 const WOMEN := ["Ailith", "Bryony", "Cecily", "Edith", "Elinor", "Gwen", "Hazel", "Isolde", "Jenna", "Lettice", "Mabel", "Nora", "Orla", "Rowena", "Sabine", "Tamsin", "Una", "Winnie"]
 
+## Those who lead a settlement, a watch or a clan: always men. The others (a poet, a healer, a
+## scout ..) may be women.
+const LEADERS := ["Reeve", "Captain of the Watch", "Lord's Marshal", "Elder", "Huntmaster", "Shieldmaster", "Keeper of the Hearth", "Harbour Master",
+	"Keeper of the Well", "Master of the Fountains", "Master of the Dig", "Governor", "Captain of the Last Watch", "Warden of the Gate"]
+
+## Step `i`'s person, or the giver (GIVER).
+const GIVER := 99
+
 func _woman(i: int) -> bool:
-	return absi(hash([_seed, i, "woman"])) % 2 == 0
+	var role := String(data.giver) if i == GIVER else String(data.steps[i].get("who", ""))
+	return role not in LEADERS and absi(hash([_seed, i, "woman"])) % 2 == 0
 
 
 func _person_name(i: int) -> String:
 	var all: Array = FolkNames.of(FolkNames.WOMEN, zone.type, WOMEN) if _woman(i) else FolkNames.of(FolkNames.MEN, zone.type, MEN)
-	# (not one of the hub's people's: two Gregors on one plaza)
-	var st := zone.settlement
-	var taken := [st.tanner_name, st.merchant_name, st.wizard_name, st.gambler_name] + st.crafters.map(func(c): return c.name) if st else []
-	for k in all.size():
-		var n := String(all[(absi(hash([_seed, "who", i])) + k) % all.size()])
-		if n not in taken:
-			return n
-	return String(all[0])
+	return zone.free_name(all, absi(hash([_seed, "who", i])), _woman(i))
 
 
 func _make_giver() -> void:
 	var st := zone.settlement
-	names["giver_name"] = _person_name(99)
-	giver = SideQuests.town_npc(st, "StoryGiver", String(names.giver_name), String(data.giver), GIVER_AT, "female" if _woman(99) else "male", hash([_seed, "giver"]),
+	names["giver_name"] = _person_name(GIVER)
+	giver = SideQuests.town_npc(st, "StoryGiver", String(names.giver_name), String(data.giver), GIVER_AT, "female" if _woman(GIVER) else "male", hash([_seed, "giver"]),
 		data.get("giver_look", {}))
 
 
@@ -416,7 +423,7 @@ func _ask(p: Player, i: int) -> void:
 		extra["king"] = true
 		_fresh_king(p, i)
 	var q := p.quests.take_find("story", zone, text(String(st.title), i), Stories.step_level(st, zone.difficulty), extra)
-	giver.say(text(String(st.ask), i))
+	giver.say(SideQuests.told(q, names.giver_name, text(String(st.ask), i)))
 	SideQuests.started(p, q)
 
 
@@ -699,6 +706,21 @@ func _run(p: Player, q: Dictionary) -> void:
 					_one(p, q, "got", t.k)
 					if int(q.have) == int(q.need) and st.has("took"):
 						p.say(text(String(st.took), i), 5.0)
+			if int(q.have) < int(q.need):
+				# Near the place, the arrow goes to the nearest piece still lying there, and the tracker
+				# says how they are had (slaying the guards alone does nothing).
+				var here := d < SEARCH
+				var to := at - zone.position
+				var best := INF
+				for t: Node in _nodes:
+					if here and t is Thing and _flat(t.global_position, p.global_position) < best:
+						best = _flat(t.global_position, p.global_position)
+						to = (t as Node3D).position
+				q.goal = _world(to)
+				var hint := text(String(st.hint), i) + (": on the ground, in the golden light" if here else "")
+				if String(q.hint) != hint:
+					q.hint = hint
+					p.quests_changed.emit()
 		"slay":
 			if not _spawned and d < NEAR:
 				_guards(i, at, int(q.need) - int(q.have), 2.2 if not st.has("set") else 6.0)
@@ -1353,3 +1375,4 @@ class Thing extends Node3D:
 		var g := SideQuests.Glint.new(0.5)
 		g.position.y = 0.6
 		add_child(g)
+		add_child(SideQuests.Shine.new())

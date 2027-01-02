@@ -989,6 +989,15 @@ const TALES := {
 }
 
 
+## How hard a fight a kind is for a hero of its level, about in levels: 0.6 a boar (alone or two, they
+## don't start it), 1.2 a bear, 2.6 a wolf pack (two to four that come by themselves).
+static func toughness(kind: String) -> float:
+	var d := get_kind(kind)
+	var g: Vector2i = d.get("group", Vector2i.ONE)
+	return (g.x + g.y) * 0.5 - 1.0 + {"aggressive": 0.8, "normal": 0.4}.get(String(d.get("behavior", "")), 0.0) \
+		+ float(d.get("hp", 200)) * float(d.get("attack", 10)) / 2000.0 - 1.0
+
+
 static func get_kind(kind: String) -> Dictionary:
 	for d in [KINDS, NORTH, DESERT, ANCIENT, WEST_EAST, UNDEAD, HALLS, BEASTS, KINGS, ARMIES, TALES]:
 		if d.has(kind):

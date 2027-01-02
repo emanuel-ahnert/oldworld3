@@ -128,6 +128,36 @@ func _ready() -> void:
 	if not _prepared:
 		visible = false             # a placeholder until the hero comes near (prepare)
 		collision_layer = 0
+		set_physics_process(false)
+		_unmade.append(self)
+
+
+static var _unmade: Array = []     ## placeholders: no model yet
+static var _look := 0              ## the next one of them to look at
+
+
+## The placeholders the hero has come near wait in line for their model (prepare_some): a 15th of
+## them looked at a frame. (Each looked for itself in _physics_process: with the two or more zones
+## round the hero, over a thousand of them, 1-2 ms of every physics step went into asking.)
+static func look_near() -> void:
+	if World.player == null:
+		return
+	var vp := World.view_pos()
+	for k in ceili(_unmade.size() / 15.0):
+		if _unmade.is_empty():
+			return
+		_look = _look % _unmade.size()
+		var e = _unmade[_look]
+		var gone: bool = not is_instance_valid(e) or e._prepared or e._queued
+		if not gone and e.is_inside_tree() and vp.distance_to(e.global_position) < PREPARE_DIST:
+			e._queued = true
+			_wait.append(e)
+			gone = true
+		if gone:
+			_unmade[_look] = _unmade[-1]
+			_unmade.pop_back()
+		else:
+			_look += 1
 
 
 ## Builds waiting enemies' models, nearest first, `budget_ms` worth per frame (ZoneManager).
@@ -158,6 +188,7 @@ static func prepare_some(budget_ms: float) -> void:
 ## Builds the enemy's nodes (collision, model, nameplate); needs no scene tree.
 func prepare() -> void:
 	_prepared = true
+	set_physics_process(true)
 	BlobShadow.attach(self, float(data.radius) * 1.4 * float(data.get("scale", 1.0)) * (1.2 if champion != "" else 1.0))
 	collision_layer = 2      # enemies (picking); they don't block the hero or each other
 	collision_mask = 1 | Terrain.BORDER_LAYER | Terrain.FOE_LAYER | Terrain.LOW_LAYER       # terrain and trees; the zone's border; gravestones
@@ -814,6 +845,8 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 		cfg.weapon = w
 	if data.get("shield", false):
 		cfg.shield = _shield_path()
+	if data.get("bow", false):
+		cfg.bow = "res://assets/weapons/bow.glb"
 	for k in ["tatter", "skin", "legs", "head_size", "head_egg", "ears", "build", "fur", "fur_color", "skin_hands", "head_tint", "head_model", "head_metal", "bones"]:
 		if data.has(k):
 			cfg[k] = data[k]
@@ -824,13 +857,7 @@ func _humanoid_cfg(outfit: String) -> Dictionary:
 
 func _physics_process(dt: float) -> void:
 	if not _prepared:
-		# Far away: no model yet, nothing to do. Near the hero: wait in line for the model.
-		var pl := World.player
-		if not _queued and pl and Engine.get_physics_frames() % 15 == get_instance_id() % 15 \
-				and World.view_pos().distance_to(global_position) < PREPARE_DIST:
-			_queued = true
-			_wait.append(self)
-		return
+		return                      # (no model yet: look_near)
 	# Far off and idle (or dead): the model is parked, its animation, skeleton and bone scripts
 	# stop (they ran on for every enemy the hero had ever come near: the frame rate sank the
 	# longer one played). Checked every 15 frames.
@@ -856,6 +883,13 @@ func _physics_process(dt: float) -> void:
 		if _sleep % 15 != 0:
 			return
 	_sleep = 0
+	# Idle some way off: every second step, twice as far.
+	var stride := 1.0
+	if state == State.IDLE and dist > 32.0 and World.view_pos().distance_to(global_position) > 32.0 and World.dungeon == null:
+		if (Engine.get_physics_frames() + get_instance_id()) % 2 == 0:
+			return
+		stride = 2.0
+		dt *= 2.0
 	if commander != null:
 		_command_check(t)
 	if _sheep != null and _sheep.visible:
@@ -1058,9 +1092,16 @@ func _physics_process(dt: float) -> void:
 		want = _steer(want, speed, t)
 	if want != Vector3.ZERO:
 		_face(want, dt, 8.0)
-	velocity.x = want.x * speed
-	velocity.z = want.z * speed
+	velocity.x = want.x * speed * stride
+	velocity.z = want.z * speed * stride
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * dt
+	if state == State.IDLE and velocity == Vector3.ZERO and randi() % 20 != 0:
+		# Standing about on the ground: nothing to collide with (a camp's people all pushed
+		# against the ground every step, 0.2 ms each).
+		_animate(dt, speed)
+		_update_plate(dt, t, (p != null and p.target == self) \
+				or (plates_all and p != null and global_position.distance_to(p.global_position) < 30.0))
+		return
 	move_and_slide()
 	if speed > 0.5 and want != Vector3.ZERO and t - _way_used < 0.1:
 		_unwedge(t)                      # (on its way somewhere: not jostling round the hero in reach)
@@ -2687,14 +2728,19 @@ func _auto_attack() -> void:
 
 ## An archer's arrow: the string drawn (Humanoid.bow_shot), then it flies; physical, like a blow.
 func _shoot_arrow(p: Player) -> void:
+	_loose_arrow(p, func(): return p.stats.dead or state != State.CHASE, func():
+			if not p.stats.dead and is_instance_valid(stats):
+				_hit_player(Rules.swing_power(stats.swing_time), "", false))
+
+
+## The string drawn, then the arrow off to `at` (not if `off` says so by then, or it is stunned or dead).
+func _loose_arrow(at: Node3D, off: Callable, on_hit: Callable) -> void:
 	var loose := humanoid.bow_shot() if humanoid else 0.0
 	get_tree().create_timer(loose, false).timeout.connect(func():
-		if stats.dead or stats.stunned() or p.stats.dead or state != State.CHASE:
+		if stats.dead or stats.stunned() or not is_instance_valid(at) or off.call():
 			return
 		Audio.sfx("bow_shot%d" % (randi() % 3 + 1), -8.0)
-		Projectile.arrow(global_position + Vector3(0, 1.4, 0), p, func():
-			if not p.stats.dead and is_instance_valid(stats):
-				_hit_player(Rules.swing_power(stats.swing_time), "", false)))
+		Projectile.arrow(global_position + Vector3(0, 1.4, 0) - global_transform.basis.z * 0.5, at, on_hit))
 
 
 const METEOR_RADIUS := 6.0
@@ -3003,6 +3049,7 @@ func _on_died(killer: Combatant) -> void:
 	_rush_end()
 	if humanoid:
 		humanoid.set_panic(false)
+		humanoid.bow_drop()
 		humanoid.anim.tree.active = true       # (a living statue frozen mid-step)
 	_swarm_count()
 	_rage_fx_off(true)                    # (an enraged beast falls at its own size)
@@ -3522,6 +3569,15 @@ func _pet_heel(run: float) -> Array:
 
 
 func _mc_attack(foe: Enemy) -> void:
+	if shoots() and data.get("bow", false):
+		_loose_arrow(foe, func(): return foe.stats.dead or (controller == null and commander == null), func():
+			if stats.dead or not is_instance_valid(foe) or foe.stats.dead:
+				return
+			var r := stats.roll_damage(foe.stats, Rules.swing_power(stats.swing_time), true)
+			foe.stats.take_damage(r.amount, r.crit, stats)
+			_pet_hit()
+			_mc_draw(foe))
+		return
 	if shoots():
 		var el := String(data.get("element", "Ice"))
 		Projectile.spell(global_position + Vector3(0, float(data.get("float", 1.0)), 0), foe, el, func():
@@ -3915,6 +3971,8 @@ var _sway := 0.0
 func _animate(dt: float, speed: float) -> void:
 	_lunge = maxf(0.0, _lunge - dt * 3.0)
 	_flinch = maxf(0.0, _flinch - dt * 5.0)
+	if humanoid and data.get("bow", false):
+		humanoid.set_bow_aim(state == State.CHASE, dt)      # (an archer's bow raised in a fight, his arms drawing it)
 	# Sapped: knocked senseless, swaying slowly from side to side (each in its own time), the
 	# arms hanging in the idle pose; upright again when it wears off.
 	var sapped := stats.buffs.has("sap") and not stats.dead

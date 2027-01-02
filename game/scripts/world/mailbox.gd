@@ -62,11 +62,8 @@ func _make() -> void:
 	_box(Vector3(0, 0.16, 0), Vector3(0.018, 0.34, 0.03), brass, _flag)
 	_box(Vector3(0, 0.29, -0.075), Vector3(0.016, 0.1, 0.15), brass, _flag)
 	_flag.rotation.x = PI / 2.0
-	var l := Label3D.new()
+	var l := NameTag.new()
 	l.text = "Mailbox"
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.fixed_size = true
-	l.pixel_size = 0.0011
 	l.font_size = 24
 	l.outline_size = 8
 	l.modulate = Color(1.0, 0.85, 0.4)

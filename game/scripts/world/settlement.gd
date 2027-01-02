@@ -298,11 +298,8 @@ func build(zone: Zone, seed: int, p_index := 0) -> void:
 	# The inn's notice board (quests) and the merchant's stall, on the plaza in front of the inn.
 	# The notice board, big and with its name over it: where the quests are.
 	ZoneWorks.place(self, _grime, "res://assets/props/noticeboard.glb", terrain, BOARD_AT, 3.8, atan2(-BOARD_AT.x, -BOARD_AT.z), true)     # its face toward the plaza's middle
-	var bl := Label3D.new()
+	var bl := NameTag.new()
 	bl.text = "Notice Board\n<Quests>"
-	bl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	bl.fixed_size = true
-	bl.pixel_size = 0.0011
 	bl.font_size = 24
 	bl.outline_size = 8
 	bl.modulate = Color(1.0, 0.85, 0.4)
@@ -318,7 +315,7 @@ func build(zone: Zone, seed: int, p_index := 0) -> void:
 	var people := [["merchant", MERCHANT_AT, false], ["villager", Vector3(-5, 0, -3), true], ["villager2", Vector3(4, 0, 5), true]]
 	var mrng := RandomNumberGenerator.new()
 	mrng.seed = hash([seed, "merchant"])
-	merchant_name = FolkNames.townsman(zone.type, seed, 0, Villager.MERCHANT_NAMES, mrng)
+	merchant_name = FolkNames.townsman(zone, seed, 0, Villager.MERCHANT_NAMES, mrng)
 	for i in people.size():
 		Zone.breathe()
 		var pp: Array = people[i]
@@ -337,7 +334,7 @@ func build(zone: Zone, seed: int, p_index := 0) -> void:
 	var wz := Villager.new()
 	var wrng := RandomNumberGenerator.new()
 	wrng.seed = hash([seed, "wizard"])
-	wizard_name = FolkNames.townsman(zone.type, seed, 1, Villager.WIZARD_NAMES, wrng)
+	wizard_name = FolkNames.townsman(zone, seed, 1, Villager.WIZARD_NAMES, wrng)
 	wz.title = wizard_name
 	wz.role = "Wizard"
 	wz.setup("wizard", WIZARD_AT, terrain, false, seed + 7)
@@ -349,10 +346,11 @@ func build(zone: Zone, seed: int, p_index := 0) -> void:
 	var grng := RandomNumberGenerator.new()
 	grng.seed = hash([seed, "gambler"])
 	var gnames := FolkNames.of(FolkNames.GAMBLERS, zone.type, Villager.GAMBLER_NAMES)
-	gambler_name = gnames[grng.randi() % gnames.size()]
 	var wseed := World.zones.world_seed if World.zones else Game.seed
-	if zone.type == "grassland" and zone.cell == ZoneTypes.nearest("grassland", wseed):
-		gambler_name = GAMBLER_HOME_NAME
+	if index == 0 and zone.type == "grassland" and zone.cell == ZoneTypes.nearest("grassland", wseed):
+		gambler_name = zone.free_name([GAMBLER_HOME_NAME], 0)
+	else:
+		gambler_name = zone.free_name(gnames, grng.randi() % gnames.size())
 	gb.title = gambler_name
 	gb.role = "Gambler"
 	gb.setup("gambler", GAMBLER_AT, terrain, false, seed + 9)
@@ -363,7 +361,7 @@ func build(zone: Zone, seed: int, p_index := 0) -> void:
 	var tn := Villager.new()
 	var trng := RandomNumberGenerator.new()
 	trng.seed = hash([seed, "tanner"])
-	tanner_name = FolkNames.townsman(zone.type, seed, 2, Villager.TANNER_NAMES, trng)
+	tanner_name = FolkNames.townsman(zone, seed, 2, Villager.TANNER_NAMES, trng)
 	tn.title = tanner_name
 	tn.role = "Tanner"
 	tn.setup("tanner", TANNER_AT, terrain, false, seed + 11)
@@ -449,11 +447,20 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 		var ws := Workshop.build_smithy(self, terrain, center, yaw, zone.type, _grime) if center != Vector3.INF else Workshop.build(self, terrain, at, yaw, trade)
 		var crng := RandomNumberGenerator.new()
 		crng.seed = hash([seed, trade])
-		var nm := FolkNames.townsman(zone.type, seed, 3 + ["blacksmith", "leatherworker", "tailor"].find(trade), Villager.CRAFTER_NAMES[trade], crng)
+		# (a tailor may be a woman as well as a man)
+		var woman := trade == "tailor" and absi(hash([seed, "tailor", "woman"])) % 2 == 0
+		var nm := ""
+		if woman:
+			var women := FolkNames.of(FolkNames.WOMEN, zone.type, Villager.SEAMSTRESS_NAMES)
+			nm = zone.free_name(women, crng.randi() % women.size(), true)
+		else:
+			nm = FolkNames.townsman(zone, seed, 3 + ["blacksmith", "leatherworker", "tailor"].find(trade), Villager.CRAFTER_NAMES[trade], crng)
 		var v := Villager.new()
 		v.title = nm
 		v.role = trade.capitalize()
 		v.look = Villager.CRAFTER_LOOKS[trade]
+		if woman:
+			v.look = Villager.SEAMSTRESS_LOOK
 		var cp := ws.crafter_pos()
 		var out := Basis(Vector3.UP, yaw) * Vector3(0, 0, 1)
 		v.face = atan2(-out.x, -out.z)                 # facing out from the house (units face -Z)
@@ -462,7 +469,7 @@ func _build_crafters(zone: Zone, terrain: Terrain, spots: Array, seed: int) -> v
 		add_child(v)
 		crafters.append({"trade": trade, "name": nm, "at": cp})
 		if OS.get_cmdline_user_args().has("--town-report"):
-			print("CRAFTER %s %s at %s" % [trade, nm, cp.snapped(Vector3.ONE * 0.1)])   # test
+			print("CRAFTER %s%s %s at %s" % [trade, " (woman)" if woman else "", nm, cp.snapped(Vector3.ONE * 0.1)])   # test
 
 
 ## The townsfolk's greetings, one picked at random each time the hero walks up (each still says

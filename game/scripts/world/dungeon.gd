@@ -1916,6 +1916,7 @@ func _build_way_out() -> void:
 	# The beams: from high in the opening down onto the floor some 5 m in.
 	var bm := ShaderMaterial.new()
 	bm.shader = load("res://shaders/light_beam.gdshader")
+	bm.set_shader_parameter("against", 1.0)
 	var k := clampf(open.x * 0.5 / ENTRY_R, 0.5, 1.0)
 	var beam_y := clampf(open.y * 0.65, 2.2, 3.6)
 	for b in [[-0.9, -0.6, 1.0], [0.3, 0.4, 1.3], [1.1, 1.3, 0.8]]:

@@ -22,6 +22,8 @@ var _clock: Label
 var _xp_label: Label
 var _xp_text: Label
 var _quests: RichTextLabel
+var _quest_lines: Array = []      ## the quest on each of the tracker's lines ({}: the story's next giver)
+var _quest_tip: PanelContainer    ## the words of the quest under the mouse
 var _hero_auras: HFlowContainer
 var _target_auras: HFlowContainer
 var _auras_at := 0.0
@@ -814,6 +816,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_dt: float) -> void:
+	if _quests:
+		_quest_hover()
 	if player == null:
 		return
 	_update_camp()
@@ -1039,4 +1043,69 @@ func _update_quests() -> void:
 	var z := World.zones.zone_at(player.global_position) if World.zones and World.dungeon == null else null
 	if z and z.tale and is_instance_valid(z.tale.giver) and player.quests.find_quest("story").is_empty() and not player.quests.story_of(z).done:
 		lines.push_front("[color=#%s]%s  — speak to %s in %s[/color]" % [Quests.STORY_COLOR.to_html(false), z.tale.data.title, z.tale.giver.title, z.town_name])
+	_quest_lines = player.quests.active.duplicate()
+	if lines.size() > _quest_lines.size():
+		_quest_lines.push_front({})
 	_quests.text = ("Quests\n" + "\n".join(lines)) if not lines.is_empty() else ""
+
+
+## The quest whose line in the tracker lies under `at`, {} if none.
+func _quest_at(at: Vector2) -> Dictionary:
+	if _quest_lines.is_empty() or not _quests.is_visible_in_tree() or not _quests.get_global_rect().has_point(at):
+		return {}
+	var y := at.y - _quests.global_position.y
+	for k in range(_quest_lines.size(), 0, -1):             # (a paragraph each, under the heading)
+		if y >= _quests.get_paragraph_offset(k):
+			return _quest_lines[k - 1]
+	return {}
+
+
+## The mouse over a quest in the tracker: what its giver said, beside it. (Asked each frame: the tracker
+## itself takes no mouse, so that clicks and drags there still go to the world.)
+func _quest_hover() -> void:
+	var vp := get_viewport()
+	var at := vp.get_mouse_position()
+	var on := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and vp.gui_get_hovered_control() == null
+	if _quest_test.y >= 0.0:
+		at = _quests.global_position + _quest_test
+		on = true
+	var q := _quest_at(at) if on else {}
+	if q.is_empty():
+		if _quest_tip:
+			_quest_tip.visible = false
+		return
+	if _quest_tip == null:
+		_quest_tip = PanelContainer.new()
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.07, 0.06, 0.05, 0.94)
+		st.border_color = Color(0.5, 0.4, 0.25)
+		st.set_border_width_all(2)
+		st.set_corner_radius_all(4)
+		st.set_content_margin_all(12)
+		_quest_tip.add_theme_stylebox_override("panel", st)
+		_quest_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var t := RichTextLabel.new()
+		t.name = "Text"
+		t.bbcode_enabled = true
+		t.fit_content = true
+		t.scroll_active = false
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.custom_minimum_size.x = 380
+		t.add_theme_font_size_override("normal_font_size", 17)
+		_quest_tip.add_child(t)
+		add_child(_quest_tip)
+	var w := Quests.words(q)
+	var said := String(w[1]).replace("[", "[lb]")
+	var text := "[color=#%s]%s[/color]\n[color=#a8a294]%s[/color]\n\n%s" % [player.quests.color_of(q).to_html(false), String(q.title).replace("[", "[lb]"),
+		"Level %d%s" % [int(q.get("level", 1)), "  ·  " + String(q.zone_name) if String(q.get("zone_name", "")) != "" else ""],
+		("[color=#ffd966]%s:[/color] " % w[0] if String(w[0]) != "" else "") + said]
+	var label: RichTextLabel = _quest_tip.get_node("Text")
+	if label.text != text:
+		label.text = text
+	_quest_tip.visible = true
+	_quest_tip.reset_size()
+	_quest_tip.global_position = Vector2(_quests.global_position.x - _quest_tip.size.x - 14.0,
+		clampf(at.y - 20.0, 8.0, maxf(8.0, vp.get_visible_rect().size.y - _quest_tip.size.y - 8.0)))
+
+
+var _quest_test := Vector2(0, -1)     ## test (--quest-hover Y): the mouse this far down the tracker

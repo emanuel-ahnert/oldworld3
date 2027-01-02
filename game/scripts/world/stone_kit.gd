@@ -8,14 +8,26 @@ extends RefCounted
 const TILE := {"ashlar": 3.0, "field": 3.4, "rubble": 3.4, "mud": 3.5, "wall": 3.0, "stone": 3.0, "slate": 1.6, "tile": 1.6, "clay": 1.6,
 	"timber": 1.2, "board": 1.4, "log": 1.0, "paint": 1.4, "thatch": 2.4, "cobble": 1.7, "cloth": 1.0, "canvas": 2.5, "straw": 1.0, "shingle": 1.3, "white": 3.0, "dome": 3.0,
 	"icewall": 3.0, "brass": 3.0, "blackstone": 3.0, "bonewall": 3.2, "marble": 3.0}
+## Stone laid stone by stone by shaders/masonry, not a picture of a wall: its four colours, the usual
+## stone's length and height (m), how roughly it is laid (0 squared blocks .. 1 field stones).
+const MASONRY := {
+	"field": [[Color(0.53, 0.50, 0.43), Color(0.45, 0.45, 0.43), Color(0.60, 0.55, 0.45), Color(0.395, 0.40, 0.405)], Vector2(0.52, 0.34), 1.0],
+	"rubble": [[Color(0.66, 0.59, 0.46), Color(0.58, 0.52, 0.42), Color(0.72, 0.66, 0.54), Color(0.55, 0.43, 0.31)], Vector2(0.58, 0.3), 0.65],
+	"ashlar": [[Color(0.57, 0.55, 0.51), Color(0.51, 0.50, 0.48), Color(0.62, 0.59, 0.53), Color(0.465, 0.465, 0.455)], Vector2(0.86, 0.42), 0.12],
+	"blackstone": [[Color(0.17, 0.155, 0.16), Color(0.13, 0.125, 0.135), Color(0.2, 0.18, 0.175), Color(0.11, 0.105, 0.12)], Vector2(0.9, 0.46), 0.15],
+	"cobble": [[Color(0.47, 0.45, 0.42), Color(0.40, 0.40, 0.40), Color(0.53, 0.49, 0.43), Color(0.36, 0.36, 0.355)], Vector2(0.24, 0.24), 1.0]}
+## A face this narrow (m) is one row of stones along its length: a step, a coping, a door's frame.
+const COURSE := 0.62
 const CELL := 3.4                  ## m: a big face is cut up this fine, each corner its own shade
 
-var surf := {}                     ## material -> [vertices, normals, uvs, colours, indices]
+var surf := {}                     ## material -> [vertices, normals, uvs, colours, indices, each face's course (masonry)]
 var solid := PackedVector3Array()  ## the collision's triangles
 var hard := true                   ## what is added now can be bumped into
 var rng := RandomNumberGenerator.new()
 var at := Transform3D.IDENTITY     ## where what is added now stands
 var _n := FastNoiseLite.new()
+var quarry := ""                   ## what the walls are of: the dressed stone ("ashlar") is cut from the same
+var _own := 0
 var foot_dark := true              ## walls darker and mossy near the ground
 
 
@@ -26,8 +38,10 @@ func _init(seed: int) -> void:
 	_n.fractal_octaves = 3
 
 
-## A four-sided face: bottom left, bottom right, top right, top left as seen from its front.
-func quad(mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade := 1.0) -> void:
+## A four-sided face: bottom left, bottom right, top right, top left as seen from its front. Of
+## masonry: `course` 1 one row of stones, 0 laid in the wall's courses, -1 by its breadth; `from`: how
+## far along (m) it starts (the faces round a tower go on from each other).
+func quad(mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade := 1.0, course := -1, from := NAN) -> void:
 	var w := maxf(a.distance_to(b), d.distance_to(c))
 	var h := maxf(a.distance_to(d), b.distance_to(c))
 	var nx := maxi(1, ceili(w / CELL))
@@ -41,6 +55,17 @@ func quad(mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade := 
 	right = right.normalized() if right.length() > 0.2 else Vector3.RIGHT
 	var up := n.cross(right)
 	var tile := float(TILE.get(mat, 2.0))
+	var masonry := MASONRY.has(mat)
+	var single := masonry and (course == 1 or (course < 0 and minf(w, h) < COURSE))
+	var mark := Vector2.ZERO
+	if masonry:
+		if absf(n.y) > 0.8 and c != d:
+			# A floor, a wall's top: laid along its own edge.
+			right = (at.basis * (b - a)).normalized()
+			up = n.cross(right)
+		if single:
+			_own = (_own + 1) % 1000
+			mark = Vector2(minf(w, h), minf(maxf(w, h), 99.0) + 100.0 * _own)
 	var base: int = s[0].size()
 	var moss := foot_dark and mat in ["ashlar", "field", "rubble", "stone", "mud"]
 	for j in ny + 1:
@@ -50,7 +75,13 @@ func quad(mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade := 
 			var p := at * a.lerp(b, u).lerp(d.lerp(c, u), v)
 			s[0].append(p)
 			s[1].append(n)
-			s[2].append(Vector2(p.dot(right), -p.dot(up)) / tile)
+			if single:
+				s[2].append(Vector2(u * w, v * h) if w >= h else Vector2(v * h, u * w))
+			elif masonry:
+				s[2].append(Vector2(p.dot(right) if is_nan(from) else from + (p - at * a).dot(right), p.y if absf(n.y) < 0.5 else p.dot(up)))
+			else:
+				s[2].append(Vector2(p.dot(right), -p.dot(up)) / tile)
+			s[5].append(mark)
 			var t := shade * (0.9 + 0.22 * _n.get_noise_3d(p.x, p.y * 1.4, p.z))
 			var col := Color(t, t, t)
 			if moss:
@@ -66,12 +97,12 @@ func quad(mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade := 
 
 
 func tri(mat: String, a: Vector3, b: Vector3, c: Vector3, shade := 1.0) -> void:
-	quad(mat, a, b, c, c, shade)
+	quad(mat, a, b, c, c, shade, 0)
 
 
 func _surface(mat: String) -> Array:
 	if not surf.has(mat):
-		surf[mat] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedInt32Array()]
+		surf[mat] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedColorArray(), PackedInt32Array(), PackedVector2Array()]
 	return surf[mat]
 
 
@@ -98,10 +129,12 @@ func tube(mat: String, c: Vector3, r0: float, r1: float, y0: float, y1: float, n
 		var da := Vector3(sin(a), 0, cos(a))
 		var db := Vector3(sin(b), 0, cos(b))
 		var q := [c + da * r0 + Vector3.UP * y0, c + db * r0 + Vector3.UP * y0, c + db * r1 + Vector3.UP * y1, c + da * r1 + Vector3.UP * y1]
+		var l := (q[1] as Vector3).distance_to(q[0])
+		var round_ := 0 if y1 - y0 > COURSE else -1
 		if inward:
-			quad(mat, q[1], q[0], q[3], q[2], shade)
+			quad(mat, q[1], q[0], q[3], q[2], shade, round_, -l * (k + 1))
 		else:
-			quad(mat, q[0], q[1], q[2], q[3], shade)
+			quad(mat, q[0], q[1], q[2], q[3], shade, round_, l * k)
 
 
 func disc(mat: String, c: Vector3, r: float, n := 16, shade := 1.0) -> void:
@@ -189,9 +222,9 @@ func arch(mat: String, w: float, h: float, thick: float, aw: float, ah: float, t
 		var b := PI - PI * (k + 1) / n
 		var pa := Vector3(cos(a) * jx, spring + sin(a) * jx, 0)
 		var pb := Vector3(cos(b) * jx, spring + sin(b) * jx, 0)
-		quad(mat, pa + z0, pb + z0, Vector3(pb.x, h, 0), Vector3(pa.x, h, 0))
-		quad(mat, pb + z1, pa + z1, Vector3(pa.x, h, 0) + z1, Vector3(pb.x, h, 0) + z1)
-		quad(mat, pa + z1, pb + z1, pb + z0, pa + z0, 0.6)
+		quad(mat, pa + z0, pb + z0, Vector3(pb.x, h, 0), Vector3(pa.x, h, 0), 1.0, 0)
+		quad(mat, pb + z1, pa + z1, Vector3(pa.x, h, 0) + z1, Vector3(pb.x, h, 0) + z1, 1.0, 0)
+		quad(mat, pa + z1, pb + z1, pb + z0, pa + z0, 0.6, 1)
 		if trim != "":
 			# (the arch's own stones, a little proud of the wall)
 			var oa := pa + Vector3(cos(a), sin(a), 0) * 0.55
@@ -302,12 +335,21 @@ func door(p: Vector3, out: Vector3, w: float, h: float, frame := "ashlar") -> vo
 func stairs(mat: String, p: Vector3, dir: Vector3, w: float, h: float, tread := 0.42, rise := 0.27) -> float:
 	var n := ceili(h / rise)
 	var l := n * tread
-	var side := Vector3(dir.z, 0, -dir.x) * w * 0.5
-	var yaw := atan2(dir.x, dir.z)
+	var side := Vector3(-dir.z, 0, dir.x) * w * 0.5        # (the right, going up)
 	var was := hard
 	hard = false
+	# Each step a row of stones, its front and its top; the sides in the wall's courses.
 	for k in n:
-		box(mat, p + dir * (tread * (k + 0.5)), Vector3(w, h * (k + 1) / n, tread), yaw, 0.95 if k % 2 else 1.05)
+		var z0 := p + dir * (tread * k)
+		var z1 := z0 + dir * tread
+		var y0 := Vector3.UP * (h * k / n)
+		var y1 := Vector3.UP * (h * (k + 1) / n)
+		quad(mat, z0 - side + y0, z0 + side + y0, z0 + side + y1, z0 - side + y1, 0.82, 1)
+		quad(mat, z0 - side + y1, z0 + side + y1, z1 + side + y1, z1 - side + y1, 1.06, 1)
+		quad(mat, z0 + side, z1 + side, z1 + side + y1, z0 + side + y1, 0.95, 0)
+		quad(mat, z1 - side, z0 - side, z0 - side + y1, z1 - side + y1, 0.95, 0)
+	var end := p + dir * l
+	quad(mat, end + side, end - side, end - side + Vector3.UP * h, end + side + Vector3.UP * h, 0.95)
 	hard = was
 	var top := p + dir * l + Vector3.UP * h
 	solid.append_array([at * (p - side), at * (p + side), at * (top + side), at * (p - side), at * (top + side), at * (top - side)])
@@ -331,13 +373,15 @@ func finish(parent: Node3D, land: String, grime: float, coat := 0) -> MeshInstan
 		a[Mesh.ARRAY_TEX_UV] = s[2]
 		a[Mesh.ARRAY_COLOR] = s[3]
 		a[Mesh.ARRAY_INDEX] = s[4]
+		if MASONRY.has(mat):
+			a[Mesh.ARRAY_TEX_UV2] = s[5]
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		mats.append(mat)
 	var mi := MeshInstance3D.new()
 	mi.name = "Stonework"
 	mi.mesh = m
 	for i in mats.size():
-		mi.set_surface_override_material(i, TownHouse._material(land, mats[i], coat, grime))
+		mi.set_surface_override_material(i, _masonry(land, mats[i], quarry, grime) if MASONRY.has(mats[i]) else TownHouse._material(land, mats[i], coat, grime))
 	parent.add_child(mi)
 	Zone.breathe(true)
 	if not solid.is_empty():
@@ -350,3 +394,50 @@ func finish(parent: Node3D, land: String, grime: float, coat := 0) -> MeshInstan
 		body.add_child(cs)
 		parent.add_child(body)
 	return mi
+
+
+static var _laid := {}
+static var _lock := Mutex.new()    # (zones are built on a worker thread)
+
+
+## The masonry of `mat` in this land; the dressed stone from the same quarry as the walls, a little paler.
+static func _masonry(land: String, mat: String, from: String, grime: float) -> ShaderMaterial:
+	var of := from if mat == "ashlar" and from in ["field", "rubble", "blackstone"] else mat
+	var id := "%s/%s/%s/%.2f" % [land, mat, of, grime]
+	_lock.lock()
+	var m: ShaderMaterial = _laid.get(id)
+	if m == null:
+		m = ShaderMaterial.new()
+		m.shader = preload("res://shaders/masonry.gdshader")
+		m.set_shader_parameter("hewn", preload("res://assets/stone/hewn.png"))
+		m.set_shader_parameter("hewn_n", preload("res://assets/stone/hewn_n.png"))
+		# The land's own colour of it, against the usual one.
+		var own: Dictionary = TownHouse.LANDS[land]
+		var tint := Color.WHITE
+		if own.has(of):
+			var usual: Color = TownHouse.MATS[of][1]
+			tint = Color(own[of].r / usual.r, own[of].g / usual.g, own[of].b / usual.b)
+		if land == "undead":
+			tint = tint.lerp(Color(tint.v, tint.v, tint.v), 0.75)          # (people live there: grey, not green)
+		var c: Array = MASONRY[of][0]
+		var mean := Color(0, 0, 0)
+		for i in 4:
+			var q: Color = c[i] * tint
+			if of != mat:
+				q = q.lerp(c[2] * tint, 0.35).lightened(0.06)
+			mean += q * 0.25
+			m.set_shader_parameter(["stone_a", "stone_b", "stone_c", "stone_d"][i], Color(q.r, q.g, q.b))
+		m.set_shader_parameter("mortar_col", Color(mean.r * 0.66, mean.g * 0.63, mean.b * 0.58))
+		m.set_shader_parameter("block", MASONRY[mat][1])
+		m.set_shader_parameter("rough_laid", MASONRY[mat][2])
+		m.set_shader_parameter("weather", clampf(grime, 0.0, 1.0))
+		m.set_shader_parameter("yard", mat == "cobble")
+		if land in ["desert", "ancient"]:
+			m.set_shader_parameter("green", Color(0.5, 0.4, 0.27))        # (sand, no moss)
+			m.set_shader_parameter("earth", Color(0.72, 0.57, 0.38))
+		elif land in ["unholy", "undead"]:
+			m.set_shader_parameter("green", Color(0.2, 0.2, 0.13))
+			m.set_shader_parameter("earth", Color(0.2, 0.17, 0.14))
+		_laid[id] = m
+	_lock.unlock()
+	return m
