@@ -41,9 +41,9 @@ a farm, a caravan, a burial) and `boss` (the dungeon's king, or the villain befo
 - **The giver starts a step by himself** when the hero comes up to him: no window to accept it in.
   *Why: nobody turns the main story down, and the other quests work that way too.*
 - The step is in the tracker and on the maps with its place. It doesn't count towards the town's five quests.
-- **Things to gather stand in a shaft of golden light** (`SideQuests.Shine`), and near the place the arrow goes from piece
-  to piece and the tracker says they lie on the ground. *Why: a hero slew the guards, got two pages of four by chance,
-  and looked for another place; the small glint was lost in the grass.*
+- **Things to gather are marked on the minimap,** each with a diamond (`StoryWorks.pieces`); the arrow goes to the nearest, the
+  tracker says they lie on the ground, and their guards are plain enemies there. *Why: a hero slew the guards, marked in the quest's colour
+  as if they counted, got two pages of four by chance, and looked for another place. A shaft of light on each was too much.*
 - **Leaving the zone** cancels the open step, and it is offered again on return. Finished steps stay finished.
 - **No step can get stuck:** what a step needs is put there when it starts (people, things, guards), at places checked for
   water, slopes and settlements; what is left of it goes when it ends. `tools/` and the test flags below play it
@@ -68,6 +68,7 @@ a farm, a caravan, a burial) and `boss` (the dungeon's king, or the villain befo
 - **Village** (radius 46 m): an inn and about six simple houses of what the land has, dirt roads, a palisade.
 - **Town** (112 m; `TownWorks`): 50 to 60 houses in rows along two rings of cobbled streets and the roads' own, a market, a
   church, a town hall, a stone wall with towers and a gatehouse on every road, and people on the streets.
+  No house on a road or alley; the steps up the walls end on a landing clear of the towers (`tools/wall_steps_test.gd` walks up them all).
 - **Castle** (64 m; `Castle`): from its seed, made in code. It differs in outline (seven), place (hill, moat, plain),
   walls and towers, spires, the keep (four kinds), an inner wall, and the buildings in its yard; every land has its own stone. A
   story can ask for more: the frost witch's is of ice, the sorcerer's of brass, the demon king's black, the lich's of

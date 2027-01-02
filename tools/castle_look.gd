@@ -103,20 +103,8 @@ func _go() -> void:
 
 
 ## Where the first steps up to the walk start: [their foot, the way up, inward, how long] (Fortress.ring).
-func _steps(c: Castle, p: Dictionary) -> Array:
-	var o := Castle._shape(p)
-	var half := Fortress.gate_half(o)
-	var run := ceili(float(p.h) / 0.27) * 0.42
-	for i in p.pts.size():
-		var a: Vector2 = p.pts[i]
-		var b: Vector2 = p.pts[(i + 1) % p.pts.size()]
-		var dir := (b - a).normalized()
-		var l := a.distance_to(b)
-		var g := Fortress.gate_on(p.pts, p.dir, 12.0)
-		if int(g.edge) == i:
-			l = (Vector2(g.at) - a).dot(dir) - half
-		if l > 16.0 and run < l - 3.0:
-			var inn := Vector2(dir.y, -dir.x)
-			var s := a + dir * (l - run - 1.5) + inn * (float(o.thick) + 0.75)
-			return [Vector3(s.x, 0, s.y), Vector3(dir.x, 0, dir.y), Vector3(inn.x, 0, inn.y), run]
-	return [Vector3.ZERO, Vector3.FORWARD, Vector3.RIGHT, 10.0]
+func _steps(c: Castle, _p: Dictionary) -> Array:
+	if c.ups.is_empty():
+		return [Vector3.ZERO, Vector3.FORWARD, Vector3.RIGHT, 10.0]
+	var u: Dictionary = c.ups[0]
+	return [Fortress._v3(u.foot), Fortress._v3(u.dir), Fortress._v3(-u.out), u.run]

@@ -254,57 +254,6 @@ class Glint extends MeshInstance3D:
 		(material_override as StandardMaterial3D).albedo_color.a = 0.1 + k * k * 0.8
 
 
-## A find's light: a shaft of gold standing on it and a glow about it, to be seen over the grass from
-## a good way off (a glint alone was overlooked).
-class Shine extends Node3D:
-	const TALL := 3.6
-	static var _tex := {}
-	var _mats: Array[StandardMaterial3D] = []
-	var _t := randf() * TAU
-
-	func _init(c := Color(1.0, 0.8, 0.28)) -> void:
-		_pane(Vector2(0.75, TALL), TALL * 0.5, c, "shaft")
-		_pane(Vector2(1.7, 1.7), 0.35, c, "glow")
-
-	func _pane(size: Vector2, y: float, c: Color, kind: String) -> void:
-		var q := QuadMesh.new()
-		q.size = size
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA          # (mixed, not added: it shows on snow and sand by day too)
-		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if kind == "shaft" else BaseMaterial3D.BILLBOARD_ENABLED
-		m.albedo_texture = _picture(kind)
-		m.albedo_color = c
-		_mats.append(m)
-		var mi := MeshInstance3D.new()
-		mi.mesh = q
-		mi.material_override = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position.y = y
-		add_child(mi)
-
-	static func _picture(kind: String) -> Texture2D:
-		if not _tex.has(kind):
-			var im := Image.create(32, 64, false, Image.FORMAT_RGBA8)
-			for y in 64:
-				for x in 32:
-					var u := (x + 0.5) / 16.0 - 1.0
-					var v := (y + 0.5) / 64.0                # (0 at the top)
-					var a := 0.0
-					if kind == "shaft":
-						a = pow(1.0 - absf(u), 1.6) * pow(v, 1.3) * smoothstep(1.0, 0.93, v)
-					else:
-						a = pow(maxf(0.0, 1.0 - Vector2(u, v * 2.0 - 1.0).length()), 1.8)
-					im.set_pixel(x, y, Color(1, 1, 1, a))
-			_tex[kind] = ImageTexture.create_from_image(im)
-		return _tex[kind]
-
-	func _process(dt: float) -> void:
-		_t = fmod(_t + dt * 2.2, TAU)
-		for m in _mats:
-			m.albedo_color.a = 0.8 + 0.2 * sin(_t)
-
-
 # --- placing them with the zone ---------------------------------------------------------
 
 ## A spot in the zone (zone-local, on the ground) passing `ok` (x, z) -> bool, else INF.

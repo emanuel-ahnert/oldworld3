@@ -69,6 +69,16 @@ var _dirty := true
 ## until the mouse went out and back in.
 var _tip: PanelContainer
 var _tip_text: RichTextLabel
+## The hero as a piece would look on him, in the tooltip of a crafter's or the tanner's choice (a button's
+## "preview" meta: the piece so changed): a figure of its own in a world of its own, turning.
+var _pv: SubViewportContainer
+var _pv_cam: Camera3D
+var _pv_hero: Humanoid
+var _pv_of: Dictionary = {}
+var _pv_yaw := 0.0
+## Where its camera looks for each slot: [m over the ground, m away].
+const PV_AT := {"head": [1.62, 1.5], "chest": [0.95, 3.8], "hands": [1.0, 2.6], "legs": [0.62, 2.7], "feet": [0.3, 1.9]}
+const PV_TURN := 0.7            ## radians a second
 
 
 func _ready() -> void:
@@ -280,27 +290,7 @@ func _make_doll() -> Control:
 	_doll_cam = Camera3D.new()
 	_doll_cam.cull_mask = 1 << (DOLL_LAYER - 1)
 	_doll_cam.fov = 30.0
-	# The doll's light comes from its camera's own environment: a sky lighting it from all round,
-	# bright and warm above and to one side, dim below (its shape shows), the background
-	# still clear. (A lamp on the doll's layer lit the hero out in the world as well while the
-	# bags were open: the doll's viewport draws the same world, the hero's meshes in both views.)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CLEAR_COLOR
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(1.0, 0.97, 0.9)
-	sky_mat.sky_energy_multiplier = 1.6
-	sky_mat.sky_horizon_color = Color(0.78, 0.72, 0.64)
-	sky_mat.ground_horizon_color = Color(0.42, 0.38, 0.33)
-	sky_mat.ground_bottom_color = Color(0.18, 0.16, 0.14)
-	sky_mat.sun_angle_max = 40.0
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 1.7
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_doll_cam.environment = env
+	_doll_cam.environment = _doll_light()
 	_doll_vp.add_child(_doll_cam)
 	svc.add_child(_doll_vp)
 	frame.add_child(svc)
@@ -322,6 +312,30 @@ func _make_doll() -> Control:
 	doll.add_child(mid)
 	doll.add_child(rcol)
 	return doll
+
+
+static func _doll_light() -> Environment:
+	# The doll's light comes from its camera's own environment: a sky lighting it from all round,
+	# bright and warm above and to one side, dim below (its shape shows), the background
+	# still clear. (A lamp on the doll's layer lit the hero out in the world as well while the
+	# bags were open: the doll's viewport draws the same world, the hero's meshes in both views.)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(1.0, 0.97, 0.9)
+	sky_mat.sky_energy_multiplier = 1.6
+	sky_mat.sky_horizon_color = Color(0.78, 0.72, 0.64)
+	sky_mat.ground_horizon_color = Color(0.42, 0.38, 0.33)
+	sky_mat.ground_bottom_color = Color(0.18, 0.16, 0.14)
+	sky_mat.sun_angle_max = 40.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 1.7
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	return env
 
 
 ## The paper doll's camera in front of the hero, or round it as far as the doll is turned; the hero's meshes (weapons change) on its layer.
@@ -448,6 +462,13 @@ func _tanner_rebuild() -> void:
 		sw.pressed.connect(func():
 			player.dye_item(pick, dye, part)
 			_dirty = true)
+		if dye != Items.INVISIBLE:
+			var dyed := pick.duplicate(true)
+			if part == "dye":
+				Items.dye(dyed, dye)
+			else:
+				dyed[part] = dye
+			sw.set_meta("preview", dyed)
 		_tan_swatches.add_child(sw)
 
 
@@ -572,6 +593,11 @@ func _crafter_rebuild() -> void:
 		lb.pressed.connect(func():
 			player.reforge_item(pick, style)
 			_dirty = true)
+		var made := pick.duplicate(true)
+		if style != current:
+			Items.reforge(made, style, player.cls)
+		lb.tooltip_text = "%s\n%s" % [lk[1], "As it is now" if style == current else Items.money_text(cost)]
+		lb.set_meta("preview", made)
 		_cr_looks.add_child(lb)
 
 
@@ -700,11 +726,22 @@ func _tip_process() -> void:
 		_tip_text.add_theme_font_size_override("normal_font_size", 15)
 		_tip_text.add_theme_font_size_override("bold_font_size", 17)
 		_tip_text.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
-		_tip.add_child(_tip_text)
+		var col := VBoxContainer.new()
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tip.add_child(col)
+		_pv = SubViewportContainer.new()
+		_pv.custom_minimum_size = Vector2(Tip.WIDTH, 330)
+		_pv.stretch = true
+		_pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pv.visible = false
+		col.add_child(_pv)
+		col.add_child(_tip_text)
 		add_child(_tip)
 	var mouse := _panel.get_global_mouse_position()
 	var text := ""
 	var title := Color(0, 0, 0, 0)
+	var piece: Dictionary = {}
+	var nth := _pv_test
 	var test := OS.get_cmdline_user_args().has("--tip-test")      # test: the main hand's tooltip shown
 	for b: Button in _panel.find_children("*", "Button", true, false):
 		if b.tooltip_text != "":
@@ -713,9 +750,22 @@ func _tip_process() -> void:
 		if text == "" and b.is_visible_in_tree() and b.has_meta("tip") and (b.get_global_rect().has_point(mouse) or (test and _slots.get("main") == b)):
 			text = String(b.get_meta("tip"))
 			title = b.get_meta("tip_color", Color(0, 0, 0, 0))
+			piece = b.get_meta("preview", {})
+		if _pv_test >= 0 and b.has_meta("preview") and b.is_visible_in_tree():
+			if nth == 0:
+				text = String(b.get_meta("tip"))
+				piece = b.get_meta("preview")
+				mouse = b.get_global_rect().get_center()
+			nth -= 1
 	_tip.visible = text != ""
 	if text == "":
+		_pv.visible = false
 		return
+	if _pv.visible == piece.is_empty():
+		_pv.visible = not piece.is_empty()
+		_tip.reset_size()
+	if not piece.is_empty():
+		_preview(piece)
 	var bb := Tip.format(text, title)
 	if _tip_text.text != bb:
 		_tip_text.text = bb
@@ -724,10 +774,51 @@ func _tip_process() -> void:
 	var at := mouse + Tip.GAP              # (the same place as the other tooltips: clear of the cursor)
 	if at.x + _tip.size.x > vs.x - 8:
 		at.x = mouse.x - _tip.size.x - 12
+	if not piece.is_empty():               # (left of the choices, so that the others stay in sight)
+		at.x = maxf(8.0, (_cr_box if _cr_box.visible else _tan_box).global_position.x - _tip.size.x - 14.0)
 	if at.y + _tip.size.y > vs.y - 8:
 		at.y = vs.y - 8 - _tip.size.y
 	at.y = maxf(at.y, 4.0)
 	_tip.position = at
+
+
+var _pv_test := -1          ## test (--preview-test N): as if the mouse were on the Nth button with a preview
+
+
+## The tooltip's figure in all the hero wears, but for `piece` in its slot.
+func _preview(piece: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	if _pv_hero == null:
+		var vp := SubViewport.new()
+		vp.own_world_3d = true
+		vp.transparent_bg = true
+		vp.msaa_3d = Viewport.MSAA_4X
+		vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+		_pv.add_child(vp)
+		_pv_cam = Camera3D.new()
+		_pv_cam.fov = 30.0
+		_pv_cam.environment = _doll_light()
+		vp.add_child(_pv_cam)
+		_pv_hero = Humanoid.new()
+		vp.add_child(_pv_hero)
+		var look := Player.look_of(player.cls)
+		for k: String in ["weapon", "offhand", "shield", "bow", "weapon_rot"]:
+			look.erase(k)                    # (empty hands: nothing before the piece)
+		_pv_hero.build(look)
+		_pv_hero.anim.set_move("idle")
+	if not is_same(piece, _pv_of):
+		_pv_of = piece
+		_pv_yaw = 0.5                       # (each from the front, a little to one side)
+		var slot := String(piece.slot)
+		var worn := Items.shown(player.equipped).duplicate()
+		worn[slot] = piece
+		_pv_hero.set_dress(Player.mh_dress(player.cls, worn))
+		var at: Array = PV_AT.get(slot, [1.0, 3.9])
+		if _pv_test >= 0:
+			print("PREVIEW %s %.1f ms" % [slot, (Time.get_ticks_usec() - t0) / 1000.0])      # test
+		_pv_cam.look_at_from_position(Vector3(0, float(at[0]) + 0.08, -float(at[1])), Vector3(0, at[0], 0))
+	_pv_yaw += minf(get_process_delta_time(), 0.05) * PV_TURN
+	_pv_hero.rotation.y = _pv_yaw
 
 
 func _mark() -> void:

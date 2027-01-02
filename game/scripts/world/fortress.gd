@@ -20,7 +20,7 @@ const DEEP := 3.0                  ## m the walls go down below the ground
 ## The walls of `o`: pts (the outline's corners, going round with the outside on the right), gates [{at
 ## (Vector2), out (Vector2), edge}], wall, trim, roof (materials), h (m to the walk), thick, round
 ## (towers), tr (their radius), th (m above the walk), spires (share of towers with a roof), steps (how
-## many ways up). Returns the gates' [{pos, out, yaw, half}].
+## many ways up; where they went is left in "ups": _way_up). Returns the gates' [{pos, out, yaw, half}].
 static func ring(k: StoneKit, o: Dictionary) -> Array[Dictionary]:
 	var pts: PackedVector2Array = o.pts
 	var n := pts.size()
@@ -42,9 +42,11 @@ static func ring(k: StoneKit, o: Dictionary) -> Array[Dictionary]:
 		var from := 0.0
 		for c: Array in cuts + [[l, l]]:
 			if float(c[0]) - from > 0.5:
-				_wall(k, o, a + dir * from, a + dir * float(c[0]), steps > 0 and float(c[0]) - from > 16.0)
-				if steps > 0 and float(c[0]) - from > 16.0:
+				var up := steps > 0 and float(c[0]) - from >= steps_room(o)
+				_wall(k, o, a + dir * from, a + dir * float(c[0]), up)
+				if up:
 					steps -= 1
+					o.get_or_add("ups", []).append(_way_up(o, a + dir * from, a + dir * float(c[0])))
 			from = float(c[1])
 	for i in n:
 		_tower(k, o, pts[i], i)
@@ -52,6 +54,32 @@ static func ring(k: StoneKit, o: Dictionary) -> Array[Dictionary]:
 	for g: Dictionary in o.gates:
 		out.append(_gatehouse(k, o, g))
 	return out
+
+
+const STEPS_W := 1.5               ## m broad
+const LANDING := 2.0               ## m: the level place at the head of the steps, where one goes over onto the walk
+
+
+## How far the steps keep from a wall's ends: clear of the towers there (broader at the foot).
+static func _off_tower(o: Dictionary) -> float:
+	return float(o.tr) * 1.16 + 0.8
+
+
+static func _steps_run(o: Dictionary) -> float:
+	return ceili(float(o.h) / 0.27) * 0.42
+
+
+## The length of wall a way up needs.
+static func steps_room(o: Dictionary) -> float:
+	return _steps_run(o) + LANDING + _off_tower(o) * 2.0
+
+
+## The way up along the wall from a to b: {foot, dir, out, run}, on the middle of the steps.
+static func _way_up(o: Dictionary, a: Vector2, b: Vector2) -> Dictionary:
+	var dir := (b - a).normalized()
+	var out := Vector2(-dir.y, dir.x)
+	var run := _steps_run(o)
+	return {"foot": a + dir * (a.distance_to(b) - _off_tower(o) - LANDING - run) - out * (float(o.thick) + STEPS_W * 0.5), "dir": dir, "out": out, "run": run}
 
 
 ## Half a gatehouse's breadth along the wall (its towers with it).
@@ -90,12 +118,11 @@ static func _wall(k: StoneKit, o: Dictionary, a: Vector2, b: Vector2, steps: boo
 		k.window(_v3(p, h * 0.52), _v3(out), 0.16, 1.25, String(o.trim) if String(o.trim) != "timber" else "ashlar", true)
 	k.hard = was
 	if steps:
-		# Up to the walk, along the wall's inner side.
-		var w := 1.5
-		var run := ceili(h / 0.27) * 0.42
-		if run < l - 3.0:
-			var s := a + dir * (l - run - 1.5) - out * (th + w * 0.5)
-			k.stairs(mat, _v3(s), _v3(dir), w, h)
+		# Up to the walk, along the wall's inner side, with a landing at their head before the tower's
+		# foot begins (they used to run into it, and nobody got onto the wall).
+		var up := _way_up(o, a, b)
+		k.stairs(mat, _v3(up.foot), _v3(dir), STEPS_W, h)
+		k.box(mat, _v3(up.foot + dir * (float(up.run) + LANDING * 0.5), -DEEP), Vector3(STEPS_W, h + DEEP, LANDING), atan2(dir.x, dir.y))
 
 
 static func _tower(k: StoneKit, o: Dictionary, p: Vector2, i: int) -> void:

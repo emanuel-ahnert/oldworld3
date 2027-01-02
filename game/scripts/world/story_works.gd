@@ -30,7 +30,7 @@ const TALK := 3.4                ## m: this close the giver speaks
 const CALL := 15.0               ## m: this close they call a hero over who has not heard them yet
 const NEXT_AFTER := 6.5          ## s after the thanks: the next step is told, if the hero still stands there
 const NEAR := 90.0               ## m: a step's people and guards are there once the hero comes this near
-const SEARCH := 60.0             ## m: this near a fetch step's place, the arrow goes from piece to piece
+const SEARCH := 60.0             ## m: this near a fetch step's place, the tracker says that the pieces lie on the ground
 const LOSE := 260.0              ## m: and its guards go again beyond this
 const APART := 200.0             ## m between the places of steps, where the zone has the room
 const TICK := 0.2                ## s between looks
@@ -616,6 +616,15 @@ func _remove(e: Enemy) -> void:
 	e.queue_free()
 
 
+## Where the open step's things to gather still lie (world x, z), for the minimap.
+func pieces() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for n: Variant in _nodes:
+		if is_instance_valid(n) and n is Thing and n.is_inside_tree():
+			out.append(Vector2(n.global_position.x, n.global_position.z))
+	return out
+
+
 func _run(p: Player, q: Dictionary) -> void:
 	var i := int(q.step)
 	var st: Dictionary = data.steps[i]
@@ -707,17 +716,17 @@ func _run(p: Player, q: Dictionary) -> void:
 					if int(q.have) == int(q.need) and st.has("took"):
 						p.say(text(String(st.took), i), 5.0)
 			if int(q.have) < int(q.need):
-				# Near the place, the arrow goes to the nearest piece still lying there, and the tracker
-				# says how they are had (slaying the guards alone does nothing).
+				# The arrow goes to the nearest piece still lying there (all are marked on the minimap:
+				# pieces), and near the place the tracker says how they are had (slaying the guards alone does nothing).
 				var here := d < SEARCH
 				var to := at - zone.position
 				var best := INF
 				for t: Node in _nodes:
-					if here and t is Thing and _flat(t.global_position, p.global_position) < best:
+					if t is Thing and _flat(t.global_position, p.global_position) < best:
 						best = _flat(t.global_position, p.global_position)
 						to = (t as Node3D).position
 				q.goal = _world(to)
-				var hint := text(String(st.hint), i) + (": on the ground, in the golden light" if here else "")
+				var hint := text(String(st.hint), i) + (": on the ground, marked on the map" if here else "")
 				if String(q.hint) != hint:
 					q.hint = hint
 					p.quests_changed.emit()
@@ -1375,4 +1384,3 @@ class Thing extends Node3D:
 		var g := SideQuests.Glint.new(0.5)
 		g.position.y = 0.6
 		add_child(g)
-		add_child(SideQuests.Shine.new())

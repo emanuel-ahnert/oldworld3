@@ -16,6 +16,7 @@ const WALKERS := 13
 const SEEN := 105.0                ## m from the hero: farther off nobody walks
 
 var gates: Array[Dictionary] = []
+var ups: Array = []                ## the ways up to the wall's walk (Fortress._way_up)
 var houses: Array = []             ## as Settlement._houses
 var town: Settlement
 var _rects: Array[PackedVector2Array] = []
@@ -35,8 +36,10 @@ static func rect(c: Vector2, yaw: float, w: float, d: float) -> PackedVector2Arr
 
 
 func _free(r: PackedVector2Array) -> bool:
+	# (measured between their middles: from corner to corner, the far half of a road's long strip was
+	# passed over, and houses stood on the street)
 	for o in _rects:
-		if r[0].distance_to(o[0]) < 60.0 and not Geometry2D.intersect_polygons(r, o).is_empty():
+		if ((r[0] + r[2]) * 0.5).distance_to((o[0] + o[2]) * 0.5) < (r[0].distance_to(r[2]) + o[0].distance_to(o[2])) * 0.5 and not Geometry2D.intersect_polygons(r, o).is_empty():
 			return false
 	return true
 
@@ -77,6 +80,7 @@ func build(st: Settlement, zone: Zone, seed: int, grime: float) -> void:
 	o.pts = Fortress.round_outline(_rng, WALL_R, 15, _dirs, 15.0)
 	o.gates = _dirs.map(func(d): return Fortress.gate_on(o.pts, d, 11.0))
 	gates = Fortress.ring(k, o)
+	ups = o.get("ups", [])
 	# (on the settled ground's height; it is level out to the wall)
 	position.y = terrain.height_at(0, 0)
 	Zone.breathe()

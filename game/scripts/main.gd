@@ -5914,6 +5914,8 @@ func _process(_dt: float) -> void:
 		print("STAFF instead: %s" % [_bags._instead(player.bag[0])])
 		player.equip(0)
 		print("STAFF equipped %s, off %s, bags %s" % [player.equipped.main.name, player.equipped.has("off"), player.bag.map(func(i): return i.name)])
+	if args.has("preview-test") and _bags:
+		_bags._pv_test = int(args["preview-test"])      # test (with --crafter-test, --tanner-test): as if the mouse were on the picked piece's Nth look or dye
 	if args.has("tanner-test") and player:
 		# Test: the hero by the start town's tanner (facing him), money, the bags open; at frame 90
 		# the chest piece (or --tanner-slot's) picked, at 120 its parts --tanner-part (dye, dye2 a
@@ -5969,6 +5971,23 @@ func _process(_dt: float) -> void:
 				print("NAME %s (story)" % pl.name)
 		print("NAMES %s: %d, twice: %s" % [nz.type, borne.size(), borne.keys().filter(func(n): return borne[n] > 1)])
 		get_tree().quit()
+	if args.has("street-test") and player and _frame == 60:
+		# Test: every house of the towns about (their boxes, a little smaller) against the roads through them: "STREETS".
+		for zn: Zone in zones.zones.values():
+			for tw: TownWorks in zn.find_children("Town", "TownWorks", true, false):
+				var on := []
+				for h: Array in tw.houses:
+					var hr := TownWorks.rect(Vector2(h[0].x, h[0].z), h[3], float(h[1]), TownHouse.front_of(h[4]) * 2.0)
+					for d in tw._dirs:
+						if not Geometry2D.intersect_polygons(hr, TownWorks.rect(d * 66.0, atan2(d.x, d.y), TownWorks.STREET, 100.0)).is_empty():
+							on.append(tw.to_global(h[0]).snapped(Vector3.ONE))
+				for u: Dictionary in tw.ups:
+					var gap := INF                  # (m between the steps and the nearest house)
+					for h: Array in tw.houses:
+						for c in TownWorks.rect(Vector2(h[0].x, h[0].z), h[3], float(h[1]), TownHouse.front_of(h[4]) * 2.0):
+							gap = minf(gap, c.distance_to(Geometry2D.get_closest_point_to_segment(c, u.foot - u.dir * 1.5, u.foot + u.dir * u.run)) - Fortress.STEPS_W * 0.5)
+					print("STEPS at %s, nearest house %.1f m" % [tw.to_global(Fortress._v3(u.foot)).snapped(Vector3.ONE), gap])
+				print("STREETS %s: %d houses, %d on a road %s" % [zn.zone_name, tw.houses.size(), on.size(), on])
 	if args.has("quest-hover") and player and hud and hud._quests and _frame > 60:
 		# Test (--quest-hover Y): the mouse Y px down the quest tracker; what lies under it there.
 		hud._quest_test = Vector2(40, float(args["quest-hover"]))

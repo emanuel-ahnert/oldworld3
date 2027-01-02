@@ -214,10 +214,16 @@ func _draw_map() -> void:
 		if q.has("goal") and Quests.has_way(q):
 			var qc := player.quests.color_of(q)
 			var gw := Vector2(float(q.goal[0]), float(q.goal[1]))
-			var gm := _w(gw)
-			var dia := PackedVector2Array([gm + Vector2(0, -6), gm + Vector2(5, 0), gm + Vector2(0, 6), gm + Vector2(-5, 0)])
-			v.draw_colored_polygon(dia, qc)
-			v.draw_polyline(dia + PackedVector2Array([dia[0]]), Color(0, 0, 0, 0.8), 1.5)
+			var marks: Array[Vector2] = [gw]
+			if q.get("do", "") == "fetch" and int(q.have) < int(q.need):
+				for z: Zone in zones:                      # (things to gather: each where it lies)
+					if z.tale and Quests.key_of(z.cell) == String(q.zone) and not z.tale.pieces().is_empty():
+						marks = z.tale.pieces()
+			for mk in marks:
+				var gm := _w(mk)
+				var dia := PackedVector2Array([gm + Vector2(0, -6), gm + Vector2(5, 0), gm + Vector2(0, 6), gm + Vector2(-5, 0)])
+				v.draw_colored_polygon(dia, qc)
+				v.draw_polyline(dia + PackedVector2Array([dia[0]]), Color(0, 0, 0, 0.8), 1.5)
 			_rim_arrow(v, gw, qc)
 	# The hero in the middle: an arrow in the facing direction (-Z forward).
 	var p := Vector2(SIZE_PX, SIZE_PX) / 2
@@ -411,6 +417,8 @@ func _needed() -> Dictionary:
 	for q in player.quests.active:
 		if int(q.have) >= int(q.need):
 			continue
+		if q.get("do", "") == "fetch":
+			continue                              # (its guards don't count: only the things are marked)
 		if q.get("king", false):
 			lair = q                              # (the story's: a dungeon's king)
 		elif q.has("tag"):

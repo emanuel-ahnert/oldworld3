@@ -123,6 +123,8 @@ the Tanner's price). Its stats, dye and pattern stay; what a class can wear stay
   leather, for good, its stats kept (a cloth dye goes).
 - Gloves, boots, mail coifs and the leggings but plate have one plain look: offered only to a class
   with a piece of its own for the slot, or to make a class's piece plain.
+The mouse over a look (or over one of the tanner's dyes) shows the hero wearing the piece so changed, turning, in the tooltip
+(`Inventory._preview`).
 
 **The shaman's two headgears** (`Items.CLASS_HEADS`, `CLASS_HEADS_TOO`): the Spirit Band and the
 Feather Headdress, each half of the shaman's class headgear found or gambled for. A new shaman

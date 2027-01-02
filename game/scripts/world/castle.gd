@@ -19,6 +19,7 @@ var keep_at := Vector3.ZERO        ## the keep's middle
 var lord_yaw := 0.0
 var yard: Array[Vector3] = []      ## places for people in the bailey, clear of its buildings
 var taken: Array = []              ## [place, radius] of what stands in it
+var ups: Array = []                ## the ways up to the walk (Fortress._way_up)
 var things := {}                   ## "stables" .. -> {pos, yaw}
 var _shut: Node3D                  ## the portcullis when it is down
 var _ground_y := 0.0
@@ -118,6 +119,7 @@ func build(terrain: Terrain, p: Dictionary, grime: float, keep_off: Array = []) 
 	var g := Fortress.gate_on(p.pts, p.dir, 12.0)
 	o.gates = [g]
 	gates = Fortress.ring(k, o)
+	ups = o.get("ups", [])
 	Zone.breathe()
 	var yaw := atan2((p.dir as Vector2).x, (p.dir as Vector2).y)
 	var rng := RandomNumberGenerator.new()
@@ -139,6 +141,11 @@ func build(terrain: Terrain, p: Dictionary, grime: float, keep_off: Array = []) 
 	keep_at = kp
 	lord_yaw = kyaw
 	taken.append([lord_at, 5.0])
+	# The ways up to the walk stay open: before the foot of the steps, and along them.
+	for u: Dictionary in ups:
+		taken.append([Fortress._v3(u.foot - u.dir * 1.6), 2.0])
+		for q in range(1, int(u.run), 3):
+			taken.append([Fortress._v3(u.foot + u.dir * float(q)), 1.2])
 	Zone.breathe()
 	# Against the walls: the rest.
 	var want := ["stables", "chapel", "barracks", "garden"]
